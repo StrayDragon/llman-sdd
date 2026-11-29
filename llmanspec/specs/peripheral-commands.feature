@@ -259,7 +259,7 @@
       而且 退出码为 0
   @req:r90
   规则: 绑定计量字段与术语口径
-    `list --specs` 与 `show <spec> --json` 的 morphology 计量字段 MUST 以 requirement 系命名:`requirementBoundCount`(有至少一个 runnable 嵌套场景的规则数)与 `requirementUnboundCount`(无 runnable 嵌套场景的规则数);「未绑定」全局唯一定义见 spec-parsing r9 的 ruleHasRunnableScenario(含 0 步骤但带数据行的图方言 例子: 也算绑定),与 review unbound 信号、validate 聚合 INFO、spec unbound 检索 MUST 同口径;历史字段名 ruleEnforcedCount/rulePendingCount MUST 不再产出(human 形态词汇随之人读口径收敛)。
+    `list --specs` 与 `show <spec> --json` 的 morphology 计量字段 MUST 以 requirement 系命名:`requirementBoundCount`(有至少一个 runnable 嵌套场景的规则数)与 `requirementUnboundCount`(无 runnable 嵌套场景的规则数);「未绑定」全局唯一定义见 spec-parsing r9 的 ruleHasRunnableScenario(含 0 步骤但带数据行的图方言 例子: 也算绑定,这只表示规格形状写全,不表示这些行被测试执行),与 review unbound 信号、validate 聚合 INFO、spec unbound 检索 MUST 同口径;历史字段名 ruleEnforcedCount/rulePendingCount MUST 不再产出(human 形态词汇随之人读口径收敛)。
 
     场景: morphology 计量字段命名对账
       假如 工作目录是仓库根
@@ -304,10 +304,11 @@
 
   @req:r105
   规则: spec transitions 只读内省输出契约
-    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
+    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。输出 MUST 在列族之前说明：本命令只打印图怎么校验，不导出任何一张表的边；validate 通过只说明表格结构合法，不说明代码按表执行。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
 
     场景: spec-transitions-introspection
       假如 一个可用的工作区
       当 运行 spec transitions
       那么 退出码为 0 且输出含 当前 触发 目标、@flow @state @nodes @decision_table 及四道门禁标识
       而且 输出不含 @transitions 与 @states 与 @ignore 与 from 与 初始状态
+      而且 输出说明本命令不导出边且结构合法不等于代码按表执行

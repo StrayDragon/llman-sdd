@@ -284,6 +284,7 @@ function isDefaultDecisionRow(row: readonly string[], condColCount: number): boo
  * Single source of truth for `spec transitions` introspection (peripheral r105).
  */
 export const TRANSITIONS_INTROSPECTION = {
+  note: '本命令只打印图怎么校验，不导出边。validate 通过只说明表格结构合法，不说明代码按表执行。',
   columnFamilies: {
     state: {
       required: [...STATE_EDGE_REQUIRED],

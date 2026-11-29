@@ -158,6 +158,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     // --directory」声明该选项,并仅在显式给出时经同一根发现算子校验(无实例报域错误)。
     if (options.directory !== undefined) resolveCommandRoot(ctx, options.directory);
     const info = TRANSITIONS_INTROSPECTION;
+    console.log(info.note);
     console.log('columns:');
     for (const [role, fam] of Object.entries(info.columnFamilies)) {
       console.log(`  ${role}: ${fam.required.join(' | ')}`);

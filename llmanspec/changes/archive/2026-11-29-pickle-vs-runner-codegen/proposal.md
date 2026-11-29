@@ -1,6 +1,9 @@
 ---
 depends_on: []
 title: 图大纲保持 0 步；图方言是文档模型，不写假 GWT
+branch: sdd/pickle-vs-runner-codegen
+base_branch: main
+base_sha: dc8d3dc590d791074c0d6fce859385b829833fbe
 ---
 
 # 图大纲保持 0 步；图方言是文档模型，不写假 GWT

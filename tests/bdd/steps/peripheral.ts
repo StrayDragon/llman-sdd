@@ -706,3 +706,11 @@ bdd.thenStep('输出不含 @transitions 与 @states 与 @ignore 与 from 与 初
     if (r.stdout.includes(frag)) throw new Error(`output must not contain "${frag}":\n${r.stdout}`);
   }
 });
+
+bdd.thenStep('输出说明本命令不导出边且结构合法不等于代码按表执行', (ctx) => {
+  const r = ctx.fixtures['specTransitions输出'] as { code: number; stdout: string };
+  const need = ['不导出边', '表格结构合法', '代码按表执行'];
+  for (const frag of need) {
+    if (!r.stdout.includes(frag)) throw new Error(`output must contain "${frag}":\n${r.stdout}`);
+  }
+});

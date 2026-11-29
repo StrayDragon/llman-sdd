@@ -9,6 +9,8 @@ metadata:
 
 把规则墙落成 Studio 可解析的表格规格。依据规则正文与代码落表，不得编造转移。
 
+图大纲是给人与 Studio 看的表。`validate --specs` 通过只说明表格结构合法，不说明代码按表执行。0 步图大纲不是 BDD 场景，不得给它们写 bun 可跑步骤，也不得抄“假如处于 / 当收到 / 那么到达”。有图 tag 且表里有数据行，工具会算“绑定”——那只表示规格形状写全了，不表示这些行被测试跑过。代码约束写在真正带假如/当/那么的场景里，或由项目自己的测试负责。
+
 ## Workflow
 
 1. 盘点：`llman-sdd studio validate --specs`，再 `llman-sdd list --specs` 选一个候选能力。
@@ -51,7 +53,7 @@ flowchart LR
 
 - 改 `llmanspec/specs/` 必须走 change 并在绑定分支编辑，不得在默认分支直接改写。
 - 表必须与规则正文不矛盾；规则正文保留。
-- 每个新场景必须有可被 `bun test tests/bdd` 执行的步骤。
+- 带假如/当/那么的场景才需要能被 `bun test tests/bdd` 跑到。图大纲不得当 BDD 场景。
 
 {{ unit("skills/cli-footer") }}
 

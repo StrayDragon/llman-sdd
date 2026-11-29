@@ -269,7 +269,7 @@
 
   @req:r175
   规则: llman-sdd-specs-structure 技能模板与基线同步
-    内置 zh-Hans 模板 MUST 新增 `llman-sdd-specs-structure` 技能（经 `init` / `init --update` 渲染到 `.agents/skills/llman-sdd-specs-structure/SKILL.md`），在规格大段规则文字需要在 Studio 看见行为逻辑时引导按判定表选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`）。技能 MUST 写明白名单：仅这四个 tag 纳入图、无 tag 不抽图、方言大纲 0 步骤且 MUST NOT 写 Given/When/Then、`引用` 单元格为 `@req:<id>` 嵌套指针。技能 MUST 只写 zh-Hans 中文列名（`当前|触发|目标`、`当前步骤|分支|下一步`），MUST 要求见到 `from|event|to` 或 `初始状态|事件|目标状态` 时直接改写成中文列名，MUST NOT 写中英别名混用或「两种都能用」。MUST 只引用已合入 CLI（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio open`），MUST NOT 引用不存在的子命令。MUST 通过 ethics 治理门、模板强度词门禁、check:stc 与 golden 基线一致性比对。
+    内置 zh-Hans 模板 MUST 新增 `llman-sdd-specs-structure` 技能（经 `init` / `init --update` 渲染到 `.agents/skills/llman-sdd-specs-structure/SKILL.md`），在规格大段规则文字需要在 Studio 看见行为逻辑时引导按判定表选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`）。技能 MUST 写明白名单：仅这四个 tag 纳入图、无 tag 不抽图、方言大纲 0 步骤且 MUST NOT 写 Given/When/Then、`引用` 单元格为 `@req:<id>` 嵌套指针。技能 MUST 只写 zh-Hans 中文列名（`当前|触发|目标`、`当前步骤|分支|下一步`），MUST 要求见到 `from|event|to` 或 `初始状态|事件|目标状态` 时直接改写成中文列名，MUST NOT 写中英别名混用或「两种都能用」。MUST 只引用已合入 CLI（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio open`），MUST NOT 引用不存在的子命令。技能 MUST 用白话写清：图大纲是给人与 Studio 看的表；`validate --specs` 通过只说明表格结构合法，不说明代码按表执行；0 步图大纲不是 BDD 场景，MUST NOT 要求它们带可被 `bun test tests/bdd` 执行的步骤；有图 tag 且表里有数据行算「绑定」只表示规格形状写全，不表示这些行被测试跑过。MUST 通过 ethics 治理门、模板强度词门禁、check:stc 与 golden 基线一致性比对。
 
     场景: specs-structure 技能模板渲染含判定表与真实命令面且通过门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

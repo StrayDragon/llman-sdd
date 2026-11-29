@@ -220,6 +220,8 @@ bdd.thenStep(
       '当前',
       '触发',
       '目标',
+      '表格结构合法',
+      '代码按表执行',
       ...ETHICS_KEYS,
     ]) {
       if (!content.includes(marker)) {

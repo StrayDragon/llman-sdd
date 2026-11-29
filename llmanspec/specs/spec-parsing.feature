@@ -73,6 +73,7 @@
     「绑定/未绑定」判定(与 review unbound 信号、validate 聚合 INFO、list/show morphology 及 spec unbound 检索同口径)由
     spec/ir 导出的 ruleHasRunnableScenario 统一承载:bound = 规则含至少一个 runnable 嵌套场景(非 @skip/@experimental,且 stepCount>0 或该场景挂图方言 tag 且 例子: 至少一行数据),
     unbound = 无;消费方 MUST NOT 散落该口径,单一口径定义见 peripheral-commands r90。
+    图方言 0 步且带数据行算 bound MUST 仅表示规格形状写全,MUST NOT 被解释为这些行已被测试执行。
 
     场景: 中文 feature 解析为 IR
       假如 一个使用中文关键字的 feature 内容

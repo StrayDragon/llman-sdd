@@ -77,10 +77,11 @@ export interface CapabilityDoc {
 }
 
 /**
- * Whether a requirement is bound to real logic — it has at least one runnable
- * nested scenario (not `@skip`/`@experimental` and carrying steps). Single
- * authority for the `bound`/`unbound` definition shared by review's `unbound`
- * signal, validate's aggregate INFO, list/show morphology and `spec unbound`.
+ * Whether a requirement is bound in spec shape — it has at least one runnable
+ * nested scenario (not `@skip`/`@experimental`, and either carrying steps or a
+ * dialect-tagged examples table with a data row). That is not "tests executed
+ * the rows". Single authority for bound/unbound shared by review, validate INFO,
+ * list/show morphology and `spec unbound`.
  */
 const DIALECT_BIND_TAGS = new Set(['flow', 'state', 'nodes', 'decision_table']);
 
