@@ -18,11 +18,63 @@ default:
 # 本地注册命令面:bun link 只登记包名(不写 bin),故 bin symlink 手工补。
 # 单一真源:PATH 上的 symlink 直指 src/main.ts —— 源码改动即时生效(单轨)。
 # ELF 二进制只由 release 工作流产出,不进日常 link(双轨漂移教训:0.7.1 vs 0.7.2)。
+# 先尽力卸载 npm/pnpm/bun 全局 CLI,避免全局包抢 PATH。
 # (justfile_directory 定位仓库,从任意目录调用均正确)
 link:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{justfile_directory()}}"
+    timeout_cmd() {
+      if command -v timeout >/dev/null 2>&1; then
+        timeout 12 "$@"
+      else
+        "$@"
+      fi
+    }
+    for mgr in npm pnpm; do
+      if command -v "$mgr" >/dev/null 2>&1; then
+        timeout_cmd env npm_config_fund=false npm_config_audit=false \
+          "$mgr" uninstall -g @llman-sdd/cli llman-sdd >/dev/null 2>&1 || true
+      fi
+    done
+    if command -v bun >/dev/null 2>&1; then
+      timeout_cmd bun remove -g @llman-sdd/cli >/dev/null 2>&1 || true
+      timeout_cmd bun remove -g llman-sdd >/dev/null 2>&1 || true
+    fi
     bun link
-    ln -sfn {{justfile_directory()}}/apps/cli/src/main.ts ~/.bun/bin/llman-sdd
-    ln -sfn {{justfile_directory()}}/apps/cli/src/main.ts ~/.bun/bin/llmanspec
+    mkdir -p "$HOME/.bun/bin"
+    src="$root/apps/cli/src/main.ts"
+    ln -sfn "$src" "$HOME/.bun/bin/llman-sdd"
+    ln -sfn "$src" "$HOME/.bun/bin/llmanspec"
+    # ~/.local/bin 通常排在 fnm 之前; 同源 src symlink,不是 ELF 双轨。
+    mkdir -p "$HOME/.local/bin"
+    ln -sfn "$src" "$HOME/.local/bin/llman-sdd"
+    ln -sfn "$src" "$HOME/.local/bin/llmanspec"
+    # fnm 每个 shell 前缀会留下独立 bin stub,npm uninstall -g 只清当前 prefix。
+    drop_shadow() {
+      local f="$1"
+      [[ -e "$f" || -L "$f" ]] || return 0
+      local resolved
+      resolved="$(readlink -f "$f" 2>/dev/null || true)"
+      [[ -n "$resolved" && "$resolved" == "$src" ]] && return 0
+      if [[ "$resolved" == *"@llman-sdd/cli"* || "$resolved" == *"/node_modules/llman-sdd/"* || "$resolved" == *"/node_modules/llman-sdd" ]]; then
+        rm -f "$f"
+        local pkg
+        pkg="$(dirname "$(dirname "$f")")/lib/node_modules/@llman-sdd"
+        rm -rf "$pkg" "$(dirname "$(dirname "$f")")/lib/node_modules/llman-sdd"
+      fi
+    }
+    IFS=':' read -ra path_dirs <<< "${PATH}"
+    for d in "${path_dirs[@]}"; do
+      drop_shadow "$d/llman-sdd"
+      drop_shadow "$d/llmanspec"
+    done
+    shopt -s nullglob
+    for f in /run/user/"$(id -u)"/fnm_multishells/*/bin/llman-sdd /run/user/"$(id -u)"/fnm_multishells/*/bin/llmanspec; do
+      drop_shadow "$f"
+    done
+    export PATH="$HOME/.bun/bin:$PATH"
+    echo "linked: $(command -v llman-sdd || echo missing) -> $(readlink -f "$(command -v llman-sdd)" || true)"
 
 # 静态门禁:typecheck + lint + format(缺一不可)
 check:

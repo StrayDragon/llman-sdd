@@ -26,7 +26,7 @@ function findEdgeUid(
   from: string,
   event: string,
   to: string,
-  guard?: string,
+  condition?: string,
 ): string | undefined {
   const fromUid = findUidByName(machine, from);
   const toUid = findUidByName(machine, to);
@@ -36,7 +36,7 @@ function findEdgeUid(
       t.fromUid === fromUid &&
       t.toUid === toUid &&
       t.event === event &&
-      (t.guard ?? '') === (guard ?? ''),
+      (t.condition ?? '') === (condition ?? ''),
   )?.uid;
 }
 
@@ -72,26 +72,34 @@ export function computeSyncCanvasOverlay(
         if (focusItemId === item.id) focusStateUid = ghost.uid;
       }
     }
-    if ((item.kind === 'transition' || item.kind === 'guard') && item.oursTransition) {
+    if (
+      (item.kind === 'kind' || item.kind === 'nest' || item.kind === 'node-meta') &&
+      item.oursStateName
+    ) {
+      oursStateNames.push(item.oursStateName);
+      const uid = findUidByName(machine, item.oursStateName);
+      if (focusItemId === item.id && uid) focusStateUid = uid;
+    }
+    if ((item.kind === 'transition' || item.kind === 'condition') && item.oursTransition) {
       const uid = findEdgeUid(
         machine,
         item.oursTransition.from,
         item.oursTransition.event,
         item.oursTransition.to,
-        item.oursTransition.guard,
+        item.oursTransition.condition,
       );
       if (uid) {
         oursEdgeUids.push(uid);
         if (focusItemId === item.id) focusEdgeUid = uid;
       }
     }
-    if ((item.kind === 'transition' || item.kind === 'guard') && item.theirsTransition) {
+    if ((item.kind === 'transition' || item.kind === 'condition') && item.theirsTransition) {
       const already = findEdgeUid(
         machine,
         item.theirsTransition.from,
         item.theirsTransition.event,
         item.theirsTransition.to,
-        item.theirsTransition.guard,
+        item.theirsTransition.condition,
       );
       if (already === undefined) {
         ghostEdgeSeq += 1;
@@ -112,7 +120,9 @@ export function computeSyncCanvasOverlay(
           fromUid,
           event: item.theirsTransition.event,
           toUid,
-          ...(item.theirsTransition.guard ? { guard: item.theirsTransition.guard } : {}),
+          ...(item.theirsTransition.condition
+            ? { condition: item.theirsTransition.condition }
+            : {}),
         };
         theirsGhostEdges.push(ghost);
         if (focusItemId === item.id) focusEdgeUid = ghost.uid;
@@ -131,12 +141,9 @@ export function computeSyncCanvasOverlay(
 }
 
 export function syncItemIsExclusivePick(item: SyncItem): boolean {
-  return (
-    item.oursPresent &&
-    item.theirsPresent &&
-    item.oursTransition !== undefined &&
-    item.theirsTransition !== undefined
-  );
+  if (!item.oursPresent || !item.theirsPresent) return false;
+  if (item.kind === 'kind' || item.kind === 'nest' || item.kind === 'node-meta') return true;
+  return item.oursTransition !== undefined && item.theirsTransition !== undefined;
 }
 
 export function syncItemAllowsKeepBoth(item: SyncItem): boolean {

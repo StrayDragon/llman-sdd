@@ -159,9 +159,9 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     if (options.directory !== undefined) resolveCommandRoot(ctx, options.directory);
     const info = TRANSITIONS_INTROSPECTION;
     console.log('columns:');
-    for (const fam of info.columnFamilies) {
-      const optional = 'optional' in fam && fam.optional ? ' (optional)' : '';
-      console.log(`  ${fam.role}${optional}: ${fam.aliases.join(' | ')}`);
+    for (const [role, fam] of Object.entries(info.columnFamilies)) {
+      console.log(`  ${role}: ${fam.required.join(' | ')}`);
+      if (fam.optional.length > 0) console.log(`    optional: ${fam.optional.join(' | ')}`);
     }
     console.log(`discovery: ${info.discovery}`);
     console.log('tags:');

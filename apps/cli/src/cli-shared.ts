@@ -239,7 +239,7 @@ function warnLegacyCheckTransitions(stripped: boolean): void {
   if (!stripped || legacyCheckTransitionsWarningShown) return;
   legacyCheckTransitionsWarningShown = true;
   console.error(
-    '[WARNING] llmanspec/config.yaml `specs.check_transitions` was removed — transition-table validation is now tag-scoped per scenario (@transitions force / @no-transitions escape). Delete the key. See migrations/v0.8-v0.9/README.md.',
+    '[WARNING] llmanspec/config.yaml `specs.check_transitions` was removed — graph validation is whitelist tag-scoped per scenario (@flow / @state / @nodes / @decision_table). Delete the key. See migrations/v0.8-v0.9/README.md.',
   );
 }
 

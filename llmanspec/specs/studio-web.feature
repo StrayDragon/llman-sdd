@@ -7,14 +7,10 @@
   规则: 自举 Studio Web 主状态流转
     Studio Web 自身作为首个自举状态机规范样例，6 大主态流转 MUST 通过 E1–E4 图门禁校验（无不可达孤岛、无确定性冲突、无死锁陷阱），并在 `--demo` 模式下作为默认内置模型载入。
 
-    @transitions
+    @state
     场景大纲: Studio Web 主态流转
-      假如 当前处于 <from> 状态且满足 <guard>
-      当 触发 <event> 事件
-      那么 流转至 <to> 状态
-
       例子:
-        | from           | event          | guard    | to             |
+        | 当前           | 触发           | 条件     | 目标           |
         | 启动与工作区就绪 | 打开主视图或深链 |          | 主视图与导航态 |
         | 主视图与导航态 | 切换工作区或标签 |          | 启动与工作区就绪 |
         | 主视图与导航态 | 进入规格编辑   |          | 画布直编与草稿态 |
@@ -51,7 +47,7 @@
 
   @req:r146
   规则: 非破坏多叉世界线、全量锚点评论与 0-LLM 决策树投影
-    `packages/core/src/studio/` MUST 向后兼容扩展 5 类统一 `SemanticAnchor`（`machine`/`state`/`edge`/`forest`/`macro-edge`/`doc`）、评论完整 CRUD（编辑/重开/删除）、非破坏多叉世界线（`TimelineEntry.parentId` 与 `actor`，提交仅追加不截断既有分叉）、规则与决策表文档草稿 `docDrafts`、手拖连线弧度 `edgeBends`、并发 `revision`、净 Diff 边语义签名消元，以及 0-LLM 确定性决策表到决策树 IR 编译。
+    `packages/core/src/studio/` MUST 向后兼容扩展 5 类统一 `SemanticAnchor`（`machine`/`state`/`edge`/`forest`/`macro-edge`/`doc`）、评论完整 CRUD（编辑/重开/删除）、非破坏多叉世界线（`TimelineEntry.parentId` 与 `actor`，提交仅追加不截断既有分叉）、规则与决策表文档草稿 `docDrafts`、手拖连线弧度 `edgeBends`、并发 `revision`、净 Diff 边语义签名消元，以及 0-LLM 确定性决策表到决策树 IR 编译。决策表 MUST 仅从挂 `@decision_table` 的场景抽取，MUST NOT 把无 tag 的剩余例子表当决策表。
 
     场景: 非破坏世界线分叉保留历史、评论全生命周期与 0-LLM 决策树编译
       假如 一份包含状态机、规则文档与决策表的 Studio 会话数据
@@ -73,10 +69,10 @@
   规则: 单步推演编译与变更依赖实时图
     `apps/studio` MUST 在前端基于 `xstate` v5 将 `StudioMachineIR` 编译为可执行本地 actor 并通过原生 `inspect` 捕获微步轨迹（`xstate` 不得污染 `packages/core`）；实时「变更依赖」视图 MUST 消费 `graphMermaid` 并保留 `obsidianmd/pele` 用于 Mermaid 渲染。
 
-    场景: 状态机编译为 XState actor 按守卫开关单步推演
-      假如 自举 Studio Web 状态机 IR 与守卫开关映射
-      当 调用前端 XState 编译器创建 actor 并分别在守卫为假与为真时触发转移
-      那么 守卫为假时转移被拦截且守卫为真时正确流转并记录微步轨迹
+    场景: 状态机编译为 XState actor 按条件开关单步推演
+      假如 自举 Studio Web 状态机 IR 与条件开关映射
+      当 调用前端 XState 编译器创建 actor 并分别在条件为假与为真时触发转移
+      那么 条件为假时转移被拦截且条件为真时正确流转并记录微步轨迹
 
   @req:r151
   规则: 逻辑漂移校准与反向红绿对账裁决交互
@@ -175,10 +171,10 @@
 
   @req:r172
   规则: 嵌套下钻上下文与父层邻居门户
-    嵌套视图的父层 MUST 由当前 `nestStack` 路径与 Tab 根机求解，MUST NOT 使用单一 `parentMachineId`。宿主状态是父机中 `subMachineKey` 等于当前机的状态；门户 MUST 投影该宿主的入边/出边邻居并标注事件与可选守卫。返回上层 MUST 选中并居中宿主；点击父层邻居门户 MUST 返回上层并选中该邻居。同一子机被多个宿主引用时，两条 nest 路径的面包屑与父层邻居 MUST 各自正确。非嵌套时 MUST 保持既有跨规格门户，嵌套时 MUST NOT 与跨规格门户叠加。
+    嵌套视图的父层 MUST 由当前 `nestStack` 路径与 Tab 根机求解，MUST NOT 使用单一 `parentMachineId`。宿主状态是父机中 `nestKey` 等于当前机的状态；门户 MUST 投影该宿主的入边/出边邻居并标注触发与可选条件。返回上层 MUST 选中并居中宿主；点击父层邻居门户 MUST 返回上层并选中该邻居。同一引用目标被多个宿主引用时，两条 nest 路径的面包屑与父层邻居 MUST 各自正确。非嵌套时 MUST 保持既有跨规格门户，嵌套时 MUST NOT 与跨规格门户叠加。
 
-    场景: DAG 共享子机两条 nest 路径的父层邻居与面包屑各自正确
-      假如 一份同一子机被两个宿主引用的 DAG 状态机集合
+    场景: DAG 共享嵌套图两条 nest 路径的父层邻居与面包屑各自正确
+      假如 一份同一嵌套图被两个宿主引用的 DAG 状态机集合
       当 分别沿两条 nest 路径计算父层上下文
       那么 两条路径的面包屑与宿主状态互不相同且邻居来自各自父机
 
@@ -208,12 +204,12 @@
     贴框面包屑 MUST 含 Tab 根机与 nestStack 每一层：当前层高亮并标 L<n>，祖先层可点跳回该层；「返回上层」只表示上一层，MUST NOT 把父层名拼进该按钮。
 
     场景: 下钻文案按方言缺省且视口 key 含 nest 路径
-      假如 一台状态机与一台流程图子机
+      假如 一台状态机与一台流程图嵌套图
       当 分别计算下钻文案与带 nest 的视口 key
       那么 状态机文案为进入子状态机、流程图文案为进入子流程
       而且 两条不同 nest 路径的视口 key 不相同
 
-    场景: 三层 nest 面包屑含根机与两层子机且当前层为最后一项
+    场景: 三层 nest 面包屑含根机与两层嵌套且当前层为最后一项
       假如 一条 Tab 根加两层 nestStack 的路径
       当 计算贴框面包屑项
       那么 项数为 3 且首项为根机、末项为当前层
@@ -223,4 +219,13 @@
       假如 内层边界框与左右门户占位
       当 计算嵌套外框矩形
       那么 外框左缘在内框左侧之外且上缘在内框上方
+
+  @req:r179
+  规则: 属性面板就近弹出且可拖
+    选中节点或连线时，属性面板 MUST 贴在该图元屏幕矩形旁弹出，MUST 钳在视口内，MUST NOT 平移画布镜头，MUST NOT 占用顶栏浮层单槽。面板标题栏 MUST 可拖动以调整位置；切换选中图元时 MUST 重新锚定。
+
+    场景: 选中节点时面板落在图元右侧且不越出视口
+      假如 一个视口与节点屏幕矩形
+      当 计算属性面板锚点
+      那么 面板贴在节点右侧且完全落在视口内
 

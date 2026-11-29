@@ -25,7 +25,7 @@ export const STUDIO_GUIDED_TOUR_STEPS: readonly GuidedTourStep[] = [
     title: '2. 拖线选建与快捷键盘流',
     summary:
       '在状态机/流程图画布中，从节点端口拖线到空白处可直接选建下游节点；选中节点按 Tab 速建下游，方向键微调冷表位置。',
-    actionHint: '提示：按住连线标签可拖拽微调弧度，双击标签可就地编辑事件与守卫。',
+    actionHint: '提示：按住连线标签可拖拽微调弧度，双击标签可就地编辑事件与条件。',
     anchorArea: 'canvas',
   },
   {

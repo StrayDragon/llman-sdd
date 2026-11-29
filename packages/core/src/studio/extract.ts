@@ -1,19 +1,20 @@
 /**
  * Extract StudioMachineIR drafts from parsed SpecEntry[] (studio-core r128).
- * Reuses xstateTransitions.ts discovery and column-mapping — zero regex duplication.
+ * Reuses xstateTransitions.ts whitelist discovery — zero regex duplication.
  */
 import { specIdOf } from '../spec/ir.ts';
 import type { SpecEntry } from '../validation/validate.ts';
 import {
   extractTransitions,
-  FORCE_FLOW_TAG,
-  isGatewayCell,
-  isTransitionOutline,
-  parseSubmachineRef,
-  resolveStateColumns,
-  resolveTransitionColumns,
-  resolveTransitionDecision,
-  STATES_TAG,
+  FLOW_TAG,
+  isJudgmentKind,
+  NODES_TAG,
+  parseNestRef,
+  resolveFlowEdgeColumns,
+  resolveGraphScope,
+  resolveNodesColumns,
+  resolveStateEdgeColumns,
+  STATE_TAG,
 } from '../validation/xstateTransitions.ts';
 import {
   cloneMachineIR,
@@ -30,9 +31,24 @@ export interface ExtractedStudioMachine {
   draft: MachineDraft;
 }
 
+function edgeColumnsFromScope(
+  isFlow: boolean,
+  cols: NonNullable<ReturnType<typeof resolveStateEdgeColumns>>,
+): StudioMachineColumns {
+  return {
+    source: cols.from,
+    label: cols.event,
+    target: cols.to,
+    ...(cols.condition !== undefined ? { condition: cols.condition } : {}),
+    ...(cols.action !== undefined ? { action: cols.action } : {}),
+    ...(cols.actor !== undefined ? { actor: cols.actor } : {}),
+    ...(cols.edgeKind !== undefined ? { edgeKind: cols.edgeKind } : {}),
+    ...(cols.meta !== undefined ? { meta: cols.meta } : {}),
+  };
+}
+
 /**
- * Extract all scoped-in transition-table scenarios from SpecEntry[] into StudioMachineIRs.
- * Scenarios with `@no-transitions` or conflicting tags are skipped cleanly.
+ * Extract all @flow/@state transition-table scenarios from SpecEntry[] into StudioMachineIRs.
  */
 export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedStudioMachine[] {
   const results: ExtractedStudioMachine[] = [];
@@ -41,13 +57,16 @@ export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedS
     const capability = specIdOf(entry);
     for (const rule of entry.doc.rules) {
       for (const sc of rule.scenarios) {
-        const decision = resolveTransitionDecision(sc);
-        if (decision === 'skip' || decision === 'conflict') continue;
-        if (decision === 'sniff' && !isTransitionOutline(sc)) continue;
+        const scope = resolveGraphScope(sc);
+        if (scope !== FLOW_TAG && scope !== STATE_TAG) continue;
 
+        const isFlow = scope === FLOW_TAG;
         const cols =
-          sc.examples?.map((ex) => resolveTransitionColumns(ex.headers)).find((c) => c !== null) ??
-          null;
+          sc.examples
+            ?.map((ex) =>
+              isFlow ? resolveFlowEdgeColumns(ex.headers) : resolveStateEdgeColumns(ex.headers),
+            )
+            .find((c) => c !== null) ?? null;
         if (!cols) continue;
 
         const rawTransitions = extractTransitions(sc);
@@ -67,12 +86,15 @@ export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedS
         const transitions: StudioTransitionEdge[] = rawTransitions.map((t, idx) => {
           const fromUid = ensureState(t.from);
           const toUid = ensureState(t.to);
-          const guardTrimmed = t.guard?.trim();
           return {
             uid: `e${String(idx + 1)}`,
             fromUid,
             event: t.event.trim(),
-            ...(guardTrimmed !== undefined && guardTrimmed !== '' ? { guard: guardTrimmed } : {}),
+            ...(t.condition?.trim() ? { condition: t.condition.trim() } : {}),
+            ...(t.action?.trim() ? { action: t.action.trim() } : {}),
+            ...(t.actor?.trim() ? { actor: t.actor.trim() } : {}),
+            ...(t.edgeKind?.trim() ? { edgeKind: t.edgeKind.trim() } : {}),
+            ...(t.meta?.trim() ? { meta: t.meta.trim() } : {}),
             toUid,
           };
         });
@@ -85,14 +107,9 @@ export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedS
           reqId: rule.reqId || null,
           ruleTitle: rule.title,
           scenarioName: sc.name,
-          ...(sc.tags.includes(FORCE_FLOW_TAG) ? { graphKind: 'flow' as const } : {}),
+          ...(isFlow ? { graphKind: 'flow' as const } : { graphKind: 'machine' as const }),
           initialStateUid,
-          columns: {
-            from: cols.from,
-            event: cols.event,
-            to: cols.to,
-            ...(cols.guard !== undefined ? { guard: cols.guard } : {}),
-          },
+          columns: edgeColumnsFromScope(isFlow, cols),
           states,
           transitions,
         };
@@ -109,11 +126,11 @@ export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedS
     }
   }
 
-  applyStateAttributes(results, entries);
+  applyNodeAttributes(results, entries);
   return results;
 }
 
-function applyStateAttributes(
+function applyNodeAttributes(
   results: ExtractedStudioMachine[],
   entries: readonly SpecEntry[],
 ): void {
@@ -132,16 +149,19 @@ function applyStateAttributes(
       const hosts = hostsByRule.get(`${capability}\0${rule.reqId}`) ?? [];
       if (hosts.length === 0) continue;
       for (const sc of rule.scenarios) {
-        if (!sc.tags.includes(STATES_TAG)) continue;
+        if (!sc.tags.includes(NODES_TAG)) continue;
         for (const block of sc.examples ?? []) {
-          const cols = resolveStateColumns(block.headers);
+          const cols = resolveNodesColumns(block.headers);
           if (!cols) continue;
-          const stateIdx = block.headers.indexOf(cols.state);
-          const subIdx =
-            cols.submachine === undefined ? -1 : block.headers.indexOf(cols.submachine);
-          const gwIdx = cols.gateway === undefined ? -1 : block.headers.indexOf(cols.gateway);
+          const nodeIdx = block.headers.indexOf(cols.node);
+          const kindIdx = cols.nodeKind === undefined ? -1 : block.headers.indexOf(cols.nodeKind);
+          const nestIdx = cols.nestKey === undefined ? -1 : block.headers.indexOf(cols.nestKey);
+          const sumIdx = cols.summary === undefined ? -1 : block.headers.indexOf(cols.summary);
+          const bindIdx = cols.bind === undefined ? -1 : block.headers.indexOf(cols.bind);
+          const doneIdx = cols.done === undefined ? -1 : block.headers.indexOf(cols.done);
+          const actorIdx = cols.actor === undefined ? -1 : block.headers.indexOf(cols.actor);
           for (const row of block.rows) {
-            const stateName = (row[stateIdx] ?? '').trim();
+            const stateName = (row[nodeIdx] ?? '').trim();
             if (stateName === '') continue;
             const hostsWithState = hosts.filter((h) =>
               h.machine.states.some((s) => s.name === stateName),
@@ -151,10 +171,28 @@ function applyStateAttributes(
             if (!host) continue;
             const state = host.machine.states.find((s) => s.name === stateName);
             if (!state) continue;
-            if (gwIdx !== -1 && isGatewayCell(row[gwIdx] ?? '')) {
-              state.isGateway = true;
+            if (kindIdx !== -1) {
+              const kind = (row[kindIdx] ?? '').trim();
+              if (kind !== '') state.nodeKind = kind;
+              if (isJudgmentKind(kind)) state.nodeKind = '判断';
             }
-            const ref = parseSubmachineRef(subIdx === -1 ? '' : (row[subIdx] ?? ''));
+            if (sumIdx !== -1) {
+              const v = (row[sumIdx] ?? '').trim();
+              if (v !== '') state.summary = v;
+            }
+            if (bindIdx !== -1) {
+              const v = (row[bindIdx] ?? '').trim();
+              if (v !== '') state.bind = v;
+            }
+            if (doneIdx !== -1) {
+              const v = (row[doneIdx] ?? '').trim();
+              if (v !== '') state.done = v;
+            }
+            if (actorIdx !== -1) {
+              const v = (row[actorIdx] ?? '').trim();
+              if (v !== '') state.actor = v;
+            }
+            const ref = parseNestRef(nestIdx === -1 ? '' : (row[nestIdx] ?? ''));
             if (ref === null || ref.reqId === '') continue;
             const targets = catalog.filter((m) => {
               if ((m.reqId ?? '') !== ref.reqId) return false;
@@ -163,7 +201,7 @@ function applyStateAttributes(
             });
             if (targets.length !== 1) continue;
             const targetKey = targets[0]?.machineKey;
-            if (targetKey) state.subMachineKey = targetKey;
+            if (targetKey) state.nestKey = targetKey;
           }
         }
       }
@@ -187,10 +225,14 @@ export interface CreateMachineDraftInput {
   states: Array<{
     name: string;
     initial?: boolean;
-    isGateway?: boolean;
-    subMachineKey?: string;
+    nodeKind?: string;
+    nestKey?: string;
+    summary?: string;
+    bind?: string;
+    done?: string;
+    actor?: string;
   }>;
-  transitions: Array<{ from: string; event: string; guard?: string; to: string }>;
+  transitions: Array<{ from: string; event: string; condition?: string; to: string }>;
 }
 
 /** Build a 0 -> 1 `mode: 'create'` draft with `baseline: null`. */
@@ -207,10 +249,12 @@ export function createMachineDraft(input: CreateMachineDraftInput): MachineDraft
     states.push({
       uid,
       name,
-      ...(s.isGateway === true ? { isGateway: true } : {}),
-      ...(s.subMachineKey !== undefined && s.subMachineKey !== ''
-        ? { subMachineKey: s.subMachineKey }
-        : {}),
+      ...(s.nodeKind !== undefined && s.nodeKind !== '' ? { nodeKind: s.nodeKind } : {}),
+      ...(s.nestKey !== undefined && s.nestKey !== '' ? { nestKey: s.nestKey } : {}),
+      ...(s.summary !== undefined && s.summary !== '' ? { summary: s.summary } : {}),
+      ...(s.bind !== undefined && s.bind !== '' ? { bind: s.bind } : {}),
+      ...(s.done !== undefined && s.done !== '' ? { done: s.done } : {}),
+      ...(s.actor !== undefined && s.actor !== '' ? { actor: s.actor } : {}),
     });
     if (s.initial && initialStateUid === null) initialStateUid = uid;
   }
@@ -228,12 +272,12 @@ export function createMachineDraft(input: CreateMachineDraftInput): MachineDraft
   const transitions: StudioTransitionEdge[] = input.transitions.map((t, idx) => {
     const fromUid = ensureState(t.from);
     const toUid = ensureState(t.to);
-    const guardTrimmed = t.guard?.trim();
+    const cond = t.condition?.trim();
     return {
       uid: `e${String(idx + 1)}`,
       fromUid,
       event: t.event.trim(),
-      ...(guardTrimmed !== undefined && guardTrimmed !== '' ? { guard: guardTrimmed } : {}),
+      ...(cond !== undefined && cond !== '' ? { condition: cond } : {}),
       toUid,
     };
   });
@@ -242,12 +286,15 @@ export function createMachineDraft(input: CreateMachineDraftInput): MachineDraft
     initialStateUid = transitions[0]?.fromUid ?? states[0]?.uid ?? null;
   }
 
-  const hasGuard = transitions.some((t) => t.guard !== undefined && t.guard !== '');
+  const isFlow = input.graphKind === 'flow';
+  const hasCondition = transitions.some(
+    (t) => t.condition !== undefined && t.condition.trim() !== '',
+  );
   const columns: StudioMachineColumns = input.columns ?? {
-    from: '初始状态',
-    event: '事件',
-    to: '目标状态',
-    ...(hasGuard ? { guard: '守卫' } : {}),
+    source: isFlow ? '当前步骤' : '当前',
+    label: isFlow ? '分支' : '触发',
+    target: isFlow ? '下一步' : '目标',
+    ...(hasCondition ? { condition: '条件' } : {}),
   };
 
   const machine: StudioMachineIR = {

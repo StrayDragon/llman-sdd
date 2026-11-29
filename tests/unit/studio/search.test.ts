@@ -27,14 +27,10 @@ const SAMPLE_SPEC = `# language: zh-CN
   规则: 幂等锁超时自动退回
     当下游网关 30 秒无响应时，支付单 MUST 释放幂等锁并执行超时退回。
 
-    @transitions
+    @state
     场景大纲: 支付流转
-      假如 处于 <from>
-      当 触发 <event>
-      那么 进入 <to>
-
       例子:
-        | from   | event    | guard    | to     |
+        | 当前   | 触发     | 条件     | 目标   |
         | 锁定中 | 超时退回 | 超过30秒 | 已退回 |
         | 锁定中 | 支付成功 | 校验通过 | 已完成 |
 `;

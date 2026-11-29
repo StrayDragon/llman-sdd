@@ -3,7 +3,7 @@
  * Aligns by state name and transition signature — never line-merges .feature text.
  * Pure: zero I/O, zero wall clock; worldline timestamps come from `nowIso`.
  */
-import { computeMachineDiff } from './diff.ts';
+import { computeMachineDiff, type NodeMetaField } from './diff.ts';
 import {
   cloneMachineDraft,
   cloneMachineIR,
@@ -21,13 +21,20 @@ export const SYNC_SNAPSHOT_BRANCH_REF = 'snapshot-before-sync';
 export const SYNC_SNAPSHOT_LABEL = '刚才在画布上的版本';
 export const SYNC_BOTH_BLOCKED_REASON = 'signature-clash';
 
-export type SyncItemKind = 'state' | 'transition' | 'guard' | 'doc-rule' | 'nest' | 'gateway';
+export type SyncItemKind =
+  | 'state'
+  | 'transition'
+  | 'condition'
+  | 'doc-rule'
+  | 'nest'
+  | 'kind'
+  | 'node-meta';
 export type SyncPick = 'ours' | 'theirs' | 'both';
 
 export interface SyncTransitionPayload {
   from: string;
   event: string;
-  guard?: string;
+  condition?: string;
   to: string;
 }
 
@@ -47,8 +54,11 @@ export interface SyncItem {
   theirsTransition?: SyncTransitionPayload;
   oursNest?: string | null;
   theirsNest?: string | null;
-  oursGateway?: boolean;
-  theirsGateway?: boolean;
+  oursNodeKind?: string | null;
+  theirsNodeKind?: string | null;
+  metaField?: NodeMetaField;
+  oursNodeMeta?: string | null;
+  theirsNodeMeta?: string | null;
   oursText?: string;
   theirsText?: string;
 }
@@ -75,13 +85,13 @@ function transitionPayload(ir: StudioMachineIR, edge: StudioTransitionEdge): Syn
     event: edge.event.trim(),
     to: stateNameOf(ir, edge.toUid),
   };
-  const guard = (edge.guard ?? '').trim();
-  if (guard !== '') payload.guard = guard;
+  const condition = (edge.condition ?? '').trim();
+  if (condition !== '') payload.condition = condition;
   return payload;
 }
 
 function transitionSig(p: SyncTransitionPayload): string {
-  return `${p.from}\0${p.event}\0${p.guard ?? ''}\0${p.to}`;
+  return `${p.from}\0${p.event}\0${p.condition ?? ''}\0${p.to}`;
 }
 
 function pairKey(p: SyncTransitionPayload): string {
@@ -89,8 +99,8 @@ function pairKey(p: SyncTransitionPayload): string {
 }
 
 function formatTransition(p: SyncTransitionPayload): string {
-  const guardPart = p.guard ? ` [${p.guard}]` : '';
-  return `${p.from} --[${p.event}${guardPart}]--> ${p.to}`;
+  const conditionPart = p.condition ? ` [${p.condition}]` : '';
+  return `${p.from} --[${p.event}${conditionPart}]--> ${p.to}`;
 }
 
 function stateSet(ir: StudioMachineIR | null): Set<string> {
@@ -166,9 +176,12 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
   }
 
   const nestOf = (ir: StudioMachineIR | null, name: string): string | null =>
-    ir?.states.find((s) => s.name === name)?.subMachineKey ?? null;
-  const gwOf = (ir: StudioMachineIR | null, name: string): boolean =>
-    ir?.states.find((s) => s.name === name)?.isGateway === true;
+    ir?.states.find((s) => s.name === name)?.nestKey ?? null;
+  const kindOf = (ir: StudioMachineIR | null, name: string): string | null =>
+    ir?.states.find((s) => s.name === name)?.nodeKind ?? null;
+  const metaOf = (ir: StudioMachineIR | null, name: string, field: NodeMetaField): string | null =>
+    ir?.states.find((s) => s.name === name)?.[field] ?? null;
+  const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'bind', 'done'];
 
   for (const name of allStates) {
     const inOurs = oursStates.has(name);
@@ -204,32 +217,62 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
       }
     }
 
-    const oursGw = gwOf(ours, name);
-    const theirsGw = gwOf(theirs, name);
-    const baseGw = gwOf(base, name);
-    if (oursGw !== theirsGw && (oursGw !== baseGw || theirsGw !== baseGw)) {
-      const oursPresent = oursGw !== baseGw;
-      const theirsPresent = theirsGw !== baseGw;
+    const oursKind = kindOf(ours, name);
+    const theirsKind = kindOf(theirs, name);
+    const baseKind = kindOf(base, name);
+    if (oursKind !== theirsKind && (oursKind !== baseKind || theirsKind !== baseKind)) {
+      const oursPresent = oursKind !== baseKind;
+      const theirsPresent = theirsKind !== baseKind;
       if (oursPresent || theirsPresent) {
         let defaultPick: SyncPick | null = null;
         if (oursPresent && !theirsPresent) defaultPick = 'ours';
         else if (!oursPresent && theirsPresent) defaultPick = 'theirs';
         items.push({
-          id: itemId(machineKey, 'gateway', name),
-          kind: 'gateway',
+          id: itemId(machineKey, 'kind', name),
+          kind: 'kind',
           machineKey,
           sourceFile,
           oursPresent,
           theirsPresent,
-          labelOurs: oursPresent ? `gateway ${name}=${String(oursGw)}` : null,
-          labelTheirs: theirsPresent ? `gateway ${name}=${String(theirsGw)}` : null,
+          labelOurs: oursPresent ? `类型 ${name}=${oursKind ?? '（未指定）'}` : null,
+          labelTheirs: theirsPresent ? `类型 ${name}=${theirsKind ?? '（未指定）'}` : null,
           defaultPick,
           oursStateName: name,
           theirsStateName: name,
-          oursGateway: oursGw,
-          theirsGateway: theirsGw,
+          oursNodeKind: oursKind,
+          theirsNodeKind: theirsKind,
         });
       }
+    }
+
+    for (const field of NODE_META_FIELDS) {
+      const oursMeta = metaOf(ours, name, field);
+      const theirsMeta = metaOf(theirs, name, field);
+      const baseMeta = metaOf(base, name, field);
+      if (oursMeta === theirsMeta) continue;
+      if (oursMeta === baseMeta && theirsMeta === baseMeta) continue;
+      const oursPresent = oursMeta !== baseMeta;
+      const theirsPresent = theirsMeta !== baseMeta;
+      if (!oursPresent && !theirsPresent) continue;
+      let defaultPick: SyncPick | null = null;
+      if (oursPresent && !theirsPresent) defaultPick = 'ours';
+      else if (!oursPresent && theirsPresent) defaultPick = 'theirs';
+      items.push({
+        id: itemId(machineKey, 'node-meta', `${name}/${field}`),
+        kind: 'node-meta',
+        machineKey,
+        sourceFile,
+        oursPresent,
+        theirsPresent,
+        labelOurs: oursPresent ? `${field} ${name}=${oursMeta ?? '∅'}` : null,
+        labelTheirs: theirsPresent ? `${field} ${name}=${theirsMeta ?? '∅'}` : null,
+        defaultPick,
+        oursStateName: name,
+        theirsStateName: name,
+        metaField: field,
+        oursNodeMeta: oursMeta,
+        theirsNodeMeta: theirsMeta,
+      });
     }
   }
 
@@ -255,14 +298,14 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
       const [tsig, tpayload] = theirsSamePair;
       consumed.add(sig);
       consumed.add(tsig);
-      const onlyGuard =
+      const onlyCondition =
         payload.from === tpayload.from &&
         payload.event === tpayload.event &&
         payload.to === tpayload.to &&
-        (payload.guard ?? '') !== (tpayload.guard ?? '');
+        (payload.condition ?? '') !== (tpayload.condition ?? '');
       items.push({
-        id: itemId(machineKey, onlyGuard ? 'guard' : 'transition', pairKey(payload)),
-        kind: onlyGuard ? 'guard' : 'transition',
+        id: itemId(machineKey, onlyCondition ? 'condition' : 'transition', pairKey(payload)),
+        kind: onlyCondition ? 'condition' : 'transition',
         machineKey,
         sourceFile,
         oursPresent: true,
@@ -393,7 +436,9 @@ function addTransition(machine: StudioMachineIR, payload: SyncTransitionPayload)
     fromUid,
     event: payload.event,
     toUid,
-    ...(payload.guard !== undefined && payload.guard !== '' ? { guard: payload.guard } : {}),
+    ...(payload.condition !== undefined && payload.condition !== ''
+      ? { condition: payload.condition }
+      : {}),
   };
   machine.transitions = [...machine.transitions, edge];
 }
@@ -421,7 +466,7 @@ function isRemovalLabel(label: string | null): boolean {
 }
 
 function clashBoth(item: SyncItem): boolean {
-  if (item.kind === 'nest' || item.kind === 'gateway') {
+  if (item.kind === 'nest' || item.kind === 'kind' || item.kind === 'node-meta') {
     return item.oursPresent && item.theirsPresent;
   }
   return (
@@ -465,17 +510,17 @@ export function applySyncPicks(
         continue;
       }
       if (pick === 'theirs') {
-        if (item.theirsNest) state.subMachineKey = item.theirsNest;
-        else delete state.subMachineKey;
+        if (item.theirsNest) state.nestKey = item.theirsNest;
+        else delete state.nestKey;
       } else if (pick === 'ours') {
-        if (item.oursNest) state.subMachineKey = item.oursNest;
-        else delete state.subMachineKey;
+        if (item.oursNest) state.nestKey = item.oursNest;
+        else delete state.nestKey;
       }
       applied.push(item.id);
       continue;
     }
 
-    if (item.kind === 'gateway') {
+    if (item.kind === 'kind') {
       const name = item.oursStateName ?? item.theirsStateName;
       if (name === undefined) continue;
       const state = machine.states.find((s) => s.name === name);
@@ -483,13 +528,31 @@ export function applySyncPicks(
         applied.push(item.id);
         continue;
       }
-      if (pick === 'theirs') {
-        if (item.theirsGateway) state.isGateway = true;
-        else delete state.isGateway;
-      } else if (pick === 'ours') {
-        if (item.oursGateway) state.isGateway = true;
-        else delete state.isGateway;
+      const writeKind = (next: string | null | undefined): void => {
+        if (next) state.nodeKind = next;
+        else delete state.nodeKind;
+      };
+      if (pick === 'theirs') writeKind(item.theirsNodeKind);
+      else if (pick === 'ours') writeKind(item.oursNodeKind);
+      applied.push(item.id);
+      continue;
+    }
+
+    if (item.kind === 'node-meta') {
+      const name = item.oursStateName ?? item.theirsStateName;
+      const field = item.metaField;
+      if (name === undefined || field === undefined) continue;
+      const state = machine.states.find((s) => s.name === name);
+      if (!state) {
+        applied.push(item.id);
+        continue;
       }
+      const writeMeta = (next: string | null | undefined): void => {
+        if (next) state[field] = next;
+        else delete state[field];
+      };
+      if (pick === 'theirs') writeMeta(item.theirsNodeMeta);
+      else if (pick === 'ours') writeMeta(item.oursNodeMeta);
       applied.push(item.id);
       continue;
     }
@@ -519,7 +582,7 @@ export function applySyncPicks(
       continue;
     }
 
-    if (item.kind === 'transition' || item.kind === 'guard') {
+    if (item.kind === 'transition' || item.kind === 'condition') {
       if (pick === 'ours') {
         /* canvas already has ours; drop theirs-only additions */
         if (item.theirsTransition && !item.oursTransition && !isRemovalLabel(item.labelTheirs)) {

@@ -25,13 +25,10 @@ const ORIGINAL_FEATURE = `# language: zh-CN
     报销单 MUST 按状态流转表流转。
 
     # 保留这段业务注释
+    @state
     场景大纲: 报销主流程
-      假如 当前处于 <初始状态> 且满足 <守卫>
-      当 触发 <事件>
-      那么 进入 <目标状态>
-
       例子:
-        | 初始状态 | 事件 | 守卫 | 目标状态 |
+        | 当前 | 触发 | 条件 | 目标 |
         | 草稿 | 提交 |  | 待审批 |
         | 待审批 | 批准 | 金额<=5000 | 已通过 |
         | 待审批 | 驳回 |  | 已驳回 |
@@ -58,13 +55,10 @@ const DRIFTED_FEATURE = `# language: zh-CN
     报销单 MUST 按状态流转表流转。
 
     # 保留这段业务注释
+    @state
     场景大纲: 报销主流程
-      假如 当前处于 <初始状态> 且满足 <守卫>
-      当 触发 <事件>
-      那么 进入 <目标状态>
-
       例子:
-        | 初始状态 | 事件 | 守卫 | 目标状态 |
+        | 当前 | 触发 | 条件 | 目标 |
         | 草稿 | 提交 |  | 待审批 |
         | 待审批 | 批准 | 金额<=5000 | 已通过 |
         | 待审批 | 驳回 |  | 已驳回 |
@@ -84,7 +78,7 @@ describe('studio/featureSync (r133)', () => {
 
     // Modify draft: rename "待审批" -> "主管审核" and tighten guard
     draft.current!.states[1]!.name = '主管审核';
-    draft.current!.transitions[1]!.guard = '金额<=3000';
+    draft.current!.transitions[1]!.condition = '金额<=3000';
 
     // Apply onto DRIFTED_FEATURE (which inserted an extra rule above!)
     const rendered = renderUpdatedFeatureSource(DRIFTED_FEATURE, draft);
@@ -121,7 +115,7 @@ describe('studio/featureSync (r133)', () => {
       scenarioName: '退款主流程',
       states: [{ name: '申请中', initial: true }, { name: '已退款' }, { name: '已拒绝' }],
       transitions: [
-        { from: '申请中', event: '批准', guard: '审核通过', to: '已退款' },
+        { from: '申请中', event: '批准', condition: '审核通过', to: '已退款' },
         { from: '申请中', event: '拒绝', to: '已拒绝' },
       ],
     });

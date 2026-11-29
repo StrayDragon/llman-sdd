@@ -649,7 +649,7 @@ export function SearchPaletteModal() {
             autoFocus
             value={searchQuery}
             onValueChange={setSearchQuery}
-            placeholder="搜索规格、规则正文、守卫、评论或工作台命令..."
+            placeholder="搜索规格、规则正文、条件、评论或工作台命令..."
             className="w-full px-4 py-3 text-sm border-b outline-none"
             style={{ borderColor: 'var(--border)' }}
           />

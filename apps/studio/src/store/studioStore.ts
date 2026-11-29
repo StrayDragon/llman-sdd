@@ -297,7 +297,7 @@ export interface StudioStoreState {
     fromUid: string,
     toUid: string,
     event?: string,
-    guard?: string,
+    condition?: string,
   ) => void;
   spawnStateAt: (
     machineKey: string,
@@ -305,17 +305,41 @@ export interface StudioStoreState {
     pos: NodePosition,
     opts?: {
       initial?: boolean;
-      isGateway?: boolean;
+      nodeKind?: string;
       connectFromUid?: string;
       event?: string;
-      guard?: string;
+      condition?: string;
     },
   ) => string | null;
   insertStateOnEdge: (machineKey: string, edgeUid: string, pos: NodePosition) => void;
   reverseEdge: (machineKey: string, edgeUid: string) => void;
   setInitialState: (machineKey: string, stateUid: string) => void;
   renameState: (machineKey: string, stateUid: string, nextName: string) => void;
-  editEdge: (machineKey: string, edgeUid: string, event: string, guard?: string) => void;
+  editEdge: (machineKey: string, edgeUid: string, event: string, condition?: string) => void;
+  updateStateMeta: (
+    machineKey: string,
+    stateUid: string,
+    patch: {
+      nodeKind?: string;
+      nestKey?: string;
+      summary?: string;
+      bind?: string;
+      done?: string;
+      actor?: string;
+    },
+  ) => void;
+  updateEdgeMeta: (
+    machineKey: string,
+    edgeUid: string,
+    patch: {
+      event?: string;
+      condition?: string;
+      action?: string;
+      actor?: string;
+      edgeKind?: string;
+      meta?: string;
+    },
+  ) => void;
   deleteEdge: (machineKey: string, edgeUid: string) => void;
   deleteState: (machineKey: string, stateUid: string) => void;
   toggleGateway: (machineKey: string, stateUid: string) => void;
@@ -1464,7 +1488,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       }
     },
 
-    connectStates: (machineKey, fromUid, toUid, event = '流转', guard) => {
+    connectStates: (machineKey, fromUid, toUid, event = '流转', condition) => {
       get().mutateMachine(machineKey, `连线 ${event}`, (ir) => {
         const uid = nextEdgeUid(ir);
         ir.transitions.push({
@@ -1472,7 +1496,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           fromUid,
           toUid,
           event: event.trim() || '流转',
-          ...(guard?.trim() ? { guard: guard.trim() } : {}),
+          ...(condition?.trim() ? { condition: condition.trim() } : {}),
         });
       });
     },
@@ -1486,7 +1510,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         ir.states.push({
           uid: newUid,
           name: name.trim() || '新状态',
-          ...(opts?.isGateway ? { isGateway: true } : {}),
+          ...(opts?.nodeKind?.trim() ? { nodeKind: opts.nodeKind.trim() } : {}),
         });
         if (opts?.initial) {
           ir.initialStateUid = newUid;
@@ -1497,7 +1521,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
             fromUid: opts.connectFromUid,
             toUid: newUid,
             event: opts.event?.trim() || '流转',
-            ...(opts.guard?.trim() ? { guard: opts.guard.trim() } : {}),
+            ...(opts.condition?.trim() ? { condition: opts.condition.trim() } : {}),
           });
         }
       });
@@ -1523,7 +1547,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
             fromUid: orig.fromUid,
             toUid: newUid,
             event: orig.event,
-            ...(orig.guard ? { guard: orig.guard } : {}),
+            ...(orig.condition ? { condition: orig.condition } : {}),
           },
           {
             uid: `e${String(Number(nextEdgeUid(ir).slice(1)) + 1)}`,
@@ -1561,15 +1585,54 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       });
     },
 
-    editEdge: (machineKey, edgeUid, event, guard) => {
+    editEdge: (machineKey, edgeUid, event, condition) => {
       const trimmedEvent = event.trim() || '流转';
-      const trimmedGuard = guard?.trim() ?? '';
+      const trimmedCondition = condition?.trim() ?? '';
       get().mutateMachine(machineKey, `修改转移「${trimmedEvent}」`, (ir) => {
         const edge = ir.transitions.find((t) => t.uid === edgeUid);
         if (!edge) return;
         edge.event = trimmedEvent;
-        if (trimmedGuard) edge.guard = trimmedGuard;
-        else delete edge.guard;
+        if (trimmedCondition) edge.condition = trimmedCondition;
+        else delete edge.condition;
+      });
+    },
+
+    updateStateMeta: (machineKey, stateUid, patch) => {
+      get().mutateMachine(machineKey, '更新节点属性', (ir) => {
+        const st = ir.states.find((x) => x.uid === stateUid);
+        if (!st) return;
+        const setOpt = (key: 'nodeKind' | 'nestKey' | 'summary' | 'bind' | 'done' | 'actor') => {
+          const v = patch[key];
+          if (v === undefined) delete st[key];
+          else if (typeof v === 'string' && v.trim() === '') delete st[key];
+          else if (typeof v === 'string') st[key] = v.trim();
+        };
+        if ('nodeKind' in patch) setOpt('nodeKind');
+        if ('nestKey' in patch) setOpt('nestKey');
+        if ('summary' in patch) setOpt('summary');
+        if ('bind' in patch) setOpt('bind');
+        if ('done' in patch) setOpt('done');
+        if ('actor' in patch) setOpt('actor');
+      });
+    },
+
+    updateEdgeMeta: (machineKey, edgeUid, patch) => {
+      get().mutateMachine(machineKey, '更新转移属性', (ir) => {
+        const edge = ir.transitions.find((t) => t.uid === edgeUid);
+        if (!edge) return;
+        const setOpt = (key: 'event' | 'condition' | 'action' | 'actor' | 'edgeKind' | 'meta') => {
+          const v = patch[key];
+          if (v === undefined) delete edge[key];
+          else if (typeof v === 'string' && v.trim() === '') delete edge[key];
+          else if (typeof v === 'string')
+            edge[key] = key === 'event' ? v.trim() || '流转' : v.trim();
+        };
+        if ('event' in patch) setOpt('event');
+        if ('condition' in patch) setOpt('condition');
+        if ('action' in patch) setOpt('action');
+        if ('actor' in patch) setOpt('actor');
+        if ('edgeKind' in patch) setOpt('edgeKind');
+        if ('meta' in patch) setOpt('meta');
       });
     },
 
@@ -1591,7 +1654,9 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     toggleGateway: (machineKey, stateUid) => {
       get().mutateMachine(machineKey, '切换条件判断节点形态', (ir) => {
         const st = ir.states.find((x) => x.uid === stateUid);
-        if (st) st.isGateway = !st.isGateway;
+        if (!st) return;
+        if (st.nodeKind === '判断') delete st.nodeKind;
+        else st.nodeKind = '判断';
       });
     },
 
@@ -1691,7 +1756,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       if (!sess) return;
       const res = sess.send(eventName);
       if (!res.transitioned) {
-        get().showToast(`事件「${eventName}」未满足守卫条件，请先开启底部守卫开关`);
+        get().showToast(`事件「${eventName}」未满足条件，请先开启底部条件开关`);
         return;
       }
       set({ simActiveUid: sess.currentStateUid(), simTrace: sess.getTrace() });

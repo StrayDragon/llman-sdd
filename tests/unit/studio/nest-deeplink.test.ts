@@ -25,7 +25,7 @@ import {
 function ir(
   key: string,
   states: Array<{ uid: string; name: string; sub?: string }>,
-  transitions: Array<{ uid: string; from: string; event: string; to: string; guard?: string }>,
+  transitions: Array<{ uid: string; from: string; event: string; to: string; condition?: string }>,
 ): StudioMachineIR {
   return {
     machineKey: key,
@@ -34,18 +34,18 @@ function ir(
     ruleTitle: key,
     scenarioName: 'main',
     initialStateUid: states[0]?.uid ?? null,
-    columns: { from: 'from', event: 'event', to: 'to' },
+    columns: { source: '当前', label: '触发', target: '目标' },
     states: states.map((s) => ({
       uid: s.uid,
       name: s.name,
-      ...(s.sub ? { subMachineKey: s.sub } : {}),
+      ...(s.sub ? { nestKey: s.sub } : {}),
     })),
     transitions: transitions.map((t) => ({
       uid: t.uid,
       fromUid: t.from,
       event: t.event,
       toUid: t.to,
-      ...(t.guard ? { guard: t.guard } : {}),
+      ...(t.condition ? { condition: t.condition } : {}),
     })),
   };
 }
@@ -93,7 +93,7 @@ describe('nest subtree and parent context', () => {
       ],
       [
         { uid: 'ae1', from: 'a0', event: 'enter', to: 'ah' },
-        { uid: 'ae2', from: 'ah', event: 'leave', to: 'a1', guard: 'ok' },
+        { uid: 'ae2', from: 'ah', event: 'leave', to: 'a1', condition: 'ok' },
       ],
     );
     const hostB = ir(

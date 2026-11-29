@@ -55,23 +55,35 @@ export function studioStateRelPath(stateId: string): string {
 const stateNodeSchema = z.object({
   uid: z.string().min(1),
   name: z.string(),
-  isGateway: z.boolean().optional(),
-  subMachineKey: z.string().min(1).optional(),
+  nodeKind: z.string().optional(),
+  nestKey: z.string().min(1).optional(),
+  summary: z.string().optional(),
+  bind: z.string().optional(),
+  done: z.string().optional(),
+  actor: z.string().optional(),
 });
 
 const transitionEdgeSchema = z.object({
   uid: z.string().min(1),
   fromUid: z.string().min(1),
   event: z.string(),
-  guard: z.string().optional(),
+  condition: z.string().optional(),
+  action: z.string().optional(),
+  actor: z.string().optional(),
+  edgeKind: z.string().optional(),
+  meta: z.string().optional(),
   toUid: z.string().min(1),
 });
 
 const columnsSchema = z.object({
-  from: z.string().min(1),
-  event: z.string().min(1),
-  to: z.string().min(1),
-  guard: z.string().optional(),
+  source: z.string().min(1),
+  label: z.string().min(1),
+  target: z.string().min(1),
+  condition: z.string().optional(),
+  action: z.string().optional(),
+  actor: z.string().optional(),
+  edgeKind: z.string().optional(),
+  meta: z.string().optional(),
 });
 
 const machineIrSchema = z.object({
@@ -123,38 +135,48 @@ const commentSchema = z.object({
 });
 
 const revisionOpSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('add_state'), name: z.string() }),
-  z.object({ op: z.literal('remove_state'), stateName: z.string() }),
-  z.object({ op: z.literal('rename_state'), from: z.string(), to: z.string() }),
-  z.object({
-    op: z.literal('add_transition'),
-    from: z.string(),
-    event: z.string(),
-    guard: z.string().optional(),
-    to: z.string(),
-  }),
-  z.object({
-    op: z.literal('remove_transition'),
-    from: z.string(),
-    event: z.string(),
-    guard: z.string().optional(),
-    to: z.string(),
-  }),
-  z.object({
-    op: z.literal('update_transition'),
-    match: z.object({
+  z.object({ op: z.literal('add_state'), name: z.string() }).strict(),
+  z.object({ op: z.literal('remove_state'), stateName: z.string() }).strict(),
+  z.object({ op: z.literal('rename_state'), from: z.string(), to: z.string() }).strict(),
+  z
+    .object({
+      op: z.literal('add_transition'),
       from: z.string(),
       event: z.string(),
-      guard: z.string().optional(),
+      condition: z.string().optional(),
       to: z.string(),
-    }),
-    next: z.object({
-      from: z.string().optional(),
-      event: z.string().optional(),
-      guard: z.string().optional(),
-      to: z.string().optional(),
-    }),
-  }),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('remove_transition'),
+      from: z.string(),
+      event: z.string(),
+      condition: z.string().optional(),
+      to: z.string(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('update_transition'),
+      match: z
+        .object({
+          from: z.string(),
+          event: z.string(),
+          condition: z.string().optional(),
+          to: z.string(),
+        })
+        .strict(),
+      next: z
+        .object({
+          from: z.string().optional(),
+          event: z.string().optional(),
+          condition: z.string().optional(),
+          to: z.string().optional(),
+        })
+        .strict(),
+    })
+    .strict(),
 ]);
 
 const revisionProposalSchema = z.object({

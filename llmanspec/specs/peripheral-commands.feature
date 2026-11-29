@@ -259,7 +259,7 @@
       而且 退出码为 0
   @req:r90
   规则: 绑定计量字段与术语口径
-    `list --specs` 与 `show <spec> --json` 的 morphology 计量字段 MUST 以 requirement 系命名:`requirementBoundCount`(有至少一个 runnable 嵌套场景的规则数)与 `requirementUnboundCount`(无 runnable 嵌套场景的规则数);「未绑定」全局唯一定义为无 runnable 嵌套场景(0 场景或嵌套场景全部带 @skip/@experimental),与 review unbound 信号、validate 聚合 INFO、spec unbound 检索 MUST 同口径;历史字段名 ruleEnforcedCount/rulePendingCount MUST 不再产出(human 形态词汇随之人读口径收敛)。
+    `list --specs` 与 `show <spec> --json` 的 morphology 计量字段 MUST 以 requirement 系命名:`requirementBoundCount`(有至少一个 runnable 嵌套场景的规则数)与 `requirementUnboundCount`(无 runnable 嵌套场景的规则数);「未绑定」全局唯一定义见 spec-parsing r9 的 ruleHasRunnableScenario(含 0 步骤但带数据行的图方言 例子: 也算绑定),与 review unbound 信号、validate 聚合 INFO、spec unbound 检索 MUST 同口径;历史字段名 ruleEnforcedCount/rulePendingCount MUST 不再产出(human 形态词汇随之人读口径收敛)。
 
     场景: morphology 计量字段命名对账
       假如 工作目录是仓库根
@@ -304,10 +304,10 @@
 
   @req:r105
   规则: spec transitions 只读内省输出契约
-    llman-sdd spec transitions MUST 为零参数只读子命令:输出状态流转校验的判定细节,内容 MUST 含特征词列别名族(from/初始状态、event/事件、to/目标状态)、无 tag 时的嗅探判据(三族至少两族)、@transitions/@no-transitions 双向覆盖语义与 1-4 道门禁清单，以及 @flow/@states 的列族、标签与门禁说明;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。
+    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
 
     场景: spec-transitions-introspection
       假如 一个可用的工作区
       当 运行 spec transitions
-      那么 退出码为 0 且输出含特征词别名族、@transitions 与 @no-transitions 及四道门禁标识
-      而且 输出含 @flow 与 @states
+      那么 退出码为 0 且输出含 当前 触发 目标、@flow @state @nodes @decision_table 及四道门禁标识
+      而且 输出不含 @transitions 与 @states 与 @ignore 与 from 与 初始状态

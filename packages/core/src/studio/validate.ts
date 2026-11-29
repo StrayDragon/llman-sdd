@@ -40,7 +40,7 @@ export const STUDIO_LINTER_RULES: readonly StudioLinterRuleMeta[] = [
     code: 'E2',
     severity: 'error',
     name: 'Determinism conflict',
-    description: 'Duplicate (fromUid, event, guard) transition on the same source state',
+    description: 'Duplicate (fromUid, event, condition) transition on the same source state',
   },
   {
     code: 'E3',
@@ -57,8 +57,8 @@ export const STUDIO_LINTER_RULES: readonly StudioLinterRuleMeta[] = [
   {
     code: 'W1',
     severity: 'warning',
-    name: 'Unguarded fallback missing',
-    description: 'State with a single guarded outgoing edge has no fallback branch',
+    name: 'Condition fallback missing',
+    description: 'State with a single conditioned outgoing edge has no fallback branch',
   },
   {
     code: 'W2',
@@ -86,8 +86,8 @@ export const FLOWCHART_LINTER_RULES: readonly StudioLinterRuleMeta[] = [
   {
     code: 'F3',
     severity: 'warning',
-    name: 'Gateway branch completeness',
-    description: 'Condition gateway step should have at least 2 outgoing branches',
+    name: 'Judgment branch completeness',
+    description: 'Judgment step should have at least 2 outgoing branches',
   },
   {
     code: 'F4',
@@ -148,7 +148,7 @@ function validateFlowchartGraph(machine: StudioMachineIR): MachineDiagnostic[] {
 
   // F3 & F4: Gateway branching and placeholder names
   for (const s of machine.states) {
-    if (s.isGateway) {
+    if (s.nodeKind === '判断') {
       const outs = validEdges.filter((e) => e.fromUid === s.uid);
       if (outs.length < 2) {
         diagnostics.push({
@@ -156,7 +156,7 @@ function validateFlowchartGraph(machine: StudioMachineIR): MachineDiagnostic[] {
           severity: 'warning',
           targetKind: 'state',
           targetId: s.uid,
-          message: `F3 gateway: condition \`${s.name}\` has ${String(outs.length)} outgoing branch(es); expected >= 2`,
+          message: `F3 judgment: step \`${s.name}\` has ${String(outs.length)} outgoing branch(es); expected >= 2`,
         });
       }
     }
@@ -238,10 +238,10 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
   // --- E2: Determinism conflict ---
   const seenEdges = new Map<string, string>();
   for (const e of machine.transitions) {
-    const key = `${e.fromUid}\0${e.event.trim()}\0${(e.guard ?? '').trim()}`;
+    const key = `${e.fromUid}\0${e.event.trim()}\0${(e.condition ?? '').trim()}`;
     const firstUid = seenEdges.get(key);
     if (firstUid !== undefined) {
-      const guardPart = e.guard ? ` [${e.guard}]` : '';
+      const conditionPart = e.condition ? ` [${e.condition}]` : '';
       diagnostics.push({
         code: 'E2',
         severity: 'error',
@@ -249,7 +249,7 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
         targetId: e.uid,
         relatedIds: [firstUid, e.uid],
         fixable: 'delete-edge',
-        message: `E2 determinism: state \`${nameOf(e.fromUid)}\` has duplicate transition on \`${e.event}\`${guardPart}`,
+        message: `E2 determinism: state \`${nameOf(e.fromUid)}\` has duplicate transition on \`${e.event}\`${conditionPart}`,
       });
     } else {
       seenEdges.set(key, e.uid);
@@ -335,17 +335,19 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
   // --- Extensible Warning Rules (W1, W2) ---
   for (const s of machine.states) {
     const outs = validEdges.filter((e) => e.fromUid === s.uid);
-    const guarded = outs.filter((e) => e.guard !== undefined && e.guard.trim() !== '');
-    const unguarded = outs.filter((e) => e.guard === undefined || e.guard.trim() === '');
-    if (guarded.length === 1 && unguarded.length === 0) {
-      const onlyEdge = guarded[0];
+    const conditioned = outs.filter((e) => e.condition !== undefined && e.condition.trim() !== '');
+    const unconditioned = outs.filter(
+      (e) => e.condition === undefined || e.condition.trim() === '',
+    );
+    if (conditioned.length === 1 && unconditioned.length === 0) {
+      const onlyEdge = conditioned[0];
       if (onlyEdge) {
         diagnostics.push({
           code: 'W1',
           severity: 'warning',
           targetKind: 'edge',
           targetId: onlyEdge.uid,
-          message: `W1 guard coverage: state \`${s.name}\` only has guarded branch [${onlyEdge.guard ?? ''}] without a fallback`,
+          message: `W1 condition coverage: state \`${s.name}\` only has conditioned branch [${onlyEdge.condition ?? ''}] without a fallback`,
         });
       }
     }

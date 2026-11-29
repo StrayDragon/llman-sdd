@@ -53,7 +53,7 @@ import {
 import { bdd } from '../runner.ts';
 
 // --- r128 ---
-bdd.given('一个含中英文状态流转表的 spec 条目集合', (ctx) => {
+bdd.given('一个含 zh-Hans 列族状态流转表的 spec 条目集合', (ctx) => {
   const zhSrc = `# language: zh-CN
 # purpose: 中文状态机示例
 功能: zh-order
@@ -62,12 +62,10 @@ bdd.given('一个含中英文状态流转表的 spec 条目集合', (ctx) => {
   规则: 中文订单流转
     系统 MUST 校验流转。
 
+    @state
     场景大纲: 订单主流程
-      假如 当前处于 <初始状态>
-      当 触发 <事件>
-      那么 进入 <目标状态>
       例子:
-        | 初始状态 | 事件 | 目标状态 |
+        | 当前 | 触发 | 目标 |
         | 待支付 | 支付 | 已支付 |
 `;
   const enSrc = `# language: en
@@ -78,12 +76,10 @@ Feature: en-job
   Rule: Job transition
     System MUST validate transitions.
 
+    @state
     Scenario Outline: job flow
-      Given state is <from>
-      When <event>
-      Then state is <to>
       Examples:
-        | from | event | to |
+        | 当前 | 触发 | 目标 |
         | queued | start | done |
 `;
   const entries: SpecEntry[] = [
@@ -121,10 +117,10 @@ bdd.thenStep('提取结果保留原列族与稳定 uid 且新建草稿基线为�
   };
   if (extracted.length !== 2)
     throw new Error(`expected 2 machines, got ${String(extracted.length)}`);
-  if (extracted[0]?.machine.columns.from !== '初始状态') {
+  if (extracted[0]?.machine.columns.source !== '当前') {
     throw new Error('zh column family not preserved');
   }
-  if (extracted[1]?.machine.columns.from !== 'from') {
+  if (extracted[1]?.machine.columns.source !== '当前') {
     throw new Error('en column family not preserved');
   }
   if (extracted[0]?.machine.states[0]?.uid !== 's1') throw new Error('missing stable state uid');
@@ -142,7 +138,7 @@ bdd.given('一张同时包含重复冲突边、孤岛状态与占位命名的状
     ruleTitle: 'Linter full scan',
     scenarioName: 'full',
     initialStateUid: 's1',
-    columns: { from: '初始状态', event: '事件', to: '目标状态' },
+    columns: { source: '当前', label: '触发', target: '目标' },
     states: [
       { uid: 's1', name: '草稿' },
       { uid: 's2', name: '已通过' },
@@ -174,12 +170,12 @@ bdd.thenStep('同时返回 E2 冲突、E3 孤岛与 W2 警告且各自附带精�
 });
 
 // --- r130 ---
-bdd.given('一份基于基线重命名状态并修改守卫的草稿', (ctx) => {
+bdd.given('一份基于基线重命名状态并修改条件的草稿', (ctx) => {
   const demo = buildDemoReimbursementDraft();
   const base = cloneMachineIR(demo.current!);
   const current = cloneMachineIR(demo.current!);
   current.states[1]!.name = '主管审批';
-  current.transitions[1]!.guard = '金额<=3000';
+  current.transitions[1]!.condition = '金额<=3000';
   const draft: MachineDraft = {
     mode: 'modify',
     baseline: base,
@@ -196,7 +192,7 @@ bdd.when('计算语义 Diff 与格式化摘要', (ctx) => {
   ctx.fixtures['r130Result'] = { diff, summary };
 });
 
-bdd.thenStep('仅报告状态改名与守卫修改且无多余边删增', (ctx) => {
+bdd.thenStep('仅报告状态改名与条件修改且无多余边删增', (ctx) => {
   const { diff, summary } = ctx.fixtures['r130Result'] as {
     diff: MachineSemanticDiff;
     summary: string;
@@ -209,9 +205,9 @@ bdd.thenStep('仅报告状态改名与守卫修改且无多余边删增', (ctx) 
   }
   if (
     diff.transitionsModified.length !== 1 ||
-    !diff.transitionsModified[0]?.changedFields.includes('guard')
+    !diff.transitionsModified[0]?.changedFields.includes('condition')
   ) {
-    throw new Error('expected guard modification');
+    throw new Error('expected condition modification');
   }
   if (!summary.includes('~ rename state: 待审批 -> 主管审批')) {
     throw new Error(`unexpected summary:\n${summary}`);
@@ -239,7 +235,7 @@ bdd.given('一份含待审 Agent 修订建议的草稿会话', (ctx) => {
     createdAt: '2026-11-26T12:01:00Z',
     ops: [
       { op: 'rename_state', from: '待审批', to: '财务审核' },
-      { op: 'add_transition', from: '财务审核', event: '特批', guard: 'CFO授权', to: '已通过' },
+      { op: 'add_transition', from: '财务审核', event: '特批', condition: 'CFO授权', to: '已通过' },
     ],
   });
   ctx.fixtures['r131State'] = {
@@ -278,7 +274,7 @@ bdd.thenStep('采纳前人类草稿零改动且采纳后状态改名与新转移
   if (!cur?.states.some((s) => s.uid === 's2' && s.name === '财务审核')) {
     throw new Error('rename_state was not applied atomically');
   }
-  if (!cur.transitions.some((t) => t.event === '特批' && t.guard === 'CFO授权')) {
+  if (!cur.transitions.some((t) => t.event === '特批' && t.condition === 'CFO授权')) {
     throw new Error('add_transition was not applied atomically');
   }
 });
@@ -384,12 +380,10 @@ bdd.given('一份在状态机场景上方插入额外规则的 .feature 源码�
     系统 MUST 校验流转。
 
     # 核心注释不可丢失
+    @state
     场景大纲: 报销主流程
-      假如 当前处于 <初始状态> 且满足 <守卫>
-      当 触发 <事件>
-      那么 进入 <目标状态>
       例子:
-        | 初始状态 | 事件 | 守卫 | 目标状态 |
+        | 当前 | 触发 | 条件 | 目标 |
         | 草稿 | 提交 |  | 待审批 |
         | 待审批 | 批准 | 金额<=5000 | 已通过 |
 `;
@@ -411,12 +405,10 @@ bdd.given('一份在状态机场景上方插入额外规则的 .feature 源码�
     系统 MUST 校验流转。
 
     # 核心注释不可丢失
+    @state
     场景大纲: 报销主流程
-      假如 当前处于 <初始状态> 且满足 <守卫>
-      当 触发 <事件>
-      那么 进入 <目标状态>
       例子:
-        | 初始状态 | 事件 | 守卫 | 目标状态 |
+        | 当前 | 触发 | 条件 | 目标 |
         | 草稿 | 提交 |  | 待审批 |
         | 待审批 | 批准 | 金额<=5000 | 已通过 |
 `;
@@ -488,14 +480,10 @@ bdd.given(
   规则: 订单审批流转
     订单从待审批流转至已通过或已驳回。
 
-    @transitions
+    @state
     场景大纲: 审批主流程
-      假如 当前状态为 <from>
-      当 触发 <event>
-      那么 进入 <to>
-
       例子:
-        | from   | event | to     |
+        | 当前 | 触发 | 目标 |
         | 待审批 | 批准  | 已通过 |
         | 待审批 | 驳回  | 已驳回 |
 `;
@@ -608,7 +596,7 @@ bdd.given(
         specId: 'order',
         fileName: 'llmanspec/specs/order.feature',
         doc: parseCapability(
-          `# language: zh-CN\n# purpose: 订单状态机\n功能: order\n  @req:r10\n  规则: 订单\n    前置依赖 @req:r20。\n    @transitions\n    场景大纲: 流程\n      假如 <from>\n      当 <event>\n      那么 <to>\n      例子:\n        | from | event | to |\n        | 待支付 | 支付 | 已支付 |\n`,
+          `# language: zh-CN\n# purpose: 订单状态机\n功能: order\n  @req:r10\n  规则: 订单\n    前置依赖 @req:r20。\n    @state\n    场景大纲: 流程\n      例子:\n        | 当前 | 触发 | 目标 |\n        | 待支付 | 支付 | 已支付 |\n`,
           'llmanspec/specs/order.feature',
         ),
       },
@@ -616,7 +604,7 @@ bdd.given(
         specId: 'risk',
         fileName: 'llmanspec/specs/risk.feature',
         doc: parseCapability(
-          `# language: zh-CN\n# purpose: 风控决策表\n功能: risk\n  @req:r20\n  规则: 风控\n    判定。\n    场景大纲: 表\n      假如 <c>\n      当 判\n      那么 <r>\n      例子:\n        | c | r |\n        | 高 | 通过 |\n        | 低 | 拦截 |\n`,
+          `# language: zh-CN\n# purpose: 风控决策表\n功能: risk\n  @req:r20\n  规则: 风控\n    判定。\n    @decision_table\n    场景大纲: 表\n      例子:\n        | 级别 | 结果 |\n        | 高 | 通过 |\n        | 低 | 拦截 |\n`,
           'llmanspec/specs/risk.feature',
         ),
       },
@@ -709,7 +697,7 @@ bdd.thenStep('孤立规格产出 W3 警告且 views.json 经临时文件原子�
 
 // ── r158: Studio pure CJK-bigram + BM25 workspace full-text search ──
 
-bdd.given('包含中文规则正文、转移守卫与业务评论的 Studio 工作区文档集', (ctx) => {
+bdd.given('包含中文规则正文、转移条件与业务评论的 Studio 工作区文档集', (ctx) => {
   const src = `# language: zh-CN
 # purpose: 支付幂等锁与超时退回规格
 
@@ -719,14 +707,10 @@ bdd.given('包含中文规则正文、转移守卫与业务评论的 Studio 工�
   规则: 幂等锁超时退回
     当下游 30 秒无响应时 MUST 释放幂等锁并触发超时退回。
 
-    @transitions
+    @state
     场景大纲: 支付流转
-      假如 处于 <from>
-      当 触发 <event>
-      那么 进入 <to>
-
       例子:
-        | from   | event    | guard    | to     |
+        | 当前 | 触发 | 条件 | 目标 |
         | 锁定中 | 超时退回 | 超过30秒 | 已退回 |
 `;
   const doc = parseCapability(src, 'payment-lock.feature');
@@ -813,9 +797,9 @@ bdd.given('一份公共基线状态机、一份画布草稿与一份磁盘重解
     toUid: theirs.states[2]!.uid,
   });
   const clashOurs = cloneMachineIR(baseline);
-  clashOurs.transitions[1] = { ...clashOurs.transitions[1]!, guard: '金额<=1000' };
+  clashOurs.transitions[1] = { ...clashOurs.transitions[1]!, condition: '金额<=1000' };
   const clashTheirs = cloneMachineIR(baseline);
-  clashTheirs.transitions[1] = { ...clashTheirs.transitions[1]!, guard: '金额<=9000' };
+  clashTheirs.transitions[1] = { ...clashTheirs.transitions[1]!, condition: '金额<=9000' };
   ctx.fixtures['r164'] = {
     draft: {
       mode: 'modify' as const,
@@ -925,24 +909,17 @@ const FLOW_HOST = `# language: zh-CN
     宿主 MUST 嵌套。
 
     @flow
-    @transitions
     场景大纲: 主流程
-      假如 当前处于 <from>
-      当 触发 <event>
-      那么 流转至 <to>
       例子:
-        | from | event | to |
+        | 当前步骤 | 分支 | 下一步 |
         | 待审 | go | 完成 |
         | 完成 | back | 待审 |
 
-    @states
-    场景大纲: 状态属性
-      假如 状态 <状态>
-      当 读取属性
-      那么 子机为 <子机>
+    @nodes
+    场景大纲: 节点属性
       例子:
-        | 状态 | 子机 | 网关 |
-        | 待审 | @req:r20 | 是 |
+        | 节点 | 类型 | 引用 |
+        | 待审 | 判断 | @req:r20#审批流 |
 `;
 
 const FLOW_CHILD = `# language: zh-CN
@@ -953,18 +930,15 @@ const FLOW_CHILD = `# language: zh-CN
   规则: 子机
     子机 MUST 流转。
 
-    @transitions
+    @state
     场景大纲: 审批流
-      假如 当前处于 <from>
-      当 触发 <event>
-      那么 流转至 <to>
       例子:
-        | from | event | to |
+        | 当前 | 触发 | 目标 |
         | 草稿 | go | 通过 |
         | 通过 | back | 草稿 |
 `;
 
-bdd.given('一份含 @flow 与 @states 且跨能力引用子机的规格集合', (ctx) => {
+bdd.given('一份含 @flow 与 @nodes 且跨能力引用的规格集合', (ctx) => {
   ctx.fixtures['r168Extract'] = {
     host: FLOW_HOST,
     child: FLOW_CHILD,
@@ -996,8 +970,8 @@ bdd.when('抽取状态机并无改动写回，再改名与增删嵌套后写回�
   const pending = cur.states.find((s) => s.name === '待审')!;
   pending.name = '审核中';
   const done = cur.states.find((s) => s.name === '完成')!;
-  done.subMachineKey = pending.subMachineKey;
-  delete pending.subMachineKey;
+  done.nestKey = pending.nestKey;
+  delete pending.nestKey;
   const mutated = renderUpdatedFeatureSource(host, { ...hostDraft, current: cur });
   const again = extractStudioMachines([
     {
@@ -1014,15 +988,15 @@ bdd.when('抽取状态机并无改动写回，再改名与增删嵌套后写回�
   ctx.fixtures['r168ExtractRes'] = { extracted, unchanged, host, again };
 });
 
-bdd.thenStep('抽出 graphKind 为 flow 且 subMachineKey 与 isGateway 正确', (ctx) => {
+bdd.thenStep('抽出 graphKind 为 flow 且 nestKey 与 nodeKind 正确', (ctx) => {
   const { extracted } = ctx.fixtures['r168ExtractRes'] as {
     extracted: ReturnType<typeof extractStudioMachines>;
   };
   const hostM = extracted.find((e) => e.machine.capability === 'host')!.machine;
   if (hostM.graphKind !== 'flow') throw new Error(`graphKind ${hostM.graphKind}`);
   const pending = hostM.states.find((s) => s.name === '待审');
-  if (pending?.isGateway !== true || pending.subMachineKey !== 'child/r20/审批流') {
-    throw new Error(`bad nest/gateway: ${JSON.stringify(pending)}`);
+  if (pending?.nodeKind !== '判断' || pending.nestKey !== 'child/r20/审批流') {
+    throw new Error(`bad nest/kind: ${JSON.stringify(pending)}`);
   }
 });
 
@@ -1034,15 +1008,15 @@ bdd.thenStep('无改动写回与原文逐字节相同，改名增删后再抽取
   };
   if (unchanged !== host) throw new Error('unchanged writeback mutated bytes');
   const hostM = again.find((e) => e.machine.capability === 'host')!.machine;
-  if (hostM.states.find((s) => s.name === '审核中')?.subMachineKey !== undefined) {
+  if (hostM.states.find((s) => s.name === '审核中')?.nestKey !== undefined) {
     throw new Error('nest should have moved off 审核中');
   }
-  if (hostM.states.find((s) => s.name === '完成')?.subMachineKey !== 'child/r20/审批流') {
+  if (hostM.states.find((s) => s.name === '完成')?.nestKey !== 'child/r20/审批流') {
     throw new Error('nest should sit on 完成');
   }
 });
 
-bdd.given('一份基线含子机链接的状态机及画布与磁盘两侧不同的嵌套目标', (ctx) => {
+bdd.given('一份基线含引用链接的状态机及画布与磁盘两侧不同的嵌套目标', (ctx) => {
   const entries = [
     {
       fileName: 'llmanspec/specs/host.feature',
@@ -1058,9 +1032,9 @@ bdd.given('一份基线含子机链接的状态机及画布与磁盘两侧不同
   const extracted = extractStudioMachines(entries);
   const draft = extracted.find((e) => e.machine.capability === 'host')!.draft;
   const ours = cloneMachineIR(draft.current!);
-  ours.states.find((s) => s.name === '待审')!.subMachineKey = 'other/r1/alt';
+  ours.states.find((s) => s.name === '待审')!.nestKey = 'other/r1/alt';
   const theirs = cloneMachineIR(draft.current!);
-  theirs.states.find((s) => s.name === '待审')!.subMachineKey = 'third/r2/alt';
+  theirs.states.find((s) => s.name === '待审')!.nestKey = 'third/r2/alt';
   ctx.fixtures['r168Sync'] = { draft: { ...draft, current: ours }, theirs };
 });
 
@@ -1087,19 +1061,16 @@ bdd.thenStep('Diff 摘要含嵌套链接变更且 both 返回 blocked', (ctx) =>
   if (blocked.blocked.length === 0) throw new Error('expected nest both to be blocked');
 });
 
-bdd.given('一份子机互相引用成环的规格与一份悬空 @req 子机引用的规格', (ctx) => {
+bdd.given('一份引用互相成环的规格与一份悬空 @req 引用的规格', (ctx) => {
   const cycleChild = FLOW_CHILD.replace(
     '        | 通过 | back | 草稿 |',
     `        | 通过 | back | 草稿 |
 
-    @states
-    场景大纲: 状态属性
-      假如 状态 <状态>
-      当 读取属性
-      那么 子机为 <子机>
+    @nodes
+    场景大纲: 节点属性
       例子:
-        | 状态 | 子机 |
-        | 草稿 | @req:r10 |`,
+        | 节点 | 引用 |
+        | 草稿 | @req:r10#主流程 |`,
   );
   const dangling = FLOW_HOST.replace('@req:r20', '@req:r999');
   ctx.fixtures['r168NestVal'] = { cycleHost: FLOW_HOST, cycleChild, dangling };
@@ -1144,5 +1115,73 @@ bdd.thenStep('成环规格报 N2 ERROR 且消息含环路径，悬空规格报 N
   }
   if (!danglingItems.some((i) => i.message.includes('dangling nested machine'))) {
     throw new Error(`expected N1 dangling, got ${JSON.stringify(danglingItems)}`);
+  }
+});
+
+const META_SRC = `# language: zh-CN
+# purpose: meta
+功能: meta
+
+  @req:r50
+  规则: 元数据列
+    边与节点可选列 MUST 往返。
+
+    @flow
+    场景大纲: 主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 条件 | 动作 | 边类型 | 元信息 |
+        | A | go | B | c1 | act1 | 自动 | m1 |
+
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 人类说明 | 落地锚点 |
+        | A | sum-A | bind-A |
+        | B | sum-B | bind-B |
+`;
+
+bdd.given('一份含条件动作边类型人类说明落地锚点的 @flow 与 @nodes 规格', (ctx) => {
+  ctx.fixtures['r168Meta'] = {
+    src: META_SRC,
+    entry: {
+      fileName: 'llmanspec/specs/meta.feature',
+      specId: 'meta',
+      doc: parseCapability(META_SRC, 'llmanspec/specs/meta.feature'),
+    } satisfies SpecEntry,
+  };
+});
+
+bdd.when('抽取后修改人类说明与条件再写回再抽取', (ctx) => {
+  const { src, entry } = ctx.fixtures['r168Meta'] as { src: string; entry: SpecEntry };
+  const extracted = extractStudioMachines([entry]);
+  const draft = extracted[0]!.draft;
+  const cur = cloneMachineIR(draft.current!);
+  cur.transitions[0]!.condition = 'c-upd';
+  const nodeA = cur.states.find((s) => s.name === 'A');
+  if (nodeA) nodeA.summary = 'sum-upd';
+  const written = renderUpdatedFeatureSource(src, { ...draft, current: cur });
+  const again = extractStudioMachines([
+    {
+      fileName: entry.fileName,
+      specId: entry.specId,
+      doc: parseCapability(written, entry.fileName),
+    },
+  ]);
+  ctx.fixtures['r168MetaRes'] = { written, again };
+});
+
+bdd.thenStep('再抽取后元数据列与修改值一致且无伪步骤', (ctx) => {
+  const { written, again } = ctx.fixtures['r168MetaRes'] as {
+    written: string;
+    again: ReturnType<typeof extractStudioMachines>;
+  };
+  const m = again[0]!.machine;
+  const edge = m.transitions[0];
+  if (edge?.condition !== 'c-upd') throw new Error(`condition not preserved: ${edge?.condition}`);
+  if (!written.includes('c-upd')) {
+    throw new Error('writeback must persist updated 条件 cell');
+  }
+  if (/^\s+(假如|当|那么)\s/m.test(written)) {
+    throw new Error('writeback introduced GWT placeholder steps');
   }
 });

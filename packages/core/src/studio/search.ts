@@ -148,7 +148,7 @@ export function buildWorkspaceSearchDocuments(
           capId: machine.capability,
           machineKey: machine.machineKey,
           title: `${machine.capability} · 状态 · ${st.name}`,
-          body: `${st.name} ${st.isGateway ? '条件判断' : '状态'} ${st.subMachineKey ?? ''} ${machine.graphKind ?? 'machine'} ${machine.ruleTitle}`,
+          body: `${st.name} ${st.nodeKind === '判断' ? '条件判断' : '状态'} ${st.nestKey ?? ''} ${machine.graphKind ?? 'machine'} ${machine.ruleTitle}`,
         });
       }
     }
@@ -178,7 +178,7 @@ export function buildWorkspaceSearchDocuments(
           capId: machine.capability,
           machineKey,
           title: `${machine.capability} · 状态 · ${st.name}`,
-          body: `${st.name} ${st.isGateway ? '条件判断' : '状态'} ${st.subMachineKey ?? ''} ${machine.ruleTitle}`,
+          body: `${st.name} ${st.nodeKind === '判断' ? '条件判断' : '状态'} ${st.nestKey ?? ''} ${machine.ruleTitle}`,
         });
       }
       for (const tr of machine.transitions) {
@@ -191,7 +191,7 @@ export function buildWorkspaceSearchDocuments(
           capId: machine.capability,
           machineKey,
           title: `${machine.capability} · 转移 · ${fromName} → ${toName}`,
-          body: `${tr.event} ${tr.guard ? `[${tr.guard}]` : ''} ${fromName} ${toName}`,
+          body: `${tr.event} ${tr.condition ? `[${tr.condition}]` : ''} ${fromName} ${toName}`,
         });
       }
       const tl = stateDoc.timelines[machineKey];

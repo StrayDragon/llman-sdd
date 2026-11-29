@@ -155,7 +155,7 @@ export interface ForestNode {
   ruleCount: number;
   scenarioCount: number;
   decisionTableCount: number;
-  /** Longest subMachineKey chain among this capability's machines (0 if none). Optional so P4 UI can omit until P5. */
+  /** Longest nestKey chain among this capability's machines (0 if none). Optional so P4 UI can omit until P5. */
   maxNestingDepth?: number;
   /** Distinct nested machines referenced from this capability's states. Optional so P4 UI can omit until P5. */
   nestedMachineCount?: number;
@@ -298,7 +298,7 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       if (cached !== undefined) return cached;
       const node = byKey.get(key);
       const children = (node?.states ?? [])
-        .map((s) => s.subMachineKey)
+        .map((s) => s.nestKey)
         .filter((k): k is string => k !== undefined && k !== '');
       if (children.length === 0) {
         depthMemo.set(key, 0);
@@ -315,7 +315,7 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
     for (const m of capMachineList) {
       maxNestingDepth = Math.max(maxNestingDepth, nestDepth(m.machineKey, new Set()));
       for (const s of m.states) {
-        if (s.subMachineKey) nestedKeys.add(s.subMachineKey);
+        if (s.nestKey) nestedKeys.add(s.nestKey);
       }
     }
     const nestedMachineCount = nestedKeys.size;

@@ -1,5 +1,5 @@
 /**
- * Spec-level @flow F3/F4 warnings and nested-machine gates N1–N5 (validation r169).
+ * Spec-level @flow F3/F4 warnings and nested-machine gates N1–N6 (validation r169).
  * Pure — no I/O. Lives in validation so it does not import studio (r72).
  */
 import type { RuleIR, ScenarioIR } from '../spec/ir.ts';
@@ -8,21 +8,19 @@ import { buildReqRegistry } from '../spec/reqRegistry.ts';
 import type { SpecEntry, ValidationItem } from './validate.ts';
 import {
   extractTransitions,
-  FORCE_FLOW_TAG,
-  isGatewayCell,
-  isTransitionOutline,
-  parseSubmachineRef,
-  resolveStateColumns,
-  resolveTransitionDecision,
-  STATES_TAG,
+  FLOW_TAG,
+  STATE_TAG,
+  isJudgmentKind,
+  namedExitsInGraph,
+  NODES_TAG,
+  parseNestRef,
+  resolveGraphScope,
+  resolveNodesColumns,
+  type TransitionEdge,
 } from './xstateTransitions.ts';
 
 function nestAnchor(cap: string, reqId: string): string {
   return `${cap}/transitions/${reqId}`;
-}
-
-function machineKeyOf(cap: string, reqId: string, scenarioName: string): string {
-  return `${cap}/${reqId || 'new'}/${scenarioName}`;
 }
 
 export function parseMachineKeyParts(
@@ -45,15 +43,16 @@ interface CatalogMachine {
   ruleTitle: string;
   graphKind: 'machine' | 'flow';
   states: Set<string>;
-  gateways: Set<string>;
+  judgments: Set<string>;
   outs: Map<string, number>;
+  outgoingLabels: Map<string, Set<string>>;
+  namedExits: Set<string>;
+  transitions: TransitionEdge[];
 }
 
-function isTransitionScenario(sc: ScenarioIR): boolean {
-  const decision = resolveTransitionDecision(sc);
-  if (decision === 'skip' || decision === 'conflict') return false;
-  if (decision === 'sniff' && !isTransitionOutline(sc)) return false;
-  return true;
+function isEdgeScenario(sc: ScenarioIR): boolean {
+  const scope = resolveGraphScope(sc);
+  return scope === FLOW_TAG || scope === STATE_TAG;
 }
 
 function catalogMachines(entries: readonly SpecEntry[]): CatalogMachine[] {
@@ -62,16 +61,20 @@ function catalogMachines(entries: readonly SpecEntry[]): CatalogMachine[] {
     const cap = specIdOf(entry);
     for (const rule of entry.doc.rules) {
       for (const sc of rule.scenarios) {
-        if (!isTransitionScenario(sc)) continue;
+        if (!isEdgeScenario(sc)) continue;
         const transitions = extractTransitions(sc);
         const states = new Set<string>();
         const outs = new Map<string, number>();
+        const outgoingLabels = new Map<string, Set<string>>();
         for (const t of transitions) {
           const from = t.from.trim();
           const to = t.to.trim();
           if (from !== '') states.add(from);
           if (to !== '') states.add(to);
           outs.set(from, (outs.get(from) ?? 0) + 1);
+          const labels = outgoingLabels.get(from) ?? new Set<string>();
+          labels.add(t.event.trim());
+          outgoingLabels.set(from, labels);
         }
         catalog.push({
           machineKey: machineKeyOf(cap, rule.reqId, sc.name),
@@ -79,15 +82,22 @@ function catalogMachines(entries: readonly SpecEntry[]): CatalogMachine[] {
           reqId: rule.reqId,
           scenarioName: sc.name,
           ruleTitle: rule.title,
-          graphKind: sc.tags.includes(FORCE_FLOW_TAG) ? 'flow' : 'machine',
+          graphKind: sc.tags.includes(FLOW_TAG) ? 'flow' : 'machine',
           states,
-          gateways: new Set(),
+          judgments: new Set(),
           outs,
+          outgoingLabels,
+          namedExits: namedExitsInGraph(transitions),
+          transitions,
         });
       }
     }
   }
   return catalog;
+}
+
+function machineKeyOf(cap: string, reqId: string, scenarioName: string): string {
+  return `${cap}/${reqId || 'new'}/${scenarioName}`;
 }
 
 function resolveTargetMachine(
@@ -127,7 +137,7 @@ function collectCyclePaths(edges: ReadonlyMap<string, string[]>): string[][] {
 
 const PLACEHOLDER_NAME_RE = /^(新状态|中间态|终态|新步骤|条件判断|state|step)\d+$/iu;
 
-function applyGatewayFlags(catalog: CatalogMachine[], entries: readonly SpecEntry[]): void {
+function applyNodeKindFlags(catalog: CatalogMachine[], entries: readonly SpecEntry[]): void {
   const hostsByRule = new Map<string, CatalogMachine[]>();
   for (const m of catalog) {
     const key = `${m.capability}\0${m.reqId}`;
@@ -140,17 +150,17 @@ function applyGatewayFlags(catalog: CatalogMachine[], entries: readonly SpecEntr
     for (const rule of entry.doc.rules) {
       const hosts = hostsByRule.get(`${cap}\0${rule.reqId}`) ?? [];
       for (const sc of rule.scenarios) {
-        if (!sc.tags.includes(STATES_TAG)) continue;
+        if (!sc.tags.includes(NODES_TAG)) continue;
         for (const block of sc.examples ?? []) {
-          const cols = resolveStateColumns(block.headers);
-          if (!cols || cols.gateway === undefined) continue;
-          const stateIdx = block.headers.indexOf(cols.state);
-          const gwIdx = block.headers.indexOf(cols.gateway);
+          const cols = resolveNodesColumns(block.headers);
+          if (!cols || cols.nodeKind === undefined) continue;
+          const nodeIdx = block.headers.indexOf(cols.node);
+          const kindIdx = block.headers.indexOf(cols.nodeKind);
           for (const row of block.rows) {
-            const stateName = (row[stateIdx] ?? '').trim();
-            if (stateName === '' || !isGatewayCell(row[gwIdx] ?? '')) continue;
+            const stateName = (row[nodeIdx] ?? '').trim();
+            if (stateName === '' || !isJudgmentKind(row[kindIdx] ?? '')) continue;
             const hit = hosts.filter((h) => h.states.has(stateName));
-            if (hit.length === 1) hit[0]?.gateways.add(stateName);
+            if (hit.length === 1) hit[0]?.judgments.add(stateName);
           }
         }
       }
@@ -162,13 +172,13 @@ function emitFlowWarnings(catalog: readonly CatalogMachine[], items: ValidationI
   for (const m of catalog) {
     if (m.graphKind !== 'flow') continue;
     const id = nestAnchor(m.capability, m.reqId || m.ruleTitle);
-    for (const name of m.gateways) {
+    for (const name of m.judgments) {
       const outs = m.outs.get(name) ?? 0;
       if (outs < 2) {
         items.push({
           level: 'WARNING',
           id,
-          message: `F3 gateway: condition \`${name}\` has ${String(outs)} outgoing branch(es); expected >= 2`,
+          message: `F3 judgment: step \`${name}\` has ${String(outs)} outgoing branch(es); expected >= 2`,
         });
       }
     }
@@ -185,13 +195,12 @@ function emitFlowWarnings(catalog: readonly CatalogMachine[], items: ValidationI
 }
 
 /**
- * N1–N5 plus @flow F3/F4 WARNINGs across a full spec set (global req registry).
- * Items use `${cap}/transitions/${req}` anchors.
+ * N1–N6 plus @flow F3/F4 WARNINGs across a full spec set (global req registry).
  */
 export function validateFlowAndNesting(entries: readonly SpecEntry[]): ValidationItem[] {
   const items: ValidationItem[] = [];
   const catalog = catalogMachines(entries);
-  applyGatewayFlags(catalog, entries);
+  applyNodeKindFlags(catalog, entries);
   const registry = buildReqRegistry(entries);
 
   const byRuleHosts = new Map<string, CatalogMachine[]>();
@@ -216,8 +225,8 @@ export function validateFlowAndNesting(entries: readonly SpecEntry[]): Validatio
       const mapped = new Map<string, number>();
 
       for (const sc of rule.scenarios) {
-        if (!sc.tags.includes(STATES_TAG)) continue;
-        walkStatesRows(sc, rule, cap, hosts, catalog, registry, mapped, items, addEdge);
+        if (!sc.tags.includes(NODES_TAG)) continue;
+        walkNodesRows(sc, rule, cap, hosts, catalog, registry, mapped, items, addEdge);
       }
     }
   }
@@ -237,11 +246,57 @@ export function validateFlowAndNesting(entries: readonly SpecEntry[]): Validatio
     });
   }
 
+  emitN6ExitChecks(catalog, entries, items);
   emitFlowWarnings(catalog, items);
   return items;
 }
 
-function walkStatesRows(
+function emitN6ExitChecks(
+  catalog: readonly CatalogMachine[],
+  entries: readonly SpecEntry[],
+  items: ValidationItem[],
+): void {
+  for (const entry of entries) {
+    const cap = specIdOf(entry);
+    for (const rule of entry.doc.rules) {
+      const hosts = catalog.filter((m) => m.capability === cap && m.reqId === rule.reqId);
+      for (const sc of rule.scenarios) {
+        if (!sc.tags.includes(NODES_TAG)) continue;
+        for (const block of sc.examples ?? []) {
+          const cols = resolveNodesColumns(block.headers);
+          if (!cols) continue;
+          const nodeIdx = block.headers.indexOf(cols.node);
+          const nestIdx = cols.nestKey === undefined ? -1 : block.headers.indexOf(cols.nestKey);
+          if (nestIdx === -1) continue;
+          for (const row of block.rows) {
+            const stateName = (row[nodeIdx] ?? '').trim();
+            const ref = parseNestRef(row[nestIdx] ?? '');
+            if (ref === null || ref.reqId === '') continue;
+            const targets = resolveTargetMachine(catalog, ref);
+            if (targets.length !== 1) continue;
+            const child = targets[0]!;
+            if (child.namedExits.size === 0) continue;
+            const hostHits = hosts.filter((h) => h.states.has(stateName));
+            if (hostHits.length !== 1) continue;
+            const host = hostHits[0]!;
+            const labels = host.outgoingLabels.get(stateName) ?? new Set<string>();
+            for (const exitName of child.namedExits) {
+              if (!labels.has(exitName)) {
+                items.push({
+                  level: 'ERROR',
+                  id: nestAnchor(cap, rule.reqId || rule.title),
+                  message: `nested exit \`${exitName}\` from child \`${child.scenarioName}\` is not covered by outgoing triggers/branches on host node \`${stateName}\``,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+function walkNodesRows(
   sc: ScenarioIR,
   rule: RuleIR,
   cap: string,
@@ -253,13 +308,13 @@ function walkStatesRows(
   addEdge: (from: string, to: string) => void,
 ): void {
   for (const block of sc.examples ?? []) {
-    const cols = resolveStateColumns(block.headers);
+    const cols = resolveNodesColumns(block.headers);
     if (!cols) continue;
-    const stateIdx = block.headers.indexOf(cols.state);
-    const subIdx = cols.submachine === undefined ? -1 : block.headers.indexOf(cols.submachine);
+    const nodeIdx = block.headers.indexOf(cols.node);
+    const nestIdx = cols.nestKey === undefined ? -1 : block.headers.indexOf(cols.nestKey);
 
     for (const row of block.rows) {
-      const stateName = (row[stateIdx] ?? '').trim();
+      const stateName = (row[nodeIdx] ?? '').trim();
       if (stateName === '') continue;
       const hostsWithState = hosts.filter((m) => m.states.has(stateName));
       const prev = mapped.get(stateName) ?? 0;
@@ -287,8 +342,8 @@ function walkStatesRows(
       }
       if (hostsWithState.length !== 1 || prev >= 1) continue;
 
-      const subCell = subIdx === -1 ? '' : (row[subIdx] ?? '');
-      const ref = parseSubmachineRef(subCell);
+      const nestCell = nestIdx === -1 ? '' : (row[nestIdx] ?? '');
+      const ref = parseNestRef(nestCell);
       if (ref === null) continue;
       if (ref.reqId === '') {
         items.push({

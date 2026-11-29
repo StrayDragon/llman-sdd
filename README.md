@@ -150,7 +150,7 @@ bun install --frozen-lockfile
 bun run build    # 二进制落在 apps/cli/dist/
 
 # 方式三：开发跟随（贡献者）——PATH symlink 直指 src/main.ts，改码即时生效
-just link        # 注册 ~/.bun/bin/{llman-sdd,llmanspec} → apps/cli/src/main.ts
+just link        # 先卸全局 npm/pnpm/bun CLI 并清 PATH 抢名 stub,再登记源码 symlink → apps/cli/src/main.ts
 ```
 
 ## 工程细节

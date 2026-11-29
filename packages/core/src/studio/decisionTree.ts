@@ -2,14 +2,8 @@
  * Deterministic 0-LLM Decision Table -> Decision Tree compiler and structural conversion detector
  * (studio-web r146). Pure — zero I/O, zero LLM calls.
  */
-import type { CapabilityDoc, ExamplesBlockIR, ScenarioIR } from '../spec/ir.ts';
-import {
-  isStatesOutline,
-  resolveStateColumns,
-  resolveTransitionColumns,
-  resolveTransitionDecision,
-  STATES_TAG,
-} from '../validation/xstateTransitions.ts';
+import type { CapabilityDoc, ScenarioIR } from '../spec/ir.ts';
+import { DECISION_TABLE_TAG, resolveGraphScope } from '../validation/xstateTransitions.ts';
 
 export interface DecisionTreeNode {
   id: string;
@@ -47,8 +41,6 @@ export interface ConvertibleStructureHint {
 /**
  * Compile a truth/decision table (condition columns 0..k-2, outcome column k-1) into a
  * deterministic decision tree graph with zero LLM calls.
- * Splits greedily on the first condition column that partitions remaining outcomes,
- * merging uniform-outcome leaves cleanly.
  */
 export function compileDecisionTableToTree(
   headers: readonly string[],
@@ -76,8 +68,6 @@ export function compileDecisionTableToTree(
       return id;
     }
 
-    // Pick best remaining condition column: first column that partitions rows into >= 2 non-empty groups
-    // (preferring columns with fewest wildcards '—'/'*'/'-' and maximal outcome purity).
     let bestCol = -1;
     let bestScore = -1;
     for (let col = 0; col < outCol; col += 1) {
@@ -148,27 +138,18 @@ export function compileDecisionTableToTree(
   return { nodes, edges };
 }
 
-function isDecisionExamplesBlock(scenario: ScenarioIR, block: ExamplesBlockIR): boolean {
-  if (block.headers.length < 2 || block.rows.length < 2) return false;
-  if (scenario.tags.includes(STATES_TAG) || isStatesOutline(scenario)) return false;
-  if (
-    resolveStateColumns(block.headers) !== null &&
-    resolveTransitionColumns(block.headers) === null
-  ) {
-    return false;
-  }
-  if (resolveTransitionColumns(block.headers) !== null) return false;
-  return resolveTransitionDecision(scenario) !== 'force';
+function isDecisionScenario(scenario: ScenarioIR): boolean {
+  return resolveGraphScope(scenario) === DECISION_TABLE_TAG;
 }
 
-/** Extract all non-state-machine Examples decision tables from a parsed CapabilityDoc. */
+/** Extract @decision_table Examples tables from a parsed CapabilityDoc. */
 export function extractDecisionTables(doc: CapabilityDoc): StudioDecisionTable[] {
   const tables: StudioDecisionTable[] = [];
   let idx = 0;
 
   const inspectScenario = (scenario: ScenarioIR, reqId: string | null): void => {
+    if (!isDecisionScenario(scenario)) return;
     for (const block of scenario.examples ?? []) {
-      if (!isDecisionExamplesBlock(scenario, block)) continue;
       idx += 1;
       tables.push({
         id: `dt_${String(idx)}`,
@@ -183,11 +164,11 @@ export function extractDecisionTables(doc: CapabilityDoc): StudioDecisionTable[]
 
   for (const rule of doc.rules) {
     for (const sc of rule.scenarios) {
-      inspectScenario(sc, rule.reqId || null);
+      inspectScenario(sc, rule.reqId);
     }
   }
-  for (const orphan of doc.orphans) {
-    inspectScenario(orphan, null);
+  for (const sc of doc.orphans) {
+    inspectScenario(sc, null);
   }
   return tables;
 }

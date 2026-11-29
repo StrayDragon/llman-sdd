@@ -689,19 +689,18 @@ bdd.when('运行 spec transitions', (ctx) => {
 });
 
 bdd.thenStep(
-  '退出码为 0 且输出含特征词别名族、@transitions 与 @no-transitions 及四道门禁标识',
+  '退出码为 0 且输出含 当前 触发 目标、@flow @state @nodes @decision_table 及四道门禁标识',
   (ctx) => {
     const r = ctx.fixtures['specTransitions输出'] as { code: number; stdout: string };
     if (r.code !== 0) throw new Error(`spec transitions must exit 0, got ${r.code}`);
     const need = [
-      'from',
-      '初始状态',
-      'event',
-      '事件',
-      'to',
-      '目标状态',
-      '@transitions',
-      '@no-transitions',
+      '当前',
+      '触发',
+      '目标',
+      '@flow',
+      '@state',
+      '@nodes',
+      '@decision_table',
       'E1',
       'E2',
       'E3',
@@ -713,9 +712,10 @@ bdd.thenStep(
   },
 );
 
-bdd.thenStep('输出含 @flow 与 @states', (ctx) => {
+bdd.thenStep('输出不含 @transitions 与 @states 与 @ignore 与 from 与 初始状态', (ctx) => {
   const r = ctx.fixtures['specTransitions输出'] as { code: number; stdout: string };
-  for (const frag of ['@flow', '@states']) {
-    if (!r.stdout.includes(frag)) throw new Error(`output must contain "${frag}":\n${r.stdout}`);
+  const forbidden = ['@transitions', '@states', '@ignore', 'from', '初始状态'];
+  for (const frag of forbidden) {
+    if (r.stdout.includes(frag)) throw new Error(`output must not contain "${frag}":\n${r.stdout}`);
   }
 });

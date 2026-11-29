@@ -15,7 +15,7 @@ export const runtimeTraceEventSchema = z.object({
   machine: z.string().trim().min(1, 'machine must be a non-empty string'),
   from: z.string().trim().min(1, 'from must be a non-empty string'),
   event: z.string().trim().min(1, 'event must be a non-empty string'),
-  guard: z.string().optional(),
+  condition: z.string().optional(),
   to: z.string().trim().min(1, 'to must be a non-empty string'),
   ts: z.string().optional(),
 });
@@ -41,7 +41,7 @@ export interface ShadowTransitionFinding {
   machineKey: string;
   from: string;
   event: string;
-  guard?: string;
+  condition?: string;
   to: string;
   count: number;
   sampleLines: number[];
@@ -52,7 +52,7 @@ export interface UncoveredTransitionFinding {
   transitionUid: string;
   from: string;
   event: string;
-  guard?: string;
+  condition?: string;
   to: string;
 }
 
@@ -138,10 +138,10 @@ function normGuard(g?: string): string {
 function transitionSignature(
   from: string,
   event: string,
-  guard: string | undefined,
+  condition: string | undefined,
   to: string,
 ): string {
-  return `${from.trim()}\u0000${event.trim()}\u0000${normGuard(guard)}\u0000${to.trim()}`;
+  return `${from.trim()}\u0000${event.trim()}\u0000${normGuard(condition)}\u0000${to.trim()}`;
 }
 
 /**
@@ -183,13 +183,13 @@ export function parseRuntimeTraceJsonl(rawText: string): ParseRuntimeTraceResult
       continue;
     }
 
-    const g = normGuard(checked.data.guard);
+    const g = normGuard(checked.data.condition);
     events.push({
       line,
       machine: checked.data.machine,
       from: checked.data.from,
       event: checked.data.event,
-      ...(g !== '' ? { guard: g } : {}),
+      ...(g !== '' ? { condition: g } : {}),
       to: checked.data.to,
       ...(checked.data.ts !== undefined ? { ts: checked.data.ts } : {}),
     });
@@ -247,7 +247,7 @@ export function reconcileRuntimeTrace(
     for (const tr of m.transitions) {
       const fromName = names.get(tr.fromUid) ?? tr.fromUid;
       const toName = names.get(tr.toUid) ?? tr.toUid;
-      sigs.set(transitionSignature(fromName, tr.event, tr.guard, toName), tr.uid);
+      sigs.set(transitionSignature(fromName, tr.event, tr.condition, toName), tr.uid);
     }
     declaredByMachine.set(m.machineKey, sigs);
   }
@@ -278,7 +278,7 @@ export function reconcileRuntimeTrace(
 
     const machineKey = resolved.machine.machineKey;
     const sigMap = declaredByMachine.get(machineKey)!;
-    const sig = transitionSignature(ev.from, ev.event, ev.guard, ev.to);
+    const sig = transitionSignature(ev.from, ev.event, ev.condition, ev.to);
     const matchedUid = sigMap.get(sig);
 
     if (matchedUid !== undefined) {
@@ -293,12 +293,12 @@ export function reconcileRuntimeTrace(
       existingShadow.count += 1;
       if (existingShadow.sampleLines.length < 5) existingShadow.sampleLines.push(ev.line);
     } else {
-      const g = normGuard(ev.guard);
+      const g = normGuard(ev.condition);
       shadowMap.set(shadowKey, {
         machineKey,
         from: ev.from,
         event: ev.event,
-        ...(g !== '' ? { guard: g } : {}),
+        ...(g !== '' ? { condition: g } : {}),
         to: ev.to,
         count: 1,
         sampleLines: [ev.line],
@@ -316,7 +316,9 @@ export function reconcileRuntimeTrace(
           transitionUid: tr.uid,
           from: names.get(tr.fromUid) ?? tr.fromUid,
           event: tr.event,
-          ...(tr.guard !== undefined && tr.guard.trim() !== '' ? { guard: tr.guard } : {}),
+          ...(tr.condition !== undefined && tr.condition.trim() !== ''
+            ? { condition: tr.condition }
+            : {}),
           to: names.get(tr.toUid) ?? tr.toUid,
         });
       }
@@ -368,13 +370,13 @@ export function buildDriftRevisionProposals(
         op: 'add_transition',
         from: sh.from,
         event: sh.event,
-        ...(sh.guard !== undefined && sh.guard !== '' ? { guard: sh.guard } : {}),
+        ...(sh.condition !== undefined && sh.condition !== '' ? { condition: sh.condition } : {}),
         to: sh.to,
       });
-      const guardSuffix = sh.guard ? ` [${sh.guard}]` : '';
+      const conditionSuffix = sh.condition ? ` [${sh.condition}]` : '';
       const lineStr = sh.sampleLines.map((n) => `L${String(n)}`).join(',');
       summaryParts.push(
-        `${sh.from} --[${sh.event}${guardSuffix}]--> ${sh.to} (x${String(sh.count)}, ${lineStr})`,
+        `${sh.from} --[${sh.event}${conditionSuffix}]--> ${sh.to} (x${String(sh.count)}, ${lineStr})`,
       );
     }
 
@@ -624,7 +626,7 @@ export function buildDriftSlicePacket(input: {
               .map((t) => {
                 const fn = stateNames.get(t.fromUid) ?? t.fromUid;
                 const tn = stateNames.get(t.toUid) ?? t.toUid;
-                const gd = t.guard ? ` [${t.guard}]` : '';
+                const gd = t.condition ? ` [${t.condition}]` : '';
                 return `${fn} --[${t.event}${gd}]--> ${tn}`;
               })
               .join('\n');

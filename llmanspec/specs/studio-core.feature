@@ -8,13 +8,13 @@
     Studio 纯域 MUST 复用 validation 的状态流转发现与列映射逻辑，从 `SpecEntry[]` 提取纳管状态机为带稳定 `uid` 的纯 JSON `StudioMachineIR`，同时支持 `mode: 'modify'`、`mode: 'create'` 与 `mode: 'remove'`；布局坐标 `(x, y)` MUST 独立存于 `layouts` 中，不得混入领域图模型。
 
     场景: 从 specs 提取纳管状态机并支持从零新建草稿
-      假如 一个含中英文状态流转表的 spec 条目集合
+      假如 一个含 zh-Hans 列族状态流转表的 spec 条目集合
       当 调用 Studio 纯域提取状态机并创建从零新建草稿
       那么 提取结果保留原列族与稳定 uid 且新建草稿基线为空
 
   @req:r129
   规则: 可扩展 Linter 全量图校验
-    `validateMachineGraph(machine)` MUST 一次收集全部诊断项而非首错短路，每条诊断携带 `code`、`severity`（`error` 或 `warning`）、精确图元定位及可选 `fixable` 标记；阻断错层严格覆盖 E1 结构完整性、E2 确定性冲突、E3 孤岛不可达与 E4 死锁陷阱，并支持非阻断警告规则（如 W1 守卫缺兜底、W2 草稿占位名）。
+    `validateMachineGraph(machine)` MUST 一次收集全部诊断项而非首错短路，每条诊断携带 `code`、`severity`（`error` 或 `warning`）、精确图元定位及可选 `fixable` 标记；阻断错层严格覆盖 E1 结构完整性、E2 确定性冲突、E3 孤岛不可达与 E4 死锁陷阱，并支持非阻断警告规则（如 W1 条件缺兜底、W2 草稿占位名）。
 
     场景: 全量诊断同时报告冲突孤岛死锁与警告
       假如 一张同时包含重复冲突边、孤岛状态与占位命名的状态机图
@@ -26,9 +26,9 @@
     `computeMachineDiff(draft)` MUST 仅对比 `baseline` 与 `current` 而忽略布局坐标，按 `uid` 精准区分状态新增、删除与重命名（状态改名不得引爆相连边的假删增），并细粒度标注转移变化的字段；`formatSemanticDiff` MUST 产出简洁的 `+ / - / ~` 人读摘要。
 
     场景: 重命名状态与调整坐标不产生假边删除
-      假如 一份基于基线重命名状态并修改守卫的草稿
+      假如 一份基于基线重命名状态并修改条件的草稿
       当 计算语义 Diff 与格式化摘要
-      那么 仅报告状态改名与守卫修改且无多余边删增
+      那么 仅报告状态改名与条件修改且无多余边删增
 
   @req:r131
   规则: 图元锚定评论与不覆盖人类草稿的修订建议层
@@ -83,10 +83,10 @@
   @req:r158
   规则: Studio 纯域中英双字分词与 BM25 工作区深度全文检索引擎
     Studio 纯域 MUST 提供 `tokenizeSearchText`、`buildWorkspaceSearchDocuments`、`searchWorkspaceBm25` 与 `extractHighlightSnippet`（零 I/O、0 Token、100% 离线确定性）。
-    分词器 MUST 保留 ASCII 标识符与 `@req:rN` 词元，并对中文连续片段产出 unigram 与 bigram 词元；索引构建 MUST 覆盖当前工作区规则正文、Scenario 步骤、转移事件与守卫、决策表单元格、评论内容及世界线提交摘要，按 BM25 相关性降序返回带命中片段与精确锚点的检索结果。
+    分词器 MUST 保留 ASCII 标识符与 `@req:rN` 词元，并对中文连续片段产出 unigram 与 bigram 词元；索引构建 MUST 覆盖当前工作区规则正文、Scenario 步骤、转移事件与条件、决策表单元格、评论内容及世界线提交摘要，按 BM25 相关性降序返回带命中片段与精确锚点的检索结果。
 
-    场景: 纯域中英双字 BM25 准确召回规则正文、守卫与评论并生成命中摘要
-      假如 包含中文规则正文、转移守卫与业务评论的 Studio 工作区文档集
+    场景: 纯域中英双字 BM25 准确召回规则正文、条件与评论并生成命中摘要
+      假如 包含中文规则正文、转移条件与业务评论的 Studio 工作区文档集
       当 分别以中文短语与英文标识符执行 searchWorkspaceBm25
       那么 命中条目按相关性降序返回且携带对应目标锚点与非空命中片段摘要
 
@@ -103,23 +103,29 @@
       而且 ours 保留画布、theirs 并入文件侧、合法 both 两条都留、同签名 both 返回 blocked
 
   @req:r168
-  规则: 流程图方言与子机嵌套的抽取、写回、diff 与同步
-    Studio 纯域 MUST 从挂 `@flow` 的转移大纲抽出 `graphKind:'flow'`，从同规则 `@states` 大纲把 `submachine`/`gateway` 列解析为既有字段 `subMachineKey`/`isGateway`（`@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表，允许跨能力与多宿主共享，禁止环）。
-    `@states` 大纲 MUST NOT 被当作转移表或决策表。`renderUpdatedFeatureSource` 在无语义改动时 MUST 原样返回原文；状态改名与嵌套/网关增删 MUST 同步 `@states` 表且再抽取语义等价。
-    `computeMachineDiff` MUST 报告嵌套链接与网关变更；`buildSyncItems` 语义签名 MUST 含 `(state, nest)` 与 `(state, gateway)`，同签名冲突 MUST 禁止 both。
+  规则: 流程图方言与引用嵌套的抽取、写回、diff 与同步
+    Studio 纯域 MUST 从挂 `@flow` 的边表抽出 `graphKind:'flow'`，从挂 `@state` 的边表抽出 `graphKind:'machine'`，从同规则 `@nodes` 大纲把 `引用`/`类型` 列解析为 `nestKey`/`nodeKind`（`@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表，允许跨能力与多宿主共享，禁止环）。
+    边可选列 条件/动作/执行方/边类型/元信息 与节点可选列 执行方/人类说明/落地锚点/完成标准 MUST 进入 IR，写回不得丢列。
+    `@nodes` 大纲 MUST NOT 被当作边表或决策表。方言大纲写回 MUST 为 0 步骤。`renderUpdatedFeatureSource` 在无语义改动时 MUST 原样返回原文；节点改名与引用/类型增删 MUST 同步 `@nodes` 表且再抽取语义等价。
+    `computeMachineDiff` MUST 报告引用链接与节点类型变更；`buildSyncItems` 语义签名 MUST 含 `(state, nest)` 与 `(state, kind)`，同签名冲突 MUST 禁止 both。MUST NOT 读写旧字段名 `subMachineKey`/`isGateway` 或旧 tag `@states`/`@transitions`。
 
     场景: 跨能力嵌套与方言抽取写回往返无损
-      假如 一份含 @flow 与 @states 且跨能力引用子机的规格集合
+      假如 一份含 @flow 与 @nodes 且跨能力引用的规格集合
       当 抽取状态机并无改动写回，再改名与增删嵌套后写回再抽取
-      那么 抽出 graphKind 为 flow 且 subMachineKey 与 isGateway 正确
+      那么 抽出 graphKind 为 flow 且 nestKey 与 nodeKind 正确
       而且 无改动写回与原文逐字节相同，改名增删后再抽取语义等价
 
     场景: 嵌套链接 diff 与同签名同步冲突
-      假如 一份基线含子机链接的状态机及画布与磁盘两侧不同的嵌套目标
+      假如 一份基线含引用链接的状态机及画布与磁盘两侧不同的嵌套目标
       当 计算语义 Diff 并对同签名嵌套变更执行 applySyncPicks both
       那么 Diff 摘要含嵌套链接变更且 both 返回 blocked
 
     场景: 环与悬空引用可被纯域校验看见
-      假如 一份子机互相引用成环的规格与一份悬空 @req 子机引用的规格
+      假如 一份引用互相成环的规格与一份悬空 @req 引用的规格
       当 运行 validateFlowAndNesting
       那么 成环规格报 N2 ERROR 且消息含环路径，悬空规格报 N1 ERROR
+
+    场景: 边与节点元数据列往返不丢
+      假如 一份含条件动作边类型人类说明落地锚点的 @flow 与 @nodes 规格
+      当 抽取后修改人类说明与条件再写回再抽取
+      那么 再抽取后元数据列与修改值一致且无伪步骤

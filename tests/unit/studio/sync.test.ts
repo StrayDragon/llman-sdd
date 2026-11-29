@@ -26,11 +26,11 @@ function ir(states: string[], transitions: Array<[string, string, string, string
     ruleTitle: '订单流转',
     scenarioName: '主流程',
     states: states.map((name, i) => ({ name, initial: i === 0 })),
-    transitions: transitions.map(([from, event, to, guard]) => ({
+    transitions: transitions.map(([from, event, to, condition]) => ({
       from,
       event,
       to,
-      ...(guard !== undefined ? { guard } : {}),
+      ...(condition !== undefined ? { condition } : {}),
     })),
   }).current!;
 }
@@ -63,7 +63,7 @@ function addState(name: string): StudioMut {
   };
 }
 
-function addEdge(from: string, event: string, to: string, guard?: string): StudioMut {
+function addEdge(from: string, event: string, to: string, condition?: string): StudioMut {
   return (m) => {
     const next = cloneMachineIR(m);
     const fromUid = next.states.find((s) => s.name === from)?.uid;
@@ -80,19 +80,19 @@ function addEdge(from: string, event: string, to: string, guard?: string): Studi
         fromUid,
         event,
         toUid,
-        ...(guard !== undefined ? { guard } : {}),
+        ...(condition !== undefined ? { condition } : {}),
       },
     ];
     return next;
   };
 }
 
-function changeGuard(from: string, event: string, guard: string): StudioMut {
+function changeCondition(from: string, event: string, condition: string): StudioMut {
   return (m) => {
     const next = cloneMachineIR(m);
     const fromUid = next.states.find((s) => s.name === from)?.uid;
     next.transitions = next.transitions.map((t) =>
-      t.fromUid === fromUid && t.event === event ? { ...t, guard } : t,
+      t.fromUid === fromUid && t.event === event ? { ...t, condition } : t,
     );
     return next;
   };
@@ -183,10 +183,10 @@ describe('studio/sync (r164)', () => {
     const { draft, items } = modifyDraft(
       BASE_STATES,
       BASE_TRANS,
-      changeGuard('待审', '通过', '金额<=1000'),
-      changeGuard('待审', '通过', '金额<=9000'),
+      changeCondition('待审', '通过', '金额<=1000'),
+      changeCondition('待审', '通过', '金额<=9000'),
     );
-    const clash = items.find((i) => i.kind === 'guard' || (i.oursPresent && i.theirsPresent));
+    const clash = items.find((i) => i.kind === 'condition' || (i.oursPresent && i.theirsPresent));
     expect(clash).toBeDefined();
     expect(clash!.defaultPick).toBeNull();
     const picks: Record<string, SyncPick> = { [clash!.id]: 'both' };
@@ -276,5 +276,42 @@ describe('studio/sync (r164)', () => {
     expect(src.includes("from 'node:")).toBe(false);
     expect(src.includes('from "node:')).toBe(false);
     expect(src.includes('Date.now(')).toBe(false);
+  });
+
+  test('nodeKind pick writes the full type string and does not wipe 并行', () => {
+    const setKind = (name: string, nodeKind: string | undefined): StudioMut => {
+      return (m) => {
+        const next = cloneMachineIR(m);
+        const state = next.states.find((s) => s.name === name);
+        if (!state) throw new Error(`missing ${name}`);
+        if (nodeKind) state.nodeKind = nodeKind;
+        else delete state.nodeKind;
+        return next;
+      };
+    };
+    const { draft, items } = modifyDraft(
+      BASE_STATES,
+      BASE_TRANS,
+      setKind('待审', '并行'),
+      setKind('待审', '判断'),
+    );
+    const kindItem = items.find((i) => i.kind === 'kind' && i.oursStateName === '待审');
+    expect(kindItem).toBeDefined();
+    expect(kindItem?.oursNodeKind).toBe('并行');
+    expect(kindItem?.theirsNodeKind).toBe('判断');
+    const keepOurs = applySyncPicks(
+      draft,
+      items,
+      { [kindItem!.id]: 'ours' },
+      '2026-11-28T00:00:00.000Z',
+    );
+    expect(keepOurs.draft.current?.states.find((s) => s.name === '待审')?.nodeKind).toBe('并行');
+    const takeTheirs = applySyncPicks(
+      draft,
+      items,
+      { [kindItem!.id]: 'theirs' },
+      '2026-11-28T00:00:00.000Z',
+    );
+    expect(takeTheirs.draft.current?.states.find((s) => s.name === '待审')?.nodeKind).toBe('判断');
   });
 });

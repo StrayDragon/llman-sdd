@@ -70,14 +70,10 @@ function makeFixtureRepo(name: string, withRepoSpecs: boolean): string {
         '  规则: 订单状态机',
         '    订单 MUST 按合法状态流转。',
         '',
-        '    @transitions',
+        '    @state',
         '    场景大纲: 订单主流程',
-        '      假如 当前处于 <from> 状态',
-        '      当 触发 <event> 事件',
-        '      那么 流转至 <to> 状态',
-        '',
         '      例子:',
-        '        | from | event | to   |',
+        '        | 当前 | 触发 | 目标 |',
         '        | 草稿 | 提交  | 待审 |',
         '        | 待审 | 通过  | 完成 |',
         '',
@@ -336,6 +332,62 @@ async function runViewport(
       await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
       await settle(page, 1200);
       await judge('state-machine');
+      const smNode = page.locator('.react-flow__node-stateNode').first();
+      const nodeBox = await smNode.boundingBox();
+      if (!nodeBox) {
+        fail('property-panel', 'no machine node to select');
+      } else {
+        await smNode.click();
+        await settle(page, 400);
+        const panel = page.locator('[data-testid="machine-property-panel"]');
+        if ((await panel.count()) !== 1) {
+          fail('property-panel', 'panel did not open on node select');
+        } else {
+          const panelBox = await panel.boundingBox();
+          if (panelBox) {
+            const nearRight = Math.abs(panelBox.x - (nodeBox.x + nodeBox.width)) < 96;
+            const nearLeft = Math.abs(panelBox.x + panelBox.width - nodeBox.x) < 96;
+            if (!nearRight && !nearLeft) {
+              fail(
+                'property-panel',
+                `panel too far from node panel.x=${String(Math.round(panelBox.x))} node.x=${String(Math.round(nodeBox.x))}`,
+              );
+            }
+            if (panelBox.x < -1 || panelBox.y < -1) {
+              fail('property-panel', 'panel left the viewport');
+            }
+          }
+          const summary = panel.getByLabel('人类说明');
+          if ((await summary.count()) > 0) {
+            await summary.fill('e2e 人类说明写回');
+            await settle(page, 200);
+            if ((await summary.inputValue()) !== 'e2e 人类说明写回') {
+              fail('property-panel', '人类说明 did not write into the panel');
+            }
+          }
+          const edgeLblForPanel = page.locator('[data-edge-label]').first();
+          if ((await edgeLblForPanel.count()) > 0) {
+            await edgeLblForPanel.click();
+            await settle(page, 300);
+            const condition = panel.getByLabel('条件');
+            if ((await condition.count()) > 0) {
+              await condition.fill('e2e条件');
+              await settle(page, 200);
+              if ((await condition.inputValue()) !== 'e2e条件') {
+                fail('property-panel', '条件 did not write into the panel');
+              }
+            }
+          }
+          await smNode.click();
+          await settle(page, 300);
+          const kept = await panel.getByLabel('人类说明').inputValue();
+          if (kept !== 'e2e 人类说明写回') {
+            fail('property-panel', `summary did not persist after switching selection: ${kept}`);
+          }
+          await panel.locator('button[title="关闭"]').click();
+          await settle(page, 200);
+        }
+      }
       // Axiom 4: drag an edge label and verify its adjusted position stays shifted
       const edgeLbl = page.locator('[data-edge-label]').first();
       const lblBoxBefore = await edgeLbl.boundingBox();
@@ -361,7 +413,7 @@ async function runViewport(
           fail('edge-label-drag', 'dragging edge label did not persist bend offset');
         }
       }
-      const trigger = page.locator('button', { hasText: /^世界线$/u }).first();
+      const trigger = page.locator('button').filter({ hasText: '世界线' }).last();
       if ((await trigger.count()) > 0) {
         await trigger.click();
         await settle(page);

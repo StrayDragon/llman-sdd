@@ -278,7 +278,7 @@ export function TopChrome() {
           }}
         >
           <span className="font-semibold">推演试跑中</span>
-          <span>点击画布高亮出边或底栏事件胶囊单步推进，可实时切换守卫开关</span>
+          <span>点击画布高亮出边或底栏事件胶囊单步推进，可实时切换条件开关</span>
         </div>
       );
     }

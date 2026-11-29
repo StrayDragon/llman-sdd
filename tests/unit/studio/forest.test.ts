@@ -23,15 +23,11 @@ const ORDER_SPEC = `# language: zh-CN
   规则: 订单流转
     前置依赖 @req:r20 的风控判定规则。
 
-    @transitions
+    @state
     场景大纲: 订单主流程
-      假如 当前处于 <from>
-      当 触发 <event>
-      那么 进入 <to>
-
       例子:
-        | from   | event | to     |
-        | 待支付 | 支付  | 已支付 |
+        | 当前   | 触发 | 目标   |
+        | 待支付 | 支付 | 已支付 |
 `;
 
 const RISK_SPEC = `# language: zh-CN
@@ -44,11 +40,8 @@ const RISK_SPEC = `# language: zh-CN
   规则: 风控分级
     根据金额和信用分输出放行或拦截。
 
+    @decision_table
     场景大纲: 风控表
-      假如 金额 <amount> 且信用 <credit>
-      当 评估
-      那么 结果 <decision>
-
       例子:
         | amount | credit | decision |
         | <=5000 | 高     | 放行     |
@@ -65,15 +58,11 @@ const BILLING_FLOW_SPEC = `# language: zh-CN
   规则: 结算流水线
     后置调用 @req:r10 完成订单核销。
 
-    @transitions
+    @flow
     场景大纲: 结算流程
-      假如 步骤 <from>
-      当 执行 <event>
-      那么 下一步 <to>
-
       例子:
-        | from | event | to   |
-        | 汇总 | 入账  | 完成 |
+        | 当前步骤 | 分支 | 下一步 |
+        | 汇总 | 入账 | 完成 |
 `;
 
 const ORPHAN_DOC_SPEC = `# language: zh-CN

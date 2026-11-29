@@ -492,7 +492,7 @@ bdd.thenStep(
         throw new Error(
           `${r.label}: expected exactly one WARNING, got ${warns.length}: ${r.stderr}`,
         );
-      if (!warns[0]?.includes('@transitions'))
+      if (!warns[0]?.includes('@flow'))
         throw new Error(`${r.label}: WARNING must point at the tag guidance: ${warns[0]}`);
     }
   },

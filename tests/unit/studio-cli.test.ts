@@ -59,14 +59,10 @@ const SAMPLE_EXPENSE_FEATURE = `# language: zh-CN
     报销单 MUST 按审批流转表推进状态。
 
     # 核心业务注释必须保留
-    @transitions
+    @state
     场景大纲: 报销主流程
-      假如 当前处于 <初始状态> 状态且满足 <守卫>
-      当 触发 <事件> 事件
-      那么 流转至 <目标状态> 状态
-
       例子:
-        | 初始状态 | 事件 | 守卫 | 目标状态 |
+        | 当前 | 触发 | 条件 | 目标 |
         | 草稿 | 提交 |  | 待审批 |
         | 待审批 | 批准 | 金额<=5000 | 已通过 |
         | 待审批 | 驳回 |  | 已驳回 |
@@ -325,7 +321,7 @@ test('T3: studio comment reply (--resolve) and studio revise (--file / stdin) le
           op: 'add_transition',
           from: '主管审批',
           event: '大额升级',
-          guard: '金额>5000',
+          condition: '金额>5000',
           to: 'CFO复核',
         },
         { op: 'add_transition', from: 'CFO复核', event: '终审通过', to: '已通过' },
@@ -357,6 +353,15 @@ test('T3: studio comment reply (--resolve) and studio revise (--file / stdin) le
       runCliIn(['studio', 'revise', 'collab-1'], repo.root, JSON.stringify([{ op: 'unknown_op' }]))
         .code,
     ).toBe(2);
+    const guardRejected = runCliIn(
+      ['studio', 'revise', 'collab-1', '--rationale', '旧键'],
+      repo.root,
+      JSON.stringify([
+        { op: 'add_transition', from: '主管审批', event: 'x', guard: 'y', to: '已通过' },
+      ]),
+    );
+    expect(guardRejected.code).toBe(2);
+    expect(`${guardRejected.stderr}${guardRejected.stdout}`).toContain("removed key 'guard'");
   } finally {
     repo.cleanup();
   }

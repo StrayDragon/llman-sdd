@@ -82,8 +82,16 @@ export interface CapabilityDoc {
  * authority for the `bound`/`unbound` definition shared by review's `unbound`
  * signal, validate's aggregate INFO, list/show morphology and `spec unbound`.
  */
+const DIALECT_BIND_TAGS = new Set(['flow', 'state', 'nodes', 'decision_table']);
+
 export function ruleHasRunnableScenario(rule: RuleIR): boolean {
-  return rule.scenarios.some((s) => s.runnable && s.stepCount > 0);
+  return rule.scenarios.some((s) => {
+    if (!s.runnable) return false;
+    if (s.stepCount > 0) return true;
+    const hasDialect = s.tags.some((t) => DIALECT_BIND_TAGS.has(t));
+    if (!hasDialect) return false;
+    return (s.examples ?? []).some((ex) => ex.rows.length >= 1);
+  });
 }
 
 /**

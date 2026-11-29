@@ -307,38 +307,50 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
   ]);
 
   const revisionOpSchema = z.discriminatedUnion('op', [
-    z.object({ op: z.literal('add_state'), name: z.string().min(1) }),
-    z.object({ op: z.literal('remove_state'), stateName: z.string().min(1) }),
-    z.object({ op: z.literal('rename_state'), from: z.string().min(1), to: z.string().min(1) }),
-    z.object({
-      op: z.literal('add_transition'),
-      from: z.string().min(1),
-      event: z.string().min(1),
-      guard: z.string().optional(),
-      to: z.string().min(1),
-    }),
-    z.object({
-      op: z.literal('remove_transition'),
-      from: z.string().min(1),
-      event: z.string().min(1),
-      guard: z.string().optional(),
-      to: z.string().min(1),
-    }),
-    z.object({
-      op: z.literal('update_transition'),
-      match: z.object({
+    z.object({ op: z.literal('add_state'), name: z.string().min(1) }).strict(),
+    z.object({ op: z.literal('remove_state'), stateName: z.string().min(1) }).strict(),
+    z
+      .object({ op: z.literal('rename_state'), from: z.string().min(1), to: z.string().min(1) })
+      .strict(),
+    z
+      .object({
+        op: z.literal('add_transition'),
         from: z.string().min(1),
         event: z.string().min(1),
-        guard: z.string().optional(),
+        condition: z.string().optional(),
         to: z.string().min(1),
-      }),
-      next: z.object({
-        from: z.string().min(1).optional(),
-        event: z.string().min(1).optional(),
-        guard: z.string().optional(),
-        to: z.string().min(1).optional(),
-      }),
-    }),
+      })
+      .strict(),
+    z
+      .object({
+        op: z.literal('remove_transition'),
+        from: z.string().min(1),
+        event: z.string().min(1),
+        condition: z.string().optional(),
+        to: z.string().min(1),
+      })
+      .strict(),
+    z
+      .object({
+        op: z.literal('update_transition'),
+        match: z
+          .object({
+            from: z.string().min(1),
+            event: z.string().min(1),
+            condition: z.string().optional(),
+            to: z.string().min(1),
+          })
+          .strict(),
+        next: z
+          .object({
+            from: z.string().min(1).optional(),
+            event: z.string().min(1).optional(),
+            condition: z.string().optional(),
+            to: z.string().min(1).optional(),
+          })
+          .strict(),
+      })
+      .strict(),
   ]);
 
   const mcpServer = new McpServerCtor(

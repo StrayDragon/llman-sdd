@@ -24,19 +24,27 @@ const SCENARIO_HEADER_RE =
   /^(\s*)(?:场景大纲|场景模板|场景|Scenario Outline|Scenario Template|Scenario)\s*:\s*(.+?)\s*$/u;
 const EXAMPLES_HEADER_RE = /^(\s*)(?:例子|Examples|Scenarios)\s*:\s*.*$/u;
 
+const OPTIONAL_NODE_COLS = ['类型', '引用', '执行方', '人类说明', '落地锚点', '完成标准'] as const;
+
 function formatTableLines(machine: StudioMachineIR, indent: string): string[] {
   const stateNameByUid = new Map(machine.states.map((s) => [s.uid, s.name]));
   const nameOf = (uid: string): string => stateNameByUid.get(uid) ?? uid;
 
-  const hasGuardCol =
-    machine.columns.guard !== undefined ||
-    machine.transitions.some((t) => t.guard !== undefined && t.guard.trim() !== '');
-  const guardColName =
-    machine.columns.guard ?? (machine.columns.from === 'from' ? 'guard' : '守卫');
-
-  const headers = hasGuardCol
-    ? [machine.columns.from, machine.columns.event, guardColName, machine.columns.to]
-    : [machine.columns.from, machine.columns.event, machine.columns.to];
+  const headers = [machine.columns.source, machine.columns.label, machine.columns.target];
+  const optionalKeys = [
+    ['condition', '条件'],
+    ['action', '动作'],
+    ['actor', '执行方'],
+    ['edgeKind', '边类型'],
+    ['meta', '元信息'],
+  ] as const;
+  const activeOptional: Array<{ key: (typeof optionalKeys)[number][0]; header: string }> = [];
+  for (const [key, zh] of optionalKeys) {
+    const col = machine.columns[key];
+    const used = col !== undefined || machine.transitions.some((t) => (t[key] ?? '').trim() !== '');
+    if (used) activeOptional.push({ key, header: col ?? zh });
+  }
+  headers.push(...activeOptional.map((o) => o.header));
 
   const orderedTransitions =
     machine.initialStateUid !== null &&
@@ -55,15 +63,16 @@ function formatTableLines(machine: StudioMachineIR, indent: string): string[] {
         })()
       : machine.transitions;
 
-  const rows: string[][] = orderedTransitions.map((t) =>
-    hasGuardCol
-      ? [nameOf(t.fromUid), t.event, t.guard ?? '', nameOf(t.toUid)]
-      : [nameOf(t.fromUid), t.event, nameOf(t.toUid)],
-  );
+  const rows: string[][] = orderedTransitions.map((t) => [
+    nameOf(t.fromUid),
+    t.event,
+    nameOf(t.toUid),
+    ...activeOptional.map(({ key }) => (t[key] ?? '').trim()),
+  ]);
 
   const allRows = [headers, ...rows];
   const widths = headers.map((_, colIdx) =>
-    Math.max(...allRows.map((row) => (row[colIdx] ?? '').length)),
+    Math.max(...allRows.map((row) => (row[colIdx] ?? '').length), 1),
   );
 
   return allRows.map((row) => {
@@ -72,30 +81,34 @@ function formatTableLines(machine: StudioMachineIR, indent: string): string[] {
   });
 }
 
-function usesEnglishColumns(machine: StudioMachineIR): boolean {
-  return machine.columns.from === 'from';
-}
-
 function attributedStates(machine: StudioMachineIR) {
-  return machine.states.filter((s) => s.isGateway === true || (s.subMachineKey ?? '') !== '');
+  return machine.states.filter(
+    (s) =>
+      (s.nodeKind ?? '') !== '' ||
+      (s.nestKey ?? '') !== '' ||
+      (s.summary ?? '') !== '' ||
+      (s.bind ?? '') !== '' ||
+      (s.done ?? '') !== '' ||
+      (s.actor ?? '') !== '',
+  );
 }
 
-function formatSubmachineCell(machineKey: string): string {
+function formatNestCell(machineKey: string): string {
   const parts = splitMachineKey(machineKey);
   if (!parts) return machineKey;
   return `@req:${parts.reqId}#${parts.scenarioName}`;
 }
 
-function formatStatesTableLines(
-  machine: StudioMachineIR,
-  indent: string,
-  english: boolean,
-): string[] {
-  const headers = english ? ['state', 'submachine', 'gateway'] : ['状态', '子机', '网关'];
+function formatNodesTableLines(machine: StudioMachineIR, indent: string): string[] {
+  const headers = ['节点', ...OPTIONAL_NODE_COLS];
   const rows = attributedStates(machine).map((s) => [
     s.name,
-    s.subMachineKey ? formatSubmachineCell(s.subMachineKey) : '',
-    s.isGateway === true ? (english ? 'yes' : '是') : '',
+    s.nodeKind ?? '',
+    s.nestKey ? formatNestCell(s.nestKey) : '',
+    s.actor ?? '',
+    s.summary ?? '',
+    s.bind ?? '',
+    s.done ?? '',
   ]);
   const allRows = [headers, ...rows];
   const widths = headers.map((_, colIdx) =>
@@ -107,57 +120,30 @@ function formatStatesTableLines(
   });
 }
 
-function buildStatesOutlineBlock(machine: StudioMachineIR, indent = '    '): string[] {
+function buildNodesOutlineBlock(machine: StudioMachineIR, indent = '    '): string[] {
   if (attributedStates(machine).length === 0) return [];
-  const english = usesEnglishColumns(machine);
-  const stepIndent = `${indent}  `;
   const tableIndent = `${indent}    `;
-  const stateCol = english ? 'state' : '状态';
-  const subCol = english ? 'submachine' : '子机';
-  const title = english ? 'state attributes' : '状态属性';
   return [
-    `${indent}@states`,
-    `${indent}场景大纲: ${title}`,
-    `${stepIndent}假如 状态 <${stateCol}>`,
-    `${stepIndent}当 读取属性`,
-    `${stepIndent}那么 子机为 <${subCol}>`,
-    '',
-    `${stepIndent}例子:`,
-    ...formatStatesTableLines(machine, tableIndent, english),
+    `${indent}@nodes`,
+    `${indent}场景大纲: 节点属性`,
+    `${indent}  例子:`,
+    ...formatNodesTableLines(machine, tableIndent),
   ];
 }
 
 function buildScenarioOutlineBlock(machine: StudioMachineIR, indent = '    '): string[] {
-  const hasGuardCol =
-    machine.columns.guard !== undefined ||
-    machine.transitions.some((t) => t.guard !== undefined && t.guard.trim() !== '');
-  const guardColName =
-    machine.columns.guard ?? (machine.columns.from === 'from' ? 'guard' : '守卫');
-  const stepIndent = `${indent}  `;
   const tableIndent = `${indent}    `;
-
-  const givenLine = hasGuardCol
-    ? `${stepIndent}假如 当前处于 <${machine.columns.from}> 状态且满足 <${guardColName}>`
-    : `${stepIndent}假如 当前处于 <${machine.columns.from}> 状态`;
-
-  const tags = [
-    ...(machine.graphKind === 'flow' ? [`${indent}@flow`] : []),
-    `${indent}@transitions`,
-  ];
+  const edgeTag = machine.graphKind === 'flow' ? '@flow' : '@state';
 
   const lines = [
-    ...tags,
+    `${indent}${edgeTag}`,
     `${indent}场景大纲: ${machine.scenarioName}`,
-    givenLine,
-    `${stepIndent}当 触发 <${machine.columns.event}> 事件`,
-    `${stepIndent}那么 流转至 <${machine.columns.to}> 状态`,
-    '',
-    `${stepIndent}例子:`,
+    `${indent}  例子:`,
     ...formatTableLines(machine, tableIndent),
   ];
-  const statesBlock = buildStatesOutlineBlock(machine, indent);
-  if (statesBlock.length > 0) {
-    lines.push('', ...statesBlock);
+  const nodesBlock = buildNodesOutlineBlock(machine, indent);
+  if (nodesBlock.length > 0) {
+    lines.push('', ...nodesBlock);
   }
   return lines;
 }
@@ -309,7 +295,7 @@ function locateStatesSpan(
       const trimmed = (lines[j] ?? '').trim();
       if (trimmed.startsWith('@')) {
         startIdx = j;
-        if (lineHasTag(trimmed, 'states')) hasStates = true;
+        if (lineHasTag(trimmed, 'nodes')) hasStates = true;
       } else {
         break;
       }
@@ -353,25 +339,21 @@ function locateStatesSpan(
   };
 }
 
-function syncFlowTag(lines: string[], span: ScenarioSpan, wantFlow: boolean): void {
+function syncEdgeDialectTag(lines: string[], span: ScenarioSpan, wantFlow: boolean): void {
   for (let i = span.scenarioStartIdx; i < span.examplesHeaderIdx && i < lines.length; i += 1) {
     const line = lines[i] ?? '';
     const trimmed = line.trim();
-    if (trimmed.startsWith('@') && lineHasTag(trimmed, 'flow')) {
-      if (wantFlow) return;
-      const next = trimmed
-        .split(/\s+/u)
-        .filter((tok) => tok !== '@flow')
-        .join(' ');
-      const indent = /^(\s*)/u.exec(line)?.[1] ?? '';
-      if (next === '') lines.splice(i, 1);
-      else lines[i] = `${indent}${next}`;
-      return;
-    }
+    if (!trimmed.startsWith('@')) continue;
+    const indent = /^(\s*)/u.exec(line)?.[1] ?? '';
+    const hasFlow = lineHasTag(trimmed, 'flow');
+    const hasState = lineHasTag(trimmed, 'state');
+    if (!hasFlow && !hasState) continue;
+    const wantTag = wantFlow ? '@flow' : '@state';
+    lines[i] = `${indent}${wantTag}`;
+    return;
   }
-  if (!wantFlow) return;
   const indent = /^(\s*)/u.exec(lines[span.scenarioStartIdx] ?? '')?.[1] ?? '    ';
-  lines.splice(span.scenarioStartIdx, 0, `${indent}@flow`);
+  lines.splice(span.scenarioStartIdx, 0, `${indent}${wantFlow ? '@flow' : '@state'}`);
 }
 
 /**
@@ -448,7 +430,10 @@ export function renderUpdatedFeatureSource(
       diff.transitionsRemoved.length +
       diff.transitionsModified.length >
     0;
-  const attrDirty = diff.nestLinksChanged.length > 0 || diff.gatewaysChanged.length > 0;
+  const attrDirty =
+    diff.nestLinksChanged.length > 0 ||
+    diff.nodeKindsChanged.length > 0 ||
+    diff.nodeMetaChanged.length > 0;
   const flowDirty = diff.graphKindChanged;
   const attrs = attributedStates(machine);
 
@@ -464,12 +449,11 @@ export function renderUpdatedFeatureSource(
 
   if (flowDirty) {
     const spanNow = locateScenarioSpan(nextLines, locatorTarget);
-    if (spanNow) syncFlowTag(nextLines, spanNow, machine.graphKind === 'flow');
+    if (spanNow) syncEdgeDialectTag(nextLines, spanNow, machine.graphKind === 'flow');
   }
 
   if (attrDirty || diff.statesRenamed.length > 0) {
     const spanNow = locateScenarioSpan(nextLines, locatorTarget);
-    const english = usesEnglishColumns(machine);
     const statesSpan = spanNow
       ? locateStatesSpan(nextLines, spanNow.ruleStartIdx, spanNow.ruleEndIdx)
       : null;
@@ -479,7 +463,7 @@ export function renderUpdatedFeatureSource(
         ...nextLines.slice(statesSpan.scenarioEndIdx),
       ];
     } else if (attrs.length > 0 && statesSpan) {
-      const newTable = formatStatesTableLines(machine, statesSpan.tableIndent, english);
+      const newTable = formatNodesTableLines(machine, statesSpan.tableIndent);
       nextLines = [
         ...nextLines.slice(0, statesSpan.tableStartIdx),
         ...newTable,
@@ -488,7 +472,7 @@ export function renderUpdatedFeatureSource(
     } else if (attrs.length > 0 && spanNow && !statesSpan) {
       const insertAt = spanNow.scenarioEndIdx;
       const indent = /^(\s*)/u.exec(nextLines[spanNow.scenarioStartIdx] ?? '')?.[1] ?? '    ';
-      const block = ['', ...buildStatesOutlineBlock(machine, indent)];
+      const block = ['', ...buildNodesOutlineBlock(machine, indent)];
       nextLines = [...nextLines.slice(0, insertAt), ...block, ...nextLines.slice(insertAt)];
     }
   }

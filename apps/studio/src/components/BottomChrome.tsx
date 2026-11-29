@@ -579,7 +579,7 @@ export function BottomChrome() {
                   <Play size={10} />
                   <span>
                     {tr.event}
-                    {tr.guard ? ` [${tr.guard}]` : ''}
+                    {tr.condition ? ` [${tr.condition}]` : ''}
                   </span>
                 </button>
               ))

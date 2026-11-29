@@ -71,7 +71,7 @@
     不参与规则统计;官方解析器下首个 `规则:` 之后的顶层场景会被并入该规则,即其功能级归属);规则描述 MUST/SHALL 词不强制。
     历史标签 `@human/@rule/@executable/@manual` 惰性——解析不赋予语义、不报错,且不再提供迁移命令。
     「绑定/未绑定」判定(与 review unbound 信号、validate 聚合 INFO、list/show morphology 及 spec unbound 检索同口径)由
-    spec/ir 导出的 ruleHasRunnableScenario 统一承载:bound = 规则含至少一个 runnable 嵌套场景(非 @skip/@experimental 且带步骤),
+    spec/ir 导出的 ruleHasRunnableScenario 统一承载:bound = 规则含至少一个 runnable 嵌套场景(非 @skip/@experimental,且 stepCount>0 或该场景挂图方言 tag 且 例子: 至少一行数据),
     unbound = 无;消费方 MUST NOT 散落该口径,单一口径定义见 peripheral-commands r90。
 
     场景: 中文 feature 解析为 IR

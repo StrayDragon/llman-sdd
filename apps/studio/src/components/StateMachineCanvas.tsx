@@ -56,7 +56,6 @@ import {
   Minimize2,
   Network,
   Pencil,
-  Play,
   Plus,
   RotateCcw,
   Share2,
@@ -84,6 +83,14 @@ import {
   type DistributeAxis,
   type NodeBoxInput,
 } from '../ergonomics/layoutTidy.ts';
+import {
+  edgeStrokeForKind,
+  formatTransitionLabel,
+  nodeKindBadgeLabel,
+  nodeVisualColors,
+  nodeVisualIcon,
+  resolveNodeVisualRole,
+} from '../graph/irVisual.ts';
 import {
   divePillLabel,
   machineCanvasViewKey,
@@ -179,8 +186,9 @@ interface StateNodeData extends Record<string, unknown> {
   tier: CardTier;
   initial: boolean;
   terminal: boolean;
-  isGateway: boolean;
-  subMachineKey?: string;
+  nodeKind?: string;
+  nestKey?: string;
+  visualRole: ReturnType<typeof resolveNodeVisualRole>;
   diffBadge?: 'added' | 'changed' | 'removed';
   simActive: boolean;
   hasError: boolean;
@@ -663,9 +671,8 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
     label,
     tier,
     initial,
-    terminal,
-    isGateway,
-    subMachineKey,
+    nestKey,
+    visualRole,
     diffBadge,
     simActive,
     hasError,
@@ -682,14 +689,9 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
     onInlineEdit,
   } = data;
 
-  const StateIcon = isGateway ? Diamond : initial ? Play : terminal ? Target : CircleDot;
-  const iconColor = isGateway
-    ? 'var(--t-flow)'
-    : initial
-      ? 'var(--ink)'
-      : terminal
-        ? 'var(--t-machine)'
-        : 'var(--accent)';
+  const palette = nodeVisualColors(visualRole);
+  const StateIcon = nodeVisualIcon(visualRole);
+  const iconColor = palette.icon;
 
   const borderColor = simActive
     ? 'var(--accent)'
@@ -705,8 +707,8 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
               ? 'var(--red)'
               : diffBadge === 'changed'
                 ? 'var(--amber)'
-                : isGateway
-                  ? 'var(--t-flow-bd)'
+                : visualRole === 'judgment'
+                  ? palette.border
                   : 'var(--border)';
 
   const bgColor = simActive
@@ -719,8 +721,8 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
           ? 'var(--red-soft)'
           : diffBadge === 'changed'
             ? 'var(--amber-soft)'
-            : isGateway
-              ? 'var(--t-flow-bg)'
+            : visualRole === 'judgment' || visualRole === 'parallel' || visualRole === 'join'
+              ? palette.bg
               : 'var(--surface)';
 
   if (tier === 'glyph') {
@@ -763,7 +765,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         e.stopPropagation();
         onInlineEdit(e.clientX, e.clientY);
       }}
-      className={`studio-card relative cursor-grab active:cursor-grabbing ${subMachineKey ? 'sm-has-sub' : ''} ${syncPulseClass(syncPulse)}`}
+      className={`studio-card relative cursor-grab active:cursor-grabbing ${nestKey ? 'sm-has-sub' : ''} ${syncPulseClass(syncPulse)}`}
       data-sync-pulse={syncPulse}
       style={{
         width: isDetail ? 236 : 196,
@@ -814,9 +816,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
           className="font-mono text-[9.5px] uppercase tracking-wider mb-1 flex items-center justify-between"
           style={{ color: 'var(--text-muted)' }}
         >
-          <span>
-            {isGateway ? 'GATEWAY' : initial ? 'INITIAL' : terminal ? 'TERMINAL' : 'STATE'}
-          </span>
+          <span>{nodeKindBadgeLabel(visualRole)}</span>
           <span>{uid}</span>
         </div>
       )}
@@ -831,7 +831,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         </span>
       </div>
 
-      {subMachineKey && onDive && (
+      {nestKey && onDive && (
         <div className="mt-2 flex items-center gap-1">
           <button
             type="button"
@@ -983,6 +983,11 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
         id={id}
         d={dPath}
         fill="none"
+        data-testid={`studio-edge-${id}`}
+        data-edge-id={id}
+        className={['studio-edge-vis', 'react-flow__edge-path', pulseClass]
+          .filter(Boolean)
+          .join(' ')}
         stroke={focused ? 'var(--ink)' : stroke}
         strokeWidth={
           focused || syncPulse === 'focus' ? 3.1 : simClickable ? 2.5 : syncPulse ? 2.4 : 1.85
@@ -991,7 +996,6 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
         shapeRendering="geometricPrecision"
         strokeDasharray={dashed ? '6 4' : undefined}
         markerEnd="url(#studio-arrow)"
-        className={['studio-edge-vis', pulseClass].filter(Boolean).join(' ')}
         style={{ pointerEvents: 'none' }}
       />
       {label || onDoubleClick ? (
@@ -1008,8 +1012,9 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
               if (simClickable) return;
               onDoubleClick?.(e.clientX, e.clientY);
             }}
-            data-edge-label=""
-            title="按住拖拽微调弧度；双击就地编辑事件与守卫"
+            data-edge-label={label || ''}
+            data-edge-id={id}
+            title="按住拖拽微调弧度；双击就地编辑事件与条件"
             className={`nodrag nopan studio-edge-label rounded-md border px-2 py-0.5 text-[10.5px] font-medium select-none ${syncPulseClass(syncPulse)}`}
             data-sync-pulse={syncPulse}
             style={{
@@ -1510,7 +1515,7 @@ function StateMachineCanvasInner() {
             y: window.innerHeight / 2,
             machineKey: activeMachineKey,
             targetUid: t.uid,
-            value: t.guard ? `${t.event} [${t.guard}]` : t.event,
+            value: formatTransitionLabel(t.event, t.condition),
           });
         }
       } else if (e.key === 'Enter' && selectedNodeId) {
@@ -1851,10 +1856,10 @@ function StateMachineCanvasInner() {
     ];
 
     const nodeW = tier === 'glyph' ? 110 : tier === 'detail' ? 236 : 196;
-    const heightOfState = (s: { subMachineKey?: string }): number => {
+    const heightOfState = (s: { nestKey?: string }): number => {
       if (tier === 'glyph') return 104;
       const baseH = tier === 'detail' ? 64 : 42;
-      return s.subMachineKey ? baseH + 28 : baseH;
+      return s.nestKey ? baseH + 28 : baseH;
     };
     const posByUid = new Map<string, { x: number; y: number }>();
     const sizeByUid = new Map<string, { w: number; h: number }>();
@@ -2056,7 +2061,13 @@ function StateMachineCanvasInner() {
           c.anchor.stateUid === s.uid,
       ).length;
       const isInit = machine.initialStateUid === s.uid;
-      const isTerm = !isInit && (outDegree.get(s.uid) ?? 0) === 0;
+      const heuristicTerminal = !isInit && (outDegree.get(s.uid) ?? 0) === 0;
+      const isTerm = s.nodeKind === '终态' || s.nodeKind === '异常终态' || heuristicTerminal;
+      const visualRole = resolveNodeVisualRole({
+        nodeKind: s.nodeKind,
+        initial: isInit,
+        heuristicTerminal,
+      });
       const isSyncOurs = syncOverlay?.oursStateNames.includes(s.name) === true && !s._drift;
       const isSyncTheirs = Boolean(syncOverlay) && s._drift;
       const isSyncFocus = syncOverlay?.focusStateUid === s.uid;
@@ -2081,8 +2092,9 @@ function StateMachineCanvasInner() {
           tier,
           initial: isInit,
           terminal: isTerm,
-          isGateway: s.isGateway === true,
-          subMachineKey: s.subMachineKey,
+          nodeKind: s.nodeKind,
+          nestKey: s.nestKey,
+          visualRole,
           diffBadge,
           simActive: mode === 'simulate' && simActiveUid === s.uid,
           hasError: errorUids.has(s.uid),
@@ -2090,42 +2102,35 @@ function StateMachineCanvasInner() {
           focused:
             focusStateUid === s.uid || (canvasFocus?.kind === 'state' && canvasFocus.id === s.uid),
           syncPulse,
-          onDive: s.subMachineKey
+          onDive: s.nestKey
             ? () => {
                 const sub =
-                  stateDoc.machines[s.subMachineKey!]?.current ??
-                  stateDoc.machines[s.subMachineKey!]?.baseline;
-                diveSubMachine(s.subMachineKey!, nestStepDisplayLabel(sub, s.name));
+                  stateDoc.machines[s.nestKey!]?.current ?? stateDoc.machines[s.nestKey!]?.baseline;
+                diveSubMachine(s.nestKey!, nestStepDisplayLabel(sub, s.name));
               }
             : undefined,
-          onTogglePeek: s.subMachineKey ? () => toggleSubPeek(activeMachineKey, s.uid) : undefined,
-          peekOpen: s.subMachineKey ? peekSubNodeIds.has(`${activeMachineKey}:${s.uid}`) : false,
-          subtreeDirty: s.subMachineKey
-            ? hasSubtreeChanges(s.subMachineKey, stateDoc.machines)
-            : false,
-          diveLabel: s.subMachineKey
+          onTogglePeek: s.nestKey ? () => toggleSubPeek(activeMachineKey, s.uid) : undefined,
+          peekOpen: s.nestKey ? peekSubNodeIds.has(`${activeMachineKey}:${s.uid}`) : false,
+          subtreeDirty: s.nestKey ? hasSubtreeChanges(s.nestKey, stateDoc.machines) : false,
+          diveLabel: s.nestKey
             ? divePillLabel({
                 graphKind: (
-                  stateDoc.machines[s.subMachineKey]?.current ??
-                  stateDoc.machines[s.subMachineKey]?.baseline
+                  stateDoc.machines[s.nestKey]?.current ?? stateDoc.machines[s.nestKey]?.baseline
                 )?.graphKind,
-                dirty: hasSubtreeChanges(s.subMachineKey, stateDoc.machines),
+                dirty: hasSubtreeChanges(s.nestKey, stateDoc.machines),
               })
             : undefined,
-          diveGraphKind: s.subMachineKey
-            ? (
-                stateDoc.machines[s.subMachineKey]?.current ??
-                stateDoc.machines[s.subMachineKey]?.baseline
-              )?.graphKind
+          diveGraphKind: s.nestKey
+            ? (stateDoc.machines[s.nestKey]?.current ?? stateDoc.machines[s.nestKey]?.baseline)
+                ?.graphKind
             : undefined,
           peekSvg:
-            s.subMachineKey && peekSubNodeIds.has(`${activeMachineKey}:${s.uid}`)
+            s.nestKey && peekSubNodeIds.has(`${activeMachineKey}:${s.uid}`)
               ? (() => {
                   const sub =
-                    stateDoc.machines[s.subMachineKey]?.current ??
-                    stateDoc.machines[s.subMachineKey]?.baseline;
+                    stateDoc.machines[s.nestKey]?.current ?? stateDoc.machines[s.nestKey]?.baseline;
                   if (!sub) return undefined;
-                  const lay = stateDoc.layouts[s.subMachineKey] ?? defaultMachineLayout(sub);
+                  const lay = stateDoc.layouts[s.nestKey] ?? defaultMachineLayout(sub);
                   return buildSubPeekSvg(sub, lay);
                 })()
               : undefined,
@@ -2240,7 +2245,7 @@ function StateMachineCanvasInner() {
         rawLy = geom.ly;
       }
 
-      const label = `${t.event}${t.guard ? ` [${t.guard}]` : ''}`;
+      const label = formatTransitionLabel(t.event, t.condition);
       const lblW = label.length * 7.2 + 18;
       // Avoid ALL state cards (including from/to) when placing edge labels!
       const lp = resolveLabelPosition(rawLx, rawLy, lblW, 22, placedLabels, allStateBoxes);
@@ -2259,6 +2264,22 @@ function StateMachineCanvasInner() {
             : undefined;
       const edgeDomId = `${t.uid}${t._removed ? '-rem' : t._drift ? '-drift' : ''}`;
       const isEdgeFocused = canvasFocus?.kind === 'edge' && canvasFocus.id === t.uid;
+      const edgeKindStyle = edgeStrokeForKind(t.edgeKind, contrastPalette.edgeDefault);
+      const edgeStroke = t._removed
+        ? '#dc2626'
+        : isSyncTheirsEdge || isAdded
+          ? '#15803d'
+          : isSyncFocusEdge
+            ? '#14171f'
+            : isSyncOursEdge
+              ? '#9a5b13'
+              : simClickable
+                ? '#2f54eb'
+                : edgeKindStyle.stroke;
+      const edgeDashed =
+        t._removed ||
+        t._drift ||
+        (!simClickable && !isSyncTheirsEdge && !isAdded && edgeKindStyle.dashed);
       flowE.push({
         id: edgeDomId,
         source: t.fromUid,
@@ -2272,18 +2293,8 @@ function StateMachineCanvasInner() {
           dPath: edgePath,
           lx: lp.lx,
           ly: lp.ly,
-          stroke: t._removed
-            ? '#dc2626'
-            : isSyncTheirsEdge || isAdded
-              ? '#15803d'
-              : isSyncFocusEdge
-                ? '#14171f'
-                : isSyncOursEdge
-                  ? '#9a5b13'
-                  : simClickable
-                    ? '#2f54eb'
-                    : contrastPalette.edgeDefault,
-          dashed: t._removed || t._drift,
+          stroke: edgeStroke,
+          dashed: edgeDashed,
           machineKey: activeMachineKey,
           edgeUid: t.uid,
           bendOffset,
@@ -2580,7 +2591,7 @@ function StateMachineCanvasInner() {
                 icon: <Diamond size={12} />,
                 onSelect: () =>
                   spawnStateAt(activeMachineKey, '条件判断', flowPos, {
-                    isGateway: true,
+                    nodeKind: '判断',
                     connectFromUid: fromUid,
                     event: '判断',
                   }),
@@ -2608,14 +2619,14 @@ function StateMachineCanvasInner() {
                   }),
               },
               {
-                id: 'spawn-guard',
-                label: '守卫分支',
+                id: 'spawn-condition',
+                label: '条件分支',
                 icon: <GitBranch size={12} />,
                 onSelect: () =>
                   spawnStateAt(activeMachineKey, '分支状态', flowPos, {
                     connectFromUid: fromUid,
                     event: '条件触发',
-                    guard: '条件成立',
+                    condition: '条件成立',
                   }),
               },
               {
@@ -2694,7 +2705,7 @@ function StateMachineCanvasInner() {
           icon: isFlow ? <Diamond size={12} /> : <Target size={12} />,
           onSelect: () =>
             spawnStateAt(activeMachineKey, isFlow ? '条件判断' : '已结束', flowPos, {
-              isGateway: isFlow,
+              nodeKind: isFlow ? '判断' : '终态',
             }),
         },
         {
@@ -2790,11 +2801,24 @@ function StateMachineCanvasInner() {
             setViewportForView(viewKey, { x: vp.x, y: vp.y, zoom: vp.zoom });
           }
         }}
+        onNodeClick={(_ev, node) => {
+          if (isMacro) return;
+          if (node.type !== 'stateNode') return;
+          setSelectedNodeId(node.id);
+          setSelectedEdgeId(null);
+          setCanvasFocus({ kind: 'state', id: node.id });
+        }}
         onEdgeClick={(_ev, edge) => {
           setSelectedEdgeId(edge.id);
           setSelectedNodeId(null);
+          const edgeUid = (edge.data as ObstacleEdgeData | undefined)?.edgeUid;
           setCanvasFocus(
-            isMacro ? { kind: 'macro-edge', id: edge.id } : { kind: 'edge', id: edge.id },
+            isMacro
+              ? { kind: 'macro-edge', id: edge.id }
+              : {
+                  kind: 'edge',
+                  id: edgeUid ?? edge.id.replace(/-rem$/u, '').replace(/-drift$/u, ''),
+                },
           );
         }}
         onEdgeDoubleClick={(ev, edge) => {
@@ -2922,7 +2946,7 @@ function StateMachineCanvasInner() {
                 },
                 {
                   id: 'toggle-gw',
-                  label: st.isGateway ? '转为状态' : '转为判断',
+                  label: st.nodeKind === '判断' ? '转为状态' : '转为判断',
                   icon: <Diamond size={12} />,
                   onSelect: () => toggleGateway(activeMachineKey, st.uid),
                 },
@@ -3001,7 +3025,7 @@ function StateMachineCanvasInner() {
               items: [
                 {
                   id: 'edit-edge',
-                  label: '改事件/守卫',
+                  label: '改事件/条件',
                   icon: <Pencil size={12} />,
                   onSelect: () =>
                     setInlineEditor({
@@ -3100,10 +3124,8 @@ function StateMachineCanvasInner() {
               }
               if (n.type === 'stateNode') {
                 const d = n.data as StateNodeData | undefined;
-                if (d?.initial) return '#14171f';
-                if (d?.isGateway) return '#6d28d9';
-                if (d?.terminal) return '#0d7a6c';
-                return '#2f54eb';
+                if (!d) return '#94a3b8';
+                return nodeVisualColors(d.visualRole).minimap;
               }
               return '#94a3b8';
             }}
@@ -3371,7 +3393,7 @@ function StateMachineCanvasInner() {
           >
             {inlineEditor.kind === 'state'
               ? '就地重命名状态（Enter 确认 · Esc 取消）'
-              : '就地编辑事件 [可选守卫]（Enter 确认）'}
+              : '就地编辑事件 [可选条件]（Enter 确认）'}
           </div>
           <input
             autoFocus

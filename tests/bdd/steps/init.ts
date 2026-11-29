@@ -180,13 +180,24 @@ bdd.thenStep(
       'llman-sdd spec transitions',
       'llman-sdd validate --specs --strict',
       'llman-sdd studio open',
-      '@transitions',
+      '@state',
       '@flow',
-      '@states',
+      '@nodes',
+      '@decision_table',
+      '引用',
+      '当前',
+      '触发',
+      '目标',
       ...ETHICS_KEYS,
     ]) {
       if (!content.includes(marker)) {
         throw new Error(`llman-sdd-specs-structure/SKILL.md missing required marker: ${marker}`);
+      }
+    }
+    const forbidden = ['@transitions', '@states', 'from | event | to'];
+    for (const frag of forbidden) {
+      if (content.includes(frag)) {
+        throw new Error(`llman-sdd-specs-structure/SKILL.md must not mention: ${frag}`);
       }
     }
     if (content.includes('studio coverage')) {

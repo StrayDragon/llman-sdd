@@ -34,15 +34,11 @@ const SAMPLE_SPEC = `# language: zh-CN
   规则: 订单流转
     前置依赖 @req:r20 完成风控审查。
 
-    @transitions
+    @state
     场景大纲: 订单主流程
-      假如 处于 <from>
-      当 触发 <event>
-      那么 进入 <to>
-
       例子:
-        | from   | event | to     |
-        | 待支付 | 支付  | 已支付 |
+        | 当前   | 触发 | 目标   |
+        | 待支付 | 支付 | 已支付 |
 `;
 
 const RISK_SPEC = `# language: zh-CN

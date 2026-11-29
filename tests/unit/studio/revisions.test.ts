@@ -73,7 +73,7 @@ describe('studio/revisions (r131)', () => {
           op: 'add_transition',
           from: '待主管审批',
           event: '紧急特批',
-          guard: 'VP授权',
+          condition: 'VP授权',
           to: '已通过',
         },
       ],
@@ -99,7 +99,9 @@ describe('studio/revisions (r131)', () => {
     expect(accepted.revisions[0]?.status).toBe('accepted');
     const cur = accepted.machines[key]!.current!;
     expect(cur.states.find((s) => s.uid === 's2')?.name).toBe('待主管审批');
-    expect(cur.transitions.some((t) => t.event === '紧急特批' && t.guard === 'VP授权')).toBe(true);
+    expect(cur.transitions.some((t) => t.event === '紧急特批' && t.condition === 'VP授权')).toBe(
+      true,
+    );
     expect(accepted.timelines[key]?.entries).toHaveLength(2);
     expect(accepted.timelines[key]?.headIdx).toBe(1);
 
@@ -109,9 +111,9 @@ describe('studio/revisions (r131)', () => {
     );
   });
 
-  test('acceptRevisionProposal preserves subMachineKey across rename_state', () => {
+  test('acceptRevisionProposal preserves nestKey across rename_state', () => {
     const { key, doc } = seedDoc();
-    doc.machines[key]!.current!.states[1]!.subMachineKey = 'child/r1/sub';
+    doc.machines[key]!.current!.states[1]!.nestKey = 'child/r1/sub';
     const proposed = proposeRevision(doc, {
       machineKey: key,
       rationale: '改名',
@@ -124,7 +126,7 @@ describe('studio/revisions (r131)', () => {
       '2026-11-26T10:21:00Z',
     );
     const renamed = accepted.machines[key]!.current!.states.find((s) => s.name === '待主管审批');
-    expect(renamed?.subMachineKey).toBe('child/r1/sub');
+    expect(renamed?.nestKey).toBe('child/r1/sub');
   });
 
   test('supports rejecting pending revisions and update/remove transition ops', () => {

@@ -319,53 +319,54 @@
       当 对该骨架 change 运行 validate
       那么 骨架自带的非空 title 占位通过本门（无 title 相关 ERROR）
   @req:r104
-  规则: 状态流转表按场景 tag 定界发现
-    validate MUST 对每个含例子表的场景大纲按场景级 tag 次序决定是否纳入状态流转校验,不依赖配置开关。
-    同一场景同时挂 @transitions 与 @no-transitions MUST 判 ERROR,消息含 conflicting @transitions and @no-transitions tags。
-    仅挂 @no-transitions MUST 整表跳过,即使表头命中特征词。
-    仅挂 @transitions MUST 强制纳入;特征列不全时由结构门禁拦截。
-    无 tag 时,例子表头出现 from/初始状态、event/事件、to/目标状态 三族中至少两族即纳入。
+  规则: 图方言表按场景 tag 显式发现
+    validate MUST 对每个含例子表的场景按场景级 tag 决定是否纳入图校验,不依赖配置开关,MUST NOT 按表头嗅探纳入。
+    合法方言 tag 仅为白名单 `@flow`(流程图,E1–E3,跳过 E4)、`@state`(状态机,E1–E4)、`@nodes`(节点属性表,不当边表)、`@decision_table`(决策表,见 @req:r177)。MUST NOT 提供跳过白名单的后门 tag。
+    同一场景同时挂白名单中任意两个 MUST 判 ERROR,消息含 conflicting。
+    无上述 tag 的例子表 MUST 跳过图提取,即使列名是 当前/触发/目标、from/event/to 或 初始状态/事件/目标状态。
+    旧 tag `@transitions` `@no-transitions` `@states` `@ignore` `@decision` MUST 视为未知,MUST NOT 纳入或跳过图。
+    列名合法集由 `llmanspec/config.yaml` 的 locale(经 r18 归一)锁定,MUST NOT 中英别名混用、MUST NOT 按文件 `# language:` 另开一套表头。
     纳入之后的图论门禁见 @req:r124、@req:r125、@req:r126、@req:r127。issue 挂载路径为 <cap>/transitions/<req_id>。
 
-    场景: @no-transitions 整表跳过
-      假如 一个挂 @no-transitions 且含孤岛状态的流转表临时仓库
+    场景: @state 强制纳入残缺表
+      假如 一个挂 @state 且缺触发列的流转表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
+
+    场景: @flow 与 @state 冲突
+      假如 一个同时挂 @flow 与 @state 的合法流转表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "conflicting"
+
+    场景: 无 tag 的边形表不纳入
+      假如 一个无 tag 且含孤岛状态的流转表临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
-    场景: @transitions 强制纳入残缺表
-      假如 一个挂 @transitions 且缺 event 列的流转表临时仓库
+    场景: 无 tag 即使中文边列表头也不纳入
+      假如 一个无 tag 且表头为 当前 触发 目标 的流转表临时仓库
       当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
-
-    场景: 双 tag 冲突
-      假如 一个同时挂 @transitions 与 @no-transitions 的合法流转表临时仓库
-      当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "conflicting @transitions and @no-transitions tags"
-
-    场景: 无 tag 嗅探仍拦截孤岛
-      假如 一个无 tag 且含孤岛状态的流转表临时仓库
-      当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "unreachable state"
+      那么 该 capability 通过且无状态流转 ERROR
 
   @req:r124
-  规则: 状态流转表结构与占位符门禁
-    已纳入的例子表 MUST 是可运行的非空表,并具备 from/event/to 三列(中文别名 初始状态/事件/目标状态 同等)、至少一行数据、from/event/to 无空单元格、以及至少两个不同状态。
-    任一不满足 MUST 判 ERROR,消息含 requires a runnable non-empty Examples table,并且不再执行后续门禁。
-    Given、When、Then MUST 分别绑定表头对应的 from、event、to 占位符。存在 guard/守卫 列时,Given 或 When MUST 再绑定该列占位符。
-    未绑定 MUST 判 ERROR,消息含 steps must bind placeholders。
+  规则: 图边表结构门禁
+    locale 归一为 zh-Hans 时,已纳入的 `@state` 例子表 MUST 具备且仅认 当前/触发/目标 三列,`@flow` 例子表 MUST 具备且仅认 当前步骤/分支/下一步 三列;可选列仅认 条件/动作/执行方/边类型/元信息。MUST NOT 把 from/event/to/current/trigger/target 或旧中文 初始状态/事件/目标状态/守卫 当作合法别名。
+    出现非本 locale 列族(含英文旧列与旧中文列) MUST 判 ERROR,消息含 unsupported column headers,并列出本 locale 期望列名与迁移提示;MUST NOT 降 WARNING、MUST NOT 静默归一。
+    表 MUST 非空、核心三列无空单元格、至少两个不同节点。任一不满足 MUST 判 ERROR,消息含 requires a runnable non-empty Examples table,并且不再执行后续门禁。
+    方言大纲 MUST 为 0 步骤(直接挂 例子:)。出现 Given/When/Then 占位符步骤 MUST 判 ERROR,消息含 dialect outline must not carry placeholder steps。
 
-    场景: 缺事件列被结构门禁拒绝
-      假如 一个无 tag 且缺 event 列的流转表临时仓库
+    场景: 缺触发列被结构门禁拒绝
+      假如 一个挂 @state 且缺触发列的流转表临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
 
-    场景: 步骤未绑定占位符被拒绝
-      假如 一个步骤未绑定 from/event/to 占位符的流转表临时仓库
+    场景: 残留占位符步骤被拒绝
+      假如 一个挂 @state 且带占位符步骤的流转表临时仓库
       当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "steps must bind placeholders"
+      那么 该流转表判 ERROR 且消息含 "dialect outline must not carry placeholder steps"
 
     场景: 空单元格被拒绝
-      假如 一个事件单元格为空的流转表临时仓库
+      假如 一个触发单元格为空的流转表临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
 
@@ -374,25 +375,31 @@
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
 
-    场景: 中文列名的合法流转表通过
+    场景: 中文列名的合法 0 步骤流转表通过
       假如 一个使用中文列名且来回切换的合法流转表临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
-    场景: 中文列缺事件列被结构门禁拒绝
-      假如 一个使用中文列名且缺事件列的流转表临时仓库
+    场景: 中文列缺触发列被结构门禁拒绝
+      假如 一个使用中文列名且缺触发列的流转表临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "requires a runnable non-empty Examples table"
 
-    场景: 守卫列未绑定占位符被拒绝
-      假如 一个含守卫列但步骤未绑定守卫占位符的流转表临时仓库
+    场景: 英文 from event to 列名被拒绝
+      假如 一个挂 @state 且使用 from event to 列名的流转表临时仓库
       当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "steps must bind placeholders"
+      那么 该流转表判 ERROR 且消息含 "unsupported column headers"
+
+    场景: 旧中文 初始状态 事件 目标状态 列名被拒绝
+      假如 一个挂 @state 且使用 初始状态 事件 目标状态 列名的流转表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "unsupported column headers"
 
   @req:r125
   规则: 状态流转确定性门禁
-    同一 (from, event, guard) MUST 只出现一次。完全相同的重复行,或同一键指向不同目标状态,都 MUST 判 ERROR,消息含 non-deterministic or duplicate transition。
-    guard 不同的两行是不同转移,MUST 通过本门禁。
+    同一 (源, 标签, 条件) MUST 只出现一次。完全相同的重复行,或同一键指向不同目标,都 MUST 判 ERROR,消息含 non-deterministic or duplicate transition。
+    条件不同的两行是不同转移,MUST 通过本门禁。
+    当同规则 `@nodes` 声明该源节点 `类型` 为 `并行` 时,MUST 放行同一源的多条出边扇出;未声明并行时仍按确定性拦截。
 
     场景: 同一事件指向不同目标被拒绝
       假如 一个同一事件指向两个目标状态的流转表临时仓库
@@ -404,25 +411,30 @@
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "non-deterministic or duplicate transition"
 
-    场景: 不同守卫的同一事件通过
-      假如 一个同一事件按不同守卫通往不同目标且都能回到初始状态的流转表临时仓库
+    场景: 不同条件的同一触发通过
+      假如 一个同一触发按不同条件通往不同目标且都能回到初始状态的流转表临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
+
+    场景: 并行节点多出边通过
+      假如 一个 @nodes 声明类型为并行且同起点扇出的流转表临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
   @req:r126
   规则: 状态流转可达门禁
-    从例子表首行 from 出发,沿有向边不可达的状态 MUST 判 ERROR,消息含 unreachable state。
+    初态为 `[开始]`(若出现),否则为例子表首行源节点。沿有向边不可达的节点 MUST 判 ERROR,消息含 unreachable state。`[开始]` `[结束]` `[结束:名]` `[终止]` `[终止:名]` 是保留伪节点名。
 
     场景: 孤岛状态被拒绝
-      假如 一个无 tag 且含孤岛状态的流转表临时仓库
+      假如 一个挂 @state 且含孤岛状态的流转表临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "unreachable state"
 
   @req:r127
   规则: 状态流转终态与回初态门禁
-    图上出度为 0 的状态是终态。存在终态时,到不了任何终态的非终态 MUST 判 ERROR,消息含 cannot reach any terminal state。
-    没有终态时,回不到首行初始状态的状态 MUST 判 ERROR,消息含 cannot return to the initial state。只指向自身的吸收态属于这一类。
-    每个状态都能回到初始状态的纯环 MUST 通过。
+    `[结束]` `[结束:名]` `[终止]` `[终止:名]` 以及出度为 0 的节点是终态。存在终态时,到不了任何终态的非终态 MUST 判 ERROR,消息含 cannot reach any terminal state。
+    没有终态时,回不到初态的节点 MUST 判 ERROR,消息含 cannot return to the initial state。只指向自身的吸收态属于这一类。
+    每个节点都能回到初态的纯环 MUST 通过。`@flow` MUST NOT 施本门。
 
     场景: 到不了终态被拒绝
       假如 一个存在终态但有状态到不了终态的流转表临时仓库
@@ -445,18 +457,20 @@
       那么 该 capability 通过且无状态流转 ERROR
 
   @req:r169
-  规则: @flow 与 @states 门禁及子机嵌套 N1–N5
-    挂 `@flow` 的转移大纲 MUST 施 E1/E2/E3、MUST NOT 施 E4，并 MAY 产出 F3/F4 级 WARNING；`@flow` 与 `@no-transitions` 同挂 MUST 判 ERROR。
-    `@states` 大纲 MUST NOT 被嗅探为转移表。子机引用 MUST 经全局 req 注册表解析，anchor 为 `<cap>/transitions/<req_id>`：
-    N1 悬空引用（req 不存在或目标规则无状态机）MUST ERROR；N2 嵌套成环 MUST ERROR 且消息含环路径；N3 宿主状态不在宿主机 MUST ERROR；N4 同一宿主状态在同一规则内被映射两次 MUST ERROR；N5 状态名在同规则多台机器出现 MUST ERROR。合法跨能力引用与多宿主共享同一子机 MUST 通过。
+  规则: @flow 与 @nodes 门禁及引用嵌套 N1–N6
+    挂 `@flow` 的边表 MUST 施 E1/E2/E3、MUST NOT 施 E4，并 MAY 产出 F3/F4 级 WARNING。
+    `@nodes` 大纲 MUST NOT 当边表或决策表；MUST 为 0 步骤且 MUST NOT 写 Given/When/Then（残留占位步骤走 E1 ERROR）；列族为 节点(必填) 与可选 类型/引用/执行方/人类说明/落地锚点/完成标准。
+    引用单元格 MUST 为 `@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表解析，anchor 为 `<cap>/transitions/<req_id>`：
+    N1 悬空引用（req 不存在或目标规则无边表）MUST ERROR；N2 嵌套成环 MUST ERROR 且消息含环路径；N3 宿主节点不在宿主边表 MUST ERROR；N4 同一宿主节点在同一规则内被映射两次 MUST ERROR；N5 节点名在同规则多张图出现 MUST ERROR。
+    N6：子图声明了命名出口 `[结束:X]`/`[终止:Y]` 时，父节点出边的触发或分支集合 MUST 覆盖全部出口名 X/Y，缺漏 MUST ERROR 且消息含 nested exit。合法跨能力引用与多宿主共享同一引用目标 MUST 通过。不设嵌套深度上限。
 
     场景: N1 悬空引用被拒绝
-      假如 一个 @states 引用不存在 req 的临时仓库
+      假如 一个 @nodes 引用不存在 req 的临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "dangling nested machine reference"
 
-    场景: N1 合法子机引用通过
-      假如 一个 @states 引用同仓另一规则唯一状态机的临时仓库
+    场景: N1 合法引用通过
+      假如 一个 @nodes 引用同仓另一规则唯一状态机的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
@@ -471,39 +485,44 @@
       那么 该 capability 通过且无状态流转 ERROR
 
     场景: N3 宿主状态不存在被拒绝
-      假如 一个 @states 宿主状态不在转移表中的临时仓库
+      假如 一个 @nodes 宿主节点不在转移表中的临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "host state"
 
     场景: N3 宿主状态存在通过
-      假如 一个 @states 宿主状态存在于转移表的临时仓库
+      假如 一个 @nodes 宿主节点存在于转移表的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
     场景: N4 同一宿主映射两次被拒绝
-      假如 一个同一宿主状态在 @states 中出现两行的临时仓库
+      假如 一个同一宿主节点在 @nodes 中出现两行的临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "mapped more than once"
 
     场景: N4 每宿主映射一次通过
-      假如 一个每个宿主状态在 @states 中只出现一行的临时仓库
+      假如 一个每个宿主节点在 @nodes 中只出现一行的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
     场景: N5 同规则多机同名歧义被拒绝
-      假如 一个同规则两台机器共享状态名且 @states 映射该名的临时仓库
+      假如 一个同规则两台机器共享节点名且 @nodes 映射该名的临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "ambiguous"
 
     场景: N5 同规则状态名唯一通过
-      假如 一个同规则两台机器状态名互不重叠且 @states 可消歧的临时仓库
+      假如 一个同规则两台机器节点名互不重叠且 @nodes 可消歧的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
-    场景: @flow 与 @no-transitions 冲突
-      假如 一个同时挂 @flow 与 @no-transitions 的合法流转表临时仓库
+    场景: N6 命名出口缺漏被拒绝
+      假如 一个引用目标含命名出口但父边未承接的临时仓库
       当 运行 validate --specs --json
-      那么 该流转表判 ERROR 且消息含 "conflicting @flow and @no-transitions tags"
+      那么 该流转表判 ERROR 且消息含 "nested exit"
+
+    场景: N6 命名出口对齐通过
+      假如 一个引用目标命名出口与父边触发对齐的临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
 
     场景: @flow 陷阱态不施 E4
       假如 一个挂 @flow 且含回不到初始状态的环区的流转表临时仓库
@@ -519,3 +538,31 @@
       假如 一个包含人类定理文档的临时仓库
       当 依次运行 theorem lock、theorem check，再篡改定理正文后再次运行 theorem check
       那么 封签后 check 退出码为 0 且篡改后 check 退出码非零并指明篡改文件
+  @req:r177
+  规则: 显式决策表门禁
+    挂 `@decision_table` 的例子表 MUST 纳入 D 系列：D1 表至少两列两行数据，否则 ERROR；D2 除缺省行外，条件列取值组合 MUST NOT 指向冲突结果，冲突 ERROR。无 `@decision_table` 的表 MUST NOT 再被抽成决策树。边表 `条件` 列 MAY 写 `@req:rN` 引用决策表规则。
+
+    场景: 决策表过小被 D1 拒绝
+      假如 一个挂 @decision_table 且只有一行的例子表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "decision table"
+
+    场景: 决策表条件冲突被 D2 拒绝
+      假如 一个挂 @decision_table 且条件组合冲突的例子表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "decision table"
+
+    场景: 无 tag 的剩余表不抽决策树
+      假如 一个无 tag 且像决策表的例子表临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
+
+  @req:r178
+  规则: 叶子节点落地 Lint
+    无 `引用` 的叶子节点若同时缺少 `人类说明` 与 `落地锚点`，validate MUST 产出 WARNING（A1），MUST NOT 升 ERROR。
+
+    场景: 叶子缺说明与锚点仅 WARNING
+      假如 一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
+

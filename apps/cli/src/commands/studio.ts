@@ -116,10 +116,25 @@ function assertOptionalString(val: unknown, field: string): string | undefined {
   return val;
 }
 
+function rejectLegacyGuardKey(value: unknown, path: string): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => rejectLegacyGuardKey(item, `${path}[${String(i)}]`));
+    return;
+  }
+  if (!isPlainObject(value)) return;
+  if (Object.hasOwn(value, 'guard')) {
+    throw new CliError(`${path} uses removed key 'guard'; write 'condition'`, 2);
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (k === 'match' || k === 'next') rejectLegacyGuardKey(v, `${path}.${k}`);
+  }
+}
+
 function parseRevisionOp(raw: unknown, idx: number): RevisionOp {
   if (!isPlainObject(raw) || typeof raw.op !== 'string') {
     throw new CliError(`invalid revision op at index ${String(idx)}: expected object with 'op'`, 2);
   }
+  rejectLegacyGuardKey(raw, `ops[${String(idx)}]`);
   switch (raw.op) {
     case 'add_state':
       return { op: 'add_state', name: assertNonEmptyString(raw.name, `ops[${String(idx)}].name`) };
@@ -135,22 +150,22 @@ function parseRevisionOp(raw: unknown, idx: number): RevisionOp {
         to: assertNonEmptyString(raw.to, `ops[${String(idx)}].to`),
       };
     case 'add_transition': {
-      const guard = assertOptionalString(raw.guard, `ops[${String(idx)}].guard`);
+      const condition = assertOptionalString(raw.condition, `ops[${String(idx)}].condition`);
       return {
         op: 'add_transition',
         from: assertNonEmptyString(raw.from, `ops[${String(idx)}].from`),
         event: assertNonEmptyString(raw.event, `ops[${String(idx)}].event`),
-        ...(guard !== undefined ? { guard } : {}),
+        ...(condition !== undefined ? { condition } : {}),
         to: assertNonEmptyString(raw.to, `ops[${String(idx)}].to`),
       };
     }
     case 'remove_transition': {
-      const guard = assertOptionalString(raw.guard, `ops[${String(idx)}].guard`);
+      const condition = assertOptionalString(raw.condition, `ops[${String(idx)}].condition`);
       return {
         op: 'remove_transition',
         from: assertNonEmptyString(raw.from, `ops[${String(idx)}].from`),
         event: assertNonEmptyString(raw.event, `ops[${String(idx)}].event`),
-        ...(guard !== undefined ? { guard } : {}),
+        ...(condition !== undefined ? { condition } : {}),
         to: assertNonEmptyString(raw.to, `ops[${String(idx)}].to`),
       };
     }
@@ -161,23 +176,29 @@ function parseRevisionOp(raw: unknown, idx: number): RevisionOp {
           2,
         );
       }
-      const matchGuard = assertOptionalString(raw.match.guard, `ops[${String(idx)}].match.guard`);
+      const matchCondition = assertOptionalString(
+        raw.match.condition,
+        `ops[${String(idx)}].match.condition`,
+      );
       const nextFrom = assertOptionalString(raw.next.from, `ops[${String(idx)}].next.from`);
       const nextEvent = assertOptionalString(raw.next.event, `ops[${String(idx)}].next.event`);
-      const nextGuard = assertOptionalString(raw.next.guard, `ops[${String(idx)}].next.guard`);
+      const nextCondition = assertOptionalString(
+        raw.next.condition,
+        `ops[${String(idx)}].next.condition`,
+      );
       const nextTo = assertOptionalString(raw.next.to, `ops[${String(idx)}].next.to`);
       return {
         op: 'update_transition',
         match: {
           from: assertNonEmptyString(raw.match.from, `ops[${String(idx)}].match.from`),
           event: assertNonEmptyString(raw.match.event, `ops[${String(idx)}].match.event`),
-          ...(matchGuard !== undefined ? { guard: matchGuard } : {}),
+          ...(matchCondition !== undefined ? { condition: matchCondition } : {}),
           to: assertNonEmptyString(raw.match.to, `ops[${String(idx)}].match.to`),
         },
         next: {
           ...(nextFrom !== undefined ? { from: nextFrom } : {}),
           ...(nextEvent !== undefined ? { event: nextEvent } : {}),
-          ...(nextGuard !== undefined ? { guard: nextGuard } : {}),
+          ...(nextCondition !== undefined ? { condition: nextCondition } : {}),
           ...(nextTo !== undefined ? { to: nextTo } : {}),
         },
       };
@@ -1112,7 +1133,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
             `- Unknown machines: ${String(reconcile.unknownMachines.length)}`,
           );
           for (const sh of reconcile.shadowTransitions) {
-            const g = sh.guard ? ` [${sh.guard}]` : '';
+            const g = sh.condition ? ` [${sh.condition}]` : '';
             lines.push(
               `  [SHADOW] ${sh.machineKey}: ${sh.from} --[${sh.event}${g}]--> ${sh.to} (x${String(sh.count)}, L${sh.sampleLines.join(',L')})`,
             );

@@ -25,8 +25,8 @@ export interface ParentNestContext {
   outgoing: ParentNeighbor[];
 }
 
-function edgeLabel(event: string, guard?: string): string {
-  return guard !== undefined && guard !== '' ? `${event} [${guard}]` : event;
+function edgeLabel(event: string, condition?: string): string {
+  return condition !== undefined && condition !== '' ? `${event} [${condition}]` : event;
 }
 
 export function currentMachineKey(tabRootKey: string, nestStack: readonly NestStepLike[]): string {
@@ -57,7 +57,7 @@ export function getParentNestContext(
   const parentLabel = parentIdx < 0 ? tabRootLabel : nestStack[parentIdx]!.label;
   const parent = resolve(parentKey);
   if (!parent) return null;
-  const host = parent.states.find((s) => s.subMachineKey === currentKey);
+  const host = parent.states.find((s) => s.nestKey === currentKey);
   if (!host) return null;
   const incoming: ParentNeighbor[] = [];
   const outgoing: ParentNeighbor[] = [];
@@ -68,7 +68,7 @@ export function getParentNestContext(
         incoming.push({
           uid: src.uid,
           name: src.name,
-          edgeLabel: edgeLabel(edge.event, edge.guard),
+          edgeLabel: edgeLabel(edge.event, edge.condition),
           dir: 'in',
         });
       }
@@ -79,7 +79,7 @@ export function getParentNestContext(
         outgoing.push({
           uid: dst.uid,
           name: dst.name,
-          edgeLabel: edgeLabel(edge.event, edge.guard),
+          edgeLabel: edgeLabel(edge.event, edge.condition),
           dir: 'out',
         });
       }
@@ -108,5 +108,5 @@ export function defaultHostFocusUid(
   const leavingKey = nestStack.at(-1)!.machineKey;
   const parentKey = nextIdx < 0 ? tabRootKey : nestStack[nextIdx]!.machineKey;
   const parent = resolve(parentKey);
-  return parent?.states.find((s) => s.subMachineKey === leavingKey)?.uid ?? null;
+  return parent?.states.find((s) => s.nestKey === leavingKey)?.uid ?? null;
 }

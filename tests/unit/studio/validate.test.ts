@@ -16,7 +16,7 @@ function makeMachine(
     uid: string;
     fromUid: string;
     event: string;
-    guard?: string;
+    condition?: string;
     toUid: string;
   }>,
   initialStateUid: string | null = states[0]?.uid ?? null,
@@ -28,7 +28,7 @@ function makeMachine(
     ruleTitle: 'Sample rule',
     scenarioName: 'sample',
     initialStateUid,
-    columns: { from: 'from', event: 'event', to: 'to' },
+    columns: { source: '当前', label: '触发', target: '目标' },
     states,
     transitions,
   };
@@ -46,7 +46,7 @@ describe('studio/validate (r129)', () => {
       scenarioName: 'retry',
       states: [{ name: 'running', initial: true }, { name: 'done' }, { name: 'failed' }],
       transitions: [
-        { from: 'running', event: 'retry', guard: 'attempts<3', to: 'running' },
+        { from: 'running', event: 'retry', condition: 'attempts<3', to: 'running' },
         { from: 'running', event: 'succeed', to: 'done' },
         { from: 'running', event: 'abort', to: 'failed' },
       ],
@@ -126,7 +126,7 @@ describe('studio/validate (r129)', () => {
         { uid: 's1', name: 'start' },
         { uid: 's2', name: 'end' },
       ],
-      [{ uid: 'e1', fromUid: 's1', event: 'go', guard: 'isAdmin', toUid: 's2' }],
+      [{ uid: 'e1', fromUid: 's1', event: 'go', condition: 'isAdmin', toUid: 's2' }],
       's1',
     );
     const diags = validateMachineGraph(guardedOnly);
@@ -149,12 +149,10 @@ describe('studio/validate (r129)', () => {
   规则: 确定性检查
     系统 MUST 保持确定性。
 
+    @state
     场景大纲: 冲突表
-      假如 处于 <from>
-      当 触发 <event>
-      那么 进入 <to>
       例子:
-        | from | event | to |
+        | 当前 | 触发 | 目标 |
         | a | go | b |
         | a | go | c |
 `;

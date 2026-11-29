@@ -12,6 +12,7 @@ import { ChangeDagPanel } from './components/ChangeDagPanel.tsx';
 import { CommentPopover } from './components/CommentPopover.tsx';
 import { GuidedTourOverlay, ShortcutCheatSheetModal } from './components/ErgonomicsModals.tsx';
 import { InPanelFindBar } from './components/InPanelFindBar.tsx';
+import { MachinePropertyPanel } from './components/MachinePropertyPanel.tsx';
 import {
   PromptWorkbenchModal,
   RevisionDrawer,
@@ -286,6 +287,7 @@ export function App() {
         <StateMachineCanvas />
       )}
 
+      <MachinePropertyPanel />
       <BottomChrome />
       <SyncConflictDock />
       <WorldlineDrawer />

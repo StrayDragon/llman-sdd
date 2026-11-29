@@ -11,7 +11,7 @@ export interface SimulationStepRecord {
   event: string;
   fromUid: string;
   toUid: string;
-  guard?: string;
+  condition?: string;
 }
 
 export interface CompiledSimulationSession {
@@ -20,7 +20,7 @@ export interface CompiledSimulationSession {
   availableTransitions: () => Array<{
     edgeUid: string;
     event: string;
-    guard?: string;
+    condition?: string;
     toUid: string;
     guardSatisfied: boolean;
   }>;
@@ -41,8 +41,8 @@ export function createMachineSimulationSession(
     machine.initialStateUid ?? machine.transitions[0]?.fromUid ?? machine.states[0]?.uid ?? 's1';
   const guardMap: Record<string, boolean> = { ...initialGuards };
   for (const t of machine.transitions) {
-    if (t.guard && t.guard.trim() !== '' && guardMap[t.guard.trim()] === undefined) {
-      guardMap[t.guard.trim()] = false;
+    if (t.condition && t.condition.trim() !== '' && guardMap[t.condition.trim()] === undefined) {
+      guardMap[t.condition.trim()] = false;
     }
   }
 
@@ -57,7 +57,7 @@ export function createMachineSimulationSession(
     const stateBucket = statesConfig[t.fromUid];
     if (!stateBucket) continue;
     const evList = stateBucket.on[t.event] ?? [];
-    const guardName = t.guard?.trim();
+    const guardName = t.condition?.trim();
     evList.push({
       target: t.toUid,
       ...(guardName ? { guard: () => guardMap[guardName] === true } : {}),
@@ -88,14 +88,14 @@ export function createMachineSimulationSession(
               t.fromUid === prevUid &&
               t.event === evType &&
               t.toUid === nextUid &&
-              (!t.guard || guardMap[t.guard.trim()] === true),
+              (!t.condition || guardMap[t.condition.trim()] === true),
           );
           trace.push({
             index: trace.length + 1,
             event: evType,
             fromUid: prevUid,
             toUid: nextUid,
-            ...(matchedEdge?.guard ? { guard: matchedEdge.guard } : {}),
+            ...(matchedEdge?.condition ? { condition: matchedEdge.condition } : {}),
           });
         }
         lastStateUid = nextUid;
@@ -127,11 +127,11 @@ export function createMachineSimulationSession(
       return machine.transitions
         .filter((t) => t.fromUid === cur)
         .map((t) => {
-          const g = t.guard?.trim();
+          const g = t.condition?.trim();
           return {
             edgeUid: t.uid,
             event: t.event,
-            ...(g ? { guard: g } : {}),
+            ...(g ? { condition: g } : {}),
             toUid: t.toUid,
             guardSatisfied: !g || guardMap[g] === true,
           };

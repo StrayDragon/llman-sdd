@@ -20,16 +20,12 @@ const SAMPLE_SPEC = `# language: zh-CN
   规则: 订单审批流转
     订单从待审批流转至已通过或已驳回。
 
-    @transitions
+    @state
     场景大纲: 审批流程
-      假如 当前状态为 <from> 且满足 <guard>
-      当 触发 <event>
-      那么 进入 <to> 状态
-
       例子:
-        | from   | event | guard      | to     |
-        | 待审批 | 批准  | 金额<=5000 | 已通过 |
-        | 待审批 | 驳回  |            | 已驳回 |
+        | 当前   | 触发 | 条件       | 目标   |
+        | 待审批 | 批准 | 金额<=5000 | 已通过 |
+        | 待审批 | 驳回 |            | 已驳回 |
 `;
 
 function runCli(args: string[], cwd: string): { code: number; stdout: string; stderr: string } {
@@ -92,7 +88,7 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       writeFileSync(
         tracePath,
         [
-          '{"machine":"order","from":"待审批","event":"批准","guard":"金额<=5000","to":"已通过"}',
+          '{"machine":"order","from":"待审批","event":"批准","condition":"金额<=5000","to":"已通过"}',
           '{"machine":"order","from":"待审批","event":"超额转审","to":"财务复核"}',
         ].join('\n'),
       );

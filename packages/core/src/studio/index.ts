@@ -18,3 +18,4 @@ export * from './forest.ts';
 export * from './search.ts';
 export * from './sync.ts';
 export * from '../theorems/theorems.ts';
+export { isJudgmentKind, parseNestRef, type NestRef } from '../validation/xstateTransitions.ts';

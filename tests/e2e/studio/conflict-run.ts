@@ -42,17 +42,17 @@ const FORBIDDEN = [
   '你刚画的',
 ] as const;
 
-const BASE_ROWS = `| from | event | to   |
+const BASE_ROWS = `| 当前 | 触发 | 目标 |
         | 草稿 | 提交  | 待审 |
         | 待审 | 通过  | 完成 |`;
 
 const THEIRS_ROWS = `${BASE_ROWS}
         | 待审 | 加急  | 完成 |`;
 
-const GUARD_BASE_ROWS = `| from | event | guard | to   |
+const GUARD_BASE_ROWS = `| 当前 | 触发 | 条件 | 目标 |
         | 待审 | 通过  |       | 完成 |`;
 
-const GUARD_THEIRS_ROWS = `| from | event | guard | to   |
+const GUARD_THEIRS_ROWS = `| 当前 | 触发 | 条件 | 目标 |
         | 待审 | 通过  | 加急  | 完成 |`;
 
 type Failure = { scope: string; detail: string };
@@ -67,18 +67,7 @@ function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function featureSource(rows: string, withGuard: boolean): string {
-  const steps = withGuard
-    ? [
-        '      假如 当前处于 <from> 状态且满足 <guard>',
-        '      当 触发 <event> 事件',
-        '      那么 流转至 <to> 状态',
-      ]
-    : [
-        '      假如 当前处于 <from> 状态',
-        '      当 触发 <event> 事件',
-        '      那么 流转至 <to> 状态',
-      ];
+function featureSource(rows: string): string {
   return [
     '# language: zh-CN',
     '# purpose: E2E 订单主流程冲突夹具',
@@ -89,10 +78,8 @@ function featureSource(rows: string, withGuard: boolean): string {
     '  规则: 订单状态机',
     '    订单 MUST 按合法状态流转。',
     '',
-    '    @transitions',
+    '    @state',
     '    场景大纲: 订单主流程',
-    ...steps,
-    '',
     '      例子:',
     `        ${rows}`,
     '',
@@ -129,7 +116,7 @@ function setPassGuard(machine: StudioMachineIR, guard: string): StudioMachineIR 
   const next = cloneMachineIR(machine);
   const edge = next.transitions.find((t) => t.event === '通过');
   if (!edge) throw new Error('expected 通过 transition');
-  edge.guard = guard;
+  edge.condition = guard;
   return next;
 }
 
@@ -138,7 +125,7 @@ function seedRepo(kind: SeedKind): string {
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
   writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: zh-Hans\n');
   const withGuard = kind === 'guard-clash';
-  const baseSrc = featureSource(withGuard ? GUARD_BASE_ROWS : BASE_ROWS, withGuard);
+  const baseSrc = featureSource(withGuard ? GUARD_BASE_ROWS : BASE_ROWS);
   writeFileSync(join(dir, SPEC_REL), baseSrc);
   git(dir, ['init', '-q', '-b', 'main']);
   git(dir, ['add', '-A']);
@@ -169,9 +156,9 @@ function seedRepo(kind: SeedKind): string {
   }
   writeStudioState(makeNodeStudioStateIo(dir), doc);
 
-  if (kind === 'stale') writeFileSync(join(dir, SPEC_REL), featureSource(THEIRS_ROWS, false));
+  if (kind === 'stale') writeFileSync(join(dir, SPEC_REL), featureSource(THEIRS_ROWS));
   if (kind === 'guard-clash') {
-    writeFileSync(join(dir, SPEC_REL), featureSource(GUARD_THEIRS_ROWS, true));
+    writeFileSync(join(dir, SPEC_REL), featureSource(GUARD_THEIRS_ROWS));
   }
   return dir;
 }

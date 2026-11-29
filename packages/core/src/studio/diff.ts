@@ -16,7 +16,17 @@ export interface StateRenameDiff {
   to: string;
 }
 
-export type TransitionChangedField = 'from' | 'event' | 'guard' | 'to';
+export type TransitionChangedField =
+  | 'from'
+  | 'event'
+  | 'condition'
+  | 'to'
+  | 'action'
+  | 'actor'
+  | 'edgeKind'
+  | 'meta';
+
+export type NodeMetaField = 'summary' | 'actor' | 'bind' | 'done';
 
 export interface TransitionModifiedDiff {
   uid: string;
@@ -32,11 +42,19 @@ export interface NestLinkDiff {
   to: string | null;
 }
 
-export interface GatewayFlagDiff {
+export interface NodeKindDiff {
   stateUid: string;
   stateName: string;
-  from: boolean;
-  to: boolean;
+  from: string | undefined;
+  to: string | undefined;
+}
+
+export interface NodeMetaDiff {
+  stateUid: string;
+  stateName: string;
+  field: NodeMetaField;
+  from: string | undefined;
+  to: string | undefined;
 }
 
 export interface MachineSemanticDiff {
@@ -49,15 +67,35 @@ export interface MachineSemanticDiff {
   transitionsRemoved: StudioTransitionEdge[];
   transitionsModified: TransitionModifiedDiff[];
   nestLinksChanged: NestLinkDiff[];
-  gatewaysChanged: GatewayFlagDiff[];
+  nodeKindsChanged: NodeKindDiff[];
+  nodeMetaChanged: NodeMetaDiff[];
   graphKindChanged: boolean;
 }
 
+const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'bind', 'done'];
+
 function emptyAttr(): Pick<
   MachineSemanticDiff,
-  'nestLinksChanged' | 'gatewaysChanged' | 'graphKindChanged'
+  'nestLinksChanged' | 'nodeKindsChanged' | 'nodeMetaChanged' | 'graphKindChanged'
 > {
-  return { nestLinksChanged: [], gatewaysChanged: [], graphKindChanged: false };
+  return {
+    nestLinksChanged: [],
+    nodeKindsChanged: [],
+    nodeMetaChanged: [],
+    graphKindChanged: false,
+  };
+}
+
+function nodeMetaDiffs(cur: StudioStateNode, base: StudioStateNode | undefined): NodeMetaDiff[] {
+  const out: NodeMetaDiff[] = [];
+  for (const field of NODE_META_FIELDS) {
+    const from = base?.[field];
+    const to = cur[field];
+    if ((from ?? '') === (to ?? '')) continue;
+    if (base === undefined && (to === undefined || to === '')) continue;
+    out.push({ stateUid: cur.uid, stateName: cur.name, field, from, to });
+  }
+  return out;
 }
 
 export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
@@ -83,23 +121,32 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
     const statesAdded = cur ? [...cur.states] : [];
     const transitionsAdded = cur ? [...cur.transitions] : [];
     const nestLinksChanged: NestLinkDiff[] = (cur?.states ?? [])
-      .filter((s) => s.subMachineKey)
+      .filter((s) => s.nestKey)
       .map((s) => ({
         stateUid: s.uid,
         stateName: s.name,
         from: null,
-        to: s.subMachineKey ?? null,
+        to: s.nestKey ?? null,
       }));
-    const gatewaysChanged: GatewayFlagDiff[] = (cur?.states ?? [])
-      .filter((s) => s.isGateway === true)
-      .map((s) => ({ stateUid: s.uid, stateName: s.name, from: false, to: true }));
+    const nodeKindsChanged: NodeKindDiff[] = (cur?.states ?? [])
+      .filter((s) => s.nodeKind !== undefined && s.nodeKind !== '')
+      .map((s) => ({
+        stateUid: s.uid,
+        stateName: s.name,
+        from: undefined,
+        to: s.nodeKind,
+      }));
+    const nodeMetaChanged: NodeMetaDiff[] = (cur?.states ?? []).flatMap((s) =>
+      nodeMetaDiffs(s, undefined),
+    );
     return {
       mode: draft.mode,
       hasChanges:
         statesAdded.length > 0 ||
         transitionsAdded.length > 0 ||
         nestLinksChanged.length > 0 ||
-        gatewaysChanged.length > 0 ||
+        nodeKindsChanged.length > 0 ||
+        nodeMetaChanged.length > 0 ||
         cur?.graphKind === 'flow',
       statesAdded,
       statesRemoved: [],
@@ -108,7 +155,8 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
       transitionsRemoved: [],
       transitionsModified: [],
       nestLinksChanged,
-      gatewaysChanged,
+      nodeKindsChanged,
+      nodeMetaChanged,
       graphKindChanged: cur?.graphKind === 'flow',
     };
   }
@@ -159,8 +207,12 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
     const changedFields: TransitionChangedField[] = [];
     if (b.fromUid !== e.fromUid) changedFields.push('from');
     if (b.event !== e.event) changedFields.push('event');
-    if ((b.guard ?? '') !== (e.guard ?? '')) changedFields.push('guard');
+    if ((b.condition ?? '') !== (e.condition ?? '')) changedFields.push('condition');
     if (b.toUid !== e.toUid) changedFields.push('to');
+    if ((b.action ?? '') !== (e.action ?? '')) changedFields.push('action');
+    if ((b.actor ?? '') !== (e.actor ?? '')) changedFields.push('actor');
+    if ((b.edgeKind ?? '') !== (e.edgeKind ?? '')) changedFields.push('edgeKind');
+    if ((b.meta ?? '') !== (e.meta ?? '')) changedFields.push('meta');
     if (changedFields.length > 0) {
       transitionsModified.push({ uid: e.uid, before: b, after: e, changedFields });
     }
@@ -170,10 +222,10 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
   }
 
   // Semantic edge signature cancellation (studio-web r146):
-  // If an edge was deleted and recreated with the exact same (fromUid, event, guard, toUid),
+  // If an edge was deleted and recreated with the exact same (fromUid, event, condition, toUid),
   // cancel the pair to eliminate false -1 / +1 uid churn.
   const edgeSig = (e: StudioTransitionEdge): string =>
-    `${e.fromUid}\0${e.event.trim()}\0${(e.guard ?? '').trim()}\0${e.toUid}`;
+    `${e.fromUid}\0${e.event.trim()}\0${(e.condition ?? '').trim()}\0${e.toUid}`;
   const removedBySig = new Map<string, number[]>();
   transitionsRemoved.forEach((e, idx) => {
     const sig = edgeSig(e);
@@ -197,20 +249,27 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
   const netTransitionsRemoved = transitionsRemoved.filter((_, idx) => !cancelledRemoved.has(idx));
 
   const nestLinksChanged: NestLinkDiff[] = [];
-  const gatewaysChanged: GatewayFlagDiff[] = [];
+  const nodeKindsChanged: NodeKindDiff[] = [];
+  const nodeMetaChanged: NodeMetaDiff[] = [];
   for (const s of cur.states) {
     const b = baseStates.get(s.uid);
     if (!b) continue;
-    const fromNest = b.subMachineKey ?? null;
-    const toNest = s.subMachineKey ?? null;
+    const fromNest = b.nestKey ?? null;
+    const toNest = s.nestKey ?? null;
     if (fromNest !== toNest) {
       nestLinksChanged.push({ stateUid: s.uid, stateName: s.name, from: fromNest, to: toNest });
     }
-    const fromGw = b.isGateway === true;
-    const toGw = s.isGateway === true;
-    if (fromGw !== toGw) {
-      gatewaysChanged.push({ stateUid: s.uid, stateName: s.name, from: fromGw, to: toGw });
+    const fromKind = b.nodeKind;
+    const toKind = s.nodeKind;
+    if ((fromKind ?? '') !== (toKind ?? '')) {
+      nodeKindsChanged.push({
+        stateUid: s.uid,
+        stateName: s.name,
+        from: fromKind,
+        to: toKind,
+      });
     }
+    nodeMetaChanged.push(...nodeMetaDiffs(s, b));
   }
   const graphKindChanged = (base.graphKind ?? 'machine') !== (cur.graphKind ?? 'machine');
 
@@ -222,7 +281,8 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
       netTransitionsRemoved.length +
       transitionsModified.length +
       nestLinksChanged.length +
-      gatewaysChanged.length >
+      nodeKindsChanged.length +
+      nodeMetaChanged.length >
       0 || graphKindChanged;
 
   return {
@@ -235,7 +295,8 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
     transitionsRemoved: netTransitionsRemoved,
     transitionsModified,
     nestLinksChanged,
-    gatewaysChanged,
+    nodeKindsChanged,
+    nodeMetaChanged,
     graphKindChanged,
   };
 }
@@ -267,14 +328,23 @@ export function computeWorldlineOverlayDiff(
   for (const s of statesB) {
     const prev = aStateMap.get(s.uid);
     if (!prev) addedStateUids.push(s.uid);
-    else if (prev.name !== s.name) changedStateUids.push(s.uid);
+    else if (
+      prev.name !== s.name ||
+      (prev.nodeKind ?? '') !== (s.nodeKind ?? '') ||
+      (prev.summary ?? '') !== (s.summary ?? '') ||
+      (prev.actor ?? '') !== (s.actor ?? '') ||
+      (prev.bind ?? '') !== (s.bind ?? '') ||
+      (prev.done ?? '') !== (s.done ?? '')
+    ) {
+      changedStateUids.push(s.uid);
+    }
   }
   for (const s of statesA) {
     if (!bStateMap.has(s.uid)) removedStates.push(s);
   }
 
   const edgeKey = (e: StudioTransitionEdge): string =>
-    `${e.fromUid}\0${e.event.trim()}\0${(e.guard ?? '').trim()}\0${e.toUid}`;
+    `${e.fromUid}\0${e.event.trim()}\0${(e.condition ?? '').trim()}\0${e.toUid}`;
   const aEdgeKeys = new Set(edgesA.map(edgeKey));
   const bEdgeKeys = new Set(edgesB.map(edgeKey));
   const addedEdgeUids = edgesB.filter((e) => !aEdgeKeys.has(edgeKey(e))).map((e) => e.uid);
@@ -322,13 +392,22 @@ export function formatSemanticDiff(diff: MachineSemanticDiff, draft: MachineDraf
     const toName = resolveStateLabel(m.after.toUid, cur, base);
     const details = m.changedFields
       .map((field) => {
-        if (field === 'guard')
-          return `guard: "${m.before.guard ?? ''}" -> "${m.after.guard ?? ''}"`;
+        if (field === 'condition')
+          return `condition: "${m.before.condition ?? ''}" -> "${m.after.condition ?? ''}"`;
         if (field === 'event') return `event: "${m.before.event}" -> "${m.after.event}"`;
         if (field === 'from') {
           return `from: "${resolveStateLabel(m.before.fromUid, base, cur)}" -> "${fromName}"`;
         }
-        return `to: "${resolveStateLabel(m.before.toUid, base, cur)}" -> "${toName}"`;
+        if (field === 'to') {
+          return `to: "${resolveStateLabel(m.before.toUid, base, cur)}" -> "${toName}"`;
+        }
+        if (field === 'action')
+          return `action: "${m.before.action ?? ''}" -> "${m.after.action ?? ''}"`;
+        if (field === 'actor')
+          return `actor: "${m.before.actor ?? ''}" -> "${m.after.actor ?? ''}"`;
+        if (field === 'edgeKind')
+          return `edgeKind: "${m.before.edgeKind ?? ''}" -> "${m.after.edgeKind ?? ''}"`;
+        return `meta: "${m.before.meta ?? ''}" -> "${m.after.meta ?? ''}"`;
       })
       .join(', ');
     lines.push(`~ ${fromName} --[${m.after.event}]--> ${toName} (${details})`);
@@ -336,24 +415,31 @@ export function formatSemanticDiff(diff: MachineSemanticDiff, draft: MachineDraf
   for (const e of diff.transitionsAdded) {
     const fromName = resolveStateLabel(e.fromUid, cur, base);
     const toName = resolveStateLabel(e.toUid, cur, base);
-    const guardPart = e.guard ? ` [${e.guard}]` : '';
-    lines.push(`+ ${fromName} --[${e.event}${guardPart}]--> ${toName}`);
+    const conditionPart = e.condition ? ` [${e.condition}]` : '';
+    lines.push(`+ ${fromName} --[${e.event}${conditionPart}]--> ${toName}`);
   }
   for (const e of diff.transitionsRemoved) {
     const fromName = resolveStateLabel(e.fromUid, base, cur);
     const toName = resolveStateLabel(e.toUid, base, cur);
-    const guardPart = e.guard ? ` [${e.guard}]` : '';
-    lines.push(`- ${fromName} --[${e.event}${guardPart}]--> ${toName}`);
+    const conditionPart = e.condition ? ` [${e.condition}]` : '';
+    lines.push(`- ${fromName} --[${e.event}${conditionPart}]--> ${toName}`);
   }
   for (const n of diff.nestLinksChanged) {
     if (n.from === null && n.to !== null) lines.push(`+ nest: ${n.stateName} -> ${n.to}`);
     else if (n.from !== null && n.to === null) lines.push(`- nest: ${n.stateName}`);
     else lines.push(`~ nest: ${n.stateName}: ${n.from ?? ''} -> ${n.to ?? ''}`);
   }
-  for (const g of diff.gatewaysChanged) {
-    if (!g.from && g.to) lines.push(`+ gateway: ${g.stateName}`);
-    else if (g.from && !g.to) lines.push(`- gateway: ${g.stateName}`);
-    else lines.push(`~ gateway: ${g.stateName}`);
+  for (const g of diff.nodeKindsChanged) {
+    lines.push(`~ 类型: ${g.stateName}: ${g.from ?? '（未指定）'} -> ${g.to ?? '（未指定）'}`);
+  }
+  const metaLabel: Record<NodeMetaField, string> = {
+    summary: '人类说明',
+    actor: '执行方',
+    bind: '落地锚点',
+    done: '完成标准',
+  };
+  for (const m of diff.nodeMetaChanged) {
+    lines.push(`~ ${metaLabel[m.field]}: ${m.stateName}: "${m.from ?? ''}" -> "${m.to ?? ''}"`);
   }
 
   return lines.join('\n');

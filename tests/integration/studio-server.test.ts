@@ -28,26 +28,19 @@ const SAMPLE_SPEC = `# language: zh-CN
   规则: 订单状态机
     订单 MUST 按合法状态流转。
 
-    @transitions
+    @state
     场景大纲: 订单主流程
-      假如 当前处于 <from> 状态
-      当 触发 <event> 事件
-      那么 流转至 <to> 状态
-
       例子:
-        | from | event | to   |
-        | 草稿 | 提交  | 待审 |
-        | 待审 | 通过  | 完成 |
+        | 当前 | 触发 | 目标 |
+        | 草稿 | 提交 | 待审 |
+        | 待审 | 通过 | 完成 |
 
   @req:r2
   规则: 审批等级真值表
     金额决定审批人。
 
+    @decision_table
     场景大纲: 审批判定
-      假如 金额为 <amount>
-      当 评估审批
-      那么 审批人为 <approver>
-
       例子:
         | amount | approver |
         | <=5000 | 组长     |

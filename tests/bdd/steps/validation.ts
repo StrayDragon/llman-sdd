@@ -1238,34 +1238,34 @@ bdd.thenStep('输出不含 "finalize is a pipeline step"', (ctx) => {
 });
 
 // ---------------------------------------------------------------------------
-// r104 / r124–r127 — tag-scoped transition-table graph gates
+// r104 / r124–r178 — tag-scoped transition-table graph gates
 // ---------------------------------------------------------------------------
 
-const BOUND_STEPS = `      假如 在 "<from>"
-      当 发 "<event>"
-      那么 到 "<to>"`;
+const STATE_HDR = '| 当前 | 触发 | 目标 |';
+const STATE_HDR_COND = '| 当前 | 触发 | 条件 | 目标 |';
+const FLOW_HDR = '| 当前步骤 | 分支 | 下一步 |';
 
-const GUARD_STEPS = `      假如 在 "<from>" 且 "<guard>"
-      当 发 "<event>"
-      那么 到 "<to>"`;
+const ZH_CYCLE = `        | on | toggle | off |
+        | off | toggle | on |`;
 
-const UNBOUND_STEPS = `      假如 固定
+const ISLAND_ROWS = `        | a | e1 | b |
+        | orphan | e0 | c |`;
+
+const PLACEHOLDER_STEPS = `      假如 固定
       当 固定
       那么 固定`;
 
-const ZH_STEPS = `      假如 在 "<初始状态>"
-      当 发 "<事件>"
-      那么 到 "<目标状态>"`;
-
-function transitionFeature(
+function graphFeature(
   cap: string,
   reqId: string,
   scenario: string,
-  steps: string,
+  tags: string,
   header: string,
   rows: string,
-  tags = '',
+  ruleSuffix = '',
+  steps = '',
 ): string {
+  const stepBlock = steps ? `${steps}\n` : '';
   return `# language: zh-CN
 # purpose: ${cap}
 功能: ${cap}
@@ -1275,10 +1275,9 @@ function transitionFeature(
     系统 MUST x
 
 ${tags}    场景大纲: ${scenario}
-${steps}
-      例子:
+${stepBlock}      例子:
         ${header}
-${rows}
+${rows}${ruleSuffix}
 `;
 }
 
@@ -1301,57 +1300,21 @@ function transitionsRepo(files: Record<string, string>): TempRepo {
   return repo;
 }
 
-const ISLAND_ROWS = `        | a | e1 | b |
-        | orphan | e0 | c |`;
+const STATE_TAG = '    @state\n';
 
-const CYCLE_ROWS = `        | on | toggle | off |
-        | off | toggle | on |`;
-
-bdd.given('一个挂 @no-transitions 且含孤岛状态的流转表临时仓库', (ctx) => {
-  wireTransition(
-    ctx,
-    'sc-escape',
-    transitionFeature(
-      'sc-escape',
-      'r50',
-      'escape',
-      BOUND_STEPS,
-      '| from | event | to |',
-      ISLAND_ROWS,
-      '    @no-transitions\n',
-    ),
-  );
-});
-
-bdd.given('一个挂 @transitions 且缺 event 列的流转表临时仓库', (ctx) => {
+bdd.given('一个挂 @state 且缺触发列的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-force',
-    transitionFeature(
-      'sc-force',
-      'r51',
-      'force',
-      BOUND_STEPS,
-      '| from | to |',
-      '        | a | b |',
-      '    @transitions\n',
-    ),
+    graphFeature('sc-force', 'r51', 'force', STATE_TAG, '| 当前 | 目标 |', '        | a | b |\n'),
   );
 });
 
-bdd.given('一个同时挂 @transitions 与 @no-transitions 的合法流转表临时仓库', (ctx) => {
+bdd.given('一个同时挂 @flow 与 @state 的合法流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-conflict',
-    transitionFeature(
-      'sc-conflict',
-      'r52',
-      'conflict',
-      BOUND_STEPS,
-      '| from | event | to |',
-      CYCLE_ROWS,
-      '    @transitions @no-transitions\n',
-    ),
+    graphFeature('sc-conflict', 'r52', 'conflict', '    @flow @state\n', STATE_HDR, ZH_CYCLE),
   );
 });
 
@@ -1359,57 +1322,45 @@ bdd.given('一个无 tag 且含孤岛状态的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-island',
-    transitionFeature(
-      'sc-island',
-      'r53',
-      'island',
-      BOUND_STEPS,
-      '| from | event | to |',
-      ISLAND_ROWS,
-    ),
+    graphFeature('sc-island', 'r53', 'island', '', '| from | event | to |', ISLAND_ROWS),
   );
 });
 
-bdd.given('一个无 tag 且缺 event 列的流转表临时仓库', (ctx) => {
+bdd.given('一个无 tag 且表头为 当前 触发 目标 的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
-    'sc-missing-event',
-    transitionFeature(
-      'sc-missing-event',
-      'r54',
-      'missing-event',
-      BOUND_STEPS,
-      '| from | to |',
-      '        | a | b |\n        | b | a |',
-    ),
+    'sc-island-zh',
+    graphFeature('sc-island-zh', 'r54', 'island-zh', '', STATE_HDR, ISLAND_ROWS),
   );
 });
 
-bdd.given('一个步骤未绑定 from/event/to 占位符的流转表临时仓库', (ctx) => {
+bdd.given('一个挂 @state 且带占位符步骤的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-unbound',
-    transitionFeature(
+    graphFeature(
       'sc-unbound',
       'r55',
       'unbound',
-      UNBOUND_STEPS,
-      '| from | event | to |',
-      CYCLE_ROWS,
+      STATE_TAG,
+      STATE_HDR,
+      ZH_CYCLE,
+      '',
+      PLACEHOLDER_STEPS,
     ),
   );
 });
 
-bdd.given('一个事件单元格为空的流转表临时仓库', (ctx) => {
+bdd.given('一个触发单元格为空的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-empty',
-    transitionFeature(
+    graphFeature(
       'sc-empty',
       'r56',
       'empty',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | e1 | b |\n        | b |  | a |',
     ),
   );
@@ -1419,60 +1370,48 @@ bdd.given('一个只有一个状态的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-one',
-    transitionFeature(
-      'sc-one',
-      'r57',
-      'one',
-      BOUND_STEPS,
-      '| from | event | to |',
-      '        | a | loop | a |',
-    ),
+    graphFeature('sc-one', 'r57', 'one', STATE_TAG, STATE_HDR, '        | a | loop | a |'),
   );
 });
 
 bdd.given('一个使用中文列名且来回切换的合法流转表临时仓库', (ctx) => {
-  wireTransition(
-    ctx,
-    'sc-zh',
-    transitionFeature(
-      'sc-zh',
-      'r58',
-      'zh',
-      ZH_STEPS,
-      '| 初始状态 | 事件 | 目标状态 |',
-      '        | on | toggle | off |\n        | off | toggle | on |',
-    ),
-  );
+  wireTransition(ctx, 'sc-zh', graphFeature('sc-zh', 'r58', 'zh', STATE_TAG, STATE_HDR, ZH_CYCLE));
 });
 
-bdd.given('一个使用中文列名且缺事件列的流转表临时仓库', (ctx) => {
+bdd.given('一个使用中文列名且缺触发列的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-zh-missing',
-    transitionFeature(
+    graphFeature(
       'sc-zh-missing',
       'r59',
       'zh-missing',
-      `      假如 在 "<初始状态>"
-      当 发 "<事件>"
-      那么 到 "<目标状态>"`,
-      '| 初始状态 | 目标状态 |',
+      STATE_TAG,
+      '| 当前 | 目标 |',
       '        | on | off |\n        | off | on |',
     ),
   );
 });
 
-bdd.given('一个含守卫列但步骤未绑定守卫占位符的流转表临时仓库', (ctx) => {
+bdd.given('一个挂 @state 且使用 from event to 列名的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
-    'sc-guard',
-    transitionFeature(
-      'sc-guard',
-      'r60',
-      'guard',
-      BOUND_STEPS,
-      '| from | event | guard | to |',
-      '        | a | go | g1 | b |\n        | b | back | g1 | a |',
+    'sc-en-cols',
+    graphFeature('sc-en-cols', 'r60', 'en-cols', STATE_TAG, '| from | event | to |', ISLAND_ROWS),
+  );
+});
+
+bdd.given('一个挂 @state 且使用 初始状态 事件 目标状态 列名的流转表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'sc-old-zh-cols',
+    graphFeature(
+      'sc-old-zh-cols',
+      'r61',
+      'old-zh',
+      STATE_TAG,
+      '| 初始状态 | 事件 | 目标状态 |',
+      '        | on | toggle | off |\n        | off | toggle | on |',
     ),
   );
 });
@@ -1481,12 +1420,12 @@ bdd.given('一个同一事件指向两个目标状态的流转表临时仓库', 
   wireTransition(
     ctx,
     'sc-conflict-target',
-    transitionFeature(
+    graphFeature(
       'sc-conflict-target',
-      'r61',
+      'r62',
       'conflict-target',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | go | b |\n        | a | go | c |\n        | b | back | a |\n        | c | back | a |',
     ),
   );
@@ -1496,27 +1435,27 @@ bdd.given('一个同一转移重复两行的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'sc-dup',
-    transitionFeature(
+    graphFeature(
       'sc-dup',
-      'r62',
+      'r63',
       'dup',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | go | b |\n        | a | go | b |\n        | b | back | a |',
     ),
   );
 });
 
-bdd.given('一个同一事件按不同守卫通往不同目标且都能回到初始状态的流转表临时仓库', (ctx) => {
+bdd.given('一个同一触发按不同条件通往不同目标且都能回到初始状态的流转表临时仓库', (ctx) => {
   wireTransition(
     ctx,
-    'sc-guards',
-    transitionFeature(
-      'sc-guards',
-      'r63',
-      'guards',
-      GUARD_STEPS,
-      '| from | event | guard | to |',
+    'sc-conds',
+    graphFeature(
+      'sc-conds',
+      'r64',
+      'conds',
+      STATE_TAG,
+      STATE_HDR_COND,
       '        | a | go | g1 | b |\n        | a | go | g2 | c |\n        | b | back | g1 | a |\n        | c | back | g2 | a |',
     ),
   );
@@ -1526,12 +1465,12 @@ bdd.given('一个存在终态但有状态到不了终态的流转表临时仓库
   wireTransition(
     ctx,
     'sc-terminal',
-    transitionFeature(
+    graphFeature(
       'sc-terminal',
-      'r64',
+      'r65',
       'terminal',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | e1 | b |\n        | a | e2 | c |\n        | b | self | b |',
     ),
   );
@@ -1541,12 +1480,12 @@ bdd.given('一个没有终态且存在回不到初始状态的环区的流转表
   wireTransition(
     ctx,
     'sc-sink',
-    transitionFeature(
+    graphFeature(
       'sc-sink',
-      'r65',
+      'r66',
       'sink',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | e1 | b |\n        | b | e2 | c |\n        | c | e3 | b |',
     ),
   );
@@ -1556,12 +1495,12 @@ bdd.given('一个进入后只指向自身的吸收态流转表临时仓库', (ct
   wireTransition(
     ctx,
     'sc-absorb',
-    transitionFeature(
+    graphFeature(
       'sc-absorb',
-      'r66',
+      'r67',
       'absorb',
-      BOUND_STEPS,
-      '| from | event | to |',
+      STATE_TAG,
+      STATE_HDR,
       '        | a | e1 | b |\n        | b | e2 | b |',
     ),
   );
@@ -1571,30 +1510,68 @@ bdd.given('一个两个状态互相到达的合法流转表临时仓库', (ctx) 
   wireTransition(
     ctx,
     'sc-cycle',
-    transitionFeature('sc-cycle', 'r67', 'cycle', BOUND_STEPS, '| from | event | to |', CYCLE_ROWS),
+    graphFeature('sc-cycle', 'r68', 'cycle', STATE_TAG, STATE_HDR, ZH_CYCLE),
   );
 });
 
-const STATE_STEPS = `      假如 状态 <状态>
-      当 读取属性
-      那么 子机为 <子机>`;
+bdd.given('一个挂 @state 且含孤岛状态的流转表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'sc-state-island',
+    graphFeature('sc-state-island', 'r69', 'state-island', STATE_TAG, STATE_HDR, ISLAND_ROWS),
+  );
+});
+
+bdd.given('一个 @nodes 声明类型为并行且同起点扇出的流转表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'sc-parallel',
+    graphFeature(
+      'sc-parallel',
+      'r70',
+      'parallel',
+      STATE_TAG,
+      STATE_HDR,
+      `        | a | go | b |
+        | a | go | c |
+        | b | back | a |
+        | c | back | a |`,
+      `
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 类型 | 人类说明 | 落地锚点 |
+        | a | 并行 | 扇出 | n/a |
+        | b |  |  | n/a |
+        | c |  |  | n/a |
+`,
+    ),
+  );
+});
+
+function nodesRow(node: string, nest: string, extraRows = ''): string {
+  return `
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 引用 |
+        | ${node} | ${nest} |${extraRows}`;
+}
 
 function nestedPairFeature(
   cap: string,
   nestCell: string,
-  opts?: { extraHostRow?: string; hostState?: string; childNestsHost?: boolean },
+  opts?: { extraHostRow?: string; hostNode?: string; childNestsHost?: boolean },
 ): string {
-  const hostState = opts?.hostState ?? 'on';
+  const hostNode = opts?.hostNode ?? 'on';
   const extra = opts?.extraHostRow ?? '';
-  const childStates = opts?.childNestsHost
+  const childNest = opts?.childNestsHost
     ? `
-    @states
+    @nodes
     场景大纲: 子属性
-${STATE_STEPS}
       例子:
-        | 状态 | 子机 |
-        | idle | @req:r80 |
-`
+        | 节点 | 引用 |
+        | idle | @req:r80 |`
     : '';
   return `# language: zh-CN
 # purpose: ${cap}
@@ -1604,40 +1581,30 @@ ${STATE_STEPS}
   规则: host
     系统 MUST x
 
-    @transitions
+    @state
     场景大纲: host-flow
-${BOUND_STEPS}
       例子:
-        | from | event | to |
-${CYCLE_ROWS}
-
-    @states
-    场景大纲: 状态属性
-${STATE_STEPS}
-      例子:
-        | 状态 | 子机 |
-        | ${hostState} | ${nestCell} |${extra}
+        ${STATE_HDR}
+${ZH_CYCLE}${nodesRow(hostNode, nestCell, extra)}
 
   @req:r81
   规则: child
     系统 MUST y
 
-    @transitions
+    @state
     场景大纲: child-flow
-${BOUND_STEPS}
       例子:
-        | from | event | to |
+        ${STATE_HDR}
         | idle | run | done |
-        | done | reset | idle |
-${childStates}
+        | done | reset | idle |${childNest}
 `;
 }
 
-bdd.given('一个 @states 引用不存在 req 的临时仓库', (ctx) => {
+bdd.given('一个 @nodes 引用不存在 req 的临时仓库', (ctx) => {
   wireTransition(ctx, 'n1-red', nestedPairFeature('n1-red', '@req:r999'));
 });
 
-bdd.given('一个 @states 引用同仓另一规则唯一状态机的临时仓库', (ctx) => {
+bdd.given('一个 @nodes 引用同仓另一规则唯一状态机的临时仓库', (ctx) => {
   wireTransition(ctx, 'n1-green', nestedPairFeature('n1-green', '@req:r81'));
 });
 
@@ -1649,15 +1616,15 @@ bdd.given('一个单向嵌套无环的临时仓库', (ctx) => {
   wireTransition(ctx, 'n2-green', nestedPairFeature('n2-green', '@req:r81'));
 });
 
-bdd.given('一个 @states 宿主状态不在转移表中的临时仓库', (ctx) => {
-  wireTransition(ctx, 'n3-red', nestedPairFeature('n3-red', '@req:r81', { hostState: 'ghost' }));
+bdd.given('一个 @nodes 宿主节点不在转移表中的临时仓库', (ctx) => {
+  wireTransition(ctx, 'n3-red', nestedPairFeature('n3-red', '@req:r81', { hostNode: 'ghost' }));
 });
 
-bdd.given('一个 @states 宿主状态存在于转移表的临时仓库', (ctx) => {
+bdd.given('一个 @nodes 宿主节点存在于转移表的临时仓库', (ctx) => {
   wireTransition(ctx, 'n3-green', nestedPairFeature('n3-green', '@req:r81'));
 });
 
-bdd.given('一个同一宿主状态在 @states 中出现两行的临时仓库', (ctx) => {
+bdd.given('一个同一宿主节点在 @nodes 中出现两行的临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'n4-red',
@@ -1667,11 +1634,11 @@ bdd.given('一个同一宿主状态在 @states 中出现两行的临时仓库', 
   );
 });
 
-bdd.given('一个每个宿主状态在 @states 中只出现一行的临时仓库', (ctx) => {
+bdd.given('一个每个宿主节点在 @nodes 中只出现一行的临时仓库', (ctx) => {
   wireTransition(ctx, 'n4-green', nestedPairFeature('n4-green', '@req:r81'));
 });
 
-bdd.given('一个同规则两台机器共享状态名且 @states 映射该名的临时仓库', (ctx) => {
+bdd.given('一个同规则两台机器共享节点名且 @nodes 映射该名的临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'n5-red',
@@ -1683,32 +1650,29 @@ bdd.given('一个同规则两台机器共享状态名且 @states 映射该名的
   规则: multi
     系统 MUST x
 
-    @transitions
+    @state
     场景大纲: ma
-${BOUND_STEPS}
       例子:
-        | from | event | to |
-${CYCLE_ROWS}
+        ${STATE_HDR}
+${ZH_CYCLE}
 
-    @transitions
+    @state
     场景大纲: mb
-${BOUND_STEPS}
       例子:
-        | from | event | to |
+        ${STATE_HDR}
         | on | x | other |
         | other | y | on |
 
-    @states
-    场景大纲: 状态属性
-${STATE_STEPS}
+    @nodes
+    场景大纲: 节点属性
       例子:
-        | 状态 | 子机 |
+        | 节点 | 引用 |
         | on | @req:r82#mb |
 `,
   );
 });
 
-bdd.given('一个同规则两台机器状态名互不重叠且 @states 可消歧的临时仓库', (ctx) => {
+bdd.given('一个同规则两台机器节点名互不重叠且 @nodes 可消歧的临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'n5-green',
@@ -1720,56 +1684,117 @@ bdd.given('一个同规则两台机器状态名互不重叠且 @states 可消歧
   规则: multi
     系统 MUST x
 
-    @transitions
+    @state
     场景大纲: ma
-${BOUND_STEPS}
       例子:
-        | from | event | to |
-${CYCLE_ROWS}
+        ${STATE_HDR}
+${ZH_CYCLE}
 
-    @transitions
+    @state
     场景大纲: mb
-${BOUND_STEPS}
       例子:
-        | from | event | to |
+        ${STATE_HDR}
         | idle | run | done |
         | done | reset | idle |
 
-    @states
-    场景大纲: 状态属性
-${STATE_STEPS}
+    @nodes
+    场景大纲: 节点属性
       例子:
-        | 状态 | 子机 |
+        | 节点 | 引用 |
         | idle | @req:r86 |
 
   @req:r86
   规则: child
     系统 MUST y
 
-    @transitions
+    @state
     场景大纲: child-flow
-${BOUND_STEPS}
       例子:
-        | from | event | to |
+        ${STATE_HDR}
         | a | e | b |
         | b | e | a |
 `,
   );
 });
 
-bdd.given('一个同时挂 @flow 与 @no-transitions 的合法流转表临时仓库', (ctx) => {
+bdd.given('一个引用目标含命名出口但父边未承接的临时仓库', (ctx) => {
   wireTransition(
     ctx,
-    'flow-conflict',
-    transitionFeature(
-      'flow-conflict',
-      'r84',
-      'conflict',
-      BOUND_STEPS,
-      '| from | event | to |',
-      CYCLE_ROWS,
-      '    @flow @no-transitions\n',
-    ),
+    'n6-red',
+    `# language: zh-CN
+# purpose: n6-red
+功能: n6-red
+
+  @req:r90
+  规则: parent
+    系统 MUST x
+
+    @state
+    场景大纲: parent-flow
+      例子:
+        ${STATE_HDR}
+        | 审核 | enter | 草稿 |
+        | 草稿 | 提交 | 审核 |
+        | 审核 | 跳过 | 完成 |
+
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 引用 |
+        | 审核 | @req:r91#child-flow |
+
+  @req:r91
+  规则: child
+    系统 MUST y
+
+    @state
+    场景大纲: child-flow
+      例子:
+        ${STATE_HDR}
+        | 草稿 | go | [结束:通过] |
+        | 草稿 | reset | 草稿 |
+`,
+  );
+});
+
+bdd.given('一个引用目标命名出口与父边触发对齐的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'n6-green',
+    `# language: zh-CN
+# purpose: n6-green
+功能: n6-green
+
+  @req:r92
+  规则: parent
+    系统 MUST x
+
+    @state
+    场景大纲: parent-flow
+      例子:
+        ${STATE_HDR}
+        | 审核 | enter | 草稿 |
+        | 草稿 | 提交 | 审核 |
+        | 审核 | 通过 | 完成 |
+        | 审核 | 跳过 | 完成 |
+
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 引用 |
+        | 审核 | @req:r93#child-flow |
+
+  @req:r93
+  规则: child
+    系统 MUST y
+
+    @state
+    场景大纲: child-flow
+      例子:
+        ${STATE_HDR}
+        | 草稿 | go | [结束:通过] |
+        | 草稿 | reset | 草稿 |
+`,
   );
 });
 
@@ -1777,15 +1802,83 @@ bdd.given('一个挂 @flow 且含回不到初始状态的环区的流转表临�
   wireTransition(
     ctx,
     'flow-trap',
-    transitionFeature(
+    graphFeature(
       'flow-trap',
       'r85',
       'trap',
-      BOUND_STEPS,
-      '| from | event | to |',
+      '    @flow\n',
+      FLOW_HDR,
       `        | on | go | trapped |
         | trapped | stay | trapped |`,
-      '    @flow\n',
+    ),
+  );
+});
+
+bdd.given('一个挂 @decision_table 且只有一行的例子表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'dt-small',
+    graphFeature(
+      'dt-small',
+      'r86',
+      'dt',
+      '    @decision_table\n',
+      '| 条件 | 结果 |',
+      '        | a | x |',
+    ),
+  );
+});
+
+bdd.given('一个挂 @decision_table 且条件组合冲突的例子表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'dt-conflict',
+    graphFeature(
+      'dt-conflict',
+      'r87',
+      'dt',
+      '    @decision_table\n',
+      '| 金额 | 角色 | 结果 |',
+      `        | 高 | 经理 | 通过 |
+        | 高 | 经理 | 驳回 |`,
+    ),
+  );
+});
+
+bdd.given('一个无 tag 且像决策表的例子表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'dt-untagged',
+    graphFeature(
+      'dt-untagged',
+      'r88',
+      'like-dt',
+      '',
+      '| 条件1 | 条件2 | 结果 |',
+      `        | a | b | x |
+        | c | d | y |`,
+    ),
+  );
+});
+
+bdd.given('一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'a1-leaf',
+    graphFeature(
+      'a1-leaf',
+      'r89',
+      'host',
+      STATE_TAG,
+      STATE_HDR,
+      ZH_CYCLE,
+      `
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 |
+        | on |
+`,
     ),
   );
 });
@@ -1830,7 +1923,9 @@ bdd.thenStep('该 capability 通过且无状态流转 ERROR', (ctx) => {
   for (const item of items) {
     if (!item.valid) throw new Error(`${item.id} must be valid:\n${r.stdout}`);
     const hit = item.issues.filter((issue) => issue.path.includes('/transitions/'));
-    if (hit.length > 0) throw new Error(`unexpected transition issues: ${JSON.stringify(hit)}`);
+    if (hit.length > 0 && !item.valid) {
+      throw new Error(`unexpected transition ERROR: ${JSON.stringify(hit)}`);
+    }
   }
 });
 

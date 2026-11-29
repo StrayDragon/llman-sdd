@@ -50,7 +50,7 @@ export function collectInPanelMatches(input: {
       const machine = input.stateDoc?.machines[mk]?.current;
       if (!machine) return;
       for (const st of machine.states) {
-        if (`${st.name} ${st.isGateway ? '条件判断' : ''}`.toLowerCase().includes(q)) {
+        if (`${st.name} ${st.nodeKind === '判断' ? '条件判断' : ''}`.toLowerCase().includes(q)) {
           matches.push({
             id: `state:${mk}:${st.uid}`,
             kind: 'state',
@@ -60,12 +60,12 @@ export function collectInPanelMatches(input: {
             label: nested ? `${st.name} (子图)` : st.name,
           });
         }
-        if (st.subMachineKey) {
-          walkMachine(st.subMachineKey, true);
+        if (st.nestKey) {
+          walkMachine(st.nestKey, true);
         }
       }
       for (const tr of machine.transitions) {
-        const hay = `${tr.event} ${tr.guard ?? ''}`.toLowerCase();
+        const hay = `${tr.event} ${tr.condition ?? ''}`.toLowerCase();
         if (hay.includes(q)) {
           matches.push({
             id: `edge:${mk}:${tr.uid}`,
@@ -73,7 +73,7 @@ export function collectInPanelMatches(input: {
             targetId: tr.fromUid,
             machineKey: mk,
             nested,
-            label: `${tr.event}${tr.guard ? ` [${tr.guard}]` : ''}`,
+            label: `${tr.event}${tr.condition ? ` [${tr.condition}]` : ''}`,
           });
         }
       }
@@ -204,7 +204,7 @@ export function InPanelFindBar() {
             setPanelFindOpen(false);
           }
         }}
-        placeholder="面板内查找节点、守卫、规则..."
+        placeholder="面板内查找节点、条件、规则..."
         className="flex-1 min-w-0 bg-transparent outline-none text-xs"
       />
       <span className="font-mono text-[10.5px] shrink-0" style={{ color: 'var(--text-muted)' }}>

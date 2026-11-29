@@ -347,18 +347,21 @@ export type SyncPickDto = z.infer<typeof syncPickSchema>;
 export const syncItemKindSchema = z.enum([
   'state',
   'transition',
-  'guard',
+  'condition',
   'doc-rule',
   'nest',
-  'gateway',
+  'kind',
+  'node-meta',
 ]);
 
 export const syncTransitionPayloadSchema = z.object({
   from: z.string().min(1),
   event: z.string(),
-  guard: z.string().optional(),
+  condition: z.string().optional(),
   to: z.string().min(1),
 });
+
+export const nodeMetaFieldSchema = z.enum(['summary', 'actor', 'bind', 'done']);
 
 export const syncItemSchema = z.object({
   id: z.string().min(1),
@@ -376,8 +379,11 @@ export const syncItemSchema = z.object({
   theirsTransition: syncTransitionPayloadSchema.optional(),
   oursNest: z.string().nullable().optional(),
   theirsNest: z.string().nullable().optional(),
-  oursGateway: z.boolean().optional(),
-  theirsGateway: z.boolean().optional(),
+  oursNodeKind: z.string().nullable().optional(),
+  theirsNodeKind: z.string().nullable().optional(),
+  metaField: nodeMetaFieldSchema.optional(),
+  oursNodeMeta: z.string().nullable().optional(),
+  theirsNodeMeta: z.string().nullable().optional(),
   oursText: z.string().optional(),
   theirsText: z.string().optional(),
 });

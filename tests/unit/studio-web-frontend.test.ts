@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { buildDemoStudioWebDrafts } from '@llman-sdd/core';
 
 import { renderMermaidDiagram } from '../../apps/studio/src/components/ChangeDagPanel.tsx';
+import { anchorPropertyPanel } from '../../apps/studio/src/components/propertyPanelAnchor.ts';
 import {
   buildExclusiveDomainGroups,
   layoutMainViewWithGroups,
@@ -72,6 +73,18 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
       manualOffset: { dx: 0, dy: -60 },
     });
     expect(manual.ly).toBeLessThan(100);
+  });
+
+  test('property panel anchors to the right of a node and stays inside the viewport (r179)', () => {
+    const pos = anchorPropertyPanel({
+      focus: { x: 200, y: 140, width: 160, height: 56 },
+      viewport: { width: 1280, height: 800 },
+      panel: { width: 300, height: 420 },
+    });
+    expect(pos.left).toBeGreaterThanOrEqual(360);
+    expect(pos.left + 300).toBeLessThanOrEqual(1280);
+    expect(pos.top + 420).toBeLessThanOrEqual(800);
+    expect(pos.top).toBeGreaterThanOrEqual(0);
   });
 
   test('XState v5 compiler enforces guard switches and records microstep trace', () => {

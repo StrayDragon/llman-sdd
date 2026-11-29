@@ -24,8 +24,7 @@ import {
   acceptRevisionProposal,
   applyDocSyncPicks,
   applySyncPicks,
-  buildDemoStudioDrafts,
-  buildDemoStudioWebDrafts,
+  mergeDemoDraftsWithExtracted,
   buildForestGraph,
   buildProposalDraft,
   buildWorkspaceSearchDocuments,
@@ -338,12 +337,7 @@ function loadOrCreateActiveStateDoc(
     return mergeColdLayouts(instanceRoot, readStudioState(stateIo, existing[0].id));
   }
   const extracted = extractStudioMachines(entries).map((m) => m.draft);
-  const drafts =
-    extracted.length > 0
-      ? extracted
-      : demoMode
-        ? [...buildDemoStudioWebDrafts(), ...buildDemoStudioDrafts()]
-        : [];
+  const drafts = demoMode ? mergeDemoDraftsWithExtracted(extracted) : extracted;
   const baseHashes: Record<string, string> = {};
   for (const e of entries) {
     baseHashes[e.fileName] = sha256Hex(readSpecSource(instanceRoot, e.fileName));

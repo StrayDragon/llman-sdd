@@ -16,7 +16,7 @@ export function getSubtreeMachineIds(
   visited.add(rootId);
   const ids = [rootId];
   for (const state of machine.states) {
-    const sub = state.subMachineKey;
+    const sub = state.nestKey;
     if (sub) ids.push(...getSubtreeMachineIds(sub, resolve, visited));
   }
   return ids;

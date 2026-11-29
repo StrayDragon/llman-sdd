@@ -22,8 +22,8 @@ metadata:
 | 类别 | 判据 | 动作 |
 | --- | --- | --- |
 | 1. 纯内部重构 | 未命中 `@llmanspec:` 锚点且无 `shadowTransitions` | 直接放行，不必修改 `llmanspec/` |
-| 2. 合规细化但规格偏粗 | 未破坏既有真理，但边界或守卫值得补充说明 | 经 `llman-sdd studio comment reply` 或 `llman-sdd studio revise` 提轻量修订提案，由人类决定是否收编 |
-| 3. 破坏既有真理（真理胜出） | 出现违规后门状态或绕过既有守卫 | 立即修复违规代码，不得改写 `llmanspec/specs/`，重跑 `llman-sdd studio drift --trace <file.jsonl> --fail-on-shadow` 直到退出码为 0 |
+| 2. 合规细化但规格偏粗 | 未破坏既有真理，但边界或条件值得补充说明 | 经 `llman-sdd studio comment reply` 或 `llman-sdd studio revise` 提轻量修订提案，由人类决定是否收编 |
+| 3. 破坏既有真理（真理胜出） | 出现违规后门状态或绕过既有条件 | 立即修复违规代码，不得改写 `llmanspec/specs/`，重跑 `llman-sdd studio drift --trace <file.jsonl> --fail-on-shadow` 直到退出码为 0 |
 | 4. 业务意图真变了（追认新意图） | 团队确认新增状态或转移属于新业务需求 | 运行 `llman-sdd studio drift --trace <file.jsonl> --write-state` 推送反向红绿修订层到 Studio，由人类在画布或世界线裁决并走特性分支补录变更 |
 
 ## 协作红线

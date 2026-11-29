@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   addStudioComment,
   buildDemoStudioWebDrafts,
+  mergeDemoDraftsWithExtracted,
   cloneMachineIR,
   compileDecisionTableToTree,
   computeMachineDiff,
@@ -39,9 +40,26 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
     const l2 = drafts[1]!.current!;
     const l3 = drafts[2]!.current!;
     const editState = l1.states.find((s) => s.name === '画布直编与草稿态');
-    expect(editState?.subMachineKey).toBe(l2.machineKey);
+    expect(editState?.nestKey).toBe(l2.machineKey);
     const wireState = l2.states.find((s) => s.name === '端口拖线连接');
-    expect(wireState?.subMachineKey).toBe(l3.machineKey);
+    expect(wireState?.nestKey).toBe(l3.machineKey);
+  });
+
+  test('mergeDemoDraftsWithExtracted keeps live machines and injects missing nest samples', () => {
+    const live = createMachineDraft({
+      capability: 'live',
+      reqId: 'r1',
+      ruleTitle: '现有规格',
+      scenarioName: '主流程',
+      sourceFile: 'llmanspec/specs/live.feature',
+      states: [{ name: '开始', initial: true }, { name: '结束' }],
+      transitions: [{ from: '开始', event: '完成', to: '结束' }],
+    });
+    const merged = mergeDemoDraftsWithExtracted([live]);
+    expect(merged.some((d) => d.current?.machineKey === live.current?.machineKey)).toBe(true);
+    expect(merged.length).toBeGreaterThan(1);
+    const keys = merged.map((d) => d.current?.machineKey);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   test('non-destructive multi-branch Worldline preserves sibling human & agent branches', () => {
@@ -163,13 +181,13 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
       ruleTitle: '流水线流程',
       scenarioName: '步骤执行',
       sourceFile: 'llmanspec/specs/demo-flow.feature',
-      columns: { from: 'from', event: 'event', to: 'to' },
+      columns: { source: '当前步骤', label: '分支', target: '下一步' },
       states: [{ name: '开始', initial: true }, { name: '条件判断1' }, { name: '孤立步骤' }],
       transitions: [{ from: '开始', event: '校验', to: '条件判断1' }],
     });
     const flowIr = flowDraft.current!;
     flowIr.graphKind = 'flow';
-    flowIr.states[1]!.isGateway = true;
+    flowIr.states[1]!.nodeKind = '判断';
 
     const diags = validateMachineGraph(flowIr);
     const codes = new Set(diags.map((d) => d.code));
@@ -189,11 +207,8 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
   规则: 阶段推断
     按文件存在与否确定性推断变更阶段。
 
+    @decision_table
     场景大纲: 文件组合推断 stage
-      假如 design 为 <design>、tasks 为 <tasks>
-      当 推断阶段
-      那么 阶段为 <stage>
-
       例子:
         | design | tasks | stage    |
         | 无     | 无    | draft    |

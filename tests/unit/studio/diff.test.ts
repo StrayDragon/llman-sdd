@@ -18,7 +18,7 @@ function baseModifyDraft(): MachineDraft {
     states: [{ name: '草稿', initial: true }, { name: '待审批' }, { name: '已通过' }],
     transitions: [
       { from: '草稿', event: '提交', to: '待审批' },
-      { from: '待审批', event: '批准', guard: '金额<=5000', to: '已通过' },
+      { from: '待审批', event: '批准', condition: '金额<=5000', to: '已通过' },
     ],
   });
   return {
@@ -39,9 +39,9 @@ describe('studio/diff (r130)', () => {
 
   test('tracks state rename by uid without creating false transition deletions or additions', () => {
     const draft = baseModifyDraft();
-    // Rename s2 ("待审批" -> "主管审核") and update e2 guard only
+    // Rename s2 ("待审批" -> "主管审核") and update e2 condition only
     draft.current!.states[1]!.name = '主管审核';
-    draft.current!.transitions[1]!.guard = '金额<=10000';
+    draft.current!.transitions[1]!.condition = '金额<=10000';
 
     const diff = computeMachineDiff(draft);
     expect(diff.hasChanges).toBe(true);
@@ -51,11 +51,11 @@ describe('studio/diff (r130)', () => {
     expect(diff.transitionsAdded).toEqual([]);
     expect(diff.transitionsRemoved).toEqual([]);
     expect(diff.transitionsModified).toHaveLength(1);
-    expect(diff.transitionsModified[0]?.changedFields).toEqual(['guard']);
+    expect(diff.transitionsModified[0]?.changedFields).toEqual(['condition']);
 
     const summary = formatSemanticDiff(diff, draft);
     expect(summary).toContain('~ rename state: 待审批 -> 主管审核');
-    expect(summary).toContain('guard: "金额<=5000" -> "金额<=10000"');
+    expect(summary).toContain('condition: "金额<=5000" -> "金额<=10000"');
     expect(summary).not.toContain('- 待审批');
   });
 
@@ -79,5 +79,15 @@ describe('studio/diff (r130)', () => {
     expect(removeDiff.hasChanges).toBe(true);
     expect(removeDiff.statesRemoved).toHaveLength(3);
     expect(formatSemanticDiff(removeDiff, removed)).toContain('- [remove machine]');
+  });
+
+  test('tracks nodeKind string changes including 并行 without collapsing to 判断', () => {
+    const draft = baseModifyDraft();
+    draft.current!.states[1]!.nodeKind = '并行';
+    const diff = computeMachineDiff(draft);
+    expect(diff.nodeKindsChanged).toEqual([
+      { stateUid: 's2', stateName: '待审批', from: undefined, to: '并行' },
+    ]);
+    expect(formatSemanticDiff(diff, draft)).toContain('~ 类型: 待审批: （未指定） -> 并行');
   });
 });

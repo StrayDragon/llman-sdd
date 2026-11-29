@@ -138,21 +138,21 @@ describe('studio sync web copy & HUD (r165, r166)', () => {
     expect(
       syncItemIsExclusivePick({
         id: 't',
-        kind: 'guard',
+        kind: 'condition',
         sourceFile: 'f',
         oursPresent: true,
         theirsPresent: true,
         labelOurs: 'a',
         labelTheirs: 'b',
         defaultPick: null,
-        oursTransition: { from: '待审', event: '通过', to: '完成', guard: 'x' },
-        theirsTransition: { from: '待审', event: '通过', to: '完成', guard: 'y' },
+        oursTransition: { from: '待审', event: '通过', to: '完成', condition: 'x' },
+        theirsTransition: { from: '待审', event: '通过', to: '完成', condition: 'y' },
       }),
     ).toBe(true);
     expect(
       syncItemAllowsKeepBoth({
         id: 't',
-        kind: 'guard',
+        kind: 'condition',
         sourceFile: 'f',
         oursPresent: true,
         theirsPresent: true,

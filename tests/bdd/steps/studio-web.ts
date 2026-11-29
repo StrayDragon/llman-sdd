@@ -49,6 +49,7 @@ import {
   parseEmbeddedStudioAssets,
   resetEmbeddedStudioAssetsCache,
 } from '../../../apps/cli/src/studio-server/static.ts';
+import { anchorPropertyPanel } from '../../../apps/studio/src/components/propertyPanelAnchor.ts';
 import {
   buildTruthWinsPrompt,
   computeDriftCalibrationOverlay,
@@ -140,7 +141,7 @@ function createTempStudioApp(): { dir: string; hub: CreatedStudioHubApp } {
   return { dir, hub };
 }
 
-// --- r143 (@transitions self-hosting state machine outline) ---
+// --- r143 (@state self-hosting state machine outline) ---
 bdd.given('当前处于 {from} 状态且满足 {guard}', (ctx, fromState: string, guard: string) => {
   ctx.fixtures['swFrom'] = fromState;
   ctx.fixtures['swGuard'] = guard;
@@ -163,7 +164,7 @@ bdd.thenStep('流转至 {to} 状态', (ctx, toState: string) => {
       t.fromUid === fromNode!.uid &&
       t.toUid === toNode!.uid &&
       t.event === eventName &&
-      (t.guard ?? '').trim() === guardName,
+      (t.condition ?? '').trim() === guardName,
   );
   expect(matched).toBeDefined();
 });
@@ -359,7 +360,7 @@ bdd.when('从历史节点创建人类与 Agent 平行分叉、编辑重开删除
   doc = deleteStudioComment(doc, 'c1', '2026-11-27T00:08:00Z');
 
   const dtDoc = parseCapability(
-    `# language: zh-CN\n# purpose: 决策表\n功能: dt\n  @req:r1\n  规则: 判定\n    判定。\n    场景大纲: 表\n      假如 条件 <c>\n      当 判定\n      那么 结果 <r>\n      例子:\n        | c | r |\n        | 是 | 通过 |\n        | 否 | 拒绝 |\n`,
+    `# language: zh-CN\n# purpose: 决策表\n功能: dt\n  @req:r1\n  规则: 判定\n    判定。\n    @decision_table\n    场景大纲: 表\n      例子:\n        | 条件 | 结果 |\n        | 是 | 通过 |\n        | 否 | 拒绝 |\n`,
     'dt.feature',
   );
   const tables = extractDecisionTables(dtDoc);
@@ -470,11 +471,11 @@ bdd.thenStep('所有默认路由零穿卡零标签重叠且构建产物可被本
 });
 
 // --- r148 ---
-bdd.given('自举 Studio Web 状态机 IR 与守卫开关映射', (ctx) => {
+bdd.given('自举 Studio Web 状态机 IR 与条件开关映射', (ctx) => {
   const [l1] = buildDemoStudioWebDrafts();
   ctx.fixtures['r148Machine'] = l1!.current!;
 });
-bdd.when('调用前端 XState 编译器创建 actor 并分别在守卫为假与为真时触发转移', (ctx) => {
+bdd.when('调用前端 XState 编译器创建 actor 并分别在条件为假与为真时触发转移', (ctx) => {
   const machine = ctx.fixtures['r148Machine'] as NonNullable<
     ReturnType<typeof buildDemoStudioWebDrafts>[0]['current']
   >;
@@ -492,7 +493,7 @@ bdd.when('调用前端 XState 编译器创建 actor 并分别在守卫为假与�
   };
   sim.stop();
 });
-bdd.thenStep('守卫为假时转移被拦截且守卫为真时正确流转并记录微步轨迹', (ctx) => {
+bdd.thenStep('条件为假时转移被拦截且条件为真时正确流转并记录微步轨迹', (ctx) => {
   const r = ctx.fixtures['r148Res'] as { blocked: boolean; allowed: boolean; traceLen: number };
   expect(r.blocked).toBe(false);
   expect(r.allowed).toBe(true);
@@ -1116,11 +1117,11 @@ function bddIr(
     ruleTitle: key,
     scenarioName: 'main',
     initialStateUid: states[0]?.uid ?? null,
-    columns: { from: 'from', event: 'event', to: 'to' },
+    columns: { source: '当前', label: '触发', target: '目标' },
     states: states.map((s) => ({
       uid: s.uid,
       name: s.name,
-      ...(s.sub ? { subMachineKey: s.sub } : {}),
+      ...(s.sub ? { nestKey: s.sub } : {}),
     })),
     transitions: transitions.map((t, i) => ({
       uid: `t${String(i)}`,
@@ -1131,7 +1132,7 @@ function bddIr(
   };
 }
 
-bdd.given('一份同一子机被两个宿主引用的 DAG 状态机集合', (ctx) => {
+bdd.given('一份同一嵌套图被两个宿主引用的 DAG 状态机集合', (ctx) => {
   const child = bddIr('child', [{ uid: 'c1', name: 'c' }], []);
   const hostA = bddIr(
     'hostA',
@@ -1280,7 +1281,7 @@ bdd.thenStep('含 nest 的结果保留路径与 macro-edge 聚焦', (ctx) => {
   expect(r.nested.focus).toEqual({ kind: 'macro-edge', id: 'ref_1' });
 });
 
-bdd.given('一台状态机与一台流程图子机', (ctx) => {
+bdd.given('一台状态机与一台流程图嵌套图', (ctx) => {
   ctx.fixtures['nestChrome'] = {
     machineKey: 'child',
     pathA: ['hostA', 'child'],
@@ -1366,4 +1367,26 @@ bdd.thenStep('外框左缘在内框左侧之外且上缘在内框上方', (ctx) 
   expect(outer.x).toBeLessThan(inner.x);
   expect(outer.y).toBeLessThan(inner.y);
   expect(outer.x + outer.w).toBeGreaterThan(inner.x + inner.w);
+});
+
+bdd.given('一个视口与节点屏幕矩形', (ctx) => {
+  ctx.fixtures['panelAnchorIn'] = {
+    focus: { x: 120, y: 160, width: 180, height: 64 },
+    viewport: { width: 1440, height: 900 },
+    panel: { width: 300, height: 420 },
+  };
+});
+
+bdd.when('计算属性面板锚点', (ctx) => {
+  const input = ctx.fixtures['panelAnchorIn'] as Parameters<typeof anchorPropertyPanel>[0];
+  ctx.fixtures['panelAnchorOut'] = anchorPropertyPanel(input);
+});
+
+bdd.thenStep('面板贴在节点右侧且完全落在视口内', (ctx) => {
+  const input = ctx.fixtures['panelAnchorIn'] as Parameters<typeof anchorPropertyPanel>[0];
+  const pos = ctx.fixtures['panelAnchorOut'] as ReturnType<typeof anchorPropertyPanel>;
+  expect(pos.left).toBeGreaterThanOrEqual(input.focus.x + input.focus.width);
+  expect(pos.left + input.panel.width).toBeLessThanOrEqual(input.viewport.width);
+  expect(pos.top).toBeGreaterThanOrEqual(0);
+  expect(pos.top + input.panel.height).toBeLessThanOrEqual(input.viewport.height);
 });

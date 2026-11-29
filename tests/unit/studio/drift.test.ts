@@ -23,16 +23,12 @@ const ORDER_SPEC = `# language: zh-CN
   规则: 订单审批流转
     订单从待审批经批准或驳回流转至终态。
 
-    @transitions
+    @state
     场景大纲: 审批主流程
-      假如 当前状态为 <from> 且满足 <guard>
-      当 触发 <event>
-      那么 进入 <to> 状态
-
       例子:
-        | from   | event | guard       | to     |
-        | 待审批 | 批准  | 金额<=5000  | 已通过 |
-        | 待审批 | 驳回  |             | 已驳回 |
+        | 当前   | 触发 | 条件       | 目标   |
+        | 待审批 | 批准 | 金额<=5000 | 已通过 |
+        | 待审批 | 驳回 |            | 已驳回 |
 `;
 
 function buildOrderEntries(): SpecEntry[] {
@@ -48,19 +44,19 @@ function buildOrderEntries(): SpecEntry[] {
 describe('studio/drift pure domain engine (r149)', () => {
   test('parses JSONL runtime trace and reports malformed lines with 1-based line numbers', () => {
     const raw = [
-      '{"machine":"order","from":"待审批","event":"批准","guard":"金额<=5000","to":"已通过"}',
+      '{"machine":"order","from":"待审批","event":"批准","condition":"金额<=5000","to":"已通过"}',
       '{not-json',
       '{"machine":"order","from":"待审批","to":"已通过"}',
       '',
-      '{"machine":"order","from":"待审批","event":"超额转审","guard":"","to":"财务复核"}',
+      '{"machine":"order","from":"待审批","event":"超额转审","condition":"","to":"财务复核"}',
     ].join('\n');
 
     const res = parseRuntimeTraceJsonl(raw);
     expect(res.events.length).toBe(2);
     expect(res.events[0]!.line).toBe(1);
-    expect(res.events[0]!.guard).toBe('金额<=5000');
+    expect(res.events[0]!.condition).toBe('金额<=5000');
     expect(res.events[1]!.line).toBe(5);
-    expect(res.events[1]!.guard).toBeUndefined();
+    expect(res.events[1]!.condition).toBeUndefined();
 
     expect(res.errors.length).toBe(2);
     expect(res.errors[0]!.line).toBe(2);
@@ -76,7 +72,7 @@ describe('studio/drift pure domain engine (r149)', () => {
 
     const parsed = parseRuntimeTraceJsonl(
       [
-        '{"machine":"order","from":"待审批","event":"批准","guard":"金额<=5000","to":"已通过"}',
+        '{"machine":"order","from":"待审批","event":"批准","condition":"金额<=5000","to":"已通过"}',
         '{"machine":"order/r12/审批主流程","from":"待审批","event":"超额转审","to":"财务复核"}',
         '{"machine":"order","from":"待审批","event":"超额转审","to":"财务复核"}',
         '{"machine":"mystery-flow","from":"A","event":"go","to":"B"}',

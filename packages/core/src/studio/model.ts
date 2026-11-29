@@ -10,25 +10,37 @@ export interface StudioStateNode {
   uid: string;
   /** Business state or flowchart step name written to .feature Examples tables. */
   name: string;
-  /** Optional flowchart condition gateway marker (used by F3 linter). */
-  isGateway?: boolean;
-  /** Optional nested sub-machine/sub-flow key for 3-layer box-in-box drilldown. */
-  subMachineKey?: string;
+  /** Node kind: 常规|判断|并行|汇聚|终态|异常终态 */
+  nodeKind?: string;
+  /** Nested sub-machine/sub-flow key for drilldown. */
+  nestKey?: string;
+  summary?: string;
+  bind?: string;
+  done?: string;
+  actor?: string;
 }
 
 export interface StudioTransitionEdge {
   uid: string;
   fromUid: string;
   event: string;
-  guard?: string;
+  condition?: string;
+  action?: string;
+  actor?: string;
+  edgeKind?: string;
+  meta?: string;
   toUid: string;
 }
 
 export interface StudioMachineColumns {
-  from: string;
-  event: string;
-  to: string;
-  guard?: string;
+  source: string;
+  label: string;
+  target: string;
+  condition?: string;
+  action?: string;
+  actor?: string;
+  edgeKind?: string;
+  meta?: string;
 }
 
 export interface StudioMachineIR {
@@ -39,9 +51,9 @@ export interface StudioMachineIR {
   scenarioName: string;
   /** Optional graph dialect ('machine' default, or 'flow' for flowchart). */
   graphKind?: StudioGraphKind;
-  /** Initial state uid (corresponds to first Examples row's `from`). */
+  /** Initial state uid (corresponds to first Examples row's source). */
   initialStateUid: string | null;
-  /** Preserved column header family (English or Chinese). */
+  /** Preserved zh-Hans column header family. */
   columns: StudioMachineColumns;
   states: StudioStateNode[];
   transitions: StudioTransitionEdge[];
@@ -81,12 +93,12 @@ export type RevisionOp =
   | { op: 'add_state'; name: string }
   | { op: 'remove_state'; stateName: string }
   | { op: 'rename_state'; from: string; to: string }
-  | { op: 'add_transition'; from: string; event: string; guard?: string; to: string }
-  | { op: 'remove_transition'; from: string; event: string; guard?: string; to: string }
+  | { op: 'add_transition'; from: string; event: string; condition?: string; to: string }
+  | { op: 'remove_transition'; from: string; event: string; condition?: string; to: string }
   | {
       op: 'update_transition';
-      match: { from: string; event: string; guard?: string; to: string };
-      next: { from?: string; event?: string; guard?: string; to?: string };
+      match: { from: string; event: string; condition?: string; to: string };
+      next: { from?: string; event?: string; condition?: string; to?: string };
     };
 
 export interface StudioRevisionProposal {
@@ -197,22 +209,34 @@ export function cloneMachineIR(machine: StudioMachineIR): StudioMachineIR {
     ...(machine.graphKind !== undefined ? { graphKind: machine.graphKind } : {}),
     initialStateUid: machine.initialStateUid,
     columns: {
-      from: machine.columns.from,
-      event: machine.columns.event,
-      to: machine.columns.to,
-      ...(machine.columns.guard !== undefined ? { guard: machine.columns.guard } : {}),
+      source: machine.columns.source,
+      label: machine.columns.label,
+      target: machine.columns.target,
+      ...(machine.columns.condition !== undefined ? { condition: machine.columns.condition } : {}),
+      ...(machine.columns.action !== undefined ? { action: machine.columns.action } : {}),
+      ...(machine.columns.actor !== undefined ? { actor: machine.columns.actor } : {}),
+      ...(machine.columns.edgeKind !== undefined ? { edgeKind: machine.columns.edgeKind } : {}),
+      ...(machine.columns.meta !== undefined ? { meta: machine.columns.meta } : {}),
     },
     states: machine.states.map((s) => ({
       uid: s.uid,
       name: s.name,
-      ...(s.isGateway !== undefined ? { isGateway: s.isGateway } : {}),
-      ...(s.subMachineKey !== undefined ? { subMachineKey: s.subMachineKey } : {}),
+      ...(s.nodeKind !== undefined ? { nodeKind: s.nodeKind } : {}),
+      ...(s.nestKey !== undefined ? { nestKey: s.nestKey } : {}),
+      ...(s.summary !== undefined ? { summary: s.summary } : {}),
+      ...(s.bind !== undefined ? { bind: s.bind } : {}),
+      ...(s.done !== undefined ? { done: s.done } : {}),
+      ...(s.actor !== undefined ? { actor: s.actor } : {}),
     })),
     transitions: machine.transitions.map((t) => ({
       uid: t.uid,
       fromUid: t.fromUid,
       event: t.event,
-      ...(t.guard !== undefined ? { guard: t.guard } : {}),
+      ...(t.condition !== undefined ? { condition: t.condition } : {}),
+      ...(t.action !== undefined ? { action: t.action } : {}),
+      ...(t.actor !== undefined ? { actor: t.actor } : {}),
+      ...(t.edgeKind !== undefined ? { edgeKind: t.edgeKind } : {}),
+      ...(t.meta !== undefined ? { meta: t.meta } : {}),
       toUid: t.toUid,
     })),
   };

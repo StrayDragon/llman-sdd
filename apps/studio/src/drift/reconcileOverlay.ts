@@ -94,7 +94,7 @@ export function buildTruthWinsPrompt(input: TruthWinsPromptInput): string {
     edgeLines.push(`- 建议 \`${p.id}\`：${p.rationale}`);
     for (const op of p.ops) {
       if (op.op === 'add_transition') {
-        const g = op.guard ? ` [${op.guard}]` : '';
+        const g = op.condition ? ` [${op.condition}]` : '';
         edgeLines.push(`  - 违规后门转移：\`${op.from} --[${op.event}${g}]--> ${op.to}\``);
       }
     }
@@ -113,7 +113,7 @@ export function buildTruthWinsPrompt(input: TruthWinsPromptInput): string {
     '',
     '## 2. 团队裁决结论：真理胜出（不得修改规格）',
     `1. \`${input.sourceFile}\` 中的状态流转表为唯一真理，不得静默改写 \`llmanspec/specs/\`；`,
-    '2. 请定位并修正产生上述未登记状态/转移的实现代码（含绕过守卫或未登记热修分支）；',
+    '2. 请定位并修正产生上述未登记状态/转移的实现代码（含绕过条件或未登记热修分支）；',
     '3. 修复后重跑 `llman-sdd studio drift --trace <trace.jsonl> --fail-on-shadow`，确认退出码为 0 且全量测试变绿；',
     `4. 如有补充说明，可通过 \`llman-sdd studio comment reply ${input.stateId} <comment-id> --body "<说明>"\` 回写。`,
   ].join('\n');

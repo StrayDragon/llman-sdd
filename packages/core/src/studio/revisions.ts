@@ -282,16 +282,16 @@ export function applyRevisionOpsToMachine(
         'e',
         next.transitions.map((t) => t.uid),
       );
-      const guard = op.guard?.trim();
+      const condition = op.condition?.trim();
       next.transitions.push({
         uid,
         fromUid,
         event: op.event.trim(),
-        ...(guard !== undefined && guard !== '' ? { guard } : {}),
+        ...(condition !== undefined && condition !== '' ? { condition } : {}),
         toUid,
       });
-      if (guard !== undefined && guard !== '' && next.columns.guard === undefined) {
-        next.columns.guard = next.columns.from === 'from' ? 'guard' : '守卫';
+      if (condition !== undefined && condition !== '' && next.columns.condition === undefined) {
+        next.columns.condition = '条件';
       }
       continue;
     }
@@ -304,13 +304,13 @@ export function applyRevisionOpsToMachine(
           `remove_transition: endpoint not found (${op.from} -> ${op.to})`,
         );
       }
-      const matchGuard = (op.guard ?? '').trim();
+      const matchCondition = (op.condition ?? '').trim();
       const idx = next.transitions.findIndex(
         (t) =>
           t.fromUid === fromSt.uid &&
           t.toUid === toSt.uid &&
           t.event === op.event.trim() &&
-          (t.guard ?? '').trim() === matchGuard,
+          (t.condition ?? '').trim() === matchCondition,
       );
       if (idx === -1) {
         throw new StudioRevisionError(
@@ -329,13 +329,13 @@ export function applyRevisionOpsToMachine(
           `update_transition: match endpoint not found (${op.match.from} -> ${op.match.to})`,
         );
       }
-      const matchGuard = (op.match.guard ?? '').trim();
+      const matchCondition = (op.match.condition ?? '').trim();
       const edge = next.transitions.find(
         (t) =>
           t.fromUid === fromSt.uid &&
           t.toUid === toSt.uid &&
           t.event === op.match.event.trim() &&
-          (t.guard ?? '').trim() === matchGuard,
+          (t.condition ?? '').trim() === matchCondition,
       );
       if (!edge) {
         throw new StudioRevisionError(
@@ -354,13 +354,13 @@ export function applyRevisionOpsToMachine(
         edge.toUid = nt.uid;
       }
       if (op.next.event !== undefined) edge.event = op.next.event.trim();
-      if (op.next.guard !== undefined) {
-        const ng = op.next.guard.trim();
-        if (ng === '') delete edge.guard;
+      if (op.next.condition !== undefined) {
+        const ng = op.next.condition.trim();
+        if (ng === '') delete edge.condition;
         else {
-          edge.guard = ng;
-          if (next.columns.guard === undefined) {
-            next.columns.guard = next.columns.from === 'from' ? 'guard' : '守卫';
+          edge.condition = ng;
+          if (next.columns.condition === undefined) {
+            next.columns.condition = '条件';
           }
         }
       }

@@ -16,14 +16,6 @@ const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'studio', 'dist');
 const ARTIFACT_DIR = join(REPO_ROOT, '.llman-sdd', 'e2e-artifacts');
 
-const STEPS = `      假如 当前处于 <from>
-      当 触发 <event>
-      那么 流转至 <to>`;
-
-const STATE_STEPS = `      假如 状态 <状态>
-      当 读取属性
-      那么 子机为 <子机>`;
-
 function nestFeature(id: string, req: string, rows: string, states?: string): string {
   return [
     '# language: zh-CN',
@@ -34,20 +26,18 @@ function nestFeature(id: string, req: string, rows: string, states?: string): st
     `  规则: ${id} 流程`,
     '    流程 MUST 可抽取。',
     '',
-    '    @transitions',
+    '    @state',
     '    场景大纲: 主流程',
-    STEPS,
     '      例子:',
-    '        | from | event | to |',
+    '        | 当前 | 触发 | 目标 |',
     rows,
     ...(states
       ? [
           '',
-          '    @states',
-          '    场景大纲: 状态属性',
-          STATE_STEPS,
+          '    @nodes',
+          '    场景大纲: 节点属性',
           '      例子:',
-          '        | 状态 | 子机 |',
+          '        | 节点 | 类型 | 引用 |',
           states,
         ]
       : []),
@@ -72,7 +62,7 @@ function makeFixture(): string {
       'nest-a',
       'r1',
       '        | 外层入 | go | 宿主 |\n        | 宿主 | out | 外层出 |',
-      '        | 宿主 | @req:r2 |',
+      '        | 宿主 |  | @req:r2 |',
     ),
   );
   writeFileSync(
@@ -81,7 +71,7 @@ function makeFixture(): string {
       'nest-b',
       'r2',
       '        | 中层入 | go | 中宿主 |\n        | 中宿主 | out | 中层出 |',
-      '        | 中宿主 | @req:r3 |',
+      '        | 中宿主 |  | @req:r3 |',
     ),
   );
   writeFileSync(
