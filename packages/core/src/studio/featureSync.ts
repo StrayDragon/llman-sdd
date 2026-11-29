@@ -37,6 +37,7 @@ function formatTableLines(machine: StudioMachineIR, indent: string): string[] {
     ['actor', '执行方'],
     ['edgeKind', '边类型'],
     ['meta', '元信息'],
+    ['verify', '验证'],
   ] as const;
   const activeOptional: Array<{ key: (typeof optionalKeys)[number][0]; header: string }> = [];
   for (const [key, zh] of optionalKeys) {

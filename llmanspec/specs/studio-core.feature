@@ -105,7 +105,7 @@
   @req:r168
   规则: 流程图方言与引用嵌套的抽取、写回、diff 与同步
     Studio 纯域 MUST 从挂 `@flow` 的边表抽出 `graphKind:'flow'`，从挂 `@state` 的边表抽出 `graphKind:'machine'`，从同规则 `@nodes` 大纲把 `引用`/`类型` 列解析为 `nestKey`/`nodeKind`（`@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表，允许跨能力与多宿主共享，禁止环）。
-    边可选列 条件/动作/执行方/边类型/元信息 与节点可选列 执行方/人类说明/落地锚点/完成标准 MUST 进入 IR，写回不得丢列。
+    边可选列 条件/动作/执行方/边类型/元信息 与 `@flow` 的 验证，以及节点可选列 执行方/人类说明/落地锚点/完成标准 MUST 进入 IR，写回不得丢列。验证列不是嵌套引用。
     `@nodes` 大纲 MUST NOT 被当作边表或决策表。方言大纲写回 MUST 为 0 步骤。`renderUpdatedFeatureSource` 在无语义改动时 MUST 原样返回原文；节点改名与引用/类型增删 MUST 同步 `@nodes` 表且再抽取语义等价。
     `computeMachineDiff` MUST 报告引用链接与节点类型变更；`buildSyncItems` 语义签名 MUST 含 `(state, nest)` 与 `(state, kind)`，同签名冲突 MUST 禁止 both。MUST NOT 读写旧字段名 `subMachineKey`/`isGateway` 或旧 tag `@states`/`@transitions`。
 
@@ -114,6 +114,7 @@
       当 抽取状态机并无改动写回，再改名与增删嵌套后写回再抽取
       那么 抽出 graphKind 为 flow 且 nestKey 与 nodeKind 正确
       而且 无改动写回与原文逐字节相同，改名增删后再抽取语义等价
+      而且 抽出边保留验证指针
 
     场景: 嵌套链接 diff 与同签名同步冲突
       假如 一份基线含引用链接的状态机及画布与磁盘两侧不同的嵌套目标

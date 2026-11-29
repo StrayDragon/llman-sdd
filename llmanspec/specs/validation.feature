@@ -350,7 +350,7 @@
 
   @req:r124
   规则: 图边表结构门禁
-    locale 归一为 zh-Hans 时,已纳入的 `@state` 例子表 MUST 具备且仅认 当前/触发/目标 三列,`@flow` 例子表 MUST 具备且仅认 当前步骤/分支/下一步 三列;可选列仅认 条件/动作/执行方/边类型/元信息。MUST NOT 把 from/event/to/current/trigger/target 或旧中文 初始状态/事件/目标状态/守卫 当作合法别名。
+    locale 归一为 zh-Hans 时,已纳入的 `@state` 例子表 MUST 具备且仅认 当前/触发/目标 三列,`@flow` 例子表 MUST 具备且仅认 当前步骤/分支/下一步 三列;可选列 `@state` 仅认 条件/动作/执行方/边类型/元信息,`@flow` 另认 验证。MUST NOT 把 from/event/to/current/trigger/target 或旧中文 初始状态/事件/目标状态/守卫 当作合法别名。`@state` 或 `@decision_table` 出现 验证 列 MUST 判 ERROR,消息含 unsupported column headers。
     出现非本 locale 列族(含英文旧列与旧中文列) MUST 判 ERROR,消息含 unsupported column headers,并列出本 locale 期望列名与迁移提示;MUST NOT 降 WARNING、MUST NOT 静默归一。
     表 MUST 非空、核心三列无空单元格、至少两个不同节点。任一不满足 MUST 判 ERROR,消息含 requires a runnable non-empty Examples table,并且不再执行后续门禁。
     方言大纲 MUST 为 0 步骤(直接挂 例子:)。出现 Given/When/Then 占位符步骤 MUST 判 ERROR,消息含 dialect outline must not carry placeholder steps。
@@ -565,6 +565,32 @@
       假如 一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
+
+  @req:r184
+  规则: 流程图边验证列追溯指针
+    `@flow` 边表 MAY 带可选列 验证。单元格为空合法;非空时 MUST 为空白分隔的一个或多个 `@req:<id>` 或 `@req:<id>#<场景名>`,MUST NOT 与 `@nodes` 的 引用 混义。
+    指针指向不存在的 req MUST ERROR,消息含 dangling verify pointer,anchor 为 `<cap>/transitions/<req_id>`。单元格语法非法 MUST ERROR,消息含 verify pointer syntax。
+    指向的规则没有可运行嵌套场景 MUST WARNING,消息含 verify pointer unbound。空列或空单元格 MUST NOT 因此失败。
+
+    场景: 验证列悬空 req 被拒绝
+      假如 一个 @flow 验证列指向不存在 req 的临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "dangling verify pointer"
+
+    场景: 验证列合法指针与空格子通过
+      假如 一个 @flow 验证列指向同仓可跑规则且含空格子的临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
+
+    场景: 验证列非法语法被拒绝
+      假如 一个 @flow 验证列单元格不是 req 指针的临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "verify pointer syntax"
+
+    场景: 状态机带验证列被拒绝
+      假如 一个挂 @state 且含验证列的流转表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "unsupported column headers"
   @req:r181
   规则: validate --check 执行 check_dangling_bdd_command
     配置了非空 specs.check_dangling_bdd_command 时,validate 的目标集含 spec 且显式 --check MUST 在项目根执行该命令(占位符展开与 batch-once 同 r48);退出码 0 MUST 产出 INFO(消息含 dangling bdd check passed),非零或无法启动 MUST 产出 ERROR(消息含 dangling bdd check failed、退出码与展开后的命令)并使该 capability FAIL。与 check_command 独立:可只配其一或两者都配;两者都配时 --check MUST 都执行,正向失败 MUST NOT 短路反向。两条都未配置时显式 --check 的 INFO 无效果语义同 r13。LLMAN_SDD_HARNESS_ACTIVE=1 时 MUST NOT 执行反向命令。缺省 validate MUST NOT 执行之。

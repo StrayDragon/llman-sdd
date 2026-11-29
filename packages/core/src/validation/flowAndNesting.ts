@@ -3,7 +3,7 @@
  * Pure — no I/O. Lives in validation so it does not import studio (r72).
  */
 import type { RuleIR, ScenarioIR } from '../spec/ir.ts';
-import { specIdOf } from '../spec/ir.ts';
+import { ruleHasRunnableScenario, specIdOf } from '../spec/ir.ts';
 import { buildReqRegistry } from '../spec/reqRegistry.ts';
 import type { SpecEntry, ValidationItem } from './validate.ts';
 import {
@@ -14,6 +14,7 @@ import {
   namedExitsInGraph,
   NODES_TAG,
   parseNestRef,
+  parseVerifyPointers,
   resolveGraphScope,
   resolveNodesColumns,
   type TransitionEdge,
@@ -248,7 +249,68 @@ export function validateFlowAndNesting(entries: readonly SpecEntry[]): Validatio
 
   emitN6ExitChecks(catalog, entries, items);
   emitFlowWarnings(catalog, items);
+  emitVerifyPointerChecks(entries, items);
   return items;
+}
+
+function emitVerifyPointerChecks(entries: readonly SpecEntry[], items: ValidationItem[]): void {
+  const rulesByReq = new Map<string, { cap: string; rule: RuleIR }>();
+  for (const entry of entries) {
+    const cap = specIdOf(entry);
+    for (const rule of entry.doc.rules) {
+      if (rule.reqId !== '') rulesByReq.set(rule.reqId, { cap, rule });
+    }
+  }
+
+  for (const entry of entries) {
+    const cap = specIdOf(entry);
+    for (const rule of entry.doc.rules) {
+      for (const sc of rule.scenarios) {
+        if (!sc.tags.includes(FLOW_TAG)) continue;
+        for (const t of extractTransitions(sc)) {
+          const pointers = parseVerifyPointers(t.verify ?? '');
+          for (const ptr of pointers) {
+            const id = nestAnchor(cap, rule.reqId || 'unknown');
+            if (ptr.reqId === '') {
+              items.push({
+                level: 'ERROR',
+                id,
+                message: `verify pointer syntax: \`${ptr.raw}\` is not @req:<id>`,
+              });
+              continue;
+            }
+            const hit = rulesByReq.get(ptr.reqId);
+            if (hit === undefined) {
+              items.push({
+                level: 'ERROR',
+                id: nestAnchor(cap, ptr.reqId),
+                message: `dangling verify pointer: ${ptr.raw}`,
+              });
+              continue;
+            }
+            if (ptr.scenarioName !== null) {
+              const named = hit.rule.scenarios.find((s) => s.name === ptr.scenarioName);
+              if (named === undefined) {
+                items.push({
+                  level: 'ERROR',
+                  id: nestAnchor(cap, ptr.reqId),
+                  message: `dangling verify pointer: ${ptr.raw}`,
+                });
+                continue;
+              }
+            }
+            if (!ruleHasRunnableScenario(hit.rule)) {
+              items.push({
+                level: 'WARNING',
+                id: nestAnchor(cap, ptr.reqId),
+                message: `verify pointer unbound: ${ptr.raw}`,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 function emitN6ExitChecks(

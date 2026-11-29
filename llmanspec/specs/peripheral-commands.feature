@@ -304,7 +304,7 @@
 
   @req:r105
   规则: spec transitions 只读内省输出契约
-    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。输出 MUST 在列族之前说明：本命令只打印图怎么校验，不导出任何一张表的边；validate 通过只说明表格结构合法，不说明代码按表执行。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
+    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、流程图可选 验证、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。输出 MUST 在列族之前说明：本命令只打印图怎么校验，不导出任何一张表的边；validate 通过只说明表格结构合法，不说明代码按表执行。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
 
     场景: spec-transitions-introspection
       假如 一个可用的工作区

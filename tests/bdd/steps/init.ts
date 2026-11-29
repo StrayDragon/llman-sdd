@@ -217,6 +217,7 @@ bdd.thenStep(
       '@nodes',
       '@decision_table',
       '引用',
+      '验证',
       '当前',
       '触发',
       '目标',

@@ -307,6 +307,26 @@ export function MachinePropertyPanel() {
             />
           </div>
 
+          {machine?.graphKind === 'flow' && (
+            <div className="flex flex-col gap-1">
+              <label className={labelCls} style={labelStyle}>
+                验证
+              </label>
+              <input
+                aria-label="验证"
+                value={edge.verify ?? ''}
+                onChange={(e) =>
+                  updateEdgeMeta(machineKey!, edge.uid, {
+                    verify: e.target.value.trim() === '' ? undefined : e.target.value,
+                  })
+                }
+                placeholder="@req:rN"
+                className={fieldCls}
+                style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+              />
+            </div>
+          )}
+
           <div className="flex flex-col gap-1">
             <label className={labelCls} style={labelStyle}>
               条件

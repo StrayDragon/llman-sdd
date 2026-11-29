@@ -911,9 +911,9 @@ const FLOW_HOST = `# language: zh-CN
     @flow
     场景大纲: 主流程
       例子:
-        | 当前步骤 | 分支 | 下一步 |
-        | 待审 | go | 完成 |
-        | 完成 | back | 待审 |
+        | 当前步骤 | 分支 | 下一步 | 验证 |
+        | 待审 | go | 完成 | @req:r20 |
+        | 完成 | back | 待审 | |
 
     @nodes
     场景大纲: 节点属性
@@ -997,6 +997,17 @@ bdd.thenStep('抽出 graphKind 为 flow 且 nestKey 与 nodeKind 正确', (ctx) 
   const pending = hostM.states.find((s) => s.name === '待审');
   if (pending?.nodeKind !== '判断' || pending.nestKey !== 'child/r20/审批流') {
     throw new Error(`bad nest/kind: ${JSON.stringify(pending)}`);
+  }
+});
+
+bdd.thenStep('抽出边保留验证指针', (ctx) => {
+  const { extracted } = ctx.fixtures['r168ExtractRes'] as {
+    extracted: ReturnType<typeof extractStudioMachines>;
+  };
+  const hostM = extracted.find((e) => e.machine.capability === 'host')!.machine;
+  const go = hostM.transitions.find((t) => t.event === 'go');
+  if (go?.verify !== '@req:r20') {
+    throw new Error(`verify not extracted: ${JSON.stringify(go)}`);
   }
 });
 

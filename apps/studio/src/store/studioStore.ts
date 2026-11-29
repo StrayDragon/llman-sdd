@@ -338,6 +338,7 @@ export interface StudioStoreState {
       actor?: string;
       edgeKind?: string;
       meta?: string;
+      verify?: string;
     },
   ) => void;
   deleteEdge: (machineKey: string, edgeUid: string) => void;
@@ -1620,7 +1621,9 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       get().mutateMachine(machineKey, '更新转移属性', (ir) => {
         const edge = ir.transitions.find((t) => t.uid === edgeUid);
         if (!edge) return;
-        const setOpt = (key: 'event' | 'condition' | 'action' | 'actor' | 'edgeKind' | 'meta') => {
+        const setOpt = (
+          key: 'event' | 'condition' | 'action' | 'actor' | 'edgeKind' | 'meta' | 'verify',
+        ) => {
           const v = patch[key];
           if (v === undefined) delete edge[key];
           else if (typeof v === 'string' && v.trim() === '') delete edge[key];
@@ -1633,6 +1636,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         if ('actor' in patch) setOpt('actor');
         if ('edgeKind' in patch) setOpt('edgeKind');
         if ('meta' in patch) setOpt('meta');
+        if ('verify' in patch) setOpt('verify');
       });
     },
 

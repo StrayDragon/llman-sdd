@@ -72,6 +72,7 @@ const transitionEdgeSchema = z.object({
   actor: z.string().optional(),
   edgeKind: z.string().optional(),
   meta: z.string().optional(),
+  verify: z.string().optional(),
   toUid: z.string().min(1),
 });
 
@@ -84,6 +85,7 @@ const columnsSchema = z.object({
   actor: z.string().optional(),
   edgeKind: z.string().optional(),
   meta: z.string().optional(),
+  verify: z.string().optional(),
 });
 
 const machineIrSchema = z.object({

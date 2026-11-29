@@ -17,6 +17,7 @@ export interface TransitionEdge {
   actor?: string;
   edgeKind?: string;
   meta?: string;
+  verify?: string;
 }
 
 export const FLOW_TAG = 'flow';
@@ -30,6 +31,7 @@ export type DialectTag = (typeof DIALECT_TAGS)[number];
 const STATE_EDGE_REQUIRED = ['当前', '触发', '目标'] as const;
 const FLOW_EDGE_REQUIRED = ['当前步骤', '分支', '下一步'] as const;
 const EDGE_OPTIONAL = ['条件', '动作', '执行方', '边类型', '元信息'] as const;
+const FLOW_EDGE_OPTIONAL = [...EDGE_OPTIONAL, '验证'] as const;
 
 const NODES_REQUIRED = ['节点'] as const;
 const NODES_OPTIONAL = ['类型', '引用', '执行方', '人类说明', '落地锚点', '完成标准'] as const;
@@ -67,6 +69,7 @@ export interface EdgeColumnMap {
   actor?: string;
   edgeKind?: string;
   meta?: string;
+  verify?: string;
 }
 
 export interface NodesColumnMap {
@@ -92,6 +95,7 @@ function pickOptional(headers: string[], names: readonly string[]): Partial<Edge
       else if (n === '执行方') out.actor = n;
       else if (n === '边类型') out.edgeKind = n;
       else if (n === '元信息') out.meta = n;
+      else if (n === '验证') out.verify = n;
     }
   }
   return out;
@@ -117,7 +121,7 @@ export function resolveFlowEdgeColumns(headers: string[]): EdgeColumnMap | null 
     from: '当前步骤',
     event: '分支',
     to: '下一步',
-    ...pickOptional(headers, EDGE_OPTIONAL),
+    ...pickOptional(headers, FLOW_EDGE_OPTIONAL),
   };
 }
 
@@ -153,7 +157,7 @@ export function resolveGraphScope(sc: ScenarioIR): GraphScope {
 
 function expectedEdgeHeaders(isFlow: boolean): readonly string[] {
   return isFlow
-    ? [...FLOW_EDGE_REQUIRED, ...EDGE_OPTIONAL]
+    ? [...FLOW_EDGE_REQUIRED, ...FLOW_EDGE_OPTIONAL]
     : [...STATE_EDGE_REQUIRED, ...EDGE_OPTIONAL];
 }
 
@@ -194,6 +198,16 @@ export function parseNestRef(cell: string): NestRef | null {
   return { reqId: m[1], scenarioName: m[2]?.trim() ? m[2].trim() : null, raw };
 }
 
+/** Split a `验证` cell on whitespace into nest refs. Empty cell → []. Invalid token keeps reqId ''. */
+export function parseVerifyPointers(cell: string): NestRef[] {
+  const parts = cell.trim().split(/\s+/u).filter((p) => p !== '');
+  const out: NestRef[] = [];
+  for (const part of parts) {
+    out.push(parseNestRef(part) ?? { reqId: '', scenarioName: null, raw: part });
+  }
+  return out;
+}
+
 export function isJudgmentKind(value: string): boolean {
   return value.trim() === '判断';
 }
@@ -214,6 +228,7 @@ export function extractTransitions(sc: ScenarioIR): TransitionEdge[] {
     const actorIdx = cols.actor === undefined ? -1 : headerIndex(block.headers, cols.actor);
     const kindIdx = cols.edgeKind === undefined ? -1 : headerIndex(block.headers, cols.edgeKind);
     const metaIdx = cols.meta === undefined ? -1 : headerIndex(block.headers, cols.meta);
+    const verifyIdx = cols.verify === undefined ? -1 : headerIndex(block.headers, cols.verify);
     for (const row of block.rows) {
       transitions.push({
         from: row[fromIdx] ?? '',
@@ -224,6 +239,7 @@ export function extractTransitions(sc: ScenarioIR): TransitionEdge[] {
         ...(actorIdx === -1 ? {} : { actor: row[actorIdx] ?? '' }),
         ...(kindIdx === -1 ? {} : { edgeKind: row[kindIdx] ?? '' }),
         ...(metaIdx === -1 ? {} : { meta: row[metaIdx] ?? '' }),
+        ...(verifyIdx === -1 ? {} : { verify: row[verifyIdx] ?? '' }),
       });
     }
   }
@@ -292,7 +308,7 @@ export const TRANSITIONS_INTROSPECTION = {
     },
     flow: {
       required: [...FLOW_EDGE_REQUIRED],
-      optional: [...EDGE_OPTIONAL],
+      optional: [...FLOW_EDGE_OPTIONAL],
     },
     nodes: {
       required: [...NODES_REQUIRED],

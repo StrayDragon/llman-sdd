@@ -1881,6 +1881,98 @@ bdd.given('一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓�
   );
 });
 
+bdd.given('一个 @flow 验证列指向不存在 req 的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'vf-dangle',
+    `# language: zh-CN
+# purpose: vf-dangle
+功能: vf-dangle
+
+  @req:r70
+  规则: 流
+    系统 MUST x
+
+    @flow
+    场景大纲: 主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 验证 |
+        | 开始 | go | 结束 | @req:r999 |
+        | 结束 | back | 开始 | |
+`,
+  );
+});
+
+bdd.given('一个 @flow 验证列指向同仓可跑规则且含空格子的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'vf-ok',
+    `# language: zh-CN
+# purpose: vf-ok
+功能: vf-ok
+
+  @req:r71
+  规则: 可跑
+    系统 MUST x
+
+    场景: 真场景
+      假如 已就绪
+      当 执行
+      那么 完成
+
+  @req:r72
+  规则: 流
+    系统 MUST y
+
+    @flow
+    场景大纲: 主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 验证 |
+        | 开始 | go | 结束 | @req:r71 |
+        | 结束 | back | 开始 | |
+`,
+  );
+});
+
+bdd.given('一个 @flow 验证列单元格不是 req 指针的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'vf-syntax',
+    `# language: zh-CN
+# purpose: vf-syntax
+功能: vf-syntax
+
+  @req:r73
+  规则: 流
+    系统 MUST x
+
+    @flow
+    场景大纲: 主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 验证 |
+        | 开始 | go | 结束 | 不是指针 |
+        | 结束 | back | 开始 | |
+`,
+  );
+});
+
+bdd.given('一个挂 @state 且含验证列的流转表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'vf-state',
+    graphFeature(
+      'vf-state',
+      'r74',
+      '开关',
+      STATE_TAG,
+      '| 当前 | 触发 | 目标 | 验证 |',
+      `        | on | toggle | off | @req:r1 |
+        | off | toggle | on | |
+`,
+    ),
+  );
+});
+
 bdd.thenStep('该流转表判 ERROR 且消息含 "{text}"', (ctx, text) => {
   const r = ctx.fixtures['validate结果'] as { code: number; stdout: string };
   if (r.code === 0) throw new Error(`expected non-zero exit\n${r.stdout}`);

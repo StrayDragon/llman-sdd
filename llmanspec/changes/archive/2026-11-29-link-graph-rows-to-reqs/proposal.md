@@ -2,6 +2,9 @@
 depends_on:
   - pickle-vs-runner-codegen
 title: 导航图边挂 @req 作追溯，不冒充行级约束
+branch: sdd/link-graph-rows-to-reqs
+base_branch: main
+base_sha: 3c227d3d16ffebeb3cd5afb7337c0ed1927590a9
 ---
 
 # 导航图边挂 @req 作追溯，不冒充行级约束

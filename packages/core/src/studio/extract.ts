@@ -44,6 +44,7 @@ function edgeColumnsFromScope(
     ...(cols.actor !== undefined ? { actor: cols.actor } : {}),
     ...(cols.edgeKind !== undefined ? { edgeKind: cols.edgeKind } : {}),
     ...(cols.meta !== undefined ? { meta: cols.meta } : {}),
+    ...(cols.verify !== undefined ? { verify: cols.verify } : {}),
   };
 }
 
@@ -95,6 +96,7 @@ export function extractStudioMachines(entries: readonly SpecEntry[]): ExtractedS
             ...(t.actor?.trim() ? { actor: t.actor.trim() } : {}),
             ...(t.edgeKind?.trim() ? { edgeKind: t.edgeKind.trim() } : {}),
             ...(t.meta?.trim() ? { meta: t.meta.trim() } : {}),
+            ...(t.verify?.trim() ? { verify: t.verify.trim() } : {}),
             toUid,
           };
         });

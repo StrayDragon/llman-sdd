@@ -29,6 +29,7 @@ export interface StudioTransitionEdge {
   actor?: string;
   edgeKind?: string;
   meta?: string;
+  verify?: string;
   toUid: string;
 }
 
@@ -41,6 +42,7 @@ export interface StudioMachineColumns {
   actor?: string;
   edgeKind?: string;
   meta?: string;
+  verify?: string;
 }
 
 export interface StudioMachineIR {
@@ -217,6 +219,7 @@ export function cloneMachineIR(machine: StudioMachineIR): StudioMachineIR {
       ...(machine.columns.actor !== undefined ? { actor: machine.columns.actor } : {}),
       ...(machine.columns.edgeKind !== undefined ? { edgeKind: machine.columns.edgeKind } : {}),
       ...(machine.columns.meta !== undefined ? { meta: machine.columns.meta } : {}),
+      ...(machine.columns.verify !== undefined ? { verify: machine.columns.verify } : {}),
     },
     states: machine.states.map((s) => ({
       uid: s.uid,
@@ -237,6 +240,7 @@ export function cloneMachineIR(machine: StudioMachineIR): StudioMachineIR {
       ...(t.actor !== undefined ? { actor: t.actor } : {}),
       ...(t.edgeKind !== undefined ? { edgeKind: t.edgeKind } : {}),
       ...(t.meta !== undefined ? { meta: t.meta } : {}),
+      ...(t.verify !== undefined ? { verify: t.verify } : {}),
       toUid: t.toUid,
     })),
   };

@@ -684,6 +684,7 @@ bdd.thenStep(
       '当前',
       '触发',
       '目标',
+      '验证',
       '@flow',
       '@state',
       '@nodes',
