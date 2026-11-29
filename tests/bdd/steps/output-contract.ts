@@ -81,16 +81,6 @@ bdd.when('运行 show --output json', (ctx) => {
   };
 });
 
-bdd.when('补齐 What Changes 后再运行 show', (ctx) => {
-  const { root } = ctx.fixtures['show工作区'] as { root: string };
-  writeFileSync(
-    join(root, 'llmanspec', 'changes', 'gated', 'proposal.md'),
-    '---\ndepends_on: []\n---\n\n## Why\nx\n## What Changes\ny\n',
-  );
-  const proc = runCli(['show', 'gated', '--output', 'human'], root);
-  ctx.fixtures['show后结果'] = { afterCode: proc.status ?? 1, afterOut: proc.stdout ?? '' };
-});
-
 bdd.thenStep('文本模式不设门且输出 Stage', (ctx) => {
   const r = ctx.fixtures['show结果'] as { beforeCode: number; beforeOut: string };
   // predecessor parity: text/compact mode renders changes without Why/What Changes gates.
@@ -104,12 +94,6 @@ bdd.thenStep('--output json 受 What Changes 门拦截', (ctx) => {
   if (r.code === 0) throw new Error(`json show should gate: ${r.out}`);
   if (!r.out.includes('What Changes'))
     throw new Error(`What Changes gate message missing: ${r.out}`);
-});
-
-bdd.thenStep('输出含 Stage 的文本', (ctx) => {
-  const r = ctx.fixtures['show后结果'] as { afterCode: number; afterOut: string };
-  if (r.afterCode !== 0) throw new Error(`show text failed: ${r.afterOut}`);
-  if (!r.afterOut.includes('Stage:')) throw new Error(`Stage line missing: ${r.afterOut}`);
 });
 
 bdd.given('一个含多条规则的 spec 工作区', (ctx) => {

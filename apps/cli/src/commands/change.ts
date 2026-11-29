@@ -18,6 +18,7 @@ import {
   startChange,
   validateAllSpecs,
   decideCloseOutHarness,
+  decideCloseOutDangling,
   extractFrontmatter,
   readNeedsSpecsChange,
   type GitLike,
@@ -86,12 +87,14 @@ function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): 
   const proposalPath = `llmanspec/changes/${id}/proposal.md`;
   const proposal = ctx.io.exists(proposalPath) ? ctx.io.readText(proposalPath) : '';
   const needsSpecsChange = readNeedsSpecsChange(extractFrontmatter(proposal));
-  const runCommand = loadCliConfig(ctx.root)?.specs?.check_command ?? null;
+  const specs = loadCliConfig(ctx.root)?.specs;
+  const runCommand = specs?.check_command ?? null;
+  const nested = process.env.LLMAN_SDD_HARNESS_ACTIVE === '1';
   const decision = decideCloseOutHarness({
     noCheck,
     needsSpecsChange,
     runCommand,
-    nested: process.env.LLMAN_SDD_HARNESS_ACTIVE === '1',
+    nested,
   });
   if (decision.kind === 'abort') {
     throw new CliError(`close-out aborted: ${decision.message}`);
@@ -99,12 +102,27 @@ function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): 
   if (decision.kind === 'skip') {
     if (decision.announce) console.error('spec check skipped: --no-check');
     if (decision.warning !== undefined) console.error(`[WARNING] ${decision.warning}`);
-    return;
+  } else {
+    const result = makeCliHarnessRunner().run(decision.command, ctx.root);
+    if (result.spawnError !== undefined || result.exitCode !== 0) {
+      const why = result.spawnError ?? `exit ${result.exitCode}`;
+      throw new CliError(`close-out aborted: spec check failed (${why})`);
+    }
   }
-  const result = makeCliHarnessRunner().run(decision.command, ctx.root);
-  if (result.spawnError !== undefined || result.exitCode !== 0) {
-    const why = result.spawnError ?? `exit ${result.exitCode}`;
-    throw new CliError(`close-out aborted: spec check failed (${why})`);
+  const dangling = decideCloseOutDangling({
+    noCheck,
+    needsSpecsChange,
+    danglingCommand: specs?.check_dangling_bdd_command ?? null,
+    nested,
+  });
+  if (dangling.kind === 'abort') {
+    throw new CliError(`close-out aborted: ${dangling.message}`);
+  }
+  if (dangling.kind === 'skip') return;
+  const danglingResult = makeCliHarnessRunner().run(dangling.command, ctx.root);
+  if (danglingResult.spawnError !== undefined || danglingResult.exitCode !== 0) {
+    const why = danglingResult.spawnError ?? `exit ${danglingResult.exitCode}`;
+    throw new CliError(`close-out aborted: dangling bdd check failed (${why})`);
   }
 }
 

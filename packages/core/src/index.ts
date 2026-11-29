@@ -151,7 +151,9 @@ export {
 export {
   expandRunCommand,
   runHarnessForSpecs,
+  type HarnessCommandKind,
   type HarnessGate,
+  type HarnessNamedCommand,
   type HarnessRunner,
   type HarnessRunOutcome,
   type HarnessTarget,
@@ -184,7 +186,11 @@ export {
 export { DRAFT_PROPOSAL_TEMPLATE, deriveChangeId } from './change/id.ts';
 export { parseTaskCheckboxes, type ParsedTaskCheckboxes } from './change/tasks.ts';
 export { CLOSE_OUT_TASK_HINT, closeOutTaskLines, isCloseOutTaskTitle } from './change/tasks.ts';
-export { decideCloseOutHarness, type CloseOutHarnessDecision } from './change/closeOutHarness.ts';
+export {
+  decideCloseOutHarness,
+  decideCloseOutDangling,
+  type CloseOutHarnessDecision,
+} from './change/closeOutHarness.ts';
 export {
   extractUniqueNumber,
   collectNumbers,

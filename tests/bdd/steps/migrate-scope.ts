@@ -1,6 +1,3 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { bdd } from '../runner.ts';
 import { CLI, makeTempRepo, type TempRepo } from './shared.ts';
 
@@ -8,95 +5,6 @@ interface StripFixture {
   repo: TempRepo;
   specRel: string;
 }
-
-function seedRepo(ctx: { fixtures: Record<string, unknown> }): void {
-  const repo = makeTempRepo();
-  const dir = join(repo.root, 'llmanspec', 'specs');
-  mkdirSync(dir, { recursive: true });
-  const rel = 'llmanspec/specs/legacy.feature';
-  writeFileSync(
-    join(repo.root, rel),
-    '# capability: legacy\n# purpose: p\n# scope: src/\n# reviewed-through: c12\n\n功能: legacy\n\n  @req:r777\n  规则: 规则\n    描述\n',
-  );
-  repo.run('git', ['add', '-A']);
-  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'legacy headers']);
-  ctx.fixtures['strip仓库'] = { repo, specRel: rel } satisfies StripFixture;
-}
-
-function runStrip(repo: TempRepo, extra: string[] = []): { code: number; stdout: string } {
-  const result = repo.run('bun', [CLI, 'project', 'migrate', 'strip-legacy-headers', ...extra]);
-  return { code: result.code, stdout: result.stdout };
-}
-
-bdd.given('一个 specs 含 # scope: 与 # reviewed-through: 头行的临时仓库', (ctx) => {
-  seedRepo(ctx);
-});
-
-bdd.given(
-  '一个 specs 含 # scope: 与 # reviewed-through: 与 # capability: 头行的临时仓库',
-  (ctx) => {
-    seedRepo(ctx);
-  },
-);
-
-bdd.when('运行 project migrate strip-legacy-headers 后再次运行', (ctx) => {
-  const { repo } = ctx.fixtures['strip仓库'] as StripFixture;
-  const first = runStrip(repo);
-  const second = runStrip(repo);
-  ctx.fixtures['strip结果'] = { first, second };
-});
-
-bdd.thenStep('首次运行后三类头行不再出现且文件仍通过结构校验', (ctx) => {
-  const { repo, specRel } = ctx.fixtures['strip仓库'] as StripFixture;
-  const { first } = ctx.fixtures['strip结果'] as { first: { code: number; stdout: string } };
-  if (first.code !== 0) throw new Error(`first strip failed:\n${first.stdout}`);
-  const content = repo.run('cat', [specRel]).stdout;
-  for (const line of content.split('\n')) {
-    if (/^#\s*(scope|reviewed-through|capability):/u.test(line)) {
-      throw new Error(`legacy header line survived: ${line}`);
-    }
-  }
-  const validate = repo.run('bun', [CLI, 'validate', '--specs']);
-  if (validate.code !== 0) {
-    throw new Error(`specs must stay structurally valid:\n${validate.stdout}${validate.stderr}`);
-  }
-});
-
-bdd.thenStep('第二次运行报告零改动', (ctx) => {
-  const { second } = ctx.fixtures['strip结果'] as { second: { code: number; stdout: string } };
-  if (second.code !== 0) throw new Error(`second strip failed:\n${second.stdout}`);
-  if (!second.stdout.includes('strip-legacy-headers: 0 file(s), 0 line(s) removed')) {
-    throw new Error(`second run must report zero changes:\n${second.stdout}`);
-  }
-});
-
-bdd.given('一个 specs 含历史头行的临时仓库', (ctx) => {
-  seedRepo(ctx);
-});
-
-bdd.when('运行 project migrate strip-legacy-headers --dry-run', (ctx) => {
-  const { repo } = ctx.fixtures['strip仓库'] as StripFixture;
-  const before = repo.run('cat', ['llmanspec/specs/legacy.feature']).stdout;
-  const result = runStrip(repo, ['--dry-run']);
-  const after = repo.run('cat', ['llmanspec/specs/legacy.feature']).stdout;
-  ctx.fixtures['dryRun结果'] = { result, before, after };
-});
-
-bdd.thenStep('报告含将改动的文件且文件内容不变', (ctx) => {
-  const { result, before, after } = ctx.fixtures['dryRun结果'] as {
-    result: { code: number; stdout: string };
-    before: string;
-    after: string;
-  };
-  if (result.code !== 0) throw new Error(`dry-run failed:\n${result.stdout}`);
-  if (!result.stdout.includes('llmanspec/specs/legacy.feature')) {
-    throw new Error(`dry-run must name the affected file:\n${result.stdout}`);
-  }
-  if (!result.stdout.includes('(dry-run)')) {
-    throw new Error(`dry-run must be marked:\n${result.stdout}`);
-  }
-  if (before !== after) throw new Error('dry-run must not write');
-});
 
 // r100 — 迁移手册 per-version 注册表与范围查询
 interface RunResult {
@@ -217,20 +125,3 @@ bdd.when(
     ctx.fixtures['playbook结果'] = { legacy, conflict };
   },
 );
-
-bdd.thenStep('前者输出 0.8.0 迁移手册且 stderr 含弃用 WARNING', (ctx) => {
-  const { legacy } = ctx.fixtures['playbook结果'] as { legacy: RunResult };
-  if (legacy.code !== 0) throw new Error(`deprecated expr must keep working:\n${legacy.stderr}`);
-  if (!legacy.stdout.includes('## 0.8.0')) throw new Error('0.8.0 playbook missing');
-  if (!legacy.stderr.includes('deprecated')) {
-    throw new Error(`deprecation WARNING missing from stderr:\n${legacy.stderr}`);
-  }
-});
-
-bdd.thenStep('后者报旗标冲突错', (ctx) => {
-  const { conflict } = ctx.fixtures['playbook结果'] as { conflict: RunResult };
-  if (conflict.code === 0) throw new Error('expr + new flags must conflict');
-  if (!`${conflict.stderr}${conflict.stdout}`.includes('conflicts')) {
-    throw new Error(`conflict error must name the conflict:\n${conflict.stderr}`);
-  }
-});

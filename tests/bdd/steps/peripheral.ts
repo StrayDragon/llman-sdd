@@ -423,19 +423,6 @@ bdd.thenStep('条目完整落到指定目录', (ctx) => {
   }
 });
 
-bdd.when('运行 index rebuild --backend rag', (ctx) => {
-  const repo = makeTempRepo();
-  const result = repo.run('bun', [CLI, 'index', 'rebuild', '--backend', 'rag']);
-  ctx.fixtures['backend结果'] = { code: result.code, stdout: result.stdout, stderr: result.stderr };
-});
-
-bdd.thenStep('报错并提示迁移到 pageindex', (ctx) => {
-  const r = ctx.fixtures['backend结果'] as { code: number; stdout: string; stderr: string };
-  if (r.code === 0) throw new Error('rag backend should be rejected');
-  if (!`${r.stdout}${r.stderr}`.includes('no longer supported'))
-    throw new Error(`removal hint missing: ${r.stderr}`);
-});
-
 bdd.given('一个嵌套 change 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const nested = join(repo.root, 'llmanspec', 'changes', 'group', 'inner-change');

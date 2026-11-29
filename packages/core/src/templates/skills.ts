@@ -30,6 +30,7 @@ export const OPTIONAL_SKILL_FILES: readonly string[] = [
   'llman-sdd-studio-onboard.md',
   'llman-sdd-studio-collab.md',
   'llman-sdd-specs-structure.md',
+  'llman-sdd-specs-doctor.md',
 ];
 
 export const UNIT_FILES: readonly string[] = [

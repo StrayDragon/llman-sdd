@@ -58,7 +58,7 @@ crystalith 已拆：`llmanspec/specs` vs `apps/server/tests/bdd/features`。改�
 ## Impact
 
 - 不改活规格、不加 CLI。本条目在 delay，无绑定分支。
-- 本仓仍有约 30 条死 step 与同文双注册（runner 全绿）；那是债务样本，不是本 delay 的实施范围。
+- 本仓 unused step 由活跃 change `add-specs-doctor-and-reverse-check` 的 `check_dangling_bdd_command` 清扫；同文双注册仍可能存在，不是本 delay 的实施范围。
 
 ## Open Questions
 

@@ -119,6 +119,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'pipeline step|流水线步骤',
     // 前后对比类完成判据注明测量位置
     'measured on the change branch|在 change 分支上测量',
+    '就地改绑定',
+    'check_dangling_bdd_command',
   ],
   'skills/llman-sdd-apply.md': [
     'list --specs',
@@ -136,6 +138,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     // opt-in harness 语义 + 验证阶梯(r70,2026-10 validate-harness-opt-in)
     'verification ladder|验证阶梯',
     'validate --check|validate --check',
+    '就地改绑定',
+    'check_dangling_bdd_command',
   ],
   'skills/llman-sdd-verify.md': [
     'real harness|真实 harness',
@@ -160,6 +164,12 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'spec transitions',
     'validate --specs --strict',
     'studio open',
+  ],
+  'skills/llman-sdd-specs-doctor.md': [
+    'Features / Gherkin',
+    'validate --check',
+    'spec unbound',
+    'check_dangling_bdd_command',
   ],
   // entry-vs-completion semantics of readyToImplement lives in the shared units
   'units/skills/stage-guard.md': [

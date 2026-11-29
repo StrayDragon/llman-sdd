@@ -361,7 +361,8 @@ describe('T5: spec check core (r13/r48)', () => {
     nested: false,
     check: 'default',
     runner,
-    runCommand,
+    commands:
+      runCommand !== null && runCommand !== '' ? [{ kind: 'check', command: runCommand }] : [],
     cwd: '/tmp/repo',
   });
 
@@ -483,6 +484,49 @@ describe('T5: spec check core (r13/r48)', () => {
     );
     expect(outcome.issuesByCapability.has('b')).toBe(false);
     expect(outcome.executed).toBe(false);
+  });
+
+  test('dangling command maps non-zero to dangling bdd check failed and does not skip after check fail', () => {
+    const calls: string[] = [];
+    const runner: HarnessRunner = {
+      run: (command): { exitCode: number | null; output: string } => {
+        calls.push(command);
+        return { exitCode: command === 'false' ? 3 : 0, output: '' };
+      },
+    };
+    const outcome = runHarnessForSpecs(
+      [{ capability: 'a', featurePath: 'llmanspec/specs/a.feature' }],
+      {
+        nested: false,
+        check: 'on',
+        runner,
+        commands: [
+          { kind: 'check', command: 'false' },
+          { kind: 'dangling', command: 'unused' },
+        ],
+        cwd: '/tmp/repo',
+      },
+    );
+    expect(calls).toEqual(['false', 'unused']);
+    const issues = outcome.issuesByCapability.get('a') ?? [];
+    expect(issues[0]?.message).toStartWith('spec check failed (exit 3)');
+    expect(issues[1]?.message).toStartWith('dangling bdd check passed: unused');
+  });
+
+  test('dangling-only --check does not emit check_command no-effect INFO', () => {
+    const outcome = runHarnessForSpecs(
+      [{ capability: 'a', featurePath: 'llmanspec/specs/a.feature' }],
+      {
+        nested: false,
+        check: 'on',
+        runner: { run: () => ({ exitCode: 0, output: '' }) },
+        commands: [{ kind: 'dangling', command: 'unused' }],
+        cwd: '/tmp/repo',
+      },
+    );
+    const issues = outcome.issuesByCapability.get('a') ?? [];
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toStartWith('dangling bdd check passed: unused');
   });
 });
 

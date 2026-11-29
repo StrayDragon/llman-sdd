@@ -9,11 +9,11 @@
 | SDD 需求绑定 | `llman-sdd spec unbound` |
 | 结构门 | `llman-sdd validate --specs --strict` |
 
-技能只引用上表。项目脚本本身写在 `specs.reverse_check_command`，由用户仓库维护（例如 `cargo bdd unused`、`cucumber --dry-run --format usage`、自写 `just bdd-unused`）。本工具不解释脚本输出，只看退出码。
+技能只引用上表。项目脚本本身写在 `specs.check_dangling_bdd_command`，由用户仓库维护（例如 `cargo bdd unused`、`cucumber --dry-run --format usage`、自写 `just bdd-unused`）。本工具不解释脚本输出，只看退出码。
 
 ## 为何独立键，不塞进 `check_command`
 
-| | 塞进 `check_command` | 独立 `reverse_check_command` |
+| | 塞进 `check_command` | 独立 `check_dangling_bdd_command` |
 | --- | --- | --- |
 | 正向绿 vs 反向红 | 一条脚本必须同时表达两种政策 | 项目可让测试绿、反向另门 |
 | 未配置 | 不能单独关掉反向 | 缺省不跑、不 WARNING |
@@ -23,14 +23,14 @@
 
 ## harness
 
-`packages/core` 继续零 I/O。现有 `HarnessGate` 只有一条 `runCommand`。本 change 扩成有序命名命令表（`check` / `reverse`），CLI 从 config 填入。每条独立 batch-once 缓存；`--check` 两条都配时都跑（正向失败不短路反向，agent 一次看全）。消息前缀：
+`packages/core` 继续零 I/O。现有 `HarnessGate` 只有一条 `runCommand`。本 change 扩成有序命名命令表（`check` / `dangling`），CLI 从 config 填入。每条独立 batch-once 缓存；`--check` 两条都配时都跑（正向失败不短路 dangling，agent 一次看全）。消息前缀：
 
 - 正向：沿用现有 `spec check passed/failed`
-- 反向：`reverse check passed` / `reverse check failed`（含退出码与展开命令）
+- 反向：`dangling bdd check passed` / `dangling bdd check failed`（含退出码与展开命令）
 
 `--check has no effect` 仅当两条都未配置。只配反向时不得再报 `specs.check_command is not configured` 为无效果。
 
-archive：先跑 `check_command`（现有 r81），通过后再跑 `reverse_check_command`（若有）。反向失败零写入。未配置反向不输出 `specs.check_command` 那种引导 WARNING。
+archive：先跑 `check_command`（现有 r81），通过后再跑 `check_dangling_bdd_command`（若有）。反向失败零写入。未配置反向不输出 `specs.check_command` 那种引导 WARNING。
 
 ## 技能 `llman-sdd-specs-doctor`
 
@@ -42,7 +42,7 @@ flowchart TD
   observe --> chapters{按仓里实际存在的面选章}
   chapters --> gherkin[Features / Gherkin 章]
   chapters --> sdd[spec unbound / validate]
-  gherkin --> configured{reverse_check_command?}
+  gherkin --> configured{check_dangling_bdd_command?}
   configured -->|有| check["validate --check"]
   configured -->|无| observeGlue[观察胶水与 specs 字面]
   check --> candidates[反向失败或候选列表]
@@ -64,8 +64,11 @@ Features / Gherkin 章约束：
 
 改 `.feature` 的场景标题或 GWT 时，在同一 change 内就地改 step / `name=` 等绑定字面。已配置反向命令则改完 `validate --check`。指引写入 propose 与 apply 模板，并对账进 r70 门禁标记。
 
+## 本仓 dogfood
+
+`scripts/check-dangling-bdd.ts`：扫 `tests/bdd/steps` 的 `bdd.given|when|thenStep` 字面，用 runner 的 `compilePattern` 对照 `llmanspec/specs` 与 `tests/bdd/features` 展开后的步骤文本。无一命中即 unused，退出码 1。配置在 `llmanspec/config.yaml` 的 `specs.check_dangling_bdd_command`。just 单门 `dangling-bdd` 不进 `qa`（避免与 r2 门禁集合扩面）；`validate --check` / `change archive` 经该键消费。
+
 ## 非目标
 
-- 本仓 unused 脚本与清扫 30 条死 step
 - 一级 TS runner / usage JSON 协议（delay `add-unified-ts-spec-runner`）
 - `@req` 换执行键（delay `add-spec-glue-hygiene` 方向 C）

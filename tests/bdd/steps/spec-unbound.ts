@@ -171,17 +171,3 @@ bdd.thenStep('unbound JSON 的 remaining 与 hint 为空且 total 为 0', (ctx) 
   if (parsed.hint !== '')
     throw new Error(`expected empty hint, got ${JSON.stringify(parsed.hint)}`);
 });
-
-bdd.thenStep('unbound 单条含 reqId 与文件路径', (ctx) => {
-  const r = ctx.fixtures['unbound结果'] as UnboundResult;
-  const parsed = JSON.parse(r.stdout) as {
-    requirements: { reqId: string; featurePath: string; capability: string }[];
-  };
-  if (parsed.requirements.length !== 1) {
-    throw new Error(`expected exactly one requirement, got ${parsed.requirements.length}`);
-  }
-  const it = parsed.requirements[0]!;
-  if (!it.reqId || !it.featurePath.includes('.feature') || !it.capability) {
-    throw new Error(`requirement shape wrong: ${JSON.stringify(it)}`);
-  }
-});

@@ -160,35 +160,74 @@ bdd.thenStep('退出码非零且按产物报阶段强制缺失(前代语义)', (
 const harnessSpec = (cap: string, req: string): string =>
   `# language: zh-CN\n# capability: ${cap}\n# purpose: p\n# scope: llmanspec/\n\n功能: ${cap}\n\n  @req:${req}\n  规则: 规则\n    系统 MUST x\n`;
 
-function harnessRepo(runCommand: string): TempRepo {
+function harnessRepo(opts: { check?: string; dangling?: string }): TempRepo {
   const repo = makeTempRepo();
   // exactly two capabilities: drop the factory's sample spec
   rmSync(join(repo.root, 'llmanspec', 'specs', 'sample.feature'));
   writeFileSync(join(repo.root, 'llmanspec', 'specs', 'alpha.feature'), harnessSpec('alpha', 'r7'));
   writeFileSync(join(repo.root, 'llmanspec', 'specs', 'beta.feature'), harnessSpec('beta', 'r8'));
-  writeFileSync(
-    join(repo.root, 'llmanspec', 'config.yaml'),
-    `schema: spec-driven\nspecs:\n  check_command: '${runCommand}'\n`,
-  );
+  const specs: string[] = [];
+  if (opts.check !== undefined) specs.push(`  check_command: '${opts.check}'`);
+  if (opts.dangling !== undefined) specs.push(`  check_dangling_bdd_command: '${opts.dangling}'`);
+  const body =
+    specs.length === 0
+      ? 'schema: spec-driven\n'
+      : `schema: spec-driven\nspecs:\n${specs.join('\n')}\n`;
+  writeFileSync(join(repo.root, 'llmanspec', 'config.yaml'), body);
   repo.run('git', ['add', '-A']);
   repo.run('git', [...gitCommit, 'harness fixture']);
   return repo;
 }
 
 bdd.given('一个含两个 capability 且 check_command 按 feature_name 写标记文件的临时仓库', (ctx) => {
-  const repo = harnessRepo('echo {feature_name} >> .harness.log');
+  const repo = harnessRepo({ check: 'echo {feature_name} >> .harness.log' });
   ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
 });
 
 bdd.given('一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库', (ctx) => {
-  const repo = harnessRepo('echo run >> .harness.log');
+  const repo = harnessRepo({ check: 'echo run >> .harness.log' });
   ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
 });
 
 bdd.given('一个含两个 capability 且 check_command 以退出码 3 失败的临时仓库', (ctx) => {
-  const repo = harnessRepo('exit 3');
+  const repo = harnessRepo({ check: 'exit 3' });
   ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
 });
+
+bdd.given(
+  '一个含两个 capability 且仅 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库',
+  (ctx) => {
+    const repo = harnessRepo({ dangling: 'echo run >> .reverse.log' });
+    ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
+  },
+);
+
+bdd.given(
+  '一个含两个 capability 且 check_command 与 check_dangling_bdd_command 均无占位符并分别写标记文件的临时仓库',
+  (ctx) => {
+    const repo = harnessRepo({
+      check: 'echo run >> .harness.log',
+      dangling: 'echo run >> .reverse.log',
+    });
+    ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
+  },
+);
+
+bdd.given(
+  '一个含两个 capability 且 check_dangling_bdd_command 以退出码 3 失败的临时仓库',
+  (ctx) => {
+    const repo = harnessRepo({ dangling: 'exit 3' });
+    ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
+  },
+);
+
+bdd.given(
+  '一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库',
+  (ctx) => {
+    const repo = harnessRepo({ dangling: 'echo run >> .reverse.log' });
+    ctx.fixtures['validate仓库'] = { repo, id: 'alpha' } satisfies ValidateRepoFixture;
+  },
+);
 
 // harness-objective call: 观察缺省(--check/--json 变体见下)
 bdd.when('运行 validate --specs', (ctx) => {
@@ -262,7 +301,11 @@ bdd.when(
 
 // 审计:harness 测试对象(本场景观察执行/缓存/守卫本身),缺省不执行 harness
 bdd.when('运行 validate --specs --check --json --include-info', (ctx) => {
-  const { repo } = ctx.fixtures['验证仓库'] as ValidateRepoFixture;
+  const fixture =
+    (ctx.fixtures['验证仓库'] as ValidateRepoFixture | undefined) ??
+    (ctx.fixtures['validate仓库'] as ValidateRepoFixture | undefined);
+  if (fixture === undefined) throw new Error('no temp repo fixture — did the 假如 step run?');
+  const { repo } = fixture;
   const result = repo.run('bun', [
     CLI,
     'validate',
@@ -323,6 +366,34 @@ bdd.thenStep('标记文件不存在', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   if (existsSync(join(repo.root, '.harness.log'))) {
     throw new Error('marker file must not exist when the harness did not run');
+  }
+});
+
+const reverseMarkerLines = (ctx: { fixtures: Record<string, unknown> }): string[] => {
+  const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
+  return readFileSync(join(repo.root, '.reverse.log'), 'utf8').trim().split('\n').toSorted();
+};
+
+bdd.thenStep('反向标记文件恰有 1 行', (ctx) => {
+  const lines = reverseMarkerLines(ctx);
+  if (lines.length !== 1 || lines[0] === '') {
+    throw new Error(
+      `reverse marker file must hold exactly one line, got: ${JSON.stringify(lines)}`,
+    );
+  }
+});
+
+bdd.thenStep('反向标记文件不存在', (ctx) => {
+  const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
+  if (existsSync(join(repo.root, '.reverse.log'))) {
+    throw new Error('reverse marker file must not exist when the reverse harness did not run');
+  }
+});
+
+bdd.thenStep('输出不含 "--check has no effect"', (ctx) => {
+  const r = ctx.fixtures['validate结果'] as { code: number; stdout: string; stderr: string };
+  if (`${r.stdout}${r.stderr}`.includes('--check has no effect')) {
+    throw new Error(`output must not contain --check has no effect: ${r.stdout}${r.stderr}`);
   }
 });
 
@@ -921,53 +992,6 @@ bdd.thenStep(
   },
 );
 
-bdd.thenStep('仅缺 scope 路径的 capability 含 WARNING 且 valid 为 true', (ctx) => {
-  const byId = new Map(requireDefectItems(ctx).map((i) => [i.id, i]));
-  const noscope = byId.get('noscope');
-  if (!noscope) throw new Error('noscope capability missing from items');
-  if (noscope.valid !== true) throw new Error('noscope must stay valid without --strict');
-  if (
-    !noscope.issues.some(
-      (x) => x.level === 'WARNING' && x.message.includes('valid_scope path(s) do not exist'),
-    )
-  ) {
-    throw new Error(`missing-scope WARNING expected:\n${JSON.stringify(noscope.issues)}`);
-  }
-  // 顶层功能级示例(无规则句柄)不再产生孤儿 WARNING —— 保持 valid 且无告警。
-  const orphan = byId.get('orphan');
-  if (!orphan) throw new Error('orphan capability missing from items');
-  if (orphan.valid !== true) throw new Error('orphan must stay valid without --strict');
-  if (orphan.issues.some((x) => x.level === 'WARNING' && x.message.includes('orphan scenario'))) {
-    throw new Error(`unexpected orphan WARNING:\n${JSON.stringify(orphan.issues)}`);
-  }
-});
-
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
-bdd.when('运行 validate --specs --json --strict', (ctx) => {
-  const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
-  const result = repo.run('bun', [CLI, 'validate', '--specs', '--json', '--strict']);
-  ctx.fixtures['validate结果'] = {
-    code: result.code,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
-  ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
-});
-
-bdd.thenStep('仅缺 scope 路径的 capability valid 为 false', (ctx) => {
-  const byId = new Map(requireDefectItems(ctx).map((i) => [i.id, i]));
-  const noscope = byId.get('noscope');
-  if (!noscope) throw new Error('noscope capability missing from items');
-  if (noscope.valid !== false) {
-    throw new Error(`noscope must be invalid under --strict:\n${JSON.stringify(noscope.issues)}`);
-  }
-  // 顶层功能级示例无告警:--strict 下也保持 valid(不产生孤儿 WARNING)
-  const orphan = byId.get('orphan');
-  if (orphan !== undefined && orphan.valid !== true) {
-    throw new Error(`orphan must stay valid under --strict:\n${JSON.stringify(orphan.issues)}`);
-  }
-});
-
 // r47 — 输出模式分流(TOON 缺省 / human Totals / json 结构)
 bdd.given('一个全部 specs 结构合格的临时仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -1150,32 +1174,6 @@ bdd.thenStep('输出不含 "duplicate change id"', (ctx) => {
   const hits = requireIssues(ctx).filter((x) => x.message.includes('duplicate change id'));
   if (hits.length > 0) {
     throw new Error(`unexpected duplicate-change-id ERROR:\n${JSON.stringify(hits)}`);
-  }
-});
-
-// r65 — 既有验收挂回规则不报错:原生结构下验收归属由嵌套决定,无孤儿/悬空域。
-bdd.given('一个验收嵌套于 `规则:` 内的 spec 临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  writeFileSync(
-    join(repo.root, 'llmanspec', 'specs', 'nested.feature'),
-    '# language: zh-CN\n# capability: nested\n# purpose: p\n# scope: llmanspec/\n\n功能: nested\n\n  @req:r91\n  规则: 规则\n    系统 MUST x\n\n    场景: 验收\n      假如 前置\n      当 动作\n      那么 结果\n',
-  );
-  repo.run('git', ['add', '-A']);
-  repo.run('git', [...gitCommit, 'nested acceptance']);
-  ctx.fixtures['验证仓库'] = { repo, id: 'nested' } satisfies ValidateRepoFixture;
-});
-
-bdd.thenStep('该 spec 条目 valid 为 true 且无孤儿 WARNING', (ctx) => {
-  const r = ctx.fixtures['命令结果'] as { stdout: string };
-  const parsed = JSON.parse(r.stdout) as { items?: DefectJsonItem[] };
-  const item = (parsed.items ?? [])[0];
-  if (!item) throw new Error(`no item in output:\n${r.stdout}`);
-  if (item.valid !== true) throw new Error(`nested acceptance must keep the spec valid`);
-  if (item.issues.some((x) => x.message.includes('orphan scenario'))) {
-    throw new Error(`unexpected orphan WARNING:\n${JSON.stringify(item.issues)}`);
-  }
-  if (item.issues.some((x) => x.message.includes('has no matching rule'))) {
-    throw new Error(`dangling-link ERROR must not fire:\n${JSON.stringify(item.issues)}`);
   }
 });
 

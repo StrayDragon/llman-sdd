@@ -618,3 +618,30 @@
       假如 一个根与子根双实例且子根 change 已绑定分支但只提交了根实例 specs 的临时仓库
       当 在子根实例上运行 show 该 change
       那么 show 的 specs-landed 门为不通过且提示落在本实例 llmanspec/specs
+  @req:r182
+  规则: archive 合并前可选执行反向检查
+    在 change 的 needs_specs_change 不为 false 时,change archive 在任何合并或改名之前、在 r81 的 check_command 处理之后,若配置了非空 specs.check_dangling_bdd_command MUST 在项目根执行该命令。退出码非 0 或无法启动 MUST 以退出码 1 中止,输出含 dangling bdd check failed,且 MUST 不产生合并与改名。未配置时 MUST 跳过且 MUST NOT 因此失败或 WARNING。needs_specs_change: false 与 --no-check MUST 跳过反向命令。LLMAN_SDD_HARNESS_ACTIVE=1 导致未执行时 MUST 以退出码 1 中止(nested invocation),零写入。
+
+    场景: archive 合并前执行反向检查命令
+      假如 一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 写反向标记文件并成功的临时仓库
+      当 对其运行 change archive
+      那么 反向标记文件恰有 1 行
+      而且 目标分支获得单条 archive(sdd) 提交
+
+    场景: 反向检查失败则不合并不改名
+      假如 一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 以退出码 1 失败的临时仓库
+      当 对其运行 change archive
+      那么 报错含 "dangling bdd check failed" 且目标分支无新提交
+      而且 change 目录未被改名
+
+    场景: 不改规格时不执行反向检查命令
+      假如 一个已完成 start、needs_specs_change 为 false、活规格含可执行场景且 check_dangling_bdd_command 写反向标记文件并成功的临时仓库
+      当 对其运行 change archive
+      那么 反向标记文件不存在
+      而且 目标分支获得单条 archive(sdd) 提交
+
+    场景: no-check 跳过反向检查并仍可收口
+      假如 一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 以退出码 1 失败的临时仓库
+      当 运行 change archive --no-check
+      那么 标准错误含 "spec check skipped: --no-check"
+      而且 目标分支获得单条 archive(sdd) 提交

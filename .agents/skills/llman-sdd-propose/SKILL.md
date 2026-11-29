@@ -88,6 +88,7 @@ Worktree 决策表：
 - **change 已存在**：STOP。specs-landed 门已绿 → 宜接 `llman-sdd-apply`；否则用 `llman-sdd-continue`。
 
 - **frontmatter 固定 schema**：`proposal.md` 只填合法字段（`title` 必填一句话概念标题，`depends_on`/`blocks`/`needs_specs_change` 等），不得写 `status`/`priority`/`author` 等集外字段。
+- **就地改绑定**：改场景标题或 GWT 时必须在同一 change 内就地改绑定字面，不得平行注册，不得为过测试倒改规格。已配置 `specs.check_dangling_bdd_command` 时，改完跑 `llman-sdd validate --check`。
 
 ## 核心步骤
 

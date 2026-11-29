@@ -294,8 +294,16 @@ let harnessBannerShown = false;
  * --check → check=true, absent → undefined.
  */
 function makeHarnessGate(ctx: CliContext, options: { check?: boolean }): HarnessGate {
-  const runCommand = loadCliConfig(ctx.root)?.specs?.check_command ?? null;
-  const configured = runCommand !== null && runCommand !== '';
+  const specs = loadCliConfig(ctx.root)?.specs;
+  const checkCommand = specs?.check_command?.trim() ?? '';
+  const danglingCommand = specs?.check_dangling_bdd_command?.trim() ?? '';
+  const commands = [
+    ...(checkCommand !== '' ? ([{ kind: 'check' as const, command: checkCommand }] as const) : []),
+    ...(danglingCommand !== ''
+      ? ([{ kind: 'dangling' as const, command: danglingCommand }] as const)
+      : []),
+  ];
+  const configured = commands.length > 0;
   return {
     nested: process.env.LLMAN_SDD_HARNESS_ACTIVE === '1',
     // Opt-in harness (2026-10 decision): absent → 'off' — structure/state gate
@@ -304,7 +312,7 @@ function makeHarnessGate(ctx: CliContext, options: { check?: boolean }): Harness
     // run-if-configured (its own contract).
     check: options.check === true ? 'on' : 'off',
     runner: configured ? makeCliHarnessRunner() : undefined,
-    runCommand,
+    commands,
     cwd: ctx.root,
     onBeforeFirstRun: (expanded: string): void => {
       if (harnessBannerShown) return;

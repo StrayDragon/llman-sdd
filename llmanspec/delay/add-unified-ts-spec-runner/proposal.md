@@ -37,7 +37,7 @@ Gherkin `.feature` 同时是 Studio 规格 SSOT 与各语言 BDD 的执行键。
 
 - 不改活规格、不加 CLI、不绑分支。
 - xylitol 级 Rust 夹具要么迁 TS，要么再包库；scalim 要新运行时；Rust-only / Python-only 团队未必接受 Bun。
-- 项目自备反向检查命令（`specs.reverse_check_command`）与规格体检技能是另一条已立项的路，不在本 delay 实施。
+- 项目自备反向检查命令（`specs.check_dangling_bdd_command`）与规格体检技能是另一条已立项的路，不在本 delay 实施。
 
 ## Open Questions
 

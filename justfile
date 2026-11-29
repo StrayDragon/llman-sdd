@@ -144,6 +144,10 @@ qa-studio-e2e:
 coverage:
     bun test tests/unit --coverage
 
+# 本仓 BDD 死胶水(validate --check / archive 经 specs.check_dangling_bdd_command;不进 qa)
+dangling-bdd:
+    bun scripts/check-dangling-bdd.ts
+
 # config schema artifact:生成 / 漂移门
 gen-schema:
     bun run gen:schema

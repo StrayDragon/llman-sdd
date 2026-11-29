@@ -275,3 +275,16 @@
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
       当 渲染全部 skills
       那么 specs-structure 技能包含选型判定表与 studio validate --specs 指引且通过 ethics 门禁
+  @req:r183
+  规则: 规格体检技能与就地改绑定指引
+    内置 zh-Hans 模板 MUST 新增通用技能 llman-sdd-specs-doctor(经 init / init --update 渲染到 .agents/skills/llman-sdd-specs-doctor/SKILL.md),用于在用户项目中诊断规格健康。技能 MUST 含独立 Features/Gherkin 章处理反向胶水;agent MUST 先观察 llmanspec/config.yaml、测试入口与源码再下诊断。已配置 check_dangling_bdd_command 时反向证据 MUST 来自 validate --check;未配置时 MUST 只观察并列候选、停下等人裁(补规格或删胶水再追实现)。MUST NOT 引入新 CLI,MUST NOT 把用户 runner 写成封闭枚举。正向 MUST 交给 check_command;SDD 绑定 MUST 仍只来自 spec unbound。propose 与 apply 模板 MUST 要求改场景标题或 GWT 时就地改绑定字面、禁止平行注册、禁止为过测试倒改规格,且已配置 check_dangling_bdd_command 时改完跑 validate --check。MUST 通过 ethics 治理门、模板强度词门禁、check:stc 与 golden 基线一致性比对。
+
+    场景: specs-doctor 含 Gherkin 章与人裁决且不发明命令
+      假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
+      当 渲染全部 skills
+      那么 specs-doctor 技能含 Features/Gherkin 章节与人裁决步骤且通过 ethics 门禁
+
+    场景: propose 与 apply 含就地改绑定约束
+      假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
+      当 渲染全部 skills
+      那么 propose 与 apply 技能含就地改绑定与 check_dangling_bdd_command 指引

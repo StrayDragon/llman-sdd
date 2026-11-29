@@ -147,14 +147,6 @@ bdd.thenStep('默认分支上 start 创建 sdd 分支', (ctx) => {
   }
 });
 
-bdd.when('切到特性分支再运行 change start', (ctx) => {
-  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
-  const id = (ctx.fixtures['change'] as { id: string }).id;
-  repo.run('git', ['switch', '-qc', 'feat/attach']);
-  const result = repo.run('bun', [CLI, 'change', 'start', id]);
-  ctx.fixtures['attach结果'] = { code: result.code, stdout: result.stdout } satisfies AttachResult;
-});
-
 bdd.thenStep('attach 绑定写入当前分支', (ctx) => {
   const result = ctx.fixtures['attach结果'] as AttachResult;
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
@@ -1667,13 +1659,16 @@ const EXEC_SPEC = `# language: zh-CN
 
 function seedCloseOutHarness(
   ctx: { fixtures: Record<string, unknown> },
-  opts: { command: string | null; needsSpecsChange: boolean },
+  opts: { command: string | null; danglingCommand?: string | null; needsSpecsChange: boolean },
 ): void {
   const repo = makeTempRepo();
-  if (opts.command !== null) {
+  const specs: string[] = [];
+  if (opts.command !== null) specs.push(`  check_command: "${opts.command}"`);
+  if (opts.danglingCommand) specs.push(`  check_dangling_bdd_command: "${opts.danglingCommand}"`);
+  if (specs.length > 0) {
     writeFileSync(
       join(repo.root, 'llmanspec', 'config.yaml'),
-      `schema: spec-driven\nspecs:\n  check_command: "${opts.command}"\n`,
+      `schema: spec-driven\nspecs:\n${specs.join('\n')}\n`,
     );
   }
   writeFileSync(join(repo.root, 'llmanspec', 'specs', 'tip.feature'), EXEC_SPEC);
@@ -1722,6 +1717,39 @@ bdd.given(
   '一个已完成 start、needs_specs_change 为 false、活规格含可执行场景且未配置 check_command 的临时仓库',
   (ctx) => {
     seedCloseOutHarness(ctx, { command: null, needsSpecsChange: false });
+  },
+);
+
+bdd.given(
+  '一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 写反向标记文件并成功的临时仓库',
+  (ctx) => {
+    seedCloseOutHarness(ctx, {
+      command: 'echo ran >> .harness.log',
+      danglingCommand: 'echo ran >> .reverse.log',
+      needsSpecsChange: true,
+    });
+  },
+);
+
+bdd.given(
+  '一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 以退出码 1 失败的临时仓库',
+  (ctx) => {
+    seedCloseOutHarness(ctx, {
+      command: 'echo ran >> .harness.log',
+      danglingCommand: 'exit 1',
+      needsSpecsChange: true,
+    });
+  },
+);
+
+bdd.given(
+  '一个已完成 start、needs_specs_change 为 false、活规格含可执行场景且 check_dangling_bdd_command 写反向标记文件并成功的临时仓库',
+  (ctx) => {
+    seedCloseOutHarness(ctx, {
+      command: 'echo ran >> .harness.log',
+      danglingCommand: 'echo ran >> .reverse.log',
+      needsSpecsChange: false,
+    });
   },
 );
 

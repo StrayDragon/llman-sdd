@@ -8,3 +8,5 @@ locale: zh-Hans
 # list --specs / show 以嵌套场景拆分已绑定计数。
 specs:
   check_command: "bun test tests/bdd"
+  # 本仓 bun-bridge: 已注册 step 对当前 specs + tests/bdd/features 无一命中则失败。
+  check_dangling_bdd_command: "bun scripts/check-dangling-bdd.ts"

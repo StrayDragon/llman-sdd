@@ -21,6 +21,8 @@ locale: zh-Hans
 #   # check_command: "pytest {feature_dir} -k {feature_name} -v"
 #   # 项目级 runner（无占位符）：validate --all/--specs 整批只跑一次（batch-once）。
 #   # check_command: "cargo test --features bdd"
+#   # check_dangling_bdd_command: "cargo bdd unused"
+#   # check_dangling_bdd_command: "cucumber --dry-run --format usage"
 #   # verify_prompt: |
 #   #   将测试失败映射到对应的 requirement ID。
 `;

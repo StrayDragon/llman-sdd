@@ -22,6 +22,12 @@ export const specsSchema = z.object({
       'Spec verification command executed by validate for spec targets (opt-in via --check; default skips). Placeholders: {feature_path}, {feature_dir}, {feature_name}; without placeholders it runs once per validate invocation (batch-once). Legacy `bdd.run_command` is elevated onto this key at load time.',
     ),
   verify_prompt: z.string().nullish().describe('Extra prompt text injected during verify phase.'),
+  check_dangling_bdd_command: z
+    .string()
+    .nullish()
+    .describe(
+      'Optional project-owned dangling-BDD check (unused step/scenario glue). Same placeholders and batch-once as check_command. Executed by validate --check and change archive when set; unset skips with no warning. Not derived from framework.',
+    ),
 });
 
 export const archiveSchema = z.object({

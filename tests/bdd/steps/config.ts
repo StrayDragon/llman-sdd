@@ -253,6 +253,27 @@ bdd.given('一个含全部顶层字段与未知字段的 config 内容', (ctx) =
   return ctx.fixtures['config'];
 });
 
+bdd.given('一个 specs 段含 check_dangling_bdd_command 的 config 内容', (ctx) => {
+  ctx.fixtures['config'] = {
+    源文本:
+      'schema: spec-driven\nspecs:\n  check_command: "bun test"\n  check_dangling_bdd_command: "cargo bdd unused"\n',
+  };
+  return ctx.fixtures['config'];
+});
+
+bdd.thenStep('加载成功且解析结果含 check_dangling_bdd_command', (ctx) => {
+  const result = ctx.fixtures['加载结果'] as { error: string | null } | undefined;
+  if (!result) throw new Error('no 加载结果 — did the 当 step run?');
+  if (result.error !== null) {
+    throw new Error(`check_dangling_bdd_command must load, got:\n${result.error}`);
+  }
+  const source = String(field(ctx.fixtures['config'], '源文本') ?? '');
+  const parsed = loadConfig(source);
+  if (parsed.specs?.check_dangling_bdd_command !== 'cargo bdd unused') {
+    throw new Error(`check_dangling_bdd_command missing: ${JSON.stringify(parsed.specs)}`);
+  }
+});
+
 bdd.thenStep('加载成功且未知字段宽松放行', (ctx) => {
   const result = ctx.fixtures['加载结果'] as { error: string | null } | undefined;
   if (!result) throw new Error('no 加载结果 — did the 当 step run?');
@@ -304,7 +325,12 @@ bdd.thenStep('加载成功且解析结果的 bdd 段不含未经声明的键', (
   const specs = loadConfig(source).specs as Record<string, unknown> | undefined;
   if (specs !== undefined) {
     for (const key of Object.keys(specs)) {
-      if (key !== 'framework' && key !== 'check_command' && key !== 'verify_prompt') {
+      if (
+        key !== 'framework' &&
+        key !== 'check_command' &&
+        key !== 'verify_prompt' &&
+        key !== 'check_dangling_bdd_command'
+      ) {
         throw new Error(`parsed specs contains undeclared key \`${key}\``);
       }
     }

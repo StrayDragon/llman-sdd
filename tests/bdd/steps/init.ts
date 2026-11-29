@@ -167,6 +167,38 @@ bdd.thenStep(
   },
 );
 
+bdd.thenStep('specs-doctor 技能含 Features/Gherkin 章节与人裁决步骤且通过 ethics 门禁', (ctx) => {
+  const root = (ctx.fixtures['init'] as { root: string }).root;
+  const content = readFileSync(
+    join(root, '.agents', 'skills', 'llman-sdd-specs-doctor', 'SKILL.md'),
+    'utf8',
+  );
+  for (const marker of [
+    'Features / Gherkin',
+    'llman-sdd validate --check',
+    'llman-sdd spec unbound',
+    'check_dangling_bdd_command',
+    '人裁',
+    ...ETHICS_KEYS,
+  ]) {
+    if (!content.includes(marker)) {
+      throw new Error(`llman-sdd-specs-doctor/SKILL.md missing required marker: ${marker}`);
+    }
+  }
+});
+
+bdd.thenStep('propose 与 apply 技能含就地改绑定与 check_dangling_bdd_command 指引', (ctx) => {
+  const root = (ctx.fixtures['init'] as { root: string }).root;
+  for (const stem of ['llman-sdd-propose', 'llman-sdd-apply'] as const) {
+    const content = readFileSync(join(root, '.agents', 'skills', stem, 'SKILL.md'), 'utf8');
+    for (const marker of ['就地改绑定', 'check_dangling_bdd_command', 'validate --check']) {
+      if (!content.includes(marker)) {
+        throw new Error(`${stem}/SKILL.md missing required marker: ${marker}`);
+      }
+    }
+  }
+});
+
 bdd.thenStep(
   'specs-structure 技能包含选型判定表与 studio validate --specs 指引且通过 ethics 门禁',
   (ctx) => {

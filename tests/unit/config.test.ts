@@ -37,6 +37,15 @@ describe('loadConfig', () => {
     expect(cfg.specs?.check_command).toBe('bun test tests/bdd');
   });
 
+  test('specs.check_dangling_bdd_command parses and remains optional', () => {
+    const withDangling = loadConfig(
+      `schema: spec-driven\nspecs:\n  check_command: "bun test"\n  check_dangling_bdd_command: "cargo bdd unused"\n`,
+    );
+    expect(withDangling.specs?.check_dangling_bdd_command).toBe('cargo bdd unused');
+    const without = loadConfig(`schema: spec-driven\nspecs:\n  check_command: "bun test"\n`);
+    expect(without.specs?.check_dangling_bdd_command).toBeUndefined();
+  });
+
   test('legacy bdd section is elevated to specs (run_command → check_command)', () => {
     const detail = loadConfigDetail(
       `schema: spec-driven\nbdd:\n  run_command: "bun test tests/bdd"\n  framework: pytest-bdd\n`,

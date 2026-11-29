@@ -31,3 +31,20 @@ export function decideCloseOutHarness(input: {
   }
   return { kind: 'run', command };
 }
+
+/** r182: optional check_dangling_bdd_command after check_command; unset is silent skip. */
+export function decideCloseOutDangling(input: {
+  noCheck: boolean;
+  needsSpecsChange: boolean;
+  danglingCommand: string | null;
+  nested: boolean;
+}): CloseOutHarnessDecision {
+  if (input.noCheck) return { kind: 'skip', announce: false };
+  if (!input.needsSpecsChange) return { kind: 'skip', announce: false };
+  const command = input.danglingCommand?.trim() ?? '';
+  if (command === '') return { kind: 'skip', announce: false };
+  if (input.nested) {
+    return { kind: 'abort', message: 'spec check skipped: nested invocation' };
+  }
+  return { kind: 'run', command };
+}

@@ -78,64 +78,16 @@ bdd.thenStep('stderr 以 "{prefix}" 开头且不含 "Error: error:"', (ctx, pref
 // r76 — 报告命令输出旗标共享注册
 // ---------------------------------------------------------------------------
 
-bdd.given('一个含 specs 且已 rebuild 索引的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  ctx.fixtures['工作区'] = { root: repo.root };
-  runCli(['index', 'rebuild'], repo.root);
-});
-
 bdd.when('运行 show 该 change --output compact-json', (ctx) => {
   const root = (ctx.fixtures['工作区'] as { root: string } | undefined)?.root ?? REPO_ROOT;
   // 夹具种子是一个含活跃 change 的临时仓库(live-change)
   ctx.fixtures['cli结果'] = runCli(['show', 'live-change', '--output', 'compact-json'], root);
 });
 
-bdd.when('运行 config skills --output compact-json 与 config skills --compact-json', (ctx) => {
-  const a = runCli(['config', 'skills', '--output', 'compact-json']);
-  const b = runCli(['config', 'skills', '--compact-json']);
-  ctx.fixtures['cli结果'] = runBoth(a, b);
-});
-
 bdd.when('运行 review --compact-json 与 review --output compact-json', (ctx) => {
   const a = runCli(['review', '--compact-json']);
   const b = runCli(['review', '--output', 'compact-json']);
   ctx.fixtures['cli结果'] = runBoth(a, b);
-});
-
-bdd.when('运行 index check --json 与 index check --output compact-json', (ctx) => {
-  const root = (ctx.fixtures['工作区'] as { root: string } | undefined)?.root ?? REPO_ROOT;
-  const a = runCli(['index', 'check', '--json'], root);
-  const b = runCli(['index', 'check', '--output', 'compact-json'], root);
-  ctx.fixtures['cli结果'] = runBoth(a, b);
-});
-
-bdd.thenStep('两输出均含同载荷 JSON 且 compact-json 为单行', (ctx) => {
-  const r = ctx.fixtures['cli结果'] as CliRun;
-  const blocks = r.stdout.trim().split('\n\n');
-  if (blocks.length !== 2) throw new Error(`expected two outputs, got ${blocks.length}`);
-  const pretty = blocks[0] as string;
-  const compact = blocks[1] as string;
-  let prettyParsed: unknown;
-  try {
-    prettyParsed = JSON.parse(pretty);
-  } catch (error) {
-    throw new Error(`--json output is not parseable JSON: ${pretty}\n${(error as Error).message}`, {
-      cause: error,
-    });
-  }
-  if (compact.includes('\n')) throw new Error(`compact-json must be single-line: ${compact}`);
-  let compactParsed: unknown;
-  try {
-    compactParsed = JSON.parse(compact);
-  } catch (error) {
-    throw new Error(
-      `compact-json output is not parseable JSON: ${compact}\n${(error as Error).message}`,
-      { cause: error },
-    );
-  }
-  if (JSON.stringify(prettyParsed) !== JSON.stringify(compactParsed)) {
-    throw new Error('--json 与 compact-json 载荷不一致');
-  }
 });
 
 // ---------------------------------------------------------------------------

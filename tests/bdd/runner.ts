@@ -55,7 +55,7 @@ interface CompiledPattern {
   paramNames: string[];
 }
 
-function compilePattern(pattern: string): CompiledPattern {
+export function compilePattern(pattern: string): CompiledPattern {
   const paramNames: string[] = [];
   // Escape regex specials, then translate our two placeholder forms.
   // "{name}"  → non-greedy string capture (excludes the closing quote)
@@ -244,6 +244,32 @@ function parseFeature(featurePath: string) {
 }
 
 let counter = 0;
+
+/** Expanded GWT texts from a feature (background + outlines). Used by the dangling-BDD gate. */
+export function collectFeatureStepTexts(featurePath: string): string[] {
+  const doc = parseFeature(featurePath);
+  const feature = doc.feature;
+  if (!feature) return [];
+  const texts: string[] = [];
+  const featureBackgrounds = feature.children
+    .filter((c) => c.background)
+    .flatMap((c) => c.background?.steps ?? []);
+  for (const step of featureBackgrounds) texts.push(step.text);
+  for (const child of feature.children) {
+    const scenarios = child.rule
+      ? child.rule.children.flatMap((rc) => (rc.scenario ? [rc.scenario] : []))
+      : child.scenario
+        ? [child.scenario]
+        : [];
+    for (const scenario of scenarios) {
+      if ((scenario.steps ?? []).length === 0) continue;
+      for (const expanded of expandOutlineRows(scenario)) {
+        for (const step of expanded.steps) texts.push(step.text);
+      }
+    }
+  }
+  return texts;
+}
 
 /**
  * Load step definitions from a module (side-effect import), then run every

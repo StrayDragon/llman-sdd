@@ -21,6 +21,7 @@ metadata:
 - **范围与收尾**：改动最小，不顺手改无关文件，不留旧兼容层；不得在 apply 循环内跑 `change archive`（收口归 `llman-sdd-archive`）；因 blocker 中断前做一次 WIP commit 保全现场。
 - **收口不是 task**：每完成一项立刻勾 `- [x]`；若 `tasks.md` 误列 `change archive` 须删去。
 - **编辑与验证串行**：验证必须在编辑落盘后执行，不得把编辑与测试/校验放进同一批并行工具调用。
+- **就地改绑定**：改场景标题或 GWT 时必须在同一 change 内就地改绑定字面，不得平行注册，不得为过测试倒改规格。已配置 `specs.check_dangling_bdd_command` 时，改完跑 `llman-sdd validate --check`。
 
 ## 执行循环
 

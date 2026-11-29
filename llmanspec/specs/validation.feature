@@ -106,10 +106,10 @@
   @req:r13
   规则: spec 验证命令执行与 check 旗标
     配置了非空 `specs.check_command`(含经旧 `bdd.check_command` 兼容提升的等价配置)时,`validate` 的目标集含 spec 即 MUST 缺省跳过该 harness 执行(仅结构/状态门),`--check`
-    MUST 显式执行之;未配置时显式 `--check` MUST 追加 INFO 提示其无效且 MUST NOT 执行任何命令;环境变量
+    MUST 显式执行已配置的 `check_command` 与 `check_dangling_bdd_command`(反向语义见 @req:r181);二者均未配置时显式 `--check` MUST 追加 INFO 提示其无效且 MUST NOT 执行任何命令;环境变量
     `LLMAN_SDD_HARNESS_ACTIVE=1` 存在时 MUST NOT 执行并 MUST 为每个 spec 条目追加 INFO(嵌套调用守卫),harness 子进程 MUST
     继承该变量;review 的校验 sweep 与 show 的 validate 门 MUST NOT 执行 harness;finalize/archive 的预合并验收由
-    change-lifecycle r81 规定,本条不再禁止收口执行;`specs.framework` 派生的缺省命令 MUST NOT 被执行;CLI help 与模板文案 MUST 与该语义一致。
+    change-lifecycle r81 与 r182 规定,本条不再禁止收口执行;`specs.framework` 派生的缺省命令 MUST NOT 被执行;CLI help 与模板文案 MUST 与该语义一致。
 
     场景: 配置 check_command 时缺省跳过且 check 显式执行
       假如 一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库
@@ -565,4 +565,35 @@
       假如 一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
+  @req:r181
+  规则: validate --check 执行 check_dangling_bdd_command
+    配置了非空 specs.check_dangling_bdd_command 时,validate 的目标集含 spec 且显式 --check MUST 在项目根执行该命令(占位符展开与 batch-once 同 r48);退出码 0 MUST 产出 INFO(消息含 dangling bdd check passed),非零或无法启动 MUST 产出 ERROR(消息含 dangling bdd check failed、退出码与展开后的命令)并使该 capability FAIL。与 check_command 独立:可只配其一或两者都配;两者都配时 --check MUST 都执行,正向失败 MUST NOT 短路反向。两条都未配置时显式 --check 的 INFO 无效果语义同 r13。LLMAN_SDD_HARNESS_ACTIVE=1 时 MUST NOT 执行反向命令。缺省 validate MUST NOT 执行之。
 
+    场景: 仅 check_dangling_bdd_command 时 check 执行反向且不报无效果
+      假如 一个含两个 capability 且仅 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 运行 validate --specs --check --json --include-info
+      那么 反向标记文件恰有 1 行
+      而且 输出不含 "--check has no effect"
+
+    场景: 正向与反向命令并存时 check 都执行
+      假如 一个含两个 capability 且 check_command 与 check_dangling_bdd_command 均无占位符并分别写标记文件的临时仓库
+      当 运行 validate --specs --check
+      那么 标记文件恰有 1 行
+      而且 反向标记文件恰有 1 行
+
+    场景: 反向命令失败映射为 ERROR
+      假如 一个含两个 capability 且 check_dangling_bdd_command 以退出码 3 失败的临时仓库
+      当 运行 validate --specs --check --json
+      那么 每个 spec 条目 valid 为 false 且含 "dangling bdd check failed (exit 3)" 的 ERROR
+      而且 退出码非零
+
+    场景: 嵌套调用守卫覆盖反向命令
+      假如 一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 在设置 LLMAN_SDD_HARNESS_ACTIVE=1 的环境下运行 validate --specs --check --json --include-info
+      那么 反向标记文件不存在
+      而且 输出含 "nested invocation" 的 INFO
+
+    场景: 缺省 validate 不执行反向命令
+      假如 一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 运行 validate --specs
+      那么 反向标记文件不存在

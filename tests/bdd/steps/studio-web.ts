@@ -141,34 +141,6 @@ function createTempStudioApp(): { dir: string; hub: CreatedStudioHubApp } {
   return { dir, hub };
 }
 
-// --- r143 (@state self-hosting state machine outline) ---
-bdd.given('当前处于 {from} 状态且满足 {guard}', (ctx, fromState: string, guard: string) => {
-  ctx.fixtures['swFrom'] = fromState;
-  ctx.fixtures['swGuard'] = guard;
-});
-bdd.when('触发 {event} 事件', (ctx, eventName: string) => {
-  ctx.fixtures['swEvent'] = eventName;
-});
-bdd.thenStep('流转至 {to} 状态', (ctx, toState: string) => {
-  const [l1] = buildDemoStudioWebDrafts();
-  const machine = l1!.current!;
-  const fromName = String(ctx.fixtures['swFrom'] ?? '');
-  const eventName = String(ctx.fixtures['swEvent'] ?? '');
-  const guardName = String(ctx.fixtures['swGuard'] ?? '').trim();
-  const fromNode = machine.states.find((s) => s.name === fromName);
-  const toNode = machine.states.find((s) => s.name === toState);
-  expect(fromNode).toBeDefined();
-  expect(toNode).toBeDefined();
-  const matched = machine.transitions.find(
-    (t) =>
-      t.fromUid === fromNode!.uid &&
-      t.toUid === toNode!.uid &&
-      t.event === eventName &&
-      (t.condition ?? '').trim() === guardName,
-  );
-  expect(matched).toBeDefined();
-});
-
 // --- r144 ---
 bdd.given('一个包含真实规格与本地草稿的临时仓库并启动随机端口 Studio 服务', (ctx) => {
   const { dir, hub } = createTempStudioApp();
