@@ -166,6 +166,7 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'studio open',
     '表格结构合法',
     '验证',
+    '项目测试',
   ],
   'skills/llman-sdd-specs-doctor.md': [
     'Features / Gherkin',

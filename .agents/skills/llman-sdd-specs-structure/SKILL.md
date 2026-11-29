@@ -55,6 +55,7 @@ flowchart LR
 - 改 `llmanspec/specs/` 必须走 change 并在绑定分支编辑，不得在默认分支直接改写。
 - 表必须与规则正文不矛盾；规则正文保留。
 - 带假如/当/那么的场景才需要能被 `bun test tests/bdd` 跑到。图大纲不得当 BDD 场景。
+- `@state` 或 `@decision_table` 就是生产代码的契约时，由项目测试调用转移函数或规则函数。本工具不提供读边列表的库。`@flow` 与 `@nodes` 不得假装逐行打生产函数。
 
 > 命令细节用 `llman-sdd <cmd> --help` 查看；命令参考以 CLI 为准，skill 不内嵌命令表。
 > 文中“规约”= 本项目 `llmanspec/specs/` 下的 `.feature` 文件；用 `llman-sdd list --specs` / `llman-sdd show <capability>` 查全文。

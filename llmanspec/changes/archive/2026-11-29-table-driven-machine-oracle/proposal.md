@@ -2,6 +2,9 @@
 depends_on:
   - pickle-vs-runner-codegen
 title: 仅状态机与决策表可由项目自备 oracle；本工具不提供 SDK
+branch: sdd/table-driven-machine-oracle
+base_branch: main
+base_sha: 174f1702887b424dd1b49be7026412b0a2fb24e1
 ---
 
 # 仅状态机与决策表可由项目自备 oracle；本工具不提供 SDK

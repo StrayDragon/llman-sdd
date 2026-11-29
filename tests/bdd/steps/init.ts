@@ -223,6 +223,8 @@ bdd.thenStep(
       '目标',
       '表格结构合法',
       '代码按表执行',
+      '项目测试',
+      '读边列表',
       ...ETHICS_KEYS,
     ]) {
       if (!content.includes(marker)) {
