@@ -126,7 +126,6 @@ import {
   layoutMainViewWithGroups,
   type GroupTone,
 } from '../routing/domainGroups.ts';
-import { getEdgeParams } from '../routing/floatingEdge.ts';
 import {
   officialPathHitSamples,
   resolveLabelPosition,
@@ -962,22 +961,14 @@ function ObstacleStateEdge({
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const focused = Boolean(data?.focused) || selected === true;
 
-  let sx = sourceX;
-  let sy = sourceY;
-  let tx = targetX;
-  let ty = targetY;
-  let srcPos = sourcePosition ?? Position.Right;
-  let tgtPos = targetPosition ?? Position.Left;
-  // While dragging, keep XYFlow handle coords so the other endpoint does not slide around its border.
-  if (!nodeDragging && sourceNode?.measured?.width && targetNode?.measured?.width) {
-    const floating = getEdgeParams(sourceNode, targetNode);
-    sx = floating.sx;
-    sy = floating.sy;
-    tx = floating.tx;
-    ty = floating.ty;
-    srcPos = floating.sourcePos;
-    tgtPos = floating.targetPos;
-  }
+  // Native XYFlow handle anchors in every state: the visible ports are the source of truth,
+  // so idle edges never drift to a different card side than the dragged edge.
+  const sx = sourceX;
+  const sy = sourceY;
+  const tx = targetX;
+  const ty = targetY;
+  const srcPos = sourcePosition ?? Position.Right;
+  const tgtPos = targetPosition ?? Position.Left;
   const pathArgs = {
     sourceX: sx,
     sourceY: sy,
@@ -1008,7 +999,7 @@ function ObstacleStateEdge({
       const h = node.measured.height ?? node.height ?? 0;
       if (w < 8 || h < 8) continue;
       const pos = node.internals.positionAbsolute;
-      obstacles.push({ x1: pos.x - 14, y1: pos.y - 14, x2: pos.x + w + 14, y2: pos.y + h + 14 });
+      obstacles.push({ x1: pos.x - 4, y1: pos.y - 4, x2: pos.x + w + 4, y2: pos.y + h + 4 });
     }
   }
   // Label placement must avoid every card, including this edge's own endpoints.
@@ -1049,6 +1040,8 @@ function ObstacleStateEdge({
           preset: edgePreset,
           obstacles,
           hitSamples,
+          sourcePos: String(srcPos),
+          targetPos: String(tgtPos),
           endpoints:
             sourceNode && targetNode && sw > 0 && tw > 0
               ? {

@@ -156,7 +156,8 @@ export function officialPathHitSamples(input: {
     ];
   }
   const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
-  return [...sampleCubicBezier([sx, sy], c1, c2, [tx, ty]), ...chord];
+  // Hit-test the drawn cubic only; appending the straight chord made near-clear edges detour.
+  return sampleCubicBezier([sx, sy], c1, c2, [tx, ty]);
 }
 
 export function countPolyObstacleHits(
@@ -348,6 +349,8 @@ export function routeObstacleAwareEdge(input: {
   manualOffset?: EdgeBendOffset;
   /** Extra samples (e.g. official cubic) used instead of the router quadratic for hit tests. */
   hitSamples?: readonly Point2D[];
+  sourcePos?: string;
+  targetPos?: string;
 }): EdgeGeomResult {
   const {
     sx,
@@ -362,6 +365,8 @@ export function routeObstacleAwareEdge(input: {
     placedSegments = [],
     manualOffset,
     hitSamples,
+    sourcePos = 'right',
+    targetPos = 'left',
   } = input;
 
   // User manual drag override takes precedence
@@ -435,12 +440,6 @@ export function routeObstacleAwareEdge(input: {
     };
   })();
 
-  if (obstacles.length === 0) return { ...baseGeom, detoured: false };
-  const probe = hitSamples && hitSamples.length > 1 ? hitSamples : baseGeom.samplePts;
-  const baseHits = countPolyObstacleHits(probe, obstacles);
-  const baseCross = countEdgeCrossings(probe, placedSegments);
-  if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: false };
-
   const ax = endpoints ? endpoints.ax : sx;
   const ay = endpoints ? endpoints.ay : sy;
   const bx = endpoints ? endpoints.bx : tx;
@@ -449,6 +448,59 @@ export function routeObstacleAwareEdge(input: {
   const hhA = endpoints ? endpoints.hhA : 0;
   const hwB = endpoints ? endpoints.hwB : 0;
   const hhB = endpoints ? endpoints.hhB : 0;
+  // Endpoint cards inset by 6px: the port anchor itself sits on the border and must not
+  // count as a hit, but a reverse edge slicing through its own cards must.
+  const endpointInserts: RectBox[] =
+    endpoints && hwA > 0 && hwB > 0
+      ? [
+          { x1: ax - hwA + 6, y1: ay - hhA + 6, x2: ax + hwA - 6, y2: ay + hhA - 6 },
+          { x1: bx - hwB + 6, y1: by - hhB + 6, x2: bx + hwB - 6, y2: by + hhB - 6 },
+        ]
+      : [];
+  if (obstacles.length === 0 && endpointInserts.length === 0) {
+    return { ...baseGeom, detoured: false };
+  }
+  const probe = hitSamples && hitSamples.length > 1 ? hitSamples : baseGeom.samplePts;
+  const baseHits =
+    countPolyObstacleHits(probe, obstacles) + countPolyObstacleHits(probe, endpointInserts);
+  const baseCross = countEdgeCrossings(probe, placedSegments);
+  if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: false };
+
+  // Curved avoidance: bend the drawn cubic away from the chord before falling back to
+  // orthogonal corridors, so idle edges stay smooth (demo-style) instead of staircasing.
+  // Endpoint cards are inset 6px so the port anchor itself is not counted as a hit; this
+  // also keeps reverse edges from slicing through their own source/target cards.
+  if (preset === 'bezier') {
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
+    const bendObstacles = [...obstacles, ...endpointInserts];
+    for (const mag of [26, 52, 78, 104, 130, 160]) {
+      for (const sign of [1, -1]) {
+        const bx2 = (-dy / dist) * mag * sign;
+        const by2 = (dx / dist) * mag * sign;
+        const sp = sampleCubicBezier(
+          [sx, sy],
+          [c1[0] + bx2, c1[1] + by2],
+          [c2[0] + bx2, c2[1] + by2],
+          [tx, ty],
+        );
+        if (
+          countPolyObstacleHits(sp, bendObstacles) === 0 &&
+          countEdgeCrossings(sp, placedSegments) === 0
+        ) {
+          return {
+            d: `M ${Math.round(sx)} ${Math.round(sy)} C ${Math.round(c1[0] + bx2)} ${Math.round(c1[1] + by2)} ${Math.round(c2[0] + bx2)} ${Math.round(c2[1] + by2)} ${Math.round(tx)} ${Math.round(ty)}`,
+            lx: Math.round((sx + 3 * (c1[0] + bx2) + 3 * (c2[0] + bx2) + tx) / 8),
+            ly: Math.round((sy + 3 * (c1[1] + by2) + 3 * (c2[1] + by2) + ty) / 8),
+            samplePts: sp,
+            detoured: true,
+          };
+        }
+      }
+    }
+  }
   const pad = 26;
 
   const gMinX = Math.min(ax - hwA, bx - hwB, ...obstacles.map((o) => o.x1)) - pad;
