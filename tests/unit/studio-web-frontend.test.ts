@@ -14,6 +14,7 @@ import {
   countPolyObstacleHits,
   rectsOverlap,
   resolveLabelPosition,
+  officialPathHitSamples,
   routeObstacleAwareEdge,
   type RectBox,
   type Segment2D,
@@ -51,6 +52,7 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
       placedSegments: placedSegs,
     });
     expect(countPolyObstacleHits(routed.samplePts, obstacles)).toBe(0);
+    expect(routed.detoured).toBe(true);
 
     // Label repulsion ensures zero overlap between colliding label positions
     const l1 = resolveLabelPosition(500, 300, 110, 22, placedLabels, []);
@@ -73,6 +75,42 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
       manualOffset: { dx: 0, dy: -60 },
     });
     expect(manual.ly).toBeLessThan(100);
+
+    const clear = routeObstacleAwareEdge({
+      sx: 0,
+      sy: 0,
+      tx: 80,
+      ty: 0,
+      preset: 'bezier',
+      obstacles: [{ x1: 200, y1: 200, x2: 260, y2: 260 }],
+    });
+    expect(clear.detoured).toBe(false);
+  });
+
+  test('drawn cubic/chord samples force a corridor when the visible path crosses a card', () => {
+    const card: RectBox = { x1: 180, y1: 80, x2: 420, y2: 220 };
+    const samples = officialPathHitSamples({
+      sx: 50,
+      sy: 40,
+      tx: 520,
+      ty: 280,
+      sourcePos: 'bottom',
+      targetPos: 'top',
+      preset: 'bezier',
+    });
+    expect(countPolyObstacleHits(samples, [card])).toBeGreaterThan(0);
+    const routed = routeObstacleAwareEdge({
+      sx: 50,
+      sy: 40,
+      tx: 520,
+      ty: 280,
+      preset: 'bezier',
+      obstacles: [card],
+      hitSamples: samples,
+      endpoints: { ax: 50, ay: 0, bx: 520, by: 320, hwA: 80, hhA: 40, hwB: 80, hhB: 40 },
+    });
+    expect(routed.detoured).toBe(true);
+    expect(countPolyObstacleHits(routed.samplePts, [card])).toBe(0);
   });
 
   test('property panel anchors to the right of a node and stays inside the viewport (r179)', () => {

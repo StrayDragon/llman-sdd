@@ -20,14 +20,21 @@ import {
   type StudioMachineIR,
 } from '@llman-sdd/core/studio';
 import {
+  applyNodeChanges,
   Background,
   EdgeLabelRenderer,
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
   Handle,
   MiniMap,
   Position,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
+  useInternalNode,
   useReactFlow,
+  useStore as useRfStore,
   useStoreApi,
   useViewport,
   type Connection,
@@ -66,7 +73,15 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 
 import {
   computeDriftCalibrationOverlay,
@@ -74,6 +89,7 @@ import {
 } from '../drift/reconcileOverlay.ts';
 import { STUDIO_CONTRAST_PALETTES } from '../ergonomics/contrast.ts';
 import { checkDoubleClick } from '../ergonomics/doubleClick.ts';
+import { startDragSession } from '../ergonomics/dragSession.ts';
 import {
   alignSelectedNodes,
   distributeSelectedNodes,
@@ -109,14 +125,19 @@ import {
   layoutMainViewWithGroups,
   type GroupTone,
 } from '../routing/domainGroups.ts';
+import { getEdgeParams } from '../routing/floatingEdge.ts';
 import {
+  officialPathHitSamples,
   resolveLabelPosition,
   routeObstacleAwareEdge,
-  type EdgePreset,
   type RectBox,
-  type Segment2D,
 } from '../routing/obstacleRouter.ts';
-import { useStudioStore, type CardTier } from '../store/studioStore.ts';
+import { canvasGraphKind, marqueeOverlaps, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
+import {
+  markStudioCanvasPointerBusy,
+  useStudioStore,
+  type CardTier,
+} from '../store/studioStore.ts';
 import { computeSyncCanvasOverlay } from '../sync/overlay.ts';
 import { RadialMenu, type RadialMenuItem } from './RadialMenu.tsx';
 
@@ -132,7 +153,7 @@ interface DomainGroupNodeData extends Record<string, unknown> {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onUngroup: () => void;
-  onOpenFirst: () => void;
+  onCreateTab: () => void;
 }
 
 interface SpecNodeData extends Record<string, unknown> {
@@ -222,6 +243,7 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   onBendDrag?: (next: EdgeBendOffset) => void;
   onDoubleClick?: (x: number, y: number) => void;
   onSelect?: () => void;
+  onContextMenu?: (x: number, y: number) => void;
 }
 
 const KIND_LABELS: Record<SpecIndexItem['kind'], string> = {
@@ -264,15 +286,27 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
               {data.memberIds.length}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={data.onToggleCollapse}
-            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] cursor-pointer hover:bg-black/5"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <Maximize2 size={10} />
-            <span>展开</span>
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              title="在专属 Tab 中专注编辑此分组"
+              onClick={data.onCreateTab}
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] cursor-pointer hover:bg-black/5"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <ExternalLink size={10} />
+              <span>Tab</span>
+            </button>
+            <button
+              type="button"
+              onClick={data.onToggleCollapse}
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] cursor-pointer hover:bg-black/5"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <Maximize2 size={10} />
+              <span>展开</span>
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1 mt-2.5">
           {data.memberIds.map((id) => (
@@ -315,8 +349,8 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
         <div className="inline-flex items-center gap-0.5 ml-1">
           <button
             type="button"
-            title="打开域内主规格"
-            onClick={data.onOpenFirst}
+            title="在专属 Tab 中专注编辑此分组"
+            onClick={data.onCreateTab}
             className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] hover:bg-black/5 cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -360,10 +394,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
 
   if (tier === 'glyph') {
     return (
-      <div
-        onDoubleClick={onOpen}
-        className="flex flex-col items-center gap-2 cursor-pointer select-none"
-      >
+      <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
         <Handle type="target" position={Position.Left} className="studio-port" />
         <Handle type="source" position={Position.Right} className="studio-port" />
         <div
@@ -394,8 +425,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   const isDetail = tier === 'detail';
   return (
     <div
-      onDoubleClick={onOpen}
-      className={`studio-card studio-spec-card relative cursor-grab active:cursor-grabbing ${selected ? 'is-selected' : ''}`}
+      className={`studio-card studio-spec-card relative cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
       style={{
         width: isDetail ? 304 : 254,
         padding: isDetail ? '13px 14px' : '12px 13px',
@@ -473,7 +503,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
               e.stopPropagation();
               onOpen();
             }}
-            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-medium cursor-pointer transition-colors hover:bg-[#14171f] hover:text-white hover:border-[#14171f]"
+            className="nodrag inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-medium cursor-pointer transition-colors hover:bg-[#14171f] hover:text-white hover:border-[#14171f]"
             style={{
               borderColor: 'var(--border)',
               background: 'var(--surface)',
@@ -877,10 +907,143 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
   );
 }
 
-function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeData>>) {
+function ObstacleStateEdge({
+  id,
+  data,
+  selected,
+  source,
+  target,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+}: EdgeProps<Edge<ObstacleEdgeData>>) {
   const { zoom } = useViewport();
+  const sourceNode = useInternalNode(source);
+  const targetNode = useInternalNode(target);
+  const rfStore = useStoreApi();
+  const edgePreset = useStudioStore((s) => s.edgePreset);
+  const updateEdgeBendStore = useStudioStore((s) => s.updateEdgeBend);
+  const liveBend = useStudioStore((s) => {
+    const mk = data?.machineKey;
+    const uid = data?.edgeUid;
+    if (!mk || !uid) return data?.bendOffset;
+    return s.layoutSessionBends[mk]?.[uid] ?? s.stateDoc?.edgeBends?.[mk]?.[uid] ?? data?.bendOffset;
+  });
+  const nodeDragging = useRfStore((s) => s.nodes.some((n) => n.dragging === true));
+  const boxesSig = useRfStore((s) => {
+    if (s.nodes.some((n) => n.dragging)) return 0;
+    let sig = 0;
+    for (const n of s.nodes) {
+      if (n.type !== 'specCard' && n.type !== 'stateNode') continue;
+      const w = n.measured?.width ?? n.width ?? 0;
+      const h = n.measured?.height ?? n.height ?? 0;
+      sig =
+        (sig +
+          Math.round(n.position.x) +
+          Math.round(n.position.y) +
+          Math.round(w) +
+          Math.round(h)) |
+        0;
+    }
+    return sig;
+  });
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const focused = Boolean(data?.focused) || selected === true;
+
+  let sx = sourceX;
+  let sy = sourceY;
+  let tx = targetX;
+  let ty = targetY;
+  let srcPos = sourcePosition ?? Position.Right;
+  let tgtPos = targetPosition ?? Position.Left;
+  // While dragging, keep XYFlow handle coords so the other endpoint does not slide around its border.
+  if (!nodeDragging && sourceNode?.measured?.width && targetNode?.measured?.width) {
+    const floating = getEdgeParams(sourceNode, targetNode);
+    sx = floating.sx;
+    sy = floating.sy;
+    tx = floating.tx;
+    ty = floating.ty;
+    srcPos = floating.sourcePos;
+    tgtPos = floating.targetPos;
+  }
+  const pathArgs = {
+    sourceX: sx,
+    sourceY: sy,
+    sourcePosition: srcPos,
+    targetX: tx,
+    targetY: ty,
+    targetPosition: tgtPos,
+  };
+  const [bezierPath, bezierLx, bezierLy] = getBezierPath({ ...pathArgs, curvature: 0.28 });
+  const [smoothPath, smoothLx, smoothLy] = getSmoothStepPath({
+    ...pathArgs,
+    borderRadius: 14,
+    offset: 18,
+  });
+  const [straightPath, straightLx, straightLy] = getStraightPath({
+    sourceX: sx,
+    sourceY: sy,
+    targetX: tx,
+    targetY: ty,
+  });
+
+  const obstacles: RectBox[] = [];
+  if (!nodeDragging && boxesSig >= 0) {
+    for (const [nid, node] of rfStore.getState().nodeLookup) {
+      if (nid === source || nid === target) continue;
+      if (node.type !== 'specCard' && node.type !== 'stateNode') continue;
+      const w = node.measured.width ?? node.width ?? 0;
+      const h = node.measured.height ?? node.height ?? 0;
+      if (w < 8 || h < 8) continue;
+      const pos = node.internals.positionAbsolute;
+      obstacles.push({ x1: pos.x - 14, y1: pos.y - 14, x2: pos.x + w + 14, y2: pos.y + h + 14 });
+    }
+  }
+  const sw = sourceNode?.measured.width ?? 0;
+  const sh = sourceNode?.measured.height ?? 0;
+  const tw = targetNode?.measured.width ?? 0;
+  const th = targetNode?.measured.height ?? 0;
+  const hitSamples =
+    source === target
+      ? []
+      : officialPathHitSamples({
+          sx,
+          sy,
+          tx,
+          ty,
+          sourcePos: srcPos,
+          targetPos: tgtPos,
+          preset: edgePreset,
+        });
+  const geom =
+    !nodeDragging && obstacles.length > 0 && source !== target
+      ? routeObstacleAwareEdge({
+          sx,
+          sy,
+          tx,
+          ty,
+          preset: edgePreset,
+          obstacles,
+          hitSamples,
+          endpoints:
+            sourceNode && targetNode && sw > 0 && tw > 0
+              ? {
+                  ax: sourceNode.internals.positionAbsolute.x + sw / 2,
+                  ay: sourceNode.internals.positionAbsolute.y + sh / 2,
+                  bx: targetNode.internals.positionAbsolute.x + tw / 2,
+                  by: targetNode.internals.positionAbsolute.y + th / 2,
+                  hwA: sw / 2,
+                  hhA: sh / 2,
+                  hwB: tw / 2,
+                  hhB: th / 2,
+                }
+              : undefined,
+        })
+      : null;
+  const labelW = ((data?.label?.length ?? 4) + 2) * 7 + 16;
 
   useEffect(() => {
     return () => {
@@ -891,9 +1054,6 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
 
   if (!data) return null;
   const {
-    dPath,
-    lx,
-    ly,
     label,
     stroke,
     dashed,
@@ -901,10 +1061,51 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
     simClickable,
     syncPulse,
     onSimClick,
-    onBendDrag,
+    onBendDrag: dataOnBendDrag,
     onDoubleClick,
     onSelect,
   } = data;
+  const onBendDrag =
+    data?.machineKey && data.edgeUid
+      ? (next: { dx: number; dy: number }) =>
+          updateEdgeBendStore(data.machineKey!, data.edgeUid!, next)
+      : dataOnBendDrag;
+  // Idle: official path while clear; demo-style corridor only when the path would slice a card.
+  // Drag: official handle path only — no floating/corridor, so the other node stays still.
+  let dPath = bezierPath;
+  let lx = bezierLx;
+  let ly = bezierLy;
+  const loopPath = source === target && data.dPath;
+  const bend = liveBend ?? bendOffset;
+  const bent =
+    !loopPath && bend && (Math.abs(bend.dx) > 1 || Math.abs(bend.dy) > 1)
+      ? routeObstacleAwareEdge({ sx, sy, tx, ty, preset: 'bezier', manualOffset: bend })
+      : null;
+  if (loopPath) {
+    dPath = data.dPath;
+    lx = data.lx;
+    ly = data.ly;
+  } else if (edgePreset === 'straight') {
+    dPath = straightPath;
+    lx = straightLx;
+    ly = straightLy;
+  } else if (edgePreset === 'smoothstep') {
+    dPath = smoothPath;
+    lx = smoothLx;
+    ly = smoothLy;
+  }
+  if (!loopPath && bent) {
+    dPath = bent.d;
+    lx = bent.lx;
+    ly = bent.ly;
+  } else if (!loopPath && geom?.detoured) {
+    dPath = geom.d;
+    lx = geom.lx;
+    ly = geom.ly;
+  }
+  const lp = resolveLabelPosition(lx, ly, labelW, 20, [], nodeDragging ? [] : obstacles);
+  lx = lp.lx;
+  ly = lp.ly;
 
   const clickKey = `edge:${id}`;
   const handleEdgeActivate = (clientX: number, clientY: number): void => {
@@ -919,37 +1120,27 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
     onSelect?.();
   };
 
-  const startBendDrag = (e: MouseEvent): void => {
-    if (!onBendDrag) return;
-    e.stopPropagation();
-    e.preventDefault();
-    dragCleanupRef.current?.();
+  const startBendDrag = (e: { clientX: number; clientY: number; button: number }): void => {
+    if (!onBendDrag || e.button !== 0) return;
     const startX = e.clientX;
     const startY = e.clientY;
-    const base = bendOffset ?? { dx: 0, dy: 0 };
+    const base = bend ?? { dx: 0, dy: 0 };
     const safeZoom = Math.max(0.25, zoom || 1);
     let moved = false;
-
-    const onMove = (mv: globalThis.MouseEvent): void => {
-      const dx = (mv.clientX - startX) / safeZoom;
-      const dy = (mv.clientY - startY) / safeZoom;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
-      moved = true;
-      onBendDrag({ dx: Math.round(base.dx + dx), dy: Math.round(base.dy + dy) });
-    };
-    const cleanup = (): void => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      dragCleanupRef.current = null;
-    };
-    const onUp = (up: globalThis.MouseEvent): void => {
-      cleanup();
-      if (moved) return;
-      handleEdgeActivate(up.clientX, up.clientY);
-    };
-    dragCleanupRef.current = cleanup;
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = startDragSession(
+      (mv) => {
+        const dx = (mv.clientX - startX) / safeZoom;
+        const dy = (mv.clientY - startY) / safeZoom;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        moved = true;
+        onBendDrag({ dx: Math.round(base.dx + dx), dy: Math.round(base.dy + dy) });
+      },
+      (cancelled) => {
+        dragCleanupRef.current = null;
+        if (!moved && !cancelled) handleEdgeActivate(e.clientX, e.clientY);
+      },
+    );
   };
 
   const pulseClass =
@@ -972,6 +1163,11 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
         onClick={(e) => {
           e.stopPropagation();
           handleEdgeActivate(e.clientX, e.clientY);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          data?.onContextMenu?.(e.clientX, e.clientY);
         }}
         onDoubleClick={(e) => {
           e.stopPropagation();
@@ -1001,9 +1197,17 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
       {label || onDoubleClick ? (
         <EdgeLabelRenderer>
           <div
-            onMouseDown={onBendDrag ? startBendDrag : undefined}
+            onPointerDown={(e) => {
+              if (!onBendDrag || e.button !== 0) return;
+              e.stopPropagation();
+              e.preventDefault();
+              startBendDrag(e);
+            }}
             onClick={(e) => {
-              if (onBendDrag) return;
+              if (onBendDrag) {
+                e.stopPropagation();
+                return;
+              }
               e.stopPropagation();
               handleEdgeActivate(e.clientX, e.clientY);
             }}
@@ -1012,15 +1216,21 @@ function ObstacleStateEdge({ id, data, selected }: EdgeProps<Edge<ObstacleEdgeDa
               if (simClickable) return;
               onDoubleClick?.(e.clientX, e.clientY);
             }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              data.onContextMenu?.(e.clientX, e.clientY);
+            }}
             data-edge-label={label || ''}
             data-edge-id={id}
             title="按住拖拽微调弧度；双击就地编辑事件与条件"
-            className={`nodrag nopan studio-edge-label rounded-md border px-2 py-0.5 text-[10.5px] font-medium select-none ${syncPulseClass(syncPulse)}`}
+            className={`nodrag nopan nowheel studio-edge-label rounded-md border px-2 py-0.5 text-[10.5px] font-medium select-none ${syncPulseClass(syncPulse)}`}
             data-sync-pulse={syncPulse}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${String(lx)}px, ${String(ly)}px)`,
               pointerEvents: 'all',
+              touchAction: 'none',
               cursor: simClickable ? 'pointer' : 'grab',
               background:
                 syncPulse === 'ours'
@@ -1074,22 +1284,60 @@ const NODE_TYPES = {
 };
 const EDGE_TYPES = { obstacleEdge: ObstacleStateEdge };
 
-function rayToRectBorder(
-  cx: number,
-  cy: number,
-  hw: number,
-  hh: number,
-  targetX: number,
-  targetY: number,
-  pad = 0,
-): { x: number; y: number } {
-  const dx = targetX - cx;
-  const dy = targetY - cy;
-  if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) return { x: cx, y: cy };
-  const tx = Math.abs(dx) > 1e-4 ? (hw + pad) / Math.abs(dx) : Number.POSITIVE_INFINITY;
-  const ty = Math.abs(dy) > 1e-4 ? (hh + pad) / Math.abs(dy) : Number.POSITIVE_INFINITY;
-  const t = Math.min(tx, ty);
-  return { x: cx + dx * t, y: cy + dy * t };
+function macroCardSize(tier: CardTier): { w: number; h: number } {
+  if (tier === 'glyph') return { w: 148, h: 132 };
+  if (tier === 'detail') return { w: 304, h: 218 };
+  return { w: 254, h: 158 };
+}
+
+/** Keep exclusive group frames wrapped around live card positions while dragging. */
+function fitMacroGroupFrames(nodes: Node[], cardW: number, cardH: number): Node[] {
+  const padX = 24;
+  const padTop = 36;
+  const padBottom = 22;
+  const pos = new Map(
+    nodes.filter((n) => n.type === 'specCard').map((n) => [n.id, n.position] as const),
+  );
+  return nodes.map((n) => {
+    if (n.type !== 'domainGroup') return n;
+    const data = n.data as DomainGroupNodeData;
+    if (data.collapsed) return n;
+    const members = data.memberIds
+      .map((id) => pos.get(id))
+      .filter((p): p is { x: number; y: number } => p !== undefined);
+    if (members.length === 0) return n;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of members) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + cardW);
+      maxY = Math.max(maxY, p.y + cardH);
+    }
+    const x = minX - padX;
+    const y = minY - padTop;
+    const width = maxX - x + padX;
+    const height = maxY - y + padBottom;
+    if (
+      Math.abs(n.position.x - x) < 0.5 &&
+      Math.abs(n.position.y - y) < 0.5 &&
+      n.width === width &&
+      n.height === height
+    ) {
+      return n;
+    }
+    return {
+      ...n,
+      position: { x, y },
+      width,
+      height,
+      measured: { width, height },
+      style: { ...n.style, width, height },
+      data: { ...data, width, height },
+    };
+  });
 }
 
 /**
@@ -1247,7 +1495,6 @@ function StateMachineCanvasInner() {
     stateDoc,
     tier,
     skin,
-    edgePreset,
     showMinimap,
     legendKindFilter,
     mode,
@@ -1260,6 +1507,8 @@ function StateMachineCanvasInner() {
     ungroupedDomains,
     stickyNotes,
     viewsDoc,
+    macroSessionPositions,
+    layoutSessionPositions,
     focusAdjacencyCapId,
     zoomTrigger,
     focusStateUid,
@@ -1285,6 +1534,8 @@ function StateMachineCanvasInner() {
     toggleSubPeek,
     setCanvasFocus,
     updateNodePosition,
+    patchMacroSessionPositions,
+    patchLayoutSessionPositions,
     updateEdgeBend,
     resetEdgeBend,
     resetLayoutForScope,
@@ -1321,6 +1572,29 @@ function StateMachineCanvasInner() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedMacroIds, setSelectedMacroIds] = useState<string[]>([]);
+  const [altHeld, setAltHeld] = useState(false);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const canvasRootRef = useRef<HTMLDivElement>(null);
+  const marqueeElRef = useRef<HTMLDivElement>(null);
+  const dragPosRef = useRef<Record<string, { x: number; y: number }>>({});
+  const draggingRef = useRef(false);
+  const openMachineEdgeMenuRef = useRef<
+    (x: number, y: number, edgeUid: string, label: string) => void
+  >(() => undefined);
+  const openMachineNodeMenuRef = useRef<(x: number, y: number, stateUid: string) => void>(
+    () => undefined,
+  );
+  const skipMacroPaneClearRef = useRef(false);
+  const flowNodesRef = useRef<Node[]>([]);
+  const [liveNodes, setLiveNodes] = useState<Node[]>([]);
+  const [namePrompt, setNamePrompt] = useState<{
+    title: string;
+    placeholder: string;
+    defaultValue: string;
+    confirmLabel: string;
+    onConfirm: (name: string) => void;
+  } | null>(null);
+  const [namePromptValue, setNamePromptValue] = useState('');
   const [batchTagInput, setBatchTagInput] = useState<string | null>(null);
   const [portalPopover, setPortalPopover] = useState<{
     capId: string;
@@ -1336,6 +1610,10 @@ function StateMachineCanvasInner() {
   const activeForestView = getActiveForestView();
   const activeMachineKey = getActiveMachineKey();
   const machine = activeMachineKey ? (stateDoc?.machines[activeMachineKey]?.current ?? null) : null;
+  const hostSpecKind = specs.find((s) =>
+    activeMachineKey ? s.machineKeys.includes(activeMachineKey) : false,
+  )?.kind;
+  const isFlow = canvasGraphKind(machine?.graphKind, hostSpecKind) === 'flow';
   const viewKey = isMacro
     ? activeTab?.kind === 'forest'
       ? `forest:${activeTab.targetId}`
@@ -1433,10 +1711,35 @@ function StateMachineCanvasInner() {
     );
   }, [panelFindOpen, panelFindActiveId, panelFindQuery, rf]);
 
+  // Demo: hold Alt + hover to dim non-adjacent cards; Shift toggles pane crosshair (no React lag).
+  useEffect(() => {
+    const root = canvasRootRef.current;
+    const onDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') setAltHeld(true);
+      if (e.key === 'Shift' && isMacro) root?.classList.add('studio-macro-select-mode');
+    };
+    const onUp = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') setAltHeld(false);
+      if (e.key === 'Shift') root?.classList.remove('studio-macro-select-mode');
+    };
+    const onBlur = (): void => {
+      setAltHeld(false);
+      root?.classList.remove('studio-macro-select-mode');
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [isMacro]);
+
   // Keyboard direct manipulation: Tab quick-create, Delete/Enter, G/T batch macro, Arrow-key cold-table nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (inlineEditor) return;
+      if (inlineEditor || namePrompt) return;
       if (
         e.target instanceof HTMLElement &&
         ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)
@@ -1453,8 +1756,18 @@ function StateMachineCanvasInner() {
           }
           if (e.key.toLowerCase() === 't') {
             e.preventDefault();
-            createForestTab(`组合视图 (${selectedMacroIds.length})`, selectedMacroIds);
-            setSelectedMacroIds([]);
+            const ids = [...selectedMacroIds];
+            setNamePrompt({
+              title: `创建专属领域 Tab 视图（${ids.length} 个规格）`,
+              placeholder: '输入新 Tab 名称...',
+              defaultValue: `组合视图 (${ids.length})`,
+              confirmLabel: '创建并打开 Tab',
+              onConfirm: (name) => {
+                createForestTab(name, ids);
+                setSelectedMacroIds([]);
+              },
+            });
+            setNamePromptValue(`组合视图 (${ids.length})`);
             return;
           }
         }
@@ -1463,7 +1776,7 @@ function StateMachineCanvasInner() {
           if (sample) {
             e.preventDefault();
             for (const id of selectedMacroIds) {
-              const cur = rf.getNode(id)?.position ?? stateDoc?.layouts.__macro__?.[id];
+              const cur = rf.getNode(id)?.position ?? macroSessionPositions[id];
               if (!cur) continue;
               const next = nudgeCoord(cur, e.key, e.shiftKey);
               if (next) updateNodePosition('__macro__', id, next, true);
@@ -1491,7 +1804,7 @@ function StateMachineCanvasInner() {
           defaultMachineLayout(machine)[selectedNodeId] ?? { x: 240, y: 180 };
         const newUid = spawnStateAt(
           activeMachineKey,
-          machine.graphKind === 'flow' ? '下游步骤' : '新状态',
+          isFlow ? '下游步骤' : '新状态',
           { x: pos.x + 280, y: pos.y },
           { connectFromUid: selectedNodeId, event: '流转' },
         );
@@ -1540,9 +1853,11 @@ function StateMachineCanvasInner() {
     activeMachineKey,
     machine,
     inlineEditor,
+    namePrompt,
     selectedNodeId,
     selectedEdgeId,
     selectedMacroIds,
+    macroSessionPositions,
     stateDoc,
     rf,
     addManualGroup,
@@ -1551,6 +1866,7 @@ function StateMachineCanvasInner() {
     spawnStateAt,
     deleteEdge,
     deleteState,
+    isFlow,
   ]);
 
   // Compute 1:1 live overlay diff when Worldline compare is active
@@ -1564,6 +1880,18 @@ function StateMachineCanvasInner() {
 
   const { flowNodes, flowEdges } = useMemo(() => {
     if (!stateDoc) return { flowNodes: [] as Node[], flowEdges: [] as Edge[] };
+
+    const hoverAdj: Set<string> | null = (() => {
+      if (!altHeld || !hoveredNodeId) return null;
+      if (isMacro) return computeFocusAdjacencySet(hoveredNodeId, macroEdges);
+      if (!machine) return null;
+      const next = new Set<string>([hoveredNodeId]);
+      for (const t of machine.transitions) {
+        if (t.fromUid === hoveredNodeId) next.add(t.toUid);
+        if (t.toUid === hoveredNodeId) next.add(t.fromUid);
+      }
+      return next;
+    })();
 
     // ==================== MAIN & CUSTOM FOREST VIEW (EXCLUSIVE DOMAIN GROUPS + SPEC CARDS) ====================
     if (isMacro) {
@@ -1593,7 +1921,7 @@ function StateMachineCanvasInner() {
         activeForestView.manualGroups,
         ungroupedDomains,
       );
-      const savedPos = stateDoc.layouts.__macro__ ?? {};
+      const savedPos = macroSessionPositions;
       const layout = layoutMainViewWithGroups(
         visibleSpecs,
         groups,
@@ -1633,9 +1961,16 @@ function StateMachineCanvasInner() {
         position: { x: gb.x, y: gb.y },
         width: gb.collapsed ? 276 : gb.width,
         height: gb.collapsed ? 128 : gb.height,
+        measured: {
+          width: gb.collapsed ? 276 : gb.width,
+          height: gb.collapsed ? 128 : gb.height,
+        },
         draggable: false,
         selectable: false,
         zIndex: gb.collapsed ? 5 : 0,
+        style: gb.collapsed
+          ? undefined
+          : { pointerEvents: 'none', width: gb.width, height: gb.height },
         data: {
           groupId: gb.group.id,
           title: gb.group.title,
@@ -1646,9 +1981,16 @@ function StateMachineCanvasInner() {
           collapsed: gb.collapsed,
           onToggleCollapse: () => toggleCollapseGroup(gb.group.id),
           onUngroup: () => ungroupDomain(gb.group.id),
-          onOpenFirst: () => {
-            const first = visibleSpecs.find((s) => s.id === gb.group.memberIds[0]);
-            if (first) void openSpecTab(first);
+          onCreateTab: () => {
+            const ids = [...gb.group.memberIds];
+            setNamePrompt({
+              title: `创建专属领域 Tab 视图（${ids.length} 个规格）`,
+              placeholder: '输入新 Tab 名称...',
+              defaultValue: gb.group.title,
+              confirmLabel: '创建并打开 Tab',
+              onConfirm: (name) => createForestTab(name, ids),
+            });
+            setNamePromptValue(gb.group.title);
           },
         },
       }));
@@ -1656,12 +1998,14 @@ function StateMachineCanvasInner() {
       const specNodes: Node<SpecNodeData>[] = visibleSpecs
         .filter((sp) => !hiddenByCollapse.has(sp.id))
         .map((sp) => {
-          const pos = layout.specPositions[sp.id] ?? { x: 80, y: 80 };
+          const pos = dragPosRef.current[sp.id] ?? layout.specPositions[sp.id] ?? { x: 80, y: 80 };
           const cCount = stateDoc.comments.filter(
             (c) =>
               c.status === 'open' && c.anchor.kind === 'forest' && c.anchor.capability === sp.id,
           ).length;
-          const dimmed = bridgeNodeSet !== null && !bridgeNodeSet.has(sp.id);
+          const dimmed =
+            (bridgeNodeSet !== null && !bridgeNodeSet.has(sp.id)) ||
+            (hoverAdj !== null && !hoverAdj.has(sp.id));
           return {
             id: sp.id,
             type: 'specCard',
@@ -1669,6 +2013,9 @@ function StateMachineCanvasInner() {
             width: cardW,
             height: cardH,
             zIndex: 4,
+            draggable: true,
+            selectable: false,
+            selected: selectedMacroIds.includes(sp.id),
             style: dimmed ? { opacity: 0.22 } : undefined,
             data: {
               spec: sp,
@@ -1698,8 +2045,6 @@ function StateMachineCanvasInner() {
         },
       }));
 
-      const placedSegments: Segment2D[] = [];
-      const placedLabels: RectBox[] = [];
       const flowE: Edge<ObstacleEdgeData>[] = [];
       const combinedMacroEdges = [
         ...macroEdges.map((me) => ({ ...me, isManual: false })),
@@ -1717,70 +2062,26 @@ function StateMachineCanvasInner() {
         const aPos = layout.specPositions[me.from];
         const bPos = layout.specPositions[me.to];
         if (!aPos || !bPos) continue;
-        const ax = aPos.x + cardW / 2;
-        const ay = aPos.y + cardH / 2;
-        const bx = bPos.x + cardW / 2;
-        const by = bPos.y + cardH / 2;
-        const obs: RectBox[] = visibleSpecs
-          .filter((os) => os.id !== me.from && os.id !== me.to && !hiddenByCollapse.has(os.id))
-          .map((os) => {
-            const p = layout.specPositions[os.id]!;
-            return { x1: p.x - 4, y1: p.y - 4, x2: p.x + cardW + 4, y2: p.y + cardH + 4 };
-          });
         const bendOffset = stateDoc.edgeBends?.__macro__?.[me.id];
-        const geom = routeObstacleAwareEdge({
-          sx: ax,
-          sy: ay,
-          tx: bx,
-          ty: by,
-          preset: edgePreset as EdgePreset,
-          obstacles: obs,
-          endpoints: {
-            ax,
-            ay,
-            bx,
-            by,
-            hwA: cardW / 2,
-            hhA: cardH / 2,
-            hwB: cardW / 2,
-            hhB: cardH / 2,
-          },
-          placedSegments,
-          manualOffset: bendOffset,
-        });
-        for (let i = 0; i < geom.samplePts.length - 1; i += 1) {
-          placedSegments.push([geom.samplePts[i]!, geom.samplePts[i + 1]!]);
-        }
-        const allMacroBoxes: RectBox[] = visibleSpecs
-          .filter((os) => !hiddenByCollapse.has(os.id))
-          .map((os) => {
-            const p = layout.specPositions[os.id]!;
-            return { x1: p.x - 4, y1: p.y - 4, x2: p.x + cardW + 4, y2: p.y + cardH + 4 };
-          });
-        const lp = resolveLabelPosition(
-          geom.lx,
-          geom.ly,
-          me.label.length * 7 + 16,
-          20,
-          placedLabels,
-          allMacroBoxes,
-        );
         const isBridge = bridgeEdgeSet !== null && bridgeEdgeSet.has(me.id);
-        const edgeDimmed = bridgeEdgeSet !== null && !isBridge;
+        const hoverEdgeDimmed =
+          hoverAdj !== null && me.from !== hoveredNodeId && me.to !== hoveredNodeId;
+        const edgeDimmed = (bridgeEdgeSet !== null && !isBridge) || hoverEdgeDimmed;
         const isFocused = canvasFocus?.kind === 'macro-edge' && canvasFocus.id === me.id;
         flowE.push({
           id: me.id,
           source: me.from,
           target: me.to,
           type: 'obstacleEdge',
+          zIndex: 0,
           selected: isFocused,
           className: isFocused ? 'selected' : undefined,
           style: edgeDimmed ? { opacity: 0.18 } : undefined,
           data: {
             label: me.label,
-            dPath: geom.d,
-            lx: lp.lx,
-            ly: lp.ly,
+            dPath: '',
+            lx: 0,
+            ly: 0,
             focused: isFocused,
             stroke: isBridge
               ? '#2f54eb'
@@ -1788,12 +2089,13 @@ function StateMachineCanvasInner() {
                 ? contrastPalette.edgeManual
                 : contrastPalette.edgeDefault,
             dashed: me.isManual,
+            machineKey: '__macro__',
+            edgeUid: me.id,
             bendOffset,
             onBendDrag: (next) => updateEdgeBend('__macro__', me.id, next),
             onSelect: () => {
               setSelectedEdgeId(me.id);
               setSelectedNodeId(null);
-              setCanvasFocus({ kind: 'macro-edge', id: me.id });
             },
           },
         });
@@ -1808,7 +2110,10 @@ function StateMachineCanvasInner() {
     }
 
     const baseLayout = defaultMachineLayout(machine);
-    const savedLayout = stateDoc.layouts[activeMachineKey] ?? {};
+    const savedLayout = {
+      ...stateDoc.layouts[activeMachineKey],
+      ...layoutSessionPositions[activeMachineKey],
+    };
     const diags = getDiagnosticsForMachine(activeMachineKey);
     const errorUids = new Set(
       diags
@@ -2082,10 +2387,11 @@ function StateMachineCanvasInner() {
         id: s.uid,
         type: 'stateNode',
         position: pos,
+        style: hoverAdj !== null && !hoverAdj.has(s.uid) ? { opacity: 0.16 } : undefined,
         width: sz.w,
         height: sz.h,
         zIndex: 4,
-        selected: canvasFocus?.kind === 'state' && canvasFocus.id === s.uid,
+        selected: false,
         data: {
           uid: s.uid,
           label: s.name,
@@ -2155,7 +2461,6 @@ function StateMachineCanvasInner() {
       return { x1: p.x - 4, y1: p.y - 4, x2: p.x + sz.w + 4, y2: p.y + sz.h + 4 };
     });
 
-    const placedSegments: Segment2D[] = [];
     const placedLabels: RectBox[] = [];
     const flowE: Edge<ObstacleEdgeData>[] = [];
     for (const t of renderEdges) {
@@ -2165,21 +2470,11 @@ function StateMachineCanvasInner() {
       const bSz = sizeByUid.get(t.toUid);
       if (!aPos || !bPos || !aSz || !bSz) continue;
       const ax = aPos.x + aSz.w / 2;
-      const ay = aPos.y + aSz.h / 2;
-      const bx = bPos.x + bSz.w / 2;
-      const by = bPos.y + bSz.h / 2;
       const bendOffset = stateDoc.edgeBends?.[activeMachineKey]?.[t.uid];
-      const obs: RectBox[] = renderStates
-        .filter((os) => os.uid !== t.fromUid && os.uid !== t.toUid)
-        .map((os) => {
-          const p = posByUid.get(os.uid)!;
-          const sz = sizeByUid.get(os.uid)!;
-          return { x1: p.x - 4, y1: p.y - 4, x2: p.x + sz.w + 4, y2: p.y + sz.h + 4 };
-        });
 
-      let edgePath: string;
-      let rawLx: number;
-      let rawLy: number;
+      let edgePath = '';
+      let rawLx = 0;
+      let rawLy = 0;
 
       if (t.fromUid === t.toUid) {
         const sx = ax - 24;
@@ -2191,64 +2486,14 @@ function StateMachineCanvasInner() {
         edgePath = `M ${Math.round(sx)} ${Math.round(sy)} C ${Math.round(sx - loopW)} ${Math.round(sy - loopH)}, ${Math.round(tx + loopW)} ${Math.round(ty - loopH)}, ${Math.round(tx)} ${Math.round(ty)}`;
         rawLx = ax + (bendOffset?.dx ?? 0) * 0.5;
         rawLy = sy - Math.max(26, loopH * 0.85);
-      } else {
-        const dx = bx - ax;
-        const dy = by - ay;
-        const dist = Math.hypot(dx, dy) || 1;
-        const sameDirGroup = renderEdges.filter(
-          (o) => o.fromUid === t.fromUid && o.toUid === t.toUid,
-        );
-        const sameDirIdx = sameDirGroup.findIndex((o) => o.uid === t.uid);
-        const hasOpp = renderEdges.some(
-          (o) => o.uid !== t.uid && o.fromUid === t.toUid && o.toUid === t.fromUid,
-        );
-        const oppBend = hasOpp ? (Math.abs(dy) > Math.abs(dx) ? 56 : 38) : 0;
-        const parallelSpread =
-          sameDirGroup.length > 1 ? (sameDirIdx - (sameDirGroup.length - 1) / 2) * 52 : 0;
-        const bend = oppBend + parallelSpread;
-        const bendX = (-dy / dist) * bend;
-        const bendY = (dx / dist) * bend;
-
-        // Exact rectangle-border anchoring (aimed gently toward curve apex so opposing arrows stay separated & flush on card edges!)
-        const aimX = (ax + bx) / 2 + bendX * 0.55;
-        const aimY = (ay + by) / 2 + bendY * 0.55;
-        const startPt = rayToRectBorder(ax, ay, aSz.w / 2, aSz.h / 2, aimX, aimY, 0);
-        const endPt = rayToRectBorder(bx, by, bSz.w / 2, bSz.h / 2, aimX, aimY, 4);
-
-        const geom = routeObstacleAwareEdge({
-          sx: startPt.x,
-          sy: startPt.y,
-          tx: endPt.x,
-          ty: endPt.y,
-          preset: edgePreset as EdgePreset,
-          bendX,
-          bendY,
-          obstacles: obs,
-          endpoints: {
-            ax,
-            ay,
-            bx,
-            by,
-            hwA: aSz.w / 2,
-            hhA: aSz.h / 2,
-            hwB: bSz.w / 2,
-            hhB: bSz.h / 2,
-          },
-          placedSegments,
-          manualOffset: bendOffset,
-        });
-        for (let i = 0; i < geom.samplePts.length - 1; i += 1) {
-          placedSegments.push([geom.samplePts[i]!, geom.samplePts[i + 1]!]);
-        }
-        edgePath = geom.d;
-        rawLx = geom.lx;
-        rawLy = geom.ly;
       }
 
       const label = formatTransitionLabel(t.event, t.condition);
       const lblW = label.length * 7.2 + 18;
-      // Avoid ALL state cards (including from/to) when placing edge labels!
-      const lp = resolveLabelPosition(rawLx, rawLy, lblW, 22, placedLabels, allStateBoxes);
+      const lp =
+        t.fromUid === t.toUid
+          ? resolveLabelPosition(rawLx, rawLy, lblW, 22, placedLabels, allStateBoxes)
+          : { lx: rawLx, ly: rawLy };
       const isAdded = liveOverlayDiff?.addedEdgeUids.includes(t.uid) === true || t._drift;
       const simClickable =
         mode === 'simulate' && t.fromUid === simActiveUid && !t._removed && !t._drift;
@@ -2285,8 +2530,13 @@ function StateMachineCanvasInner() {
         source: t.fromUid,
         target: t.toUid,
         type: 'obstacleEdge',
+        zIndex: 0,
         selected: isEdgeFocused,
         className: isEdgeFocused ? 'selected' : undefined,
+        style:
+          hoverAdj !== null && t.fromUid !== hoveredNodeId && t.toUid !== hoveredNodeId
+            ? { opacity: 0.16 }
+            : undefined,
         data: {
           focused: isEdgeFocused,
           label: t._drift ? `[Trace] ${label}` : label,
@@ -2320,8 +2570,8 @@ function StateMachineCanvasInner() {
           onSelect: () => {
             setSelectedEdgeId(edgeDomId);
             setSelectedNodeId(null);
-            setCanvasFocus({ kind: 'edge', id: t.uid });
           },
+          onContextMenu: (x, y) => openMachineEdgeMenuRef.current(x, y, t.uid, label),
         },
       });
     }
@@ -2371,7 +2621,6 @@ function StateMachineCanvasInner() {
     legendKindFilter,
     tier,
     skin,
-    edgePreset,
     machine,
     activeMachineKey,
     liveOverlayDiff,
@@ -2383,6 +2632,8 @@ function StateMachineCanvasInner() {
     ungroupedDomains,
     stickyNotes,
     viewsDoc,
+    macroSessionPositions,
+    layoutSessionPositions,
     activeTab?.kind,
     activeForestView,
     focusAdjacencyCapId,
@@ -2390,6 +2641,9 @@ function StateMachineCanvasInner() {
     focusStateUid,
     canvasFocus,
     peekSubNodeIds,
+    altHeld,
+    hoveredNodeId,
+    selectedMacroIds,
     openSpecTab,
     openCommentPopover,
     diveSubMachine,
@@ -2403,6 +2657,27 @@ function StateMachineCanvasInner() {
     updateStickyNote,
     deleteStickyNote,
   ]);
+
+  flowNodesRef.current = flowNodes;
+
+  useLayoutEffect(() => {
+    if (draggingRef.current) return;
+    setLiveNodes((prev) => {
+      const session = isMacro
+        ? macroSessionPositions
+        : activeMachineKey
+          ? (layoutSessionPositions[activeMachineKey] ?? {})
+          : {};
+      if (prev.length === 0 || Object.keys(session).length === 0) return flowNodes;
+      const prevById = new Map(prev.map((n) => [n.id, n]));
+      return flowNodes.map((n) => {
+        if (n.type !== 'specCard' && n.type !== 'stateNode' && n.type !== 'stickyNote') return n;
+        const pinned = session[n.id] ?? prevById.get(n.id)?.position;
+        if (!pinned) return n;
+        return { ...n, position: pinned };
+      });
+    });
+  }, [flowNodes, isMacro, activeMachineKey, macroSessionPositions, layoutSessionPositions]);
 
   // First-open auto-center + Per-Tab Viewport Memory (survives Doc-tab unmount/remount & browser reload)
   const hasNodes = flowNodes.length > 0;
@@ -2465,30 +2740,20 @@ function StateMachineCanvasInner() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      const scopeKey = isMacro ? '__macro__' : activeMachineKey;
-      if (!scopeKey) return;
+      const { w: cardW, h: cardH } = macroCardSize(tier);
+      setLiveNodes((nds) => {
+        const base = nds.length > 0 ? nds : flowNodesRef.current;
+        const next = applyNodeChanges(changes, base);
+        return isMacro ? fitMacroGroupFrames(next, cardW, cardH) : next;
+      });
       for (const ch of changes) {
-        if (
-          ch.type === 'position' &&
-          ch.position &&
-          !ch.id.startsWith('grp:') &&
-          !ch.id.startsWith('portal:') &&
-          ch.id !== '__machine_boundary__'
-        ) {
-          if (ch.id.startsWith('note-')) continue;
-          updateNodePosition(
-            scopeKey,
-            ch.id,
-            { x: Math.round(ch.position.x), y: Math.round(ch.position.y) },
-            ch.dragging === false,
-          );
-        } else if (ch.type === 'select' && ch.selected) {
+        if (ch.type === 'select' && ch.selected) {
           setSelectedNodeId(ch.id);
           setSelectedEdgeId(null);
         }
       }
     },
-    [isMacro, activeMachineKey, updateNodePosition],
+    [isMacro, tier],
   );
 
   // Memoized & shallow-compared selection handler so React Flow's SelectionListener NEVER loops (fixes React #185!)
@@ -2569,7 +2834,6 @@ function StateMachineCanvasInner() {
         return;
       }
       if (!activeMachineKey || !machine) return;
-      const isFlow = machine.graphKind === 'flow';
       setRadialMenu({
         x: clientX,
         y: clientY,
@@ -2688,7 +2952,6 @@ function StateMachineCanvasInner() {
     }
 
     if (!activeMachineKey || !machine) return;
-    const isFlow = machine.graphKind === 'flow';
     setRadialMenu({
       x: e.clientX,
       y: e.clientY,
@@ -2745,6 +3008,84 @@ function StateMachineCanvasInner() {
     });
   };
 
+  const paintMarqueeBox = (x1: number, y1: number, x2: number, y2: number): void => {
+    const box = marqueeElRef.current;
+    if (!box) return;
+    box.classList.remove('is-hidden');
+    box.style.left = `${Math.min(x1, x2)}px`;
+    box.style.top = `${Math.min(y1, y2)}px`;
+    box.style.width = `${Math.abs(x2 - x1)}px`;
+    box.style.height = `${Math.abs(y2 - y1)}px`;
+  };
+
+  const hideMarqueeBox = (): void => {
+    const box = marqueeElRef.current;
+    if (!box) return;
+    box.classList.add('is-hidden');
+    box.style.width = '0px';
+    box.style.height = '0px';
+  };
+
+  /** Demo stage mousedown: Shift+empty → marquee; empty → pan. Cards never reach here. */
+  const handleMacroPaneMouseDown = (e: MouseEvent): void => {
+    if (!isMacro || e.button !== 0) return;
+    const target = e.target;
+    if (!(target instanceof HTMLElement) || !target.classList.contains('react-flow__pane')) {
+      return;
+    }
+    e.preventDefault();
+    const sx = e.clientX;
+    const sy = e.clientY;
+
+    if (e.shiftKey) {
+      const base = new Set(selectedMacroIds);
+      let moved = false;
+      paintMarqueeBox(sx, sy, sx, sy);
+      startDragSession(
+        (m) => {
+          if (Math.hypot(m.clientX - sx, m.clientY - sy) > 4) moved = true;
+          const x1 = Math.min(sx, m.clientX);
+          const y1 = Math.min(sy, m.clientY);
+          const x2 = Math.max(sx, m.clientX);
+          const y2 = Math.max(sy, m.clientY);
+          paintMarqueeBox(x1, y1, x2, y2);
+          if (!moved) return;
+          const next = new Set(base);
+          document.querySelectorAll<HTMLElement>('.react-flow__node-specCard').forEach((el) => {
+            const id = el.dataset.id;
+            if (!id) return;
+            if (marqueeOverlaps({ x1, y1, x2, y2 }, el.getBoundingClientRect())) next.add(id);
+          });
+          setSelectedMacroIds([...next]);
+        },
+        () => {
+          hideMarqueeBox();
+          if (moved) skipMacroPaneClearRef.current = true;
+        },
+      );
+      return;
+    }
+
+    const vp = rf.getViewport();
+    let moved = false;
+    startDragSession(
+      (m) => {
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) > 3) moved = true;
+        void rf.setViewport({
+          x: vp.x + (m.clientX - sx),
+          y: vp.y + (m.clientY - sy),
+          zoom: vp.zoom,
+        });
+      },
+      () => {
+        if (moved) {
+          const next = rf.getViewport();
+          setViewportForView(viewKey, { x: next.x, y: next.y, zoom: next.zoom });
+        }
+      },
+    );
+  };
+
   const commitInlineEditor = (): void => {
     if (!inlineEditor) return;
     const raw = inlineEditor.value.trim();
@@ -2759,14 +3100,194 @@ function StateMachineCanvasInner() {
     setInlineEditor(null);
   };
 
+  openMachineNodeMenuRef.current = (clientX, clientY, stateUid) => {
+    if (!activeMachineKey || !machine) return;
+    const st = machine.states.find((x) => x.uid === stateUid);
+    if (!st) return;
+    const anchor: SemanticAnchor = {
+      kind: 'state',
+      machineKey: activeMachineKey,
+      stateUid: st.uid,
+    };
+    const curPos = stateDoc?.layouts[activeMachineKey]?.[st.uid] ??
+      defaultMachineLayout(machine)[st.uid] ?? { x: 240, y: 180 };
+    setRadialMenu({
+      x: clientX,
+      y: clientY,
+      items: [
+        {
+          id: 'inspect',
+          label: '查看属性',
+          icon: <Eye size={12} />,
+          onSelect: () => {
+            setSelectedNodeId(st.uid);
+            setSelectedEdgeId(null);
+            setCanvasFocus({ kind: 'state', id: st.uid });
+          },
+        },
+        {
+          id: 'rename',
+          label: '就地改名',
+          icon: <Pencil size={12} />,
+          onSelect: () =>
+            setInlineEditor({
+              kind: 'state',
+              x: clientX,
+              y: clientY,
+              machineKey: activeMachineKey,
+              targetUid: st.uid,
+              value: st.name,
+            }),
+        },
+        {
+          id: 'spawn-downstream',
+          label: '速建下游',
+          icon: <ArrowRight size={12} />,
+          onSelect: () =>
+            spawnStateAt(
+              activeMachineKey,
+              isFlow ? '下游步骤' : '新状态',
+              { x: curPos.x + 280, y: curPos.y },
+              { connectFromUid: st.uid, event: '流转' },
+            ),
+        },
+        {
+          id: 'set-init',
+          label: '设为初态',
+          icon: <Flag size={12} />,
+          onSelect: () => setInitialState(activeMachineKey, st.uid),
+        },
+        {
+          id: 'toggle-gw',
+          label: st.nodeKind === '判断' ? '转为状态' : '转为判断',
+          icon: <Diamond size={12} />,
+          onSelect: () => toggleGateway(activeMachineKey, st.uid),
+        },
+        {
+          id: 'comment-state',
+          label: '留评论',
+          icon: <MessageSquare size={12} />,
+          onSelect: () => openCommentPopover(anchor, st.name, clientX, clientY),
+        },
+        {
+          id: 'share-state',
+          label: '分享状态',
+          icon: <Share2 size={12} />,
+          onSelect: () => openShareModal({ kind: 'state', targetId: st.uid, title: st.name }),
+        },
+        {
+          id: 'del-state',
+          label: '删除节点',
+          icon: <Trash2 size={12} />,
+          danger: true,
+          onSelect: () => deleteState(activeMachineKey, st.uid),
+        },
+      ],
+    });
+  };
+
+  openMachineEdgeMenuRef.current = (clientX, clientY, edgeUid, label) => {
+    if (!activeMachineKey) return;
+    const midPos = rf.screenToFlowPosition({ x: clientX, y: clientY });
+    setRadialMenu({
+      x: clientX,
+      y: clientY,
+      items: [
+        {
+          id: 'inspect',
+          label: '查看属性',
+          icon: <Eye size={12} />,
+          onSelect: () => {
+            setSelectedEdgeId(edgeUid);
+            setSelectedNodeId(null);
+            setCanvasFocus({ kind: 'edge', id: edgeUid });
+          },
+        },
+        {
+          id: 'edit-edge',
+          label: '改事件/条件',
+          icon: <Pencil size={12} />,
+          onSelect: () =>
+            setInlineEditor({
+              kind: 'edge',
+              x: clientX,
+              y: clientY,
+              machineKey: activeMachineKey,
+              targetUid: edgeUid,
+              value: label,
+            }),
+        },
+        {
+          id: 'insert-mid',
+          label: '插中间态',
+          icon: <Plus size={12} />,
+          onSelect: () => insertStateOnEdge(activeMachineKey, edgeUid, midPos),
+        },
+        {
+          id: 'reverse-edge',
+          label: '反转方向',
+          icon: <ArrowLeftRight size={12} />,
+          onSelect: () => reverseEdge(activeMachineKey, edgeUid),
+        },
+        {
+          id: 'reset-bend',
+          label: '重置弧度',
+          icon: <RotateCcw size={12} />,
+          onSelect: () => resetEdgeBend(activeMachineKey, edgeUid),
+        },
+        {
+          id: 'comment-edge',
+          label: '留评论',
+          icon: <MessageSquare size={12} />,
+          onSelect: () =>
+            openCommentPopover(
+              { kind: 'edge', machineKey: activeMachineKey, edgeUid },
+              label,
+              clientX,
+              clientY,
+            ),
+        },
+        {
+          id: 'del-edge',
+          label: '删除转移',
+          icon: <Trash2 size={12} />,
+          danger: true,
+          onSelect: () => deleteEdge(activeMachineKey, edgeUid),
+        },
+      ],
+    });
+  };
+
+  const displayedNodes = (() => {
+    const base = liveNodes.length > 0 ? liveNodes : flowNodes;
+    return base.map((n) => {
+      if (n.type !== 'stateNode') return n;
+      const selected =
+        n.id === selectedNodeId || (canvasFocus?.kind === 'state' && canvasFocus.id === n.id);
+      return n.selected === selected ? n : { ...n, selected };
+    });
+  })();
+  const displayedEdges = flowEdges.map((e) => {
+    const uid = (e.data as ObstacleEdgeData | undefined)?.edgeUid ?? e.id;
+    const picked =
+      e.id === selectedEdgeId ||
+      uid === selectedEdgeId ||
+      (canvasFocus?.kind === 'edge' && canvasFocus.id === uid) ||
+      (canvasFocus?.kind === 'macro-edge' && canvasFocus.id === e.id);
+    const data = e.data as ObstacleEdgeData | undefined;
+    if (Boolean(e.selected) === picked && Boolean(data?.focused) === picked) return e;
+    return { ...e, selected: picked, data: { ...data, focused: picked } };
+  });
+
   return (
     <div
+      ref={canvasRootRef}
       className="w-full h-full relative"
       data-canvas-focus={canvasFocus ? `${canvasFocus.kind}:${canvasFocus.id}` : undefined}
     >
       <ReactFlow
-        nodes={flowNodes}
-        edges={flowEdges}
+        nodes={displayedNodes}
+        edges={displayedEdges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodesChange={onNodesChange}
@@ -2781,13 +3302,66 @@ function StateMachineCanvasInner() {
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
           setCanvasFocus(null);
+          if (isMacro && skipMacroPaneClearRef.current) {
+            skipMacroPaneClearRef.current = false;
+            return;
+          }
+          if (isMacro) setSelectedMacroIds([]);
         }}
-        selectionKeyCode="Shift"
-        onSelectionChange={handleSelectionChange}
+        panOnDrag={!isMacro}
+        nodesDraggable
+        autoPanOnNodeDrag={false}
+        nodeDragThreshold={4}
+        selectionOnDrag={false}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={null}
+        selectionMode={SelectionMode.Partial}
+        onSelectionChange={isMacro ? undefined : handleSelectionChange}
+        onMouseDown={handleMacroPaneMouseDown}
+        onNodeDragStart={() => {
+          draggingRef.current = true;
+          markStudioCanvasPointerBusy(true);
+        }}
+        onNodeDrag={(_ev, node) => {
+          if (node.type === 'specCard' || node.type === 'stateNode' || node.type === 'stickyNote') {
+            dragPosRef.current[node.id] = node.position;
+          }
+        }}
+        onNodeDragStop={(_ev, node) => {
+          draggingRef.current = false;
+          markStudioCanvasPointerBusy(false);
+          delete dragPosRef.current[node.id];
+          const live = rf.getNodes();
+          if (isMacro) {
+            const patch: Record<string, { x: number; y: number }> = {};
+            for (const n of live) {
+              if (n.type !== 'specCard') continue;
+              patch[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+            }
+            patchMacroSessionPositions(patch);
+            return;
+          }
+          if (!activeMachineKey) return;
+          const patch: Record<string, { x: number; y: number }> = {};
+          for (const n of live) {
+            if (n.type !== 'stateNode') continue;
+            patch[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+          }
+          patchLayoutSessionPositions(activeMachineKey, patch);
+        }}
+        onNodeMouseEnter={(_ev, node) => {
+          if (draggingRef.current) return;
+          if (node.type === 'specCard' || node.type === 'stateNode') setHoveredNodeId(node.id);
+        }}
+        onNodeMouseLeave={() => {
+          if (draggingRef.current) return;
+          setHoveredNodeId(null);
+        }}
         onPaneContextMenu={handlePaneContextMenu}
         onMove={(ev, vp) => {
+          if (draggingRef.current) return;
           setZoomPercent(Math.round(vp.zoom * 100));
-          if (ev) {
+          if (ev && !draggingRef.current) {
             pendingUserViewportRef.current = {
               viewKey,
               vp: { x: vp.x, y: vp.y, zoom: vp.zoom },
@@ -2796,30 +3370,30 @@ function StateMachineCanvasInner() {
         }}
         onMoveEnd={(ev, vp) => {
           setZoomPercent(Math.round(vp.zoom * 100));
-          if (ev) {
+          if (ev && !draggingRef.current) {
             pendingUserViewportRef.current = null;
             setViewportForView(viewKey, { x: vp.x, y: vp.y, zoom: vp.zoom });
           }
         }}
-        onNodeClick={(_ev, node) => {
-          if (isMacro) return;
+        onNodeClick={(ev, node) => {
+          if (isMacro) {
+            if (node.type !== 'specCard') return;
+            if (ev.shiftKey) {
+              setSelectedMacroIds((prev) =>
+                prev.includes(node.id) ? prev.filter((id) => id !== node.id) : [...prev, node.id],
+              );
+              return;
+            }
+            setSelectedMacroIds([node.id]);
+            return;
+          }
           if (node.type !== 'stateNode') return;
           setSelectedNodeId(node.id);
           setSelectedEdgeId(null);
-          setCanvasFocus({ kind: 'state', id: node.id });
         }}
         onEdgeClick={(_ev, edge) => {
           setSelectedEdgeId(edge.id);
           setSelectedNodeId(null);
-          const edgeUid = (edge.data as ObstacleEdgeData | undefined)?.edgeUid;
-          setCanvasFocus(
-            isMacro
-              ? { kind: 'macro-edge', id: edge.id }
-              : {
-                  kind: 'edge',
-                  id: edgeUid ?? edge.id.replace(/-rem$/u, '').replace(/-drift$/u, ''),
-                },
-          );
         }}
         onEdgeDoubleClick={(ev, edge) => {
           const d = edge.data as ObstacleEdgeData | undefined;
@@ -2878,7 +3452,7 @@ function StateMachineCanvasInner() {
                   icon: <Share2 size={12} />,
                   onSelect: () =>
                     openShareModal({
-                      kind: sp.kind === 'machine' ? 'machine' : 'doc',
+                      kind: specOpensOnGraphCanvas(sp) ? 'machine' : 'doc',
                       targetId: sp.machineKeys[0] ?? sp.id,
                       title: sp.title,
                     }),
@@ -2899,79 +3473,7 @@ function StateMachineCanvasInner() {
               ],
             });
           } else if (activeMachineKey && machine) {
-            const st = machine.states.find((x) => x.uid === node.id);
-            if (!st) return;
-            const anchor: SemanticAnchor = {
-              kind: 'state',
-              machineKey: activeMachineKey,
-              stateUid: st.uid,
-            };
-            const curPos = stateDoc?.layouts[activeMachineKey]?.[st.uid] ??
-              defaultMachineLayout(machine)[st.uid] ?? { x: 240, y: 180 };
-            setRadialMenu({
-              x: e.clientX,
-              y: e.clientY,
-              items: [
-                {
-                  id: 'rename',
-                  label: '就地改名',
-                  icon: <Pencil size={12} />,
-                  onSelect: () =>
-                    setInlineEditor({
-                      kind: 'state',
-                      x: e.clientX,
-                      y: e.clientY,
-                      machineKey: activeMachineKey,
-                      targetUid: st.uid,
-                      value: st.name,
-                    }),
-                },
-                {
-                  id: 'spawn-downstream',
-                  label: '速建下游',
-                  icon: <ArrowRight size={12} />,
-                  onSelect: () =>
-                    spawnStateAt(
-                      activeMachineKey,
-                      machine.graphKind === 'flow' ? '下游步骤' : '新状态',
-                      { x: curPos.x + 280, y: curPos.y },
-                      { connectFromUid: st.uid, event: '流转' },
-                    ),
-                },
-                {
-                  id: 'set-init',
-                  label: '设为初态',
-                  icon: <Flag size={12} />,
-                  onSelect: () => setInitialState(activeMachineKey, st.uid),
-                },
-                {
-                  id: 'toggle-gw',
-                  label: st.nodeKind === '判断' ? '转为状态' : '转为判断',
-                  icon: <Diamond size={12} />,
-                  onSelect: () => toggleGateway(activeMachineKey, st.uid),
-                },
-                {
-                  id: 'comment-state',
-                  label: '留评论',
-                  icon: <MessageSquare size={12} />,
-                  onSelect: () => openCommentPopover(anchor, st.name, e.clientX, e.clientY),
-                },
-                {
-                  id: 'share-state',
-                  label: '分享状态',
-                  icon: <Share2 size={12} />,
-                  onSelect: () =>
-                    openShareModal({ kind: 'state', targetId: st.uid, title: st.name }),
-                },
-                {
-                  id: 'del-state',
-                  label: '删除节点',
-                  icon: <Trash2 size={12} />,
-                  danger: true,
-                  onSelect: () => deleteState(activeMachineKey, st.uid),
-                },
-              ],
-            });
+            openMachineNodeMenuRef.current(e.clientX, e.clientY, node.id);
           }
         }}
         onEdgeContextMenu={(e, edge) => {
@@ -3018,64 +3520,7 @@ function StateMachineCanvasInner() {
           } else if (activeMachineKey) {
             const edgeUid =
               (edge.data as ObstacleEdgeData | undefined)?.edgeUid ?? edge.id.replace(/-rem$/u, '');
-            const midPos = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-            setRadialMenu({
-              x: e.clientX,
-              y: e.clientY,
-              items: [
-                {
-                  id: 'edit-edge',
-                  label: '改事件/条件',
-                  icon: <Pencil size={12} />,
-                  onSelect: () =>
-                    setInlineEditor({
-                      kind: 'edge',
-                      x: e.clientX,
-                      y: e.clientY,
-                      machineKey: activeMachineKey,
-                      targetUid: edgeUid,
-                      value: label,
-                    }),
-                },
-                {
-                  id: 'insert-mid',
-                  label: '插中间态',
-                  icon: <Plus size={12} />,
-                  onSelect: () => insertStateOnEdge(activeMachineKey, edgeUid, midPos),
-                },
-                {
-                  id: 'reverse-edge',
-                  label: '反转方向',
-                  icon: <ArrowLeftRight size={12} />,
-                  onSelect: () => reverseEdge(activeMachineKey, edgeUid),
-                },
-                {
-                  id: 'reset-bend',
-                  label: '重置弧度',
-                  icon: <RotateCcw size={12} />,
-                  onSelect: () => resetEdgeBend(activeMachineKey, edgeUid),
-                },
-                {
-                  id: 'comment-edge',
-                  label: '留评论',
-                  icon: <MessageSquare size={12} />,
-                  onSelect: () =>
-                    openCommentPopover(
-                      { kind: 'edge', machineKey: activeMachineKey, edgeUid },
-                      label,
-                      e.clientX,
-                      e.clientY,
-                    ),
-                },
-                {
-                  id: 'del-edge',
-                  label: '删除转移',
-                  icon: <Trash2 size={12} />,
-                  danger: true,
-                  onSelect: () => deleteEdge(activeMachineKey, edgeUid),
-                },
-              ],
-            });
+            openMachineEdgeMenuRef.current(e.clientX, e.clientY, edgeUid, label);
           }
         }}
         defaultViewport={initialViewport}
@@ -3138,6 +3583,94 @@ function StateMachineCanvasInner() {
         )}
       </ReactFlow>
 
+      <div ref={marqueeElRef} className="studio-marquee-box is-hidden" />
+
+      {namePrompt && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center"
+          style={{ background: 'rgba(20, 23, 31, 0.28)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNamePrompt(null);
+          }}
+        >
+          <div
+            className="studio-float w-[min(420px,92vw)] overflow-hidden"
+            role="dialog"
+            aria-label={namePrompt.title}
+          >
+            <div
+              className="flex items-center justify-between px-4 py-3 border-b"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <strong className="text-[13.5px]">{namePrompt.title}</strong>
+              <button
+                type="button"
+                className="p-1 rounded hover:bg-black/5 cursor-pointer"
+                onClick={() => setNamePrompt(null)}
+                aria-label="关闭"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div className="px-4 py-3.5">
+              <input
+                className="w-full rounded-md border px-2.5 py-2 text-[13px] outline-none"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                value={namePromptValue}
+                placeholder={namePrompt.placeholder}
+                autoFocus
+                onChange={(e) => setNamePromptValue(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const v = namePromptValue.trim();
+                    if (!v) return;
+                    const confirm = namePrompt.onConfirm;
+                    setNamePrompt(null);
+                    confirm(v);
+                  } else if (e.key === 'Escape') {
+                    setNamePrompt(null);
+                  }
+                }}
+              />
+            </div>
+            <div
+              className="flex items-center justify-between px-4 py-3 border-t"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                回车确认 · Esc 取消
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  className="rounded-md border px-2.5 py-1 text-xs cursor-pointer hover:bg-black/5"
+                  style={{ borderColor: 'var(--border)' }}
+                  onClick={() => setNamePrompt(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer"
+                  style={{ background: 'var(--ink)', color: '#ffffff' }}
+                  onClick={() => {
+                    const v = namePromptValue.trim();
+                    if (!v) return;
+                    const confirm = namePrompt.onConfirm;
+                    setNamePrompt(null);
+                    confirm(v);
+                  }}
+                >
+                  {namePrompt.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Signature Concentric Radial Pie Menu */}
       {radialMenu && (
         <RadialMenu
@@ -3166,8 +3699,18 @@ function StateMachineCanvasInner() {
           <button
             type="button"
             onClick={() => {
-              createForestTab(`组合视图 (${selectedMacroIds.length})`, selectedMacroIds);
-              setSelectedMacroIds([]);
+              const ids = [...selectedMacroIds];
+              setNamePrompt({
+                title: `创建专属领域 Tab 视图（${ids.length} 个规格）`,
+                placeholder: '输入新 Tab 名称...',
+                defaultValue: `组合视图 (${ids.length})`,
+                confirmLabel: '创建并打开 Tab',
+                onConfirm: (name) => {
+                  createForestTab(name, ids);
+                  setSelectedMacroIds([]);
+                },
+              });
+              setNamePromptValue(`组合视图 (${ids.length})`);
             }}
             className="rounded-md px-2 py-0.5 font-medium cursor-pointer"
             style={{ background: 'var(--ink)', color: '#ffffff' }}
@@ -3191,7 +3734,7 @@ function StateMachineCanvasInner() {
                 const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
                 const boxes: NodeBoxInput[] = selectedMacroIds
                   .map((id) => {
-                    const p = rf.getNode(id)?.position ?? stateDoc?.layouts.__macro__?.[id];
+                    const p = rf.getNode(id)?.position ?? macroSessionPositions[id];
                     return p ? { id, x: p.x, y: p.y, width: cardW, height: cardH } : null;
                   })
                   .filter((x): x is NodeBoxInput => x !== null);
@@ -3222,7 +3765,7 @@ function StateMachineCanvasInner() {
                   const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
                   const boxes: NodeBoxInput[] = selectedMacroIds
                     .map((id) => {
-                      const p = rf.getNode(id)?.position ?? stateDoc?.layouts.__macro__?.[id];
+                      const p = rf.getNode(id)?.position ?? macroSessionPositions[id];
                       return p ? { id, x: p.x, y: p.y, width: cardW, height: cardH } : null;
                     })
                     .filter((x): x is NodeBoxInput => x !== null);
@@ -3245,7 +3788,7 @@ function StateMachineCanvasInner() {
               const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
               const boxes: NodeBoxInput[] = selectedMacroIds
                 .map((id) => {
-                  const p = rf.getNode(id)?.position ?? stateDoc?.layouts.__macro__?.[id];
+                  const p = rf.getNode(id)?.position ?? macroSessionPositions[id];
                   return p ? { id, x: p.x, y: p.y, width: cardW, height: cardH } : null;
                 })
                 .filter((x): x is NodeBoxInput => x !== null);

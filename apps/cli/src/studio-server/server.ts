@@ -38,6 +38,7 @@ import {
   exportProposalRequestSchema,
   extractDecisionTables,
   extractStudioMachines,
+  fillMissingExtractedMachines,
   foldFeatureAst,
   foldPlainText,
   formatSemanticDiff,
@@ -326,6 +327,11 @@ function mergeColdLayouts(instanceRoot: string, doc: StudioStateDoc): StudioStat
   return changed ? { ...doc, layouts, edgeBends } : doc;
 }
 
+function fillLeftoverFromDisk(instanceRoot: string, doc: StudioStateDoc): StudioStateDoc {
+  const entries = discoverSpecs('llmanspec/specs', makeIo(instanceRoot));
+  return fillMissingExtractedMachines(doc, extractStudioMachines(entries));
+}
+
 function loadOrCreateActiveStateDoc(
   instanceRoot: string,
   entries: readonly SpecEntry[],
@@ -334,7 +340,8 @@ function loadOrCreateActiveStateDoc(
   const stateIo = makeNodeStudioStateIo(instanceRoot);
   const existing = listStudioStates(stateIo);
   if (existing[0]) {
-    return mergeColdLayouts(instanceRoot, readStudioState(stateIo, existing[0].id));
+    const leftover = mergeColdLayouts(instanceRoot, readStudioState(stateIo, existing[0].id));
+    return fillMissingExtractedMachines(leftover, extractStudioMachines(entries));
   }
   const extracted = extractStudioMachines(entries).map((m) => m.draft);
   const drafts = demoMode ? mergeDemoDraftsWithExtracted(extracted) : extracted;
@@ -721,7 +728,10 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     try {
       const id = validateStateId(stateId);
       const stateIo = makeNodeStudioStateIo(rec.item.instanceRoot);
-      const doc = readStudioState(stateIo, id);
+      const doc = fillLeftoverFromDisk(
+        rec.item.instanceRoot,
+        mergeColdLayouts(rec.item.instanceRoot, readStudioState(stateIo, id)),
+      );
       return { status: 200 as const, body: doc };
     } catch (error) {
       return {
@@ -1087,7 +1097,10 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     }
     try {
       const stateIo = makeNodeStudioStateIo(rec.item.instanceRoot);
-      let doc = readStudioState(stateIo, validateStateId(stateId));
+      let doc = fillLeftoverFromDisk(
+        rec.item.instanceRoot,
+        mergeColdLayouts(rec.item.instanceRoot, readStudioState(stateIo, validateStateId(stateId))),
+      );
       const preview = collectDiskSyncPreview(rec.item.instanceRoot, doc);
       const now = new Date().toISOString();
       const blocked: Array<{ itemId: string; reason: string }> = [];

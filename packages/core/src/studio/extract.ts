@@ -22,6 +22,7 @@ import {
   type MachineDraft,
   type StudioMachineColumns,
   type StudioMachineIR,
+  type StudioStateDoc,
   type StudioStateNode,
   type StudioTransitionEdge,
 } from './model.ts';
@@ -318,6 +319,41 @@ export function createMachineDraft(input: CreateMachineDraftInput): MachineDraft
     current: machine,
     sourceFile: input.sourceFile ?? `llmanspec/specs/${input.capability}.feature`,
   };
+}
+
+/**
+ * Leftover workspace-draft may predate newly extracted graphs.
+ * Fill missing keys from disk extract and restore `graphKind` when a leftover current omitted it.
+ * Never overwrite a draft that already has states.
+ */
+export function fillMissingExtractedMachines(
+  doc: StudioStateDoc,
+  extracted: readonly ExtractedStudioMachine[],
+): StudioStateDoc {
+  let changed = false;
+  const machines = { ...doc.machines };
+  for (const { draft, machine } of extracted) {
+    const key = machine.machineKey;
+    const existing = machines[key];
+    if (!existing || existing.current === null) {
+      machines[key] = draft;
+      changed = true;
+      continue;
+    }
+    const fillKind = machine.graphKind;
+    if (fillKind !== undefined && existing.current.graphKind === undefined) {
+      machines[key] = {
+        ...existing,
+        current: { ...existing.current, graphKind: fillKind },
+        baseline:
+          existing.baseline !== null && existing.baseline.graphKind === undefined
+            ? { ...existing.baseline, graphKind: fillKind }
+            : existing.baseline,
+      };
+      changed = true;
+    }
+  }
+  return changed ? { ...doc, machines } : doc;
 }
 
 /** Mark an existing machine draft as scheduled for removal (`mode: 'remove'`). */

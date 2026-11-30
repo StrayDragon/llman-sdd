@@ -33,6 +33,8 @@ export interface EdgeGeomResult {
   lx: number;
   ly: number;
   samplePts: Point2D[];
+  /** True when the path left the preset geometry to dodge a node/edge obstacle. */
+  detoured?: boolean;
 }
 
 /** Exact Liang-Barsky line segment vs axis-aligned bounding box intersection. */
@@ -68,6 +70,93 @@ export function segIntersectsRect(
     }
   }
   return t0 <= t1;
+}
+
+export function sampleCubicBezier(
+  p0: Point2D,
+  c1: Point2D,
+  c2: Point2D,
+  p3: Point2D,
+  steps = 20,
+): Point2D[] {
+  const pts: Point2D[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const u = 1 - t;
+    const a = u * u * u;
+    const b = 3 * u * u * t;
+    const c = 3 * u * t * t;
+    const d = t * t * t;
+    pts.push([
+      a * p0[0] + b * c1[0] + c * c2[0] + d * p3[0],
+      a * p0[1] + b * c1[1] + c * c2[1] + d * p3[1],
+    ]);
+  }
+  return pts;
+}
+
+/** Match @xyflow/system getControlWithCurvature so hit-tests use the drawn cubic, not a midpoint quadratic. */
+export function cubicHandleControls(
+  sx: number,
+  sy: number,
+  sourcePos: string,
+  tx: number,
+  ty: number,
+  targetPos: string,
+  curvature = 0.28,
+): { c1: Point2D; c2: Point2D } {
+  const offset = (distance: number): number => {
+    if (distance >= 0) return 0.5 * distance;
+    return curvature * 25 * Math.sqrt(-distance);
+  };
+  const control = (pos: string, x1: number, y1: number, x2: number, y2: number): Point2D => {
+    if (pos === 'left') return [x1 - offset(x1 - x2), y1];
+    if (pos === 'right') return [x1 + offset(x2 - x1), y1];
+    if (pos === 'top') return [x1, y1 - offset(y1 - y2)];
+    return [x1, y1 + offset(y2 - y1)];
+  };
+  return {
+    c1: control(sourcePos, sx, sy, tx, ty),
+    c2: control(targetPos, tx, ty, sx, sy),
+  };
+}
+
+export function officialPathHitSamples(input: {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  sourcePos: string;
+  targetPos: string;
+  preset: EdgePreset;
+}): Point2D[] {
+  const { sx, sy, tx, ty, sourcePos, targetPos, preset } = input;
+  const chord: Point2D[] = [
+    [sx, sy],
+    [tx, ty],
+  ];
+  if (preset === 'straight') return chord;
+  if (preset === 'smoothstep') {
+    const horiz = Math.abs(tx - sx) >= Math.abs(ty - sy);
+    if (horiz) {
+      const mx = (sx + tx) / 2;
+      return [
+        [sx, sy],
+        [mx, sy],
+        [mx, ty],
+        [tx, ty],
+      ];
+    }
+    const my = (sy + ty) / 2;
+    return [
+      [sx, sy],
+      [sx, my],
+      [tx, my],
+      [tx, ty],
+    ];
+  }
+  const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
+  return [...sampleCubicBezier([sx, sy], c1, c2, [tx, ty]), ...chord];
 }
 
 export function countPolyObstacleHits(
@@ -257,6 +346,8 @@ export function routeObstacleAwareEdge(input: {
   endpoints?: EndpointBoxes;
   placedSegments?: readonly Segment2D[];
   manualOffset?: EdgeBendOffset;
+  /** Extra samples (e.g. official cubic) used instead of the router quadratic for hit tests. */
+  hitSamples?: readonly Point2D[];
 }): EdgeGeomResult {
   const {
     sx,
@@ -270,6 +361,7 @@ export function routeObstacleAwareEdge(input: {
     endpoints,
     placedSegments = [],
     manualOffset,
+    hitSamples,
   } = input;
 
   // User manual drag override takes precedence
@@ -343,10 +435,11 @@ export function routeObstacleAwareEdge(input: {
     };
   })();
 
-  if (obstacles.length === 0) return baseGeom;
-  const baseHits = countPolyObstacleHits(baseGeom.samplePts, obstacles);
-  const baseCross = countEdgeCrossings(baseGeom.samplePts, placedSegments);
-  if (baseHits === 0 && baseCross === 0) return baseGeom;
+  if (obstacles.length === 0) return { ...baseGeom, detoured: false };
+  const probe = hitSamples && hitSamples.length > 1 ? hitSamples : baseGeom.samplePts;
+  const baseHits = countPolyObstacleHits(probe, obstacles);
+  const baseCross = countEdgeCrossings(probe, placedSegments);
+  if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: false };
 
   const ax = endpoints ? endpoints.ax : sx;
   const ay = endpoints ? endpoints.ay : sy;
@@ -448,6 +541,6 @@ export function routeObstacleAwareEdge(input: {
       best = cand;
     }
   }
-  if (!best || best.isBase) return baseGeom;
-  return buildRoundedOrthPath(best.pts, 14);
+  if (!best || best.isBase) return { ...baseGeom, detoured: false };
+  return { ...buildRoundedOrthPath(best.pts, 14), detoured: true };
 }

@@ -73,6 +73,7 @@ export function RadialMenu({ x, y, items, onClose }: RadialMenuProps) {
                 item.onSelect();
                 onClose();
               }}
+              data-testid={`studio-radial-${item.id}`}
               className={`radial-petal${item.danger ? ' danger' : ''}`}
               style={{ left: px, top: py }}
             >

@@ -1,6 +1,7 @@
 /**
  * Studio Web Zustand store (hot semantic state vs cold layout state) with:
- * - 400ms debounced autosave + synchronous `flushPendingSaves()` barrier before workspace switches
+ * - Semantic state autosave ~400ms; layout PUT is idle-debounced (~3s) and never runs while a node is being dragged
+ * - Synchronous `flushPendingSaves()` barrier before workspace switches / pagehide
  * - `pagehide` keepalive flush + localStorage crash-recovery snapshot per wsKey
  * - 409 optimistic revision reconciliation
  * - Multi-branch Worldline + 1:1 live canvas overlay compare
@@ -52,6 +53,7 @@ import { studioApi, STUDIO_CLIENT_ID, StudioConflictError } from '../api/client.
 import { defaultHostFocusUid } from '../nest/parentContext.ts';
 import { buildSubtreeDiffText, getSubtreeMachineIds } from '../nest/subtree.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
+import { primaryMachineKey, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
 import {
   createMachineSimulationSession,
   type CompiledSimulationSession,
@@ -231,13 +233,24 @@ export interface StudioStoreState {
   stateEditSeq: number;
   syncedRevision: number;
   dirtyLayoutKeys: Set<string>;
+  /** Main-view card positions for this browser session only — never putLayout / leftover. */
+  macroSessionPositions: Record<string, NodePosition>;
+  /** Machine/flow node positions not yet merged into leftover `stateDoc.layouts`. */
+  layoutSessionPositions: Record<string, Record<string, NodePosition>>;
+  /** Machine/flow (and session) edge bends not yet merged into leftover `stateDoc.edgeBends`. */
+  layoutSessionBends: Record<string, Record<string, EdgeBendOffset>>;
   customSearchProviders: SearchProvider[];
 
   // Actions
   init: (wsKey?: string) => Promise<void>;
   refreshInPlace: (wsKey?: string) => Promise<void>;
   switchWorkspace: (wsKey: string) => Promise<void>;
-  flushPendingSaves: (opts?: { keepalive?: boolean }) => Promise<boolean>;
+  flushPendingSaves: (opts?: {
+    keepalive?: boolean;
+    includeState?: boolean;
+    includeLayouts?: boolean;
+    includeViews?: boolean;
+  }) => Promise<boolean>;
   openSpecTab: (spec: SpecIndexItem) => Promise<void>;
   openMachineTab: (machineKey: string, title?: string) => void;
   openNewTabPage: () => void;
@@ -287,6 +300,8 @@ export interface StudioStoreState {
     pos: NodePosition,
     persist?: boolean,
   ) => void;
+  patchMacroSessionPositions: (patch: Record<string, NodePosition>) => void;
+  patchLayoutSessionPositions: (machineKey: string, patch: Record<string, NodePosition>) => void;
   updateEdgeBend: (machineKey: string, edgeUid: string, bend: EdgeBendOffset) => void;
   resetEdgeBend: (machineKey: string, edgeUid: string) => void;
   resetLayoutForScope: (scopeKey: string) => void;
@@ -432,6 +447,30 @@ export interface StudioStoreState {
 let stateSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let layoutSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+/** True while a canvas node drag is in progress — layout PUT must wait. */
+let canvasPointerBusy = false;
+
+const STATE_SAVE_IDLE_MS = 400;
+const LAYOUT_SAVE_IDLE_MS = 3000;
+
+export function markStudioCanvasPointerBusy(busy: boolean): void {
+  canvasPointerBusy = busy;
+}
+
+function mergedLayoutPositions(
+  leftover: Record<string, NodePosition> | undefined,
+  session: Record<string, NodePosition> | undefined,
+): Record<string, NodePosition> {
+  return { ...leftover, ...session };
+}
+
+function mergedLayoutBends(
+  leftover: Record<string, EdgeBendOffset> | undefined,
+  session: Record<string, EdgeBendOffset> | undefined,
+): Record<string, EdgeBendOffset> | undefined {
+  const next = { ...leftover, ...session };
+  return Object.keys(next).length > 0 ? next : undefined;
+}
 
 function recoveryStorageKey(wsKey: string, stateId: string): string {
   return `llman_sdd_studio_recovery:${wsKey}:${stateId}`;
@@ -657,6 +696,9 @@ function applyBootstrapToState(
     stateEditSeq: 0,
     syncedRevision: boot.stateDoc.revision ?? 0,
     dirtyLayoutKeys: new Set(),
+    macroSessionPositions: {},
+    layoutSessionPositions: {},
+    layoutSessionBends: {},
     saveStatus: 'saved',
   };
 }
@@ -676,18 +718,31 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     }
     if (stateSaveTimer) clearTimeout(stateSaveTimer);
     stateSaveTimer = setTimeout(() => {
-      void get().flushPendingSaves();
-    }, 400);
+      void get().flushPendingSaves({ includeLayouts: false });
+    }, STATE_SAVE_IDLE_MS);
+  };
+
+  const armLayoutSaveTimer = (): void => {
+    if (layoutSaveTimer) clearTimeout(layoutSaveTimer);
+    layoutSaveTimer = setTimeout(() => {
+      layoutSaveTimer = null;
+      if (canvasPointerBusy) {
+        armLayoutSaveTimer();
+        return;
+      }
+      void get().flushPendingSaves({ includeState: false, includeViews: false });
+    }, LAYOUT_SAVE_IDLE_MS);
   };
 
   const scheduleLayoutSave = (machineKey: string): void => {
-    const nextKeys = new Set(get().dirtyLayoutKeys);
-    nextKeys.add(machineKey);
-    set({ dirtyLayoutKeys: nextKeys });
-    if (layoutSaveTimer) clearTimeout(layoutSaveTimer);
-    layoutSaveTimer = setTimeout(() => {
-      void get().flushPendingSaves();
-    }, 400);
+    if (machineKey === '__macro__') return;
+    const cur = get().dirtyLayoutKeys;
+    if (!cur.has(machineKey)) {
+      const nextKeys = new Set(cur);
+      nextKeys.add(machineKey);
+      set({ dirtyLayoutKeys: nextKeys });
+    }
+    armLayoutSaveTimer();
   };
 
   let viewsSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -696,8 +751,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     if (viewsSaveTimer) clearTimeout(viewsSaveTimer);
     viewsSaveTimer = setTimeout(() => {
       viewsSaveTimer = null;
-      void get().flushPendingSaves();
-    }, 400);
+      void get().flushPendingSaves({ includeLayouts: false, includeState: false });
+    }, STATE_SAVE_IDLE_MS);
   };
 
   return {
@@ -795,6 +850,9 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     stateEditSeq: 0,
     syncedRevision: 0,
     dirtyLayoutKeys: new Set(),
+    macroSessionPositions: {},
+    layoutSessionPositions: {},
+    layoutSessionBends: {},
     customSearchProviders: [],
 
     init: async (wsKey?: string) => {
@@ -879,11 +937,14 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     flushPendingSaves: async (opts) => {
-      if (stateSaveTimer) {
+      const includeState = opts?.includeState !== false;
+      const includeLayouts = opts?.includeLayouts !== false;
+      const includeViews = opts?.includeViews !== false;
+      if (includeState && stateSaveTimer) {
         clearTimeout(stateSaveTimer);
         stateSaveTimer = null;
       }
-      if (layoutSaveTimer) {
+      if (includeLayouts && layoutSaveTimer) {
         clearTimeout(layoutSaveTimer);
         layoutSaveTimer = null;
       }
@@ -892,7 +953,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       if (!wsKey || !s.stateDoc) return true;
 
       let allOk = true;
-      if (s.dirtyState) {
+      if (includeState && s.dirtyState) {
         const sentSeq = s.stateEditSeq;
         try {
           const res = await studioApi.putState(s.stateDoc, s.syncedRevision, wsKey, opts);
@@ -918,20 +979,30 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         }
       }
 
-      if (s.dirtyLayoutKeys.size > 0 && s.stateDoc) {
-        const keys = [...s.dirtyLayoutKeys];
+      if (includeLayouts && s.dirtyLayoutKeys.size > 0 && s.stateDoc) {
+        const latest = get();
+        const keys = [...latest.dirtyLayoutKeys];
+        let layoutsOk = true;
         for (const mk of keys) {
-          const positions = s.stateDoc.layouts[mk] ?? {};
-          const edgeBends = s.stateDoc.edgeBends?.[mk];
+          if (mk === '__macro__') continue;
+          const positions = mergedLayoutPositions(
+            latest.stateDoc?.layouts[mk],
+            latest.layoutSessionPositions[mk],
+          );
+          const edgeBends = mergedLayoutBends(
+            latest.stateDoc?.edgeBends?.[mk],
+            latest.layoutSessionBends[mk],
+          );
           try {
             await studioApi.putLayout(mk, positions, edgeBends, wsKey, opts);
           } catch {
+            layoutsOk = false;
             allOk = false;
           }
         }
-        if (allOk) set({ dirtyLayoutKeys: new Set() });
+        if (layoutsOk) set({ dirtyLayoutKeys: new Set() });
       }
-      if (s.dirtyViews) {
+      if (includeViews && s.dirtyViews) {
         try {
           const vRes = await studioApi.putViews(s.viewsDoc, wsKey, opts);
           set({ viewsDoc: vRes.viewsDoc, dirtyViews: false });
@@ -943,7 +1014,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     switchWorkspace: async (wsKey: string) => {
-      // Flush-Before-Switch Barrier: NEVER drop last 400ms edits when changing workspace!
+      // Flush-Before-Switch Barrier: NEVER drop pending semantic/layout/views edits.
       const flushed = await get().flushPendingSaves();
       if (!flushed) {
         get().showToast('当前工作区尚有未保存改动，请先解决冲突后再切换');
@@ -974,9 +1045,20 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     openSpecTab: async (spec) => {
-      if (spec.kind === 'machine' && spec.machineKeys[0]) {
-        get().openMachineTab(spec.machineKeys[0], spec.title);
-        return;
+      if (specOpensOnGraphCanvas(spec)) {
+        const doc = get().stateDoc;
+        const machineKey = primaryMachineKey(
+          spec,
+          (key) => {
+            const draft = doc?.machines[key];
+            return draft?.current?.graphKind ?? draft?.baseline?.graphKind;
+          },
+          (key) => (doc?.machines[key]?.current?.states.length ?? 0) > 0,
+        );
+        if (machineKey) {
+          get().openMachineTab(machineKey, spec.title);
+          return;
+        }
       }
       const tabId = `doc:${spec.id}`;
       const s = get();
@@ -1411,46 +1493,94 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     updateNodePosition: (machineKey, nodeUid, pos, persist = true) => {
-      const doc = get().stateDoc;
-      if (!doc) return;
-      const curMap = doc.layouts[machineKey] ?? {};
-      const nextDoc: StudioStateDoc = {
-        ...doc,
-        layouts: { ...doc.layouts, [machineKey]: { ...curMap, [nodeUid]: pos } },
-      };
-      set({ stateDoc: nextDoc });
+      if (machineKey === '__macro__') {
+        set((s) => ({
+          macroSessionPositions: { ...s.macroSessionPositions, [nodeUid]: pos },
+        }));
+        return;
+      }
+      set((s) => ({
+        layoutSessionPositions: {
+          ...s.layoutSessionPositions,
+          [machineKey]: { ...s.layoutSessionPositions[machineKey], [nodeUid]: pos },
+        },
+      }));
       if (persist) scheduleLayoutSave(machineKey);
     },
 
+    patchMacroSessionPositions: (patch) => {
+      if (Object.keys(patch).length === 0) return;
+      set((s) => ({
+        macroSessionPositions: { ...s.macroSessionPositions, ...patch },
+      }));
+    },
+
+    patchLayoutSessionPositions: (machineKey, patch) => {
+      if (machineKey === '__macro__') {
+        get().patchMacroSessionPositions(patch);
+        return;
+      }
+      if (Object.keys(patch).length === 0) return;
+      set((s) => ({
+        layoutSessionPositions: {
+          ...s.layoutSessionPositions,
+          [machineKey]: { ...s.layoutSessionPositions[machineKey], ...patch },
+        },
+      }));
+      scheduleLayoutSave(machineKey);
+    },
+
     updateEdgeBend: (machineKey, edgeUid, bend) => {
-      const doc = get().stateDoc;
-      if (!doc) return;
-      const curMap = doc.edgeBends?.[machineKey] ?? {};
-      const nextDoc: StudioStateDoc = {
-        ...doc,
-        edgeBends: { ...doc.edgeBends, [machineKey]: { ...curMap, [edgeUid]: bend } },
-      };
-      set({ stateDoc: nextDoc });
+      set((s) => ({
+        layoutSessionBends: {
+          ...s.layoutSessionBends,
+          [machineKey]: { ...s.layoutSessionBends[machineKey], [edgeUid]: bend },
+        },
+      }));
       scheduleLayoutSave(machineKey);
     },
 
     resetEdgeBend: (machineKey, edgeUid) => {
-      const doc = get().stateDoc;
-      if (!doc?.edgeBends?.[machineKey]) return;
-      const curMap = { ...doc.edgeBends[machineKey] };
+      const leftover = get().stateDoc?.edgeBends?.[machineKey];
+      const session = get().layoutSessionBends[machineKey];
+      if (!leftover?.[edgeUid] && !session?.[edgeUid]) return;
+      const curMap = { ...leftover, ...session };
       delete curMap[edgeUid];
-      set({ stateDoc: { ...doc, edgeBends: { ...doc.edgeBends, [machineKey]: curMap } } });
+      const doc = get().stateDoc;
+      set((s) => ({
+        ...(doc
+          ? {
+              stateDoc: {
+                ...doc,
+                edgeBends: { ...doc.edgeBends, [machineKey]: curMap },
+              },
+            }
+          : {}),
+        layoutSessionBends: {
+          ...s.layoutSessionBends,
+          [machineKey]: curMap,
+        },
+      }));
       scheduleLayoutSave(machineKey);
     },
 
     resetLayoutForScope: (scopeKey) => {
+      if (scopeKey === '__macro__') {
+        set({ macroSessionPositions: {} });
+        get().showToast('已按默认拓扑自动整理画布布局');
+        return;
+      }
       const doc = get().stateDoc;
       if (!doc) return;
       const nextLayouts = { ...doc.layouts };
       nextLayouts[scopeKey] = {};
       const nextBends = { ...doc.edgeBends };
       nextBends[scopeKey] = {};
-      set({ stateDoc: { ...doc, layouts: nextLayouts, edgeBends: nextBends } });
+      set((s) => ({
+        stateDoc: { ...doc, layouts: nextLayouts, edgeBends: nextBends },
+        layoutSessionPositions: { ...s.layoutSessionPositions, [scopeKey]: {} },
+        layoutSessionBends: { ...s.layoutSessionBends, [scopeKey]: {} },
+      }));
       scheduleLayoutSave(scopeKey);
       get().showToast('已按默认拓扑自动整理画布布局');
     },
@@ -1717,7 +1847,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     setDocFoldLevel: (docFoldLevel) => set({ docFoldLevel }),
-    setZoomPercent: (zoomPercent) => set({ zoomPercent }),
+    setZoomPercent: (zoomPercent) => {
+      if (get().zoomPercent === zoomPercent) return;
+      set({ zoomPercent });
+    },
     triggerZoom: (action) =>
       set((s) => ({ zoomTrigger: { action, seq: (s.zoomTrigger?.seq ?? 0) + 1 } })),
     setLinterOpen: (linterOpen) => set({ linterOpen }),

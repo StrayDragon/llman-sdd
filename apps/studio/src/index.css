@@ -269,6 +269,19 @@ body,
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.react-flow__viewport .react-flow__edges {
+  z-index: 1 !important;
+}
+.react-flow__viewport .react-flow__nodes {
+  z-index: 4 !important;
+}
+.react-flow__edgelabel-renderer {
+  z-index: 8 !important;
+  pointer-events: none;
+}
+.studio-edge-label {
+  touch-action: none;
+}
 .react-flow__edge:hover .studio-edge-vis {
   stroke-width: 2.6;
   filter: drop-shadow(0 0 4px rgba(47, 84, 235, 0.28));
@@ -335,6 +348,48 @@ body,
 .group-frame.tone-violet {
   border-color: var(--group-violet-bd);
   background: rgba(109, 40, 217, 0.042);
+}
+
+/* Group frames must not eat pane pan / Shift+marquee; title keeps pointer-events-auto. */
+.react-flow__node-domainGroup {
+  pointer-events: none;
+  overflow: visible !important;
+}
+
+.studio-marquee-box {
+  position: fixed;
+  z-index: 32;
+  pointer-events: none;
+  border: 1.5px solid var(--accent);
+  background: rgba(47, 84, 235, 0.08);
+  border-radius: 4px;
+}
+
+.studio-world-dragging,
+.studio-world-dragging * {
+  user-select: none !important;
+  cursor: grabbing !important;
+}
+.studio-world-dragging .studio-card {
+  transition: none !important;
+}
+.studio-world-dragging .react-flow__edge {
+  pointer-events: none;
+}
+.react-flow__node-specCard.dragging,
+.react-flow__node-stateNode.dragging {
+  z-index: 1000 !important;
+}
+.react-flow__node.dragging .studio-card {
+  transition: none !important;
+}
+.studio-marquee-box.is-hidden {
+  display: none;
+}
+
+.studio-macro-select-mode,
+.studio-macro-select-mode .react-flow__pane {
+  cursor: crosshair;
 }
 
 /* Outer nest group wrapping parent portals + inner machine boundary */
@@ -565,6 +620,7 @@ body.wl-open .react-flow__minimap:hover {
 .react-flow__node-parentContext {
   pointer-events: none !important;
   cursor: default !important;
+  overflow: visible !important;
 }
 .react-flow__node-portalPill {
   cursor: pointer !important;

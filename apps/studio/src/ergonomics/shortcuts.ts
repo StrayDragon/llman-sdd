@@ -104,6 +104,13 @@ export const STUDIO_SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     scope: 'macro',
   },
   {
+    id: 'alt-hover-focus',
+    keys: ['Alt'],
+    label: '按住查看邻接高亮',
+    detail: '按住 Alt 并悬停卡片，淡化非一跳邻居与连线',
+    scope: 'global',
+  },
+  {
     id: 'macro-group',
     keys: ['G'],
     label: '多选打包领域分组',

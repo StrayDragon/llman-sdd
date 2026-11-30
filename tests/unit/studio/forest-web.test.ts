@@ -235,4 +235,53 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
     expect(tags.map((t) => `${t.tag}:${t.count}`)).toEqual(['#commerce:2', '#custom:1', '#ops:1']);
     expect(filterWorkspaceSpecs(specs, 'no-such-capability', null)).toEqual([]);
   });
+
+  test('layout keeps freely dragged member positions instead of snapping to the group band', () => {
+    const specs: SpecIndexItem[] = [
+      {
+        id: 'order',
+        title: 'order',
+        file: 'llmanspec/specs/order.feature',
+        kind: 'machine',
+        hardness: 'tested',
+        ruleCount: 1,
+        scenarioCount: 1,
+        decisionTableCount: 0,
+        machineKeys: [],
+        summary: '订单',
+        reqPreview: ['@req:r10'],
+        tags: ['#commerce'],
+        stale: false,
+      },
+      {
+        id: 'billing',
+        title: 'billing',
+        file: 'llmanspec/specs/billing.feature',
+        kind: 'machine',
+        hardness: 'tested',
+        ruleCount: 1,
+        scenarioCount: 1,
+        decisionTableCount: 0,
+        machineKeys: [],
+        summary: '账单',
+        reqPreview: ['@req:r11'],
+        tags: ['#commerce'],
+        stale: false,
+      },
+    ];
+    const { groups, ungroupedIds } = buildExclusiveDomainGroupsWithManual(
+      specs,
+      [{ id: 'mg-c', title: '交易域', tone: 'blue', capabilities: ['order', 'billing'] }],
+      new Set(),
+    );
+    const layout = layoutMainViewWithGroups(
+      specs,
+      groups,
+      ungroupedIds,
+      new Set(),
+      { order: { x: 920, y: 760 } },
+      'map',
+    );
+    expect(layout.specPositions['order']).toEqual({ x: 920, y: 760 });
+  });
 });

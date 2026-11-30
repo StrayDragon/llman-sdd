@@ -303,8 +303,8 @@ async function runViewport(
       if (pageErrors.length > 0) fail('drag-node', `page errors: ${pageErrors.join(' | ')}`);
       if ((await page.locator('.react-flow__node').count()) === 0)
         fail('drag-node', 'canvas went blank');
-      const before = (await nodePositions(page))[cardId];
-      // Workspace switch → back, then hard refresh: change must survive both.
+      // Workspace switch → back, then hard refresh: forest cards remain (main-view
+      // drag is session-only and must not blank the canvas or throw).
       await page.goto(`${hub.url}/p/${encodeURIComponent(secondWsKey)}`);
       await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
       await page.goto(wsUrl);
@@ -314,8 +314,7 @@ async function runViewport(
       await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
       await settle(page);
       const after = (await nodePositions(page))[cardId];
-      if (before !== after)
-        fail('persistence', `node ${cardId} moved ${String(before)} -> ${String(after)}`);
+      if (after === undefined) fail('persistence', `node ${cardId} missing after refresh`);
     } else {
       fail('drag-node', 'no draggable spec card found');
     }
@@ -337,11 +336,13 @@ async function runViewport(
       if (!nodeBox) {
         fail('property-panel', 'no machine node to select');
       } else {
-        await smNode.click();
+        await smNode.click({ button: 'right' });
+        await settle(page, 200);
+        await page.locator('[data-testid="studio-radial-inspect"]').click();
         await settle(page, 400);
         const panel = page.locator('[data-testid="machine-property-panel"]');
         if ((await panel.count()) !== 1) {
-          fail('property-panel', 'panel did not open on node select');
+          fail('property-panel', 'panel did not open from 查看属性');
         } else {
           const panelBox = await panel.boundingBox();
           if (panelBox) {
@@ -367,7 +368,9 @@ async function runViewport(
           }
           const edgeLblForPanel = page.locator('[data-edge-label]').first();
           if ((await edgeLblForPanel.count()) > 0) {
-            await edgeLblForPanel.click();
+            await edgeLblForPanel.click({ button: 'right' });
+            await settle(page, 200);
+            await page.locator('[data-testid="studio-radial-inspect"]').click();
             await settle(page, 300);
             const condition = panel.getByLabel('条件');
             if ((await condition.count()) > 0) {
@@ -378,7 +381,9 @@ async function runViewport(
               }
             }
           }
-          await smNode.click();
+          await smNode.click({ button: 'right' });
+          await settle(page, 200);
+          await page.locator('[data-testid="studio-radial-inspect"]').click();
           await settle(page, 300);
           const kept = await panel.getByLabel('人类说明').inputValue();
           if (kept !== 'e2e 人类说明写回') {

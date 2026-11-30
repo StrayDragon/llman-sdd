@@ -31,6 +31,8 @@ describe('studio onboarding, shortcuts, layout tidy & contrast (r157)', () => {
     expect(ids.has('macro-group')).toBe(true);
     expect(ids.has('macro-tab')).toBe(true);
     expect(ids.has('in-panel-find')).toBe(true);
+    expect(ids.has('alt-hover-focus')).toBe(true);
+    expect(ids.has('shift-box-select')).toBe(true);
 
     const macroList = filterShortcutsByView('macro');
     expect(macroList.some((s) => s.id === 'macro-group')).toBe(true);

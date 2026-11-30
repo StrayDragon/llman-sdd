@@ -382,6 +382,7 @@ export {
 export {
   createMachineDraft,
   extractStudioMachines,
+  fillMissingExtractedMachines,
   markMachineRemoved,
   type CreateMachineDraftInput,
   type ExtractedStudioMachine,

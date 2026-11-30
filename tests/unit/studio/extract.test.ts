@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   createMachineDraft,
+  createStudioStateDoc,
   extractStudioMachines,
+  fillMissingExtractedMachines,
   markMachineRemoved,
   parseCapability,
   type SpecEntry,
@@ -128,5 +130,26 @@ describe('studio/extract (r128)', () => {
     expect(removed.mode).toBe('remove');
     expect(removed.current).toBeNull();
     expect(removed.baseline).not.toBeNull();
+  });
+
+  test('leftover draft is filled with extracted machines it does not yet contain', () => {
+    const entries = [
+      entryOf('llmanspec/specs/order.feature', ZH_ORDER_SPEC, 'order'),
+      entryOf('llmanspec/specs/job.feature', ZH_JOB_SPEC, 'job'),
+    ];
+    const extracted = extractStudioMachines(entries);
+    const leftoverOnly = extracted.filter((m) => m.machine.capability === 'order');
+    const leftover = createStudioStateDoc({
+      id: 'workspace-draft',
+      title: 'leftover',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      drafts: leftoverOnly.map((m) => m.draft),
+    });
+    const filled = fillMissingExtractedMachines(leftover, extracted);
+    expect(Object.keys(leftover.machines)).toEqual(['order/r1/订单生命周期']);
+    expect(Object.keys(filled.machines).sort()).toEqual([
+      'job/r2/job lifecycle',
+      'order/r1/订单生命周期',
+    ]);
   });
 });

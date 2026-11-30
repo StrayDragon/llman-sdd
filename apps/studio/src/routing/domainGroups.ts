@@ -165,20 +165,10 @@ export function layoutMainViewWithGroups(
 
     const cols = Math.min(maxCols, Math.max(1, group.memberIds.length));
     const rows = Math.ceil(group.memberIds.length / cols);
-    const naturalBandH = padTop + rows * (cardH + rowGap) + padBottom;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-
-    // Validate saved positions against this group's exclusive vertical band so stale flat-grid coords
-    // never stretch a group frame into a tall empty void (Axiom 5).
-    const bandTop = cursorY - 40;
-    const bandBottom = cursorY + naturalBandH + 140;
-    const allSavedInsideBand = group.memberIds.every((id) => {
-      const sp = savedPositions[id];
-      return !sp || (sp.y >= bandTop && sp.y + cardH <= bandBottom);
-    });
 
     group.memberIds.forEach((id, idx) => {
       const col = idx % cols;
@@ -187,7 +177,7 @@ export function layoutMainViewWithGroups(
         x: 48 + padX + col * (cardW + colGap),
         y: cursorY + padTop + row * (cardH + rowGap),
       };
-      const pos = allSavedInsideBand ? (savedPositions[id] ?? defaultPos) : defaultPos;
+      const pos = savedPositions[id] ?? defaultPos;
       specPositions[id] = pos;
       minX = Math.min(minX, pos.x);
       minY = Math.min(minY, pos.y);
