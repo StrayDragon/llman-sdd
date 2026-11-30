@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "skills": {
+    "model-based-testing": {
+      "source": "statelyai/skills",
+      "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",
+      "sourceType": "github",
+      "skillPath": "skills/model-based-testing/SKILL.md",
+      "computedHash": "5eee66374ac09f484e9712fafc14a5a6341c122398d944049750d389ec43526d"
+    },
+    "stately": {
+      "source": "statelyai/skills",
+      "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",
+      "sourceType": "github",
+      "skillPath": "skills/stately/SKILL.md",
+      "computedHash": "e555e06f9abcbe6904999e635417eaae0ace468fc87559baa4884b2c28b62662"
+    },
+    "xstate-v5": {
+      "source": "statelyai/skills",
+      "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",
+      "sourceType": "github",
+      "skillPath": "skills/xstate-v5/SKILL.md",
+      "computedHash": "259461b41410da31990a5d530ffc396dd6361b82859b100c5fd28cc864fa2323"
+    },
+    "xstate-v6": {
+      "source": "statelyai/skills",
+      "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",
+      "sourceType": "github",
+      "skillPath": "skills/xstate-v6/SKILL.md",
+      "computedHash": "d71fc6608ca238106058195c56a324ebb001127b46d414edaf385b8df5a363c8"
+    }
+  }
+}

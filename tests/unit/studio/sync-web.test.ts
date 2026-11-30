@@ -12,8 +12,16 @@ import {
   syncItemAllowsKeepBoth,
   syncItemIsExclusivePick,
 } from '../../../apps/studio/src/sync/overlay.ts';
+import { staleHashPolicy } from '../../../apps/studio/src/sync/stalePolicy.ts';
 
 describe('studio sync web copy & HUD (r165, r166)', () => {
+  test('stale hash policy is the four-cell table', () => {
+    expect(staleHashPolicy(false, false)).toBe('silent-hash');
+    expect(staleHashPolicy(false, true)).toBe('take-file');
+    expect(staleHashPolicy(true, false)).toBe('silent-hash');
+    expect(staleHashPolicy(true, true)).toBe('conflict-dock');
+  });
+
   test('production copy table contains none of the forbidden jargon', () => {
     for (const value of Object.values(SYNC_COPY)) {
       expect(copyContainsForbidden(value)).toBeNull();

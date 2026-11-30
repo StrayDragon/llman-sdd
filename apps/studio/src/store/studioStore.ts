@@ -59,6 +59,7 @@ import {
 } from '../simulate/xstateCompiler.ts';
 import { foldActivityItems, type ActivityItem } from '../sync/activity.ts';
 import { SYNC_COPY } from '../sync/copy.ts';
+import { staleHashPolicy } from '../sync/stalePolicy.ts';
 
 export type StudioSkin = 'linear' | 'washi';
 export type CardTier = 'glyph' | 'map' | 'detail';
@@ -221,6 +222,8 @@ export interface StudioStoreState {
 
   // Dirty tracking & server-synced optimistic revision lock
   dirtyState: boolean;
+  /** Canvas writes since this page load. Not persisted. r185. */
+  pageCanvasEdited: boolean;
   stateEditSeq: number;
   syncedRevision: number;
   dirtyLayoutKeys: Set<string>;
@@ -646,6 +649,7 @@ function applyBootstrapToState(
     canvasFocus: null,
     peekSubNodeIds: new Set(),
     dirtyState: false,
+    pageCanvasEdited: false,
     stateEditSeq: 0,
     syncedRevision: boot.stateDoc.revision ?? 0,
     dirtyLayoutKeys: new Set(),
@@ -654,6 +658,7 @@ function applyBootstrapToState(
 }
 
 export const useStudioStore = create<StudioStoreState>((set, get) => {
+  let resolvingStale = false;
   const scheduleStateSave = (): void => {
     set((prev) => ({
       dirtyState: true,
@@ -781,6 +786,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     textfoldEndpoint: '',
 
     dirtyState: false,
+    pageCanvasEdited: false,
     stateEditSeq: 0,
     syncedRevision: 0,
     dirtyLayoutKeys: new Set(),
@@ -850,7 +856,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
                 syncedRevision: boot.stateDoc.revision ?? 0,
               }),
         });
-        if (boot.staleFiles.length > 0) {
+        if (boot.staleFiles.length > 0 && get().syncItems.length === 0 && !resolvingStale) {
           void get().enterFileSync();
         }
       } catch {
@@ -1385,7 +1391,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         actor,
         branchRef: s.activeWorkspace?.branch,
       });
-      set({ stateDoc: nextDoc });
+      set({ stateDoc: nextDoc, pageCanvasEdited: true });
       scheduleStateSave();
     },
 
@@ -1970,19 +1976,41 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         set({ syncItems: [], syncPicks: {}, syncPanelOpen: false });
         return;
       }
-      let next = s.stateDoc;
-      const now = new Date().toISOString();
-      for (const [mk, draft] of Object.entries(next.machines)) {
-        if (s.staleFiles.includes(draft.sourceFile)) {
-          next = snapshotBeforeSync(next, mk, now);
-        }
-      }
-      if (next !== s.stateDoc) {
-        set({ stateDoc: next, dirtyState: true });
-        await get().flushPendingSaves();
-      }
+      if (resolvingStale || s.syncItems.length > 0) return;
+      resolvingStale = true;
       try {
-        const preview = await studioApi.syncPreview(next.id, s.activeWorkspace.wsKey);
+        const preview = await studioApi.syncPreview(s.stateDoc.id, s.activeWorkspace.wsKey);
+        const policy = staleHashPolicy(s.pageCanvasEdited, preview.items.length > 0);
+        if (policy === 'silent-hash' || policy === 'take-file') {
+          const picks: Record<string, SyncPick> = {};
+          if (policy === 'take-file') {
+            for (const item of preview.items) picks[item.id] = 'theirs';
+          }
+          const res = await studioApi.syncApply(s.stateDoc.id, picks, s.activeWorkspace.wsKey);
+          set({
+            stateDoc: res.doc,
+            syncedRevision: res.doc.revision ?? s.syncedRevision,
+            dirtyState: false,
+            syncItems: [],
+            syncPicks: {},
+            syncPanelOpen: false,
+            syncFocusItemId: null,
+            staleFiles: [],
+            ...(policy === 'take-file' ? { toastMsg: SYNC_COPY.usedFile } : {}),
+          });
+          return;
+        }
+        let next = s.stateDoc;
+        const now = new Date().toISOString();
+        for (const [mk, draft] of Object.entries(next.machines)) {
+          if (s.staleFiles.includes(draft.sourceFile)) {
+            next = snapshotBeforeSync(next, mk, now);
+          }
+        }
+        if (next !== s.stateDoc) {
+          set({ stateDoc: next, dirtyState: true });
+          await get().flushPendingSaves();
+        }
         const picks: Record<string, SyncPick> = {};
         for (const item of preview.items) {
           if (item.defaultPick) picks[item.id] = item.defaultPick;
@@ -1995,6 +2023,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         });
       } catch {
         set({ toastMsg: SYNC_COPY.banner });
+      } finally {
+        resolvingStale = false;
       }
     },
 

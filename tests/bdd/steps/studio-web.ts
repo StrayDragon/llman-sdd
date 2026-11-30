@@ -24,6 +24,12 @@ import {
   recordWorldlineCommit,
   snapshotBeforeSync,
   SYNC_SNAPSHOT_LABEL,
+  applySyncPicks,
+  buildSyncItems,
+  cloneMachineDraft,
+  formatStudioDateTime,
+  machineDomainEquals,
+  partitionTimelineEntries,
   reopenStudioComment,
   resolveStudioComment,
   specDetailResponseSchema,
@@ -102,6 +108,7 @@ import {
   pickTopHudSlot,
   SYNC_COPY,
 } from '../../../apps/studio/src/sync/copy.ts';
+import { staleHashPolicy } from '../../../apps/studio/src/sync/stalePolicy.ts';
 import {
   ALL_STUDIO_INVARIANTS,
   buildCleanSnapshot,
@@ -1361,4 +1368,160 @@ bdd.thenStep('面板贴在节点右侧且完全落在视口内', (ctx) => {
   expect(pos.left + input.panel.width).toBeLessThanOrEqual(input.viewport.width);
   expect(pos.top).toBeGreaterThanOrEqual(0);
   expect(pos.top + input.panel.height).toBeLessThanOrEqual(input.viewport.height);
+});
+
+bdd.given('一份上次留下的画布草稿与已前进磁盘哈希且本页尚未改图并有语义差', (ctx) => {
+  const created = buildDemoStudioWebDrafts()[0]!;
+  const baseline = cloneMachineIR(created.current!);
+  const ours = cloneMachineIR(baseline);
+  ours.states.push({ uid: 's-extra', name: '试标' });
+  const draft = {
+    ...cloneMachineDraft(created),
+    mode: 'modify' as const,
+    baseline,
+    current: ours,
+  };
+  const theirs = cloneMachineIR(baseline);
+  const items = buildSyncItems(draft, theirs);
+  ctx.fixtures['r185'] = {
+    kind: 'diff',
+    draft,
+    theirs,
+    items,
+    pageCanvasEdited: false,
+    doc: createStudioStateDoc({
+      id: 'stale-diff',
+      title: 'stale',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      drafts: [draft],
+    }),
+  };
+});
+
+bdd.given('一份画布与磁盘域 IR 一致但 baseHashes 已过期且本页尚未改图', (ctx) => {
+  const created = buildDemoStudioWebDrafts()[0]!;
+  const items = buildSyncItems(created, created.current);
+  ctx.fixtures['r185'] = {
+    kind: 'silent',
+    draft: created,
+    theirs: created.current,
+    items,
+    pageCanvasEdited: false,
+    hashesRefreshed: false,
+  };
+});
+
+bdd.when('载入 Studio 并处理过期哈希', (ctx) => {
+  const fx = ctx.fixtures['r185'] as {
+    kind: 'diff' | 'silent';
+    draft: Parameters<typeof applySyncPicks>[0];
+    theirs: Parameters<typeof machineDomainEquals>[0];
+    items: ReturnType<typeof buildSyncItems>;
+    pageCanvasEdited: boolean;
+    doc?: StudioStateDoc;
+  };
+  const policy = staleHashPolicy(fx.pageCanvasEdited, fx.items.length > 0);
+  if (policy === 'take-file' && fx.doc) {
+    const key = fx.draft.current?.machineKey ?? Object.keys(fx.doc.machines)[0]!;
+    const snapped = snapshotBeforeSync(fx.doc, key, '2026-11-30T04:00:00.000Z');
+    const picks = Object.fromEntries(fx.items.map((i) => [i.id, 'theirs' as const]));
+    const result = applySyncPicks(fx.draft, fx.items, picks, '2026-11-30T04:00:00.000Z');
+    ctx.fixtures['r185Res'] = {
+      policy,
+      dockOpen: false,
+      snapped,
+      key,
+      current: result.draft.current,
+      theirs: fx.theirs,
+      hashesRefreshed: machineDomainEquals(result.draft.current, fx.theirs),
+    };
+    return;
+  }
+  ctx.fixtures['r185Res'] = {
+    policy,
+    dockOpen: policy === 'conflict-dock',
+    hashesRefreshed: policy === 'silent-hash',
+  };
+});
+
+bdd.thenStep('世界线含刚才在画布上的版本且 current 与磁盘语义等价', (ctx) => {
+  const res = ctx.fixtures['r185Res'] as {
+    snapped?: StudioStateDoc;
+    key?: string;
+    current?: Parameters<typeof machineDomainEquals>[0];
+    theirs?: Parameters<typeof machineDomainEquals>[0];
+  };
+  const labels = res.key
+    ? (res.snapped?.timelines[res.key]?.entries.map((e) => e.label) ?? [])
+    : [];
+  expect(labels).toContain(SYNC_SNAPSHOT_LABEL);
+  expect(machineDomainEquals(res.current ?? null, res.theirs ?? null)).toBe(true);
+});
+
+bdd.thenStep('不展开逐条勾选冲突条', (ctx) => {
+  const res = ctx.fixtures['r185Res'] as { dockOpen: boolean; policy: string };
+  expect(res.dockOpen).toBe(false);
+  expect(res.policy).not.toBe('conflict-dock');
+});
+
+bdd.thenStep('不展开冲突条且该文件 baseHashes 已刷新', (ctx) => {
+  const res = ctx.fixtures['r185Res'] as { dockOpen: boolean; hashesRefreshed: boolean };
+  expect(res.dockOpen).toBe(false);
+  expect(res.hashesRefreshed).toBe(true);
+});
+
+bdd.given('一组含今日、八日前世界线格子的时间戳及浏览器用时区', (ctx) => {
+  ctx.fixtures['r186'] = {
+    timeZone: 'Asia/Shanghai',
+    nowIso: '2026-11-30T04:00:00.000Z',
+    entries: [
+      {
+        seq: 0,
+        id: 'today',
+        label: 'today',
+        createdAt: '2026-11-30T04:00:00.000Z',
+        isBase: false,
+        mode: 'modify' as const,
+        snapshot: null,
+      },
+      {
+        seq: 1,
+        id: 'older',
+        label: 'older',
+        createdAt: '2026-11-22T04:00:00.000Z',
+        isBase: false,
+        mode: 'modify' as const,
+        snapshot: null,
+      },
+    ],
+  };
+});
+
+bdd.when('格式化展示并按七日窗口分组', (ctx) => {
+  const { entries, nowIso, timeZone } = ctx.fixtures['r186'] as {
+    entries: Parameters<typeof partitionTimelineEntries>[0];
+    nowIso: string;
+    timeZone: string;
+  };
+  ctx.fixtures['r186Res'] = {
+    texts: entries.map((e) => formatStudioDateTime(e.createdAt, timeZone)),
+    groups: partitionTimelineEntries(entries, nowIso, timeZone, 7),
+  };
+});
+
+bdd.thenStep('每条展示含日期与时区或偏移且不是只截 ISO 时分秒', (ctx) => {
+  const { texts } = ctx.fixtures['r186Res'] as { texts: string[] };
+  for (const text of texts) {
+    expect(text).toMatch(/2026/);
+    expect(/GMT|UTC|[+-]\d{1,2}/u.test(text)).toBe(true);
+    expect(text).not.toMatch(/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/u);
+  }
+});
+
+bdd.thenStep('八日前进入更早分组、近七日展开', (ctx) => {
+  const { groups } = ctx.fixtures['r186Res'] as {
+    groups: ReturnType<typeof partitionTimelineEntries>;
+  };
+  expect(groups.recent.map((e) => e.id)).toEqual(['today']);
+  expect(groups.older.map((e) => e.id)).toEqual(['older']);
 });

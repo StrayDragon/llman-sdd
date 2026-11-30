@@ -71,7 +71,7 @@
   @req:r167
   规则: Hub 同步预览与落草稿、studio diff 过期条目
     `POST /api/states/:id/sync-preview` MUST 读磁盘重解析 theirs 并返回 `SyncItem[]` 与是否 stale，MUST NOT 写盘。
-    `POST /api/states/:id/sync-apply` MUST 按 picks 调用 `applySyncPicks`，写入草稿与世界线（若尚未拍过本次冲突格），更新对应文件 `baseHashes` 为当前磁盘哈希，MUST NOT 写 `llmanspec/specs/`。
+    `POST /api/states/:id/sync-apply` MUST 按 picks 调用 `applySyncPicks`，写入草稿与世界线（若尚未拍过本次冲突格），MUST NOT 写 `llmanspec/specs/`。全选文件侧后 `current` 的状态与转移与磁盘重解析语义等价时，MUST 将该文件 `baseHashes` 更新为当前磁盘哈希；结果缺少磁盘仍持有的边或仍残留仅画布的类型/摘要时 MUST NOT 刷新该文件哈希。
     `llman-sdd studio diff` 在目标文件相对 `baseHashes` 过期时，人读模式 MUST 增加「文件和画布对不上」及条目短句；`--json` / `--compact-json` MUST 额外输出 `syncItems`。`studio apply` 护栏不变，同步只改草稿。
 
     场景: sync-preview 给出条目、sync-apply 只改草稿且 studio diff 报告文件和画布对不上
@@ -79,6 +79,11 @@
       当 依次请求 sync-preview、sync-apply 与 studio diff --json
       那么 preview 返回 stale 条目、apply 后 specs 目录零修改且 baseHashes 更新
       而且 studio diff 人读含「文件和画布对不上」、JSON 含 syncItems
+
+    场景: 画布改守卫后全选文件 apply 则草稿含原守卫并刷新哈希
+      假如 一个含状态机草稿只改了守卫且磁盘规格哈希已前进的临时仓库
+      当 请求 sync-apply 且全部勾选文件
+      那么 apply 后草稿含磁盘原守卫、specs 零修改且该文件 baseHashes 已更新
 
   @req:r170
   规则: 无草稿降级、--specs 与错误下一步

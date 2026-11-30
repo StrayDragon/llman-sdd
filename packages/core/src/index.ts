@@ -576,6 +576,7 @@ export {
   buildSyncItems,
   closeSyncSnapshot,
   hasOpenSyncSnapshot,
+  machineDomainEquals,
   picksMatchDiff,
   snapshotBeforeSync,
   type ApplyDocSyncPicksResult,
@@ -585,6 +586,11 @@ export {
   type SyncPick,
   type SyncTransitionPayload,
 } from './studio/sync.ts';
+export {
+  formatStudioDateTime,
+  partitionTimelineEntries,
+  pruneTimelineEntries,
+} from './studio/time.ts';
 export {
   THEOREMS_DIR_REL,
   THEOREMS_LOCK_FILE,

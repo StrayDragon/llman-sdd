@@ -3,7 +3,9 @@
  * Supports non-destructive parentId/actor branch tree, Git Worktree peer switching,
  * and 1:1 live interactive canvas overlay diff. Production-pure monochrome SVG UI.
  */
+import { formatStudioDateTime, partitionTimelineEntries } from '@llman-sdd/core/studio';
 import { Check, Clock, GitBranch, Sparkles, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { buildTruthWinsPrompt, getPendingDriftProposals } from '../drift/reconcileOverlay.ts';
 import { useStudioStore } from '../store/studioStore.ts';
@@ -30,12 +32,20 @@ export function WorldlineDrawer() {
     getDiagnosticsForMachine,
   } = useStudioStore();
 
+  const [olderOpen, setOlderOpen] = useState(false);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const nowIso = useMemo(() => new Date().toISOString(), []);
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const machineKey = getActiveMachineKey() ?? (stateDoc ? Object.keys(stateDoc.machines)[0] : null);
+  const timeline = machineKey && stateDoc ? stateDoc.timelines[machineKey] : undefined;
+  const entries = timeline?.entries ?? [];
+  const { recent, older } = useMemo(
+    () => partitionTimelineEntries(entries, nowIso, timeZone, 7),
+    [entries, nowIso, timeZone],
+  );
+
   if (!worldlineOpen || !stateDoc || !activeWorkspace || activeTab?.kind === 'new-tab') return null;
 
-  const machineKey = getActiveMachineKey() ?? Object.keys(stateDoc.machines)[0] ?? null;
-  const timeline = machineKey ? stateDoc.timelines[machineKey] : undefined;
-  const entries = timeline?.entries ?? [];
   const headIdx = timeline?.headIdx ?? 0;
   const pendingDrift = getPendingDriftProposals(stateDoc.revisions, machineKey);
 
@@ -197,10 +207,8 @@ export function WorldlineDrawer() {
             打开任意状态机后即可查看和对比分支历史。
           </div>
         ) : (
-          entries
-            .slice()
-            .reverse()
-            .map((entry) => {
+          <>
+            {recent.toReversed().map((entry) => {
               const idx = entries.indexOf(entry);
               const isHead = idx === headIdx;
               const isCmpA = worldlineComparing && worldlineCompareAId === entry.id;
@@ -254,7 +262,7 @@ export function WorldlineDrawer() {
                   <div className="font-medium text-[12px]">{entry.label}</div>
                   <div className="flex items-center justify-between mt-1.5">
                     <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                      {entry.createdAt.slice(11, 19)}
+                      {formatStudioDateTime(entry.createdAt, timeZone)}
                     </span>
                     {!isHead && machineKey && (
                       <div className="inline-flex items-center gap-1">
@@ -285,7 +293,61 @@ export function WorldlineDrawer() {
                   </div>
                 </div>
               );
-            })
+            })}
+            {older.length > 0 && (
+              <div className="mt-1">
+                <button
+                  type="button"
+                  onClick={() => setOlderOpen((open) => !open)}
+                  className="w-full text-left text-[10px] px-1 py-1 cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {olderOpen ? '收起更早' : `更早（${String(older.length)}）`}
+                </button>
+                {olderOpen
+                  ? older.toReversed().map((entry) => {
+                      const idx = entries.indexOf(entry);
+                      const isHead = idx === headIdx;
+                      const isCmpA = worldlineComparing && worldlineCompareAId === entry.id;
+                      const lane = laneOf.get(entry.id) ?? 0;
+                      const actorLabel = entry.isBase
+                        ? '原规格'
+                        : entry.actor === 'agent'
+                          ? 'Agent'
+                          : '你';
+                      return (
+                        <div
+                          key={`older-${entry.id}-${String(entry.seq)}`}
+                          onClick={() => {
+                            if (!isHead && machineKey) switchWorldlineTo(machineKey, idx);
+                          }}
+                          className="rounded-lg border p-2.5 text-xs cursor-pointer transition-colors mb-1"
+                          style={{
+                            marginLeft: lane * 14,
+                            borderColor: 'var(--border)',
+                            background: 'var(--surface)',
+                          }}
+                        >
+                          <div className="font-medium text-[12px]">{entry.label}</div>
+                          <span
+                            className="text-[10px] font-mono"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {formatStudioDateTime(entry.createdAt, timeZone)}
+                          </span>
+                          {isCmpA ? (
+                            <span className="ml-1 text-[9px]" style={{ color: 'var(--accent)' }}>
+                              对比基准
+                            </span>
+                          ) : null}
+                          <span className="sr-only">{actorLabel}</span>
+                        </div>
+                      );
+                    })
+                  : null}
+              </div>
+            )}
+          </>
         )}
       </div>
 

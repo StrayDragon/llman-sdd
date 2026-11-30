@@ -37,6 +37,9 @@ import {
   validateMachineGraph,
   applySyncPicks,
   buildSyncItems,
+  formatStudioDateTime,
+  machineDomainEquals,
+  pruneTimelineEntries,
   validateFlowAndNesting,
   writeStudioState,
   writeStudioViews,
@@ -48,6 +51,7 @@ import {
   type StudioStateDoc,
   type StudioStateIo,
   type StudioViewsIo,
+  type TimelineEntry,
 } from '@llman-sdd/core';
 
 import { bdd } from '../runner.ts';
@@ -1194,5 +1198,213 @@ bdd.thenStep('再抽取后元数据列与修改值一致且无伪步骤', (ctx) 
   }
   if (/^\s+(假如|当|那么)\s/m.test(written)) {
     throw new Error('writeback introduced GWT placeholder steps');
+  }
+});
+
+function guardDraft(
+  oursCondition: string,
+  extra?: (ours: StudioMachineIR) => void,
+): { draft: MachineDraft; theirs: StudioMachineIR } {
+  const created = createMachineDraft({
+    capability: 'order',
+    reqId: 'r1',
+    ruleTitle: '订单流转',
+    scenarioName: '主流程',
+    states: [{ name: '草稿', initial: true }, { name: '待审' }, { name: '完成' }],
+    transitions: [
+      { from: '草稿', event: '提交', to: '待审' },
+      { from: '待审', event: '通过', to: '完成', condition: '金额<=1000' },
+    ],
+  });
+  const baseline = cloneMachineIR(created.current!);
+  const ours = cloneMachineIR(baseline);
+  const pass = ours.transitions.find((t) => t.event === '通过');
+  if (pass) pass.condition = oursCondition;
+  extra?.(ours);
+  return {
+    draft: {
+      mode: 'modify',
+      baseline,
+      current: ours,
+      sourceFile: 'llmanspec/specs/order.feature',
+    },
+    theirs: cloneMachineIR(baseline),
+  };
+}
+
+bdd.given('一份公共基线含带守卫转移且画布只改该守卫、磁盘仍为基线', (ctx) => {
+  const { draft, theirs } = guardDraft('金额<=9000', (ours) => {
+    const pending = ours.states.find((s) => s.name === '待审');
+    if (pending) {
+      pending.nodeKind = '判断';
+      pending.summary = '验收条件-门禁';
+    }
+  });
+  ctx.fixtures['r164Guard'] = { draft, theirs };
+});
+
+bdd.when('构建三方条目并对所有条目勾选文件后执行 applySyncPicks', (ctx) => {
+  const { draft, theirs } = ctx.fixtures['r164Guard'] as {
+    draft: MachineDraft;
+    theirs: StudioMachineIR;
+  };
+  const items = buildSyncItems(draft, theirs);
+  const picks = Object.fromEntries(items.map((i) => [i.id, 'theirs' as const]));
+  ctx.fixtures['r164GuardRes'] = {
+    items,
+    theirs,
+    result: applySyncPicks(draft, items, picks, '2026-11-28T00:00:00.000Z'),
+  };
+});
+
+bdd.thenStep('condition 项两侧都有现值且文件侧不是空', (ctx) => {
+  const { items } = ctx.fixtures['r164GuardRes'] as { items: ReturnType<typeof buildSyncItems> };
+  const condition = items.find((i) => i.kind === 'condition');
+  if (!condition?.oursPresent || !condition.theirsPresent) {
+    throw new Error(`expected both-present condition: ${JSON.stringify(items)}`);
+  }
+  if (!condition.labelTheirs || condition.labelTheirs.length === 0) {
+    throw new Error('file side of condition must not be empty');
+  }
+});
+
+bdd.thenStep('结果状态与转移与磁盘一致并含原守卫、不含仅画布的类型摘要', (ctx) => {
+  const { result, theirs } = ctx.fixtures['r164GuardRes'] as {
+    result: ReturnType<typeof applySyncPicks>;
+    theirs: StudioMachineIR;
+  };
+  if (!machineDomainEquals(result.draft.current, theirs)) {
+    throw new Error('all-theirs result must equal disk IR');
+  }
+  const pass = result.draft.current?.transitions.find((t) => t.event === '通过');
+  if (pass?.condition !== '金额<=1000') {
+    throw new Error(`expected original guard, got ${pass?.condition}`);
+  }
+  const pending = result.draft.current?.states.find((s) => s.name === '待审');
+  if (pending?.nodeKind === '判断' || pending?.summary === '验收条件-门禁') {
+    throw new Error('canvas-only type/summary leaked into all-theirs result');
+  }
+});
+
+bdd.given('一份公共基线含一条转移且画布删除该边、磁盘仍保留', (ctx) => {
+  const created = createMachineDraft({
+    capability: 'order',
+    reqId: 'r1',
+    ruleTitle: '订单流转',
+    scenarioName: '主流程',
+    states: [{ name: '草稿', initial: true }, { name: '待审' }, { name: '完成' }],
+    transitions: [
+      { from: '草稿', event: '提交', to: '待审' },
+      { from: '待审', event: '通过', to: '完成' },
+    ],
+  });
+  const baseline = cloneMachineIR(created.current!);
+  const ours = cloneMachineIR(baseline);
+  ours.transitions = ours.transitions.filter((t) => t.event !== '通过');
+  ctx.fixtures['r164Drop'] = {
+    draft: {
+      mode: 'modify' as const,
+      baseline,
+      current: ours,
+      sourceFile: 'llmanspec/specs/order.feature',
+    },
+    theirs: cloneMachineIR(baseline),
+  };
+});
+
+bdd.when('构建三方条目并对该条勾选文件后执行 applySyncPicks', (ctx) => {
+  const { draft, theirs } = ctx.fixtures['r164Drop'] as {
+    draft: MachineDraft;
+    theirs: StudioMachineIR;
+  };
+  const items = buildSyncItems(draft, theirs);
+  const dropped = items.find(
+    (i) => i.labelTheirs?.includes('通过') || i.labelOurs?.includes('通过'),
+  );
+  const picks = dropped ? { [dropped.id]: 'theirs' as const } : {};
+  ctx.fixtures['r164DropRes'] = {
+    items,
+    dropped,
+    result: applySyncPicks(draft, items, picks, '2026-11-28T00:00:00.000Z'),
+  };
+});
+
+bdd.thenStep('文件侧标签含该转移', (ctx) => {
+  const { dropped } = ctx.fixtures['r164DropRes'] as {
+    dropped?: { labelTheirs: string | null; theirsPresent: boolean };
+  };
+  if (!dropped?.theirsPresent || !dropped.labelTheirs?.includes('通过')) {
+    throw new Error(`file side missing transition: ${JSON.stringify(dropped)}`);
+  }
+});
+
+bdd.thenStep('结果含回该边', (ctx) => {
+  const { result } = ctx.fixtures['r164DropRes'] as { result: ReturnType<typeof applySyncPicks> };
+  if (!result.draft.current?.transitions.some((t) => t.event === '通过')) {
+    throw new Error('take-file did not restore deleted edge');
+  }
+});
+
+bdd.given('一条世界线含当前 head 祖先早于三十日与一条无链分叉早于三十日及 nowIso 与时区', (ctx) => {
+  const mkEntry = (
+    id: string,
+    createdAt: string,
+    parentId?: string,
+    isBase = false,
+  ): TimelineEntry => ({
+    seq: 0,
+    id,
+    label: id,
+    createdAt,
+    isBase,
+    mode: 'modify',
+    snapshot: null,
+    parentId,
+  });
+  ctx.fixtures['r187'] = {
+    timeline: {
+      headIdx: 3,
+      entries: [
+        mkEntry('BASE', '2026-01-01T04:00:00.000Z', undefined, true),
+        mkEntry('#1', '2026-01-02T04:00:00.000Z', 'BASE'),
+        mkEntry('#2', '2026-01-03T04:00:00.000Z', 'BASE'),
+        mkEntry('#3', '2026-11-30T04:00:00.000Z', '#1'),
+      ],
+    },
+    nowIso: '2026-11-30T04:00:00.000Z',
+    timeZone: 'Asia/Shanghai',
+  };
+});
+
+bdd.when('执行 pruneTimelineEntries 与 formatStudioDateTime', (ctx) => {
+  const { timeline, nowIso, timeZone } = ctx.fixtures['r187'] as {
+    timeline: Parameters<typeof pruneTimelineEntries>[0];
+    nowIso: string;
+    timeZone: string;
+  };
+  ctx.fixtures['r187Res'] = {
+    pruned: pruneTimelineEntries(timeline, nowIso, timeZone, 30),
+    formatted: formatStudioDateTime(nowIso, timeZone),
+  };
+});
+
+bdd.thenStep('祖先仍在、无链过期分叉已删', (ctx) => {
+  const { pruned } = ctx.fixtures['r187Res'] as {
+    pruned: ReturnType<typeof pruneTimelineEntries>;
+  };
+  const ids = pruned.entries.map((e) => e.id);
+  if (!ids.includes('BASE') || !ids.includes('#1') || !ids.includes('#3')) {
+    throw new Error(`ancestors missing: ${ids.join(',')}`);
+  }
+  if (ids.includes('#2')) throw new Error('expired fork #2 was not pruned');
+});
+
+bdd.thenStep('格式化结果含本地日期与时区或偏移', (ctx) => {
+  const { formatted } = ctx.fixtures['r187Res'] as { formatted: string };
+  if (!formatted.includes('2026') || !formatted.includes('11') || !formatted.includes('30')) {
+    throw new Error(`missing local date: ${formatted}`);
+  }
+  if (!/GMT|UTC|[+-]\d{1,2}/u.test(formatted)) {
+    throw new Error(`missing timezone/offset: ${formatted}`);
   }
 });

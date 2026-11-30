@@ -638,6 +638,117 @@ bdd.thenStep('preview 返回 stale 条目、apply 后 specs 目录零修改且 b
   }
 });
 
+bdd.given('一个含状态机草稿只改了守卫且磁盘规格哈希已前进的临时仓库', (ctx) => {
+  const root = makeTempStudioRepo();
+  const specRel = 'llmanspec/specs/expense.feature';
+  const original = readFileSync(join(root, specRel), 'utf8');
+  const entry: SpecEntry = {
+    fileName: specRel,
+    specId: 'expense',
+    doc: parseCapability(original, specRel),
+  };
+  const draft = extractStudioMachines([entry])[0]!.draft;
+  const pass = draft.current!.transitions.find((t) => t.event === '批准');
+  if (pass) pass.condition = '金额<=1';
+  const doc = createStudioStateDoc({
+    id: 'sync-guard',
+    title: 'sync-guard',
+    createdAt: '2026-11-26T12:00:00Z',
+    drafts: [draft],
+  });
+  writeStudioState(makeNodeStudioStateIo(root), {
+    ...doc,
+    baseHashes: { [specRel]: '0'.repeat(64) },
+  });
+  const hub = createStudioHubApp({
+    initialDirectory: root,
+    host: '127.0.0.1',
+    port: 0,
+    writeHubFile: false,
+  });
+  ctx.fixtures['r167Guard'] = { root, hub, specRel, original };
+});
+
+bdd.when('请求 sync-apply 且全部勾选文件', async (ctx) => {
+  const { root, hub, specRel } = ctx.fixtures['r167Guard'] as {
+    root: string;
+    hub: ReturnType<typeof createStudioHubApp>;
+    specRel: string;
+  };
+  const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
+  const preview = await req('/api/states/sync-guard/sync-preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+  });
+  const previewJson = (await preview.json()) as { items: Array<{ id: string }> };
+  const picks = Object.fromEntries(previewJson.items.map((i) => [i.id, 'theirs']));
+  const specBefore = readFileSync(join(root, specRel), 'utf8');
+  const apply = await req('/api/states/sync-guard/sync-apply', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+    body: JSON.stringify({ picks }),
+  });
+  const applyJson = (await apply.json()) as {
+    ok?: boolean;
+    doc?: {
+      baseHashes?: Record<string, string>;
+      machines?: Record<
+        string,
+        { current?: { transitions?: Array<{ event: string; condition?: string }> } }
+      >;
+    };
+  };
+  const specAfter = readFileSync(join(root, specRel), 'utf8');
+  ctx.fixtures['r167GuardOut'] = {
+    apply,
+    applyJson,
+    specBefore,
+    specAfter,
+    specRel,
+    originalHash: createHash('sha256').update(specBefore, 'utf8').digest('hex'),
+  };
+  hub.cleanup();
+  rmSync(root, { recursive: true, force: true });
+});
+
+bdd.thenStep('apply 后草稿含磁盘原守卫、specs 零修改且该文件 baseHashes 已更新', (ctx) => {
+  const { apply, applyJson, specBefore, specAfter, specRel, originalHash } = ctx.fixtures[
+    'r167GuardOut'
+  ] as {
+    apply: { status: number };
+    applyJson: {
+      ok?: boolean;
+      doc?: {
+        baseHashes?: Record<string, string>;
+        machines?: Record<
+          string,
+          { current?: { transitions?: Array<{ event: string; condition?: string }> } }
+        >;
+      };
+    };
+    specBefore: string;
+    specAfter: string;
+    specRel: string;
+    originalHash: string;
+  };
+  if (apply.status !== 200 || applyJson.ok !== true) {
+    throw new Error(`apply failed: ${JSON.stringify(applyJson)}`);
+  }
+  if (specAfter !== specBefore) {
+    throw new Error('sync-apply wrote llmanspec/specs/');
+  }
+  const machines = Object.values(applyJson.doc?.machines ?? {});
+  const pass = machines
+    .flatMap((m) => m.current?.transitions ?? [])
+    .find((t) => t.event === '批准');
+  if (pass?.condition !== '金额<=5000') {
+    throw new Error(`expected disk guard 金额<=5000, got ${pass?.condition}`);
+  }
+  if (applyJson.doc?.baseHashes?.[specRel] !== originalHash) {
+    throw new Error(`baseHashes not refreshed: ${JSON.stringify(applyJson.doc?.baseHashes)}`);
+  }
+});
+
 bdd.thenStep('studio diff 人读含「文件和画布对不上」、JSON 含 syncItems', (ctx) => {
   const { diffHuman, diffJson, previewJson } = ctx.fixtures['r167Out'] as {
     diffHuman: CliResult;

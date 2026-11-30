@@ -10,6 +10,7 @@ import {
   buildDocSyncItems,
   buildSyncItems,
   extractStudioMachines,
+  machineDomainEquals,
   parseCapability,
   type SpecEntry,
   type StudioMachineIR,
@@ -91,4 +92,25 @@ export function collectDiskSyncPreview(instanceRoot: string, doc: StudioStateDoc
   }
 
   return { stale: staleFiles.length > 0, staleFiles, items, diskHashes };
+}
+
+/** True when every draft for `file` is domain-equivalent to the on-disk reparse (layout ignored). */
+export function fileDomainMatchesDisk(
+  instanceRoot: string,
+  doc: StudioStateDoc,
+  file: string,
+): boolean {
+  const text = readWorkspaceFile(instanceRoot, file);
+  if (text === null) return false;
+  for (const draft of Object.values(doc.machines)) {
+    if (draft.sourceFile !== file) continue;
+    const machineKey = draft.current?.machineKey ?? draft.baseline?.machineKey ?? '';
+    const theirs = extractTheirsMachine(instanceRoot, file, machineKey);
+    if (!machineDomainEquals(draft.current, theirs)) return false;
+  }
+  for (const docDraft of Object.values(doc.docDrafts ?? {})) {
+    if (docDraft.sourceFile !== file) continue;
+    if (docDraft.currentText !== text) return false;
+  }
+  return true;
 }

@@ -13,6 +13,7 @@ import {
   createMachineDraft,
   createStudioStateDoc,
   hasOpenSyncSnapshot,
+  machineDomainEquals,
   snapshotBeforeSync,
   type MachineDraft,
   type SyncItem,
@@ -96,6 +97,43 @@ function changeCondition(from: string, event: string, condition: string): Studio
     );
     return next;
   };
+}
+
+function dropEdge(from: string, event: string): StudioMut {
+  return (m) => {
+    const next = cloneMachineIR(m);
+    const fromUid = next.states.find((s) => s.name === from)?.uid;
+    next.transitions = next.transitions.filter(
+      (t) => !(t.fromUid === fromUid && t.event === event),
+    );
+    return next;
+  };
+}
+
+function setKind(name: string, nodeKind: string | undefined): StudioMut {
+  return (m) => {
+    const next = cloneMachineIR(m);
+    const state = next.states.find((s) => s.name === name);
+    if (!state) throw new Error(`missing ${name}`);
+    if (nodeKind) state.nodeKind = nodeKind;
+    else delete state.nodeKind;
+    return next;
+  };
+}
+
+function setSummary(name: string, summary: string | undefined): StudioMut {
+  return (m) => {
+    const next = cloneMachineIR(m);
+    const state = next.states.find((s) => s.name === name);
+    if (!state) throw new Error(`missing ${name}`);
+    if (summary) state.summary = summary;
+    else delete state.summary;
+    return next;
+  };
+}
+
+function allTheirs(items: readonly SyncItem[]): Record<string, SyncPick> {
+  return Object.fromEntries(items.map((i) => [i.id, 'theirs' as const]));
 }
 
 describe('studio/sync (r164)', () => {
@@ -278,17 +316,68 @@ describe('studio/sync (r164)', () => {
     expect(src.includes('Date.now(')).toBe(false);
   });
 
+  test('changing only the guard then taking file restores the disk edge and drops canvas-only type/summary', () => {
+    const { draft, items, theirsIr } = modifyDraft(
+      BASE_STATES,
+      [
+        ['草稿', '提交', '待审'],
+        ['待审', '通过', '完成', '金额<=1000'],
+      ],
+      (m) =>
+        setSummary(
+          '待审',
+          '验收条件-门禁',
+        )(setKind('待审', '判断')(changeCondition('待审', '通过', '金额<=9000')(m))),
+      (m) => m,
+    );
+    const condition = items.find((i) => i.kind === 'condition');
+    expect(condition).toBeDefined();
+    expect(condition?.oursPresent).toBe(true);
+    expect(condition?.theirsPresent).toBe(true);
+    expect(condition?.labelTheirs).toContain('金额<=1000');
+    expect(condition?.labelTheirs).not.toBe('');
+    const result = applySyncPicks(draft, items, allTheirs(items), '2026-11-28T00:00:00.000Z');
+    expect(machineDomainEquals(result.draft.current, theirsIr)).toBe(true);
+    const pass = result.draft.current?.transitions.find((t) => t.event === '通过');
+    expect(pass?.condition).toBe('金额<=1000');
+    expect(result.draft.current?.states.find((s) => s.name === '待审')?.nodeKind).toBeUndefined();
+    expect(result.draft.current?.states.find((s) => s.name === '待审')?.summary).toBeUndefined();
+  });
+
+  test('canvas-deleted edge that the file still has is labelled on the file side and take-file restores it', () => {
+    const { draft, items, theirsIr } = modifyDraft(
+      BASE_STATES,
+      BASE_TRANS,
+      dropEdge('待审', '通过'),
+      (m) => m,
+    );
+    const dropped = items.find(
+      (i) => i.labelOurs?.includes('去掉') && (i.labelTheirs?.includes('通过') ?? false),
+    );
+    expect(dropped).toBeDefined();
+    expect(dropped?.theirsPresent).toBe(true);
+    expect(dropped?.labelTheirs).toContain('通过');
+    const result = applySyncPicks(
+      draft,
+      items,
+      { [dropped!.id]: 'theirs' },
+      '2026-11-28T00:00:00.000Z',
+    );
+    expect(result.draft.current?.transitions.some((t) => t.event === '通过')).toBe(true);
+    expect(machineDomainEquals(result.draft.current, theirsIr)).toBe(true);
+  });
+
+  test('identical current and disk yield no pick items', () => {
+    const { items } = modifyDraft(
+      BASE_STATES,
+      BASE_TRANS,
+      (m) => m,
+      (m) => m,
+    );
+    expect(items).toEqual([]);
+  });
+
   test('nodeKind pick writes the full type string and does not wipe 并行', () => {
-    const setKind = (name: string, nodeKind: string | undefined): StudioMut => {
-      return (m) => {
-        const next = cloneMachineIR(m);
-        const state = next.states.find((s) => s.name === name);
-        if (!state) throw new Error(`missing ${name}`);
-        if (nodeKind) state.nodeKind = nodeKind;
-        else delete state.nodeKind;
-        return next;
-      };
-    };
     const { draft, items } = modifyDraft(
       BASE_STATES,
       BASE_TRANS,

@@ -95,7 +95,20 @@ function transitionSig(p: SyncTransitionPayload): string {
 }
 
 function pairKey(p: SyncTransitionPayload): string {
-  return `${p.from}\0${p.event}`;
+  return `${p.from}\0${p.event}\0${p.to}`;
+}
+
+function payloadsByPair(
+  map: Map<string, SyncTransitionPayload>,
+): Map<string, SyncTransitionPayload[]> {
+  const out = new Map<string, SyncTransitionPayload[]>();
+  for (const payload of map.values()) {
+    const key = pairKey(payload);
+    const arr = out.get(key);
+    if (arr) arr.push(payload);
+    else out.set(key, [payload]);
+  }
+  return out;
 }
 
 function formatTransition(p: SyncTransitionPayload): string {
@@ -279,32 +292,29 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
   const baseTrans = transitionMap(base);
   const oursTrans = transitionMap(ours);
   const theirsTrans = transitionMap(theirs);
-  const consumed = new Set<string>();
+  const oursByPair = payloadsByPair(oursTrans);
+  const theirsByPair = payloadsByPair(theirsTrans);
+  const allPairs = new Set([...oursByPair.keys(), ...theirsByPair.keys()]);
 
-  const oursAdded = [...oursTrans.entries()].filter(([sig]) => !baseTrans.has(sig));
-  const theirsAdded = [...theirsTrans.entries()].filter(([sig]) => !baseTrans.has(sig));
-  const oursRemoved = [...baseTrans.entries()].filter(([sig]) => !oursTrans.has(sig));
-  const theirsRemoved = [...baseTrans.entries()].filter(([sig]) => !theirsTrans.has(sig));
+  for (const pair of allPairs) {
+    const oursP = oursByPair.get(pair) ?? [];
+    const theirsP = theirsByPair.get(pair) ?? [];
+    const oursSigs = new Set(oursP.map((p) => transitionSig(p)));
+    const theirsSigs = new Set(theirsP.map((p) => transitionSig(p)));
+    const aligned =
+      oursSigs.size === theirsSigs.size && [...oursSigs].every((s) => theirsSigs.has(s));
+    if (aligned) continue;
 
-  for (const [sig, payload] of oursAdded) {
-    if (theirsTrans.has(sig) && !baseTrans.has(sig)) {
-      consumed.add(sig);
-      continue;
-    }
-    const theirsSamePair = theirsAdded.find(
-      ([tsig, tp]) => !consumed.has(tsig) && pairKey(tp) === pairKey(payload) && tsig !== sig,
-    );
-    if (theirsSamePair) {
-      const [tsig, tpayload] = theirsSamePair;
-      consumed.add(sig);
-      consumed.add(tsig);
+    if (oursP.length === 1 && theirsP.length === 1) {
+      const payload = oursP[0]!;
+      const tpayload = theirsP[0]!;
       const onlyCondition =
         payload.from === tpayload.from &&
         payload.event === tpayload.event &&
         payload.to === tpayload.to &&
         (payload.condition ?? '') !== (tpayload.condition ?? '');
       items.push({
-        id: itemId(machineKey, onlyCondition ? 'condition' : 'transition', pairKey(payload)),
+        id: itemId(machineKey, onlyCondition ? 'condition' : 'transition', pair),
         kind: onlyCondition ? 'condition' : 'transition',
         machineKey,
         sourceFile,
@@ -318,67 +328,55 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
       });
       continue;
     }
-    items.push({
-      id: itemId(machineKey, 'transition', `ours+${sig}`),
-      kind: 'transition',
-      machineKey,
-      sourceFile,
-      oursPresent: true,
-      theirsPresent: false,
-      labelOurs: formatTransition(payload),
-      labelTheirs: null,
-      defaultPick: 'ours',
-      oursTransition: payload,
-    });
-  }
 
-  for (const [sig, payload] of theirsAdded) {
-    if (consumed.has(sig) || oursTrans.has(sig)) continue;
-    items.push({
-      id: itemId(machineKey, 'transition', `theirs+${sig}`),
-      kind: 'transition',
-      machineKey,
-      sourceFile,
-      oursPresent: false,
-      theirsPresent: true,
-      labelOurs: null,
-      labelTheirs: formatTransition(payload),
-      defaultPick: 'theirs',
-      theirsTransition: payload,
-    });
-  }
+    for (const payload of oursP) {
+      if (theirsSigs.has(transitionSig(payload))) continue;
+      items.push({
+        id: itemId(machineKey, 'transition', `ours+${transitionSig(payload)}`),
+        kind: 'transition',
+        machineKey,
+        sourceFile,
+        oursPresent: true,
+        theirsPresent: false,
+        labelOurs: formatTransition(payload),
+        labelTheirs: null,
+        defaultPick: 'ours',
+        oursTransition: payload,
+      });
+    }
 
-  for (const [sig, payload] of oursRemoved) {
-    if (!theirsTrans.has(sig) && baseTrans.has(sig)) continue;
-    if (!theirsTrans.has(sig)) continue;
-    items.push({
-      id: itemId(machineKey, 'transition', `ours-${sig}`),
-      kind: 'transition',
-      machineKey,
-      sourceFile,
-      oursPresent: true,
-      theirsPresent: false,
-      labelOurs: `去掉 ${formatTransition(payload)}`,
-      labelTheirs: null,
-      defaultPick: 'ours',
-      oursTransition: payload,
-    });
-  }
-
-  for (const [sig, payload] of theirsRemoved) {
-    if (!oursTrans.has(sig)) continue;
-    items.push({
-      id: itemId(machineKey, 'transition', `theirs-${sig}`),
-      kind: 'transition',
-      machineKey,
-      sourceFile,
-      oursPresent: false,
-      theirsPresent: true,
-      labelOurs: null,
-      labelTheirs: `去掉 ${formatTransition(payload)}`,
-      defaultPick: 'theirs',
-      theirsTransition: payload,
-    });
+    for (const payload of theirsP) {
+      if (oursSigs.has(transitionSig(payload))) continue;
+      const canvasDroppedPair = oursP.length === 0 && baseTrans.has(transitionSig(payload));
+      if (canvasDroppedPair) {
+        items.push({
+          id: itemId(machineKey, 'transition', `drop+${transitionSig(payload)}`),
+          kind: 'transition',
+          machineKey,
+          sourceFile,
+          oursPresent: true,
+          theirsPresent: true,
+          labelOurs: `去掉 ${formatTransition(payload)}`,
+          labelTheirs: formatTransition(payload),
+          defaultPick: 'ours',
+          oursTransition: payload,
+          theirsTransition: payload,
+        });
+        continue;
+      }
+      items.push({
+        id: itemId(machineKey, 'transition', `theirs+${transitionSig(payload)}`),
+        kind: 'transition',
+        machineKey,
+        sourceFile,
+        oursPresent: false,
+        theirsPresent: true,
+        labelOurs: null,
+        labelTheirs: formatTransition(payload),
+        defaultPick: 'theirs',
+        theirsTransition: payload,
+      });
+    }
   }
 
   return items;
@@ -443,6 +441,130 @@ function addTransition(machine: StudioMachineIR, payload: SyncTransitionPayload)
   machine.transitions = [...machine.transitions, edge];
 }
 
+function replacePair(machine: StudioMachineIR, payload: SyncTransitionPayload): void {
+  machine.transitions = machine.transitions.filter(
+    (e) => pairKey(transitionPayload(machine, e)) !== pairKey(payload),
+  );
+  addTransition(machine, payload);
+}
+
+const NODE_ATTR_FIELDS = ['summary', 'actor', 'bind', 'done'] as const;
+
+function copyUncontestedAttrs(
+  target: StudioStateNode,
+  from: StudioStateNode,
+  contested: { nest: boolean; kind: boolean; meta: ReadonlySet<string> },
+): void {
+  if (!contested.kind) {
+    if (from.nodeKind) target.nodeKind = from.nodeKind;
+    else delete target.nodeKind;
+  }
+  if (!contested.nest) {
+    if (from.nestKey) target.nestKey = from.nestKey;
+    else delete target.nestKey;
+  }
+  for (const field of NODE_ATTR_FIELDS) {
+    if (contested.meta.has(field)) continue;
+    if (from[field]) target[field] = from[field];
+    else delete target[field];
+  }
+}
+
+/** Domain IR equality: states (name, type, summary, nest) and transition signatures. Layout ignored. */
+export function machineDomainEquals(a: StudioMachineIR | null, b: StudioMachineIR | null): boolean {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  if (a.states.length !== b.states.length) return false;
+  const bByName = new Map(b.states.map((s) => [s.name, s]));
+  for (const sa of a.states) {
+    const sb = bByName.get(sa.name);
+    if (!sb) return false;
+    if ((sa.nodeKind ?? '') !== (sb.nodeKind ?? '')) return false;
+    if ((sa.summary ?? '') !== (sb.summary ?? '')) return false;
+    if ((sa.nestKey ?? '') !== (sb.nestKey ?? '')) return false;
+    if ((sa.actor ?? '') !== (sb.actor ?? '')) return false;
+    if ((sa.bind ?? '') !== (sb.bind ?? '')) return false;
+    if ((sa.done ?? '') !== (sb.done ?? '')) return false;
+  }
+  const sigs = (ir: StudioMachineIR): Set<string> => {
+    const set = new Set<string>();
+    for (const edge of ir.transitions) set.add(transitionSig(transitionPayload(ir, edge)));
+    return set;
+  };
+  const aSigs = sigs(a);
+  const bSigs = sigs(b);
+  if (aSigs.size !== bSigs.size) return false;
+  for (const s of aSigs) {
+    if (!bSigs.has(s)) return false;
+  }
+  return true;
+}
+
+function overlayAlignedFromOurs(
+  machine: StudioMachineIR,
+  ours: StudioMachineIR,
+  items: readonly SyncItem[],
+): void {
+  const contestedStates = new Set<string>();
+  const contestedNest = new Set<string>();
+  const contestedKind = new Set<string>();
+  const contestedMeta = new Map<string, Set<string>>();
+  const contestedPairs = new Set<string>();
+  const contestedSigs = new Set<string>();
+  for (const item of items) {
+    if (item.kind === 'state') {
+      const name = item.oursStateName ?? item.theirsStateName;
+      if (name) contestedStates.add(name);
+    }
+    const attrName = item.oursStateName ?? item.theirsStateName;
+    if (item.kind === 'nest' && attrName) contestedNest.add(attrName);
+    if (item.kind === 'kind' && attrName) contestedKind.add(attrName);
+    if (item.kind === 'node-meta' && attrName && item.metaField) {
+      const fields = contestedMeta.get(attrName) ?? new Set<string>();
+      fields.add(item.metaField);
+      contestedMeta.set(attrName, fields);
+    }
+    const payloads = [item.oursTransition, item.theirsTransition].filter(
+      (p): p is SyncTransitionPayload => p !== undefined,
+    );
+    for (const p of payloads) {
+      contestedPairs.add(pairKey(p));
+      contestedSigs.add(transitionSig(p));
+    }
+  }
+
+  const oursNames = new Set(ours.states.map((s) => s.name));
+  const machineNames = new Set(machine.states.map((s) => s.name));
+  for (const name of new Set([...oursNames, ...machineNames])) {
+    if (contestedStates.has(name)) continue;
+    const inOurs = oursNames.has(name);
+    const inMachine = machineNames.has(name);
+    if (inOurs && !inMachine) ensureState(machine, name);
+    if (!inOurs && inMachine) removeStateByName(machine, name);
+  }
+  for (const oursState of ours.states) {
+    if (contestedStates.has(oursState.name)) continue;
+    const target = machine.states.find((s) => s.name === oursState.name);
+    if (!target) continue;
+    copyUncontestedAttrs(target, oursState, {
+      nest: contestedNest.has(oursState.name),
+      kind: contestedKind.has(oursState.name),
+      meta: contestedMeta.get(oursState.name) ?? new Set(),
+    });
+  }
+
+  const oursMap = transitionMap(ours);
+  const machineMap = transitionMap(machine);
+  for (const [sig, payload] of oursMap) {
+    if (contestedSigs.has(sig) || contestedPairs.has(pairKey(payload))) continue;
+    if (!machineMap.has(sig)) addTransition(machine, payload);
+  }
+  for (const [sig, payload] of machineMap) {
+    if (contestedSigs.has(sig) || contestedPairs.has(pairKey(payload))) continue;
+    if (!oursMap.has(sig)) removeTransition(machine, payload);
+  }
+}
+
 function removeStateByName(machine: StudioMachineIR, name: string): void {
   const target = machine.states.find((s) => s.name === name);
   if (!target) return;
@@ -479,6 +601,21 @@ function clashBoth(item: SyncItem): boolean {
   );
 }
 
+function writePickedStateAttr(
+  machine: StudioMachineIR,
+  name: string,
+  pick: SyncPick,
+  oursValue: string | null | undefined,
+  theirsValue: string | null | undefined,
+  write: (state: StudioStateNode, next: string | null | undefined) => void,
+): boolean {
+  const state = machine.states.find((s) => s.name === name);
+  if (!state) return false;
+  if (pick === 'theirs') write(state, theirsValue);
+  else if (pick === 'ours') write(state, oursValue);
+  return true;
+}
+
 export function applySyncPicks(
   draft: MachineDraft,
   items: readonly SyncItem[],
@@ -486,10 +623,12 @@ export function applySyncPicks(
   _nowIso: string,
 ): ApplySyncPicksResult {
   const next = cloneMachineDraft(draft);
-  if (next.current === null) {
+  const seed = next.baseline ?? next.current;
+  if (seed === null) {
     return { draft: next, applied: [], blocked: [] };
   }
-  const machine = cloneMachineIR(next.current);
+  const machine = cloneMachineIR(seed);
+  if (next.current) overlayAlignedFromOurs(machine, next.current, items);
   const applied: string[] = [];
   const blocked: Array<{ itemId: string; reason: string }> = [];
 
@@ -504,18 +643,10 @@ export function applySyncPicks(
     if (item.kind === 'nest') {
       const name = item.oursStateName ?? item.theirsStateName;
       if (name === undefined) continue;
-      const state = machine.states.find((s) => s.name === name);
-      if (!state) {
-        applied.push(item.id);
-        continue;
-      }
-      if (pick === 'theirs') {
-        if (item.theirsNest) state.nestKey = item.theirsNest;
+      writePickedStateAttr(machine, name, pick, item.oursNest, item.theirsNest, (state, value) => {
+        if (value) state.nestKey = value;
         else delete state.nestKey;
-      } else if (pick === 'ours') {
-        if (item.oursNest) state.nestKey = item.oursNest;
-        else delete state.nestKey;
-      }
+      });
       applied.push(item.id);
       continue;
     }
@@ -523,17 +654,17 @@ export function applySyncPicks(
     if (item.kind === 'kind') {
       const name = item.oursStateName ?? item.theirsStateName;
       if (name === undefined) continue;
-      const state = machine.states.find((s) => s.name === name);
-      if (!state) {
-        applied.push(item.id);
-        continue;
-      }
-      const writeKind = (next: string | null | undefined): void => {
-        if (next) state.nodeKind = next;
-        else delete state.nodeKind;
-      };
-      if (pick === 'theirs') writeKind(item.theirsNodeKind);
-      else if (pick === 'ours') writeKind(item.oursNodeKind);
+      writePickedStateAttr(
+        machine,
+        name,
+        pick,
+        item.oursNodeKind,
+        item.theirsNodeKind,
+        (state, value) => {
+          if (value) state.nodeKind = value;
+          else delete state.nodeKind;
+        },
+      );
       applied.push(item.id);
       continue;
     }
@@ -542,17 +673,17 @@ export function applySyncPicks(
       const name = item.oursStateName ?? item.theirsStateName;
       const field = item.metaField;
       if (name === undefined || field === undefined) continue;
-      const state = machine.states.find((s) => s.name === name);
-      if (!state) {
-        applied.push(item.id);
-        continue;
-      }
-      const writeMeta = (next: string | null | undefined): void => {
-        if (next) state[field] = next;
-        else delete state[field];
-      };
-      if (pick === 'theirs') writeMeta(item.theirsNodeMeta);
-      else if (pick === 'ours') writeMeta(item.oursNodeMeta);
+      writePickedStateAttr(
+        machine,
+        name,
+        pick,
+        item.oursNodeMeta,
+        item.theirsNodeMeta,
+        (state, value) => {
+          if (value) state[field] = value;
+          else delete state[field];
+        },
+      );
       applied.push(item.id);
       continue;
     }
@@ -561,16 +692,18 @@ export function applySyncPicks(
       const name = item.oursStateName ?? item.theirsStateName;
       if (name === undefined) continue;
       if (pick === 'ours') {
-        if (item.theirsPresent && !item.oursPresent && isRemovalLabel(item.labelTheirs)) {
-          /* keep ours: do not remove */
-        } else if (item.theirsPresent && !item.oursPresent) {
-          /* theirs-only add, keep ours: do not add */
+        if (item.oursPresent && isRemovalLabel(item.labelOurs)) {
+          removeStateByName(machine, name);
+        } else if (item.oursPresent) {
+          ensureState(machine, item.oursStateName ?? name);
+        } else if (item.theirsPresent) {
+          removeStateByName(machine, name);
         }
       } else if (pick === 'theirs') {
         if (item.theirsPresent && isRemovalLabel(item.labelTheirs)) {
           removeStateByName(machine, name);
         } else if (item.theirsPresent) {
-          ensureState(machine, name);
+          ensureState(machine, item.theirsStateName ?? name);
         } else if (item.oursPresent && !isRemovalLabel(item.labelOurs)) {
           removeStateByName(machine, name);
         }
@@ -583,25 +716,25 @@ export function applySyncPicks(
     }
 
     if (item.kind === 'transition' || item.kind === 'condition') {
+      const writePayload = (payload: SyncTransitionPayload): void => {
+        if (item.kind === 'condition' || clashBoth(item)) replacePair(machine, payload);
+        else addTransition(machine, payload);
+      };
       if (pick === 'ours') {
-        /* canvas already has ours; drop theirs-only additions */
-        if (item.theirsTransition && !item.oursTransition && !isRemovalLabel(item.labelTheirs)) {
-          /* do not add */
-        }
-        if (item.theirsTransition && isRemovalLabel(item.labelTheirs)) {
-          /* keep ours: do not remove */
+        if (item.oursTransition && isRemovalLabel(item.labelOurs)) {
+          removeTransition(machine, item.oursTransition);
+        } else if (item.oursTransition) {
+          writePayload(item.oursTransition);
+        } else if (item.theirsTransition && !isRemovalLabel(item.labelTheirs)) {
+          removeTransition(machine, item.theirsTransition);
         }
       } else if (pick === 'theirs') {
-        if (item.oursTransition && !item.theirsTransition && !isRemovalLabel(item.labelOurs)) {
-          removeTransition(machine, item.oursTransition);
-        }
         if (item.theirsTransition && isRemovalLabel(item.labelTheirs)) {
           removeTransition(machine, item.theirsTransition);
         } else if (item.theirsTransition) {
-          if (item.oursTransition && clashBoth(item)) {
-            removeTransition(machine, item.oursTransition);
-          }
-          addTransition(machine, item.theirsTransition);
+          writePayload(item.theirsTransition);
+        } else if (item.oursTransition && !isRemovalLabel(item.labelOurs)) {
+          removeTransition(machine, item.oursTransition);
         }
       } else if (pick === 'both') {
         if (item.oursTransition && !isRemovalLabel(item.labelOurs)) {

@@ -103,7 +103,7 @@ import {
 import { renderNegotiatedMarkdown, resolveNegotiatedFormat } from './negotiate.ts';
 import { createLoopbackSecurityMiddleware, generateStudioToken } from './security.ts';
 import { loadStudioAsset, renderSpaHtmlWithFocus } from './static.ts';
-import { collectDiskSyncPreview } from './syncDisk.ts';
+import { collectDiskSyncPreview, fileDomainMatchesDisk } from './syncDisk.ts';
 
 export interface StudioHubOptions {
   initialDirectory: string;
@@ -1116,10 +1116,19 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
         nextDocDrafts[capId] = result.docDraft;
         docDraftsChanged = true;
       }
+      const appliedDoc = {
+        ...doc,
+        ...(docDraftsChanged ? { docDrafts: nextDocDrafts } : {}),
+      };
+      const takingFile =
+        preview.items.length === 0 ||
+        preview.items.every((item) => parsed.data.picks[item.id] === 'theirs');
       const nextHashes = { ...doc.baseHashes };
       for (const file of preview.staleFiles) {
         const diskHash = preview.diskHashes[file];
-        if (diskHash !== undefined) nextHashes[file] = diskHash;
+        if (diskHash === undefined) continue;
+        const matches = fileDomainMatchesDisk(rec.item.instanceRoot, appliedDoc, file);
+        if (matches || !takingFile) nextHashes[file] = diskHash;
       }
       const nextRevision = (doc.revision ?? 0) + 1;
       const nextDoc = {

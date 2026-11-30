@@ -20,6 +20,7 @@ export const SYNC_COPY = {
   empty: '没有',
   sameThing: '这两条是同一件事，请选留哪一条',
   worldlineCell: '刚才在画布上的版本',
+  usedFile: '已用仓库里的规格，上次草稿在世界线',
   peerSaved: '另一处工作区刚保存了这份规格',
   driftPending: '代码运行里看到了规格里没有的变化',
   tabRevision: '另一扇窗口刚保存了这份草稿',

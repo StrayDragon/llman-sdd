@@ -94,6 +94,8 @@
   规则: 纯域三方语义条目与勾选合并
     Studio 纯域 MUST 提供 `buildSyncItems` 与 `applySyncPicks`（零 I/O、零 `Date.now()`、100% 离线确定性）。三方对齐 MUST 按状态名与转移语义签名 `(from, event, guard, to)`，不得对 `.feature` 正文做行级合并。
     仅一侧出现的条目 MUST 给出默认勾选（仅画布→ours，仅文件→theirs）；两侧同签名且内容相同 MUST 不进待勾选列表；两侧都有且不同 MUST 不给默认勾选。
+    同一 `(from, event, to)` 上仅守卫不同 MUST 合成一条 condition 项；两侧标签 MUST 写画布与文件的**当前**边句。文件当前仍持有该边时，文件侧 MUST NOT 显示「没有」或空标签。
+    `applySyncPicks` MUST 从 `baseline` 重建 `current`（先纳入未进入待勾选列表的三方一致部分，再按 picks 写入选中侧的有无与载荷），MUST NOT 从已含画布增量的 `current` 上只删不补。全选文件侧后 `current` 的状态（含类型与摘要）与转移签名集合 MUST 与磁盘重解析语义等价。布局坐标不在此列。
     `applySyncPicks` MUST 支持 ours / theirs / both：both 在不同事件或不同到达状态时把两条都留在当前图；同签名冲突 MUST 禁止 both 并返回可测试的 `blocked` 原因。世界线快照时间 MUST 仅经 `nowIso` 注入。合并结果只改草稿 `current`，MUST NOT 写 `llmanspec/specs/`。
 
     场景: 三方条目对齐 ours-only、theirs-only、both 与同签名禁止 both
@@ -101,6 +103,18 @@
       当 构建三方条目并对 ours、theirs、both 与同签名 both 分别执行 applySyncPicks
       那么 仅一侧条目带默认勾选、同签名一致条目不进待勾选
       而且 ours 保留画布、theirs 并入文件侧、合法 both 两条都留、同签名 both 返回 blocked
+
+    场景: 画布改守卫后全选文件则恢复磁盘边
+      假如 一份公共基线含带守卫转移且画布只改该守卫、磁盘仍为基线
+      当 构建三方条目并对所有条目勾选文件后执行 applySyncPicks
+      那么 condition 项两侧都有现值且文件侧不是空
+      而且 结果状态与转移与磁盘一致并含原守卫、不含仅画布的类型摘要
+
+    场景: 画布删除文件仍在的边后勾选文件则补回
+      假如 一份公共基线含一条转移且画布删除该边、磁盘仍保留
+      当 构建三方条目并对该条勾选文件后执行 applySyncPicks
+      那么 文件侧标签含该转移
+      而且 结果含回该边
 
   @req:r168
   规则: 流程图方言与引用嵌套的抽取、写回、diff 与同步
@@ -130,3 +144,14 @@
       假如 一份含条件动作边类型人类说明落地锚点的 @flow 与 @nodes 规格
       当 抽取后修改人类说明与条件再写回再抽取
       那么 再抽取后元数据列与修改值一致且无伪步骤
+
+  @req:r187
+  规则: 世界线过期回收与本地时间纯域格式化
+    Studio 纯域 MUST 提供 formatStudioDateTime、partitionTimelineEntries 与 pruneTimelineEntries（零 I/O、零 Date.now()，nowIso 与 timeZone 均由调用方注入）。formatStudioDateTime MUST 产出含本地日期、时刻与时区或偏移的字符串。pruneTimelineEntries 在 retainDays 为 30 时 MUST 保留当前 head 及其祖先链以及窗口内格子，MUST 删除更早且不在祖先链上的分叉，MUST NOT 把用户新提交截成只留固定格数。
+
+
+    场景: 过期回收保留 head 祖先且格式化含日期
+      假如 一条世界线含当前 head 祖先早于三十日与一条无链分叉早于三十日及 nowIso 与时区
+      当 执行 pruneTimelineEntries 与 formatStudioDateTime
+      那么 祖先仍在、无链过期分叉已删
+      而且 格式化结果含本地日期与时区或偏移

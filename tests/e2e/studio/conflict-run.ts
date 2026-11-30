@@ -194,6 +194,40 @@ async function waitDock(page: Page): Promise<Locator> {
   return dock;
 }
 
+async function addCanvasState(page: Page): Promise<void> {
+  const canvas = page.locator('.react-flow').first();
+  await canvas.waitFor({ state: 'visible', timeout: 10_000 });
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('canvas missing bounding box');
+  await page.mouse.click(box.x + Math.min(box.width - 60, 420), box.y + 70, { button: 'right' });
+  await settle(page, 250);
+  const add = page.getByText('+ 状态', { exact: true });
+  await add.waitFor({ state: 'visible', timeout: 5_000 });
+  await add.click();
+  await settle(page, 500);
+  if ((await page.getByText('新状态', { exact: true }).count()) === 0) {
+    throw new Error('right-click + 状态 did not add 新状态');
+  }
+}
+
+async function writeDiskStale(root: string, rows: string): Promise<void> {
+  writeFileSync(join(root, SPEC_REL), featureSource(rows));
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+async function openEditedThenStale(
+  page: Page,
+  hub: RunningStudioHub,
+  root: string,
+  rows = THEIRS_ROWS,
+): Promise<void> {
+  await openMachine(page, hub);
+  await addCanvasState(page);
+  await writeDiskStale(root, rows);
+  await waitDock(page);
+  await settle(page, 400);
+}
+
 async function visibleText(page: Page): Promise<string> {
   return page.locator('body').innerText();
 }
@@ -254,11 +288,46 @@ async function scenarioClean(browser: Browser): Promise<Failure[]> {
   });
 }
 
+async function scenarioAutoTakeFile(browser: Browser): Promise<Failure[]> {
+  return runWithHub(browser, 'stale', async (page, hub) => {
+    await openMachine(page, hub);
+    await page.waitForFunction(
+      () => document.body.innerText.includes('加急') && !document.body.innerText.includes('已取消'),
+      undefined,
+      { timeout: 12_000 },
+    );
+    if ((await page.locator('[data-conflict-dock]').count()) !== 0) {
+      throw new Error('conflict dock shown on unedited stale load (should auto-take file)');
+    }
+    await page
+      .getByRole('button', { name: /世界线/u })
+      .first()
+      .click();
+    await settle(page, 300);
+    const drawer = page.locator('aside[aria-label="世界线抽屉"]');
+    await drawer.waitFor({ state: 'visible' });
+    const drawerText = await drawer.innerText();
+    if (!drawerText.includes('刚才在画布上的版本')) {
+      throw new Error('auto-take missing worldline snapshot 刚才在画布上的版本');
+    }
+    await page.keyboard.press('Escape');
+    const lint = page.getByText('校验通过', { exact: true });
+    if ((await lint.count()) === 0) {
+      const body = await visibleText(page);
+      if (body.includes('E3') || body.includes('E4')) {
+        throw new Error(`auto-take file left E3/E4: ${body.slice(0, 400)}`);
+      }
+      throw new Error('auto-take file did not show 校验通过');
+    }
+    void hub;
+  });
+}
+
 async function scenarioEnterSync(browser: Browser): Promise<Failure[]> {
   const failures: Failure[] = [];
-  const extra = await runWithHub(browser, 'stale', async (page, hub) => {
-    await openMachine(page, hub);
-    const dock = await waitDock(page);
+  const extra = await runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
+    const dock = page.locator('[data-conflict-dock]');
     const dockText = await dock.innerText();
     for (const needle of [
       '规格在别处改过了',
@@ -268,8 +337,7 @@ async function scenarioEnterSync(browser: Browser): Promise<Failure[]> {
       '做完了',
       '本画布',
       '文件',
-      '已取消',
-      '驳回',
+      '新状态',
       '加急',
     ]) {
       if (!dockText.includes(needle)) throw new Error(`dock missing “${needle}”`);
@@ -309,15 +377,14 @@ async function scenarioEnterSync(browser: Browser): Promise<Failure[]> {
 }
 
 async function scenarioPicksAndFocus(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'stale', async (page, hub) => {
-    await openMachine(page, hub);
-    await waitDock(page);
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
     const oursEmpty = page.getByRole('button', { name: '你在本画布的调整：没有' });
     const theirsEmpty = page.getByRole('button', { name: '文件里新来的：没有' });
     if ((await oursEmpty.count()) < 1 || (await theirsEmpty.count()) < 1) {
       throw new Error('expected empty-side wells for ours-only / theirs-only items');
     }
-    await page.getByRole('button', { name: '你在本画布的调整：已取消' }).click();
+    await page.getByRole('button', { name: '你在本画布的调整：新状态' }).click();
     await settle(page, 400);
     const focusPulse = await page.locator('[data-sync-pulse="focus"]').count();
     if (focusPulse < 1) throw new Error('clicking a pick did not focus-pulse the chart');
@@ -328,26 +395,25 @@ async function scenarioPicksAndFocus(browser: Browser): Promise<Failure[]> {
     const toggle = page.getByRole('button', { name: '逐条看看' });
     await toggle.click();
     await settle(page, 200);
-    if ((await page.getByRole('button', { name: '你在本画布的调整：已取消' }).count()) !== 0) {
+    if ((await page.getByRole('button', { name: '你在本画布的调整：新状态' }).count()) !== 0) {
       throw new Error('collapse did not hide pick cards');
     }
     await toggle.click();
     await settle(page, 200);
-    if ((await page.getByRole('button', { name: '你在本画布的调整：已取消' }).count()) === 0) {
+    if ((await page.getByRole('button', { name: '你在本画布的调整：新状态' }).count()) === 0) {
       throw new Error('expand did not restore pick cards');
     }
   });
 }
 
 async function scenarioBulkCanvas(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'stale', async (page, hub, root) => {
-    await openMachine(page, hub);
-    await waitDock(page);
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
     const specBefore = readFileSync(join(root, SPEC_REL), 'utf8');
     await page.getByRole('button', { name: '先留我刚改的' }).click();
     await confirmSync(page);
     const text = await visibleText(page);
-    if (!text.includes('已取消')) throw new Error('bulk 本画布 dropped canvas-only 已取消');
+    if (!text.includes('新状态')) throw new Error('bulk 本画布 dropped canvas-only 新状态');
     if (text.includes('加急')) throw new Error('bulk 本画布 imported disk 加急');
     if (readFileSync(join(root, SPEC_REL), 'utf8') !== specBefore) {
       throw new Error('做完了 wrote llmanspec/specs/');
@@ -356,14 +422,13 @@ async function scenarioBulkCanvas(browser: Browser): Promise<Failure[]> {
 }
 
 async function scenarioBulkFile(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'stale', async (page, hub, root) => {
-    await openMachine(page, hub);
-    await waitDock(page);
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
     const specBefore = readFileSync(join(root, SPEC_REL), 'utf8');
     await page.getByRole('button', { name: '先用文件里的' }).click();
     await confirmSync(page);
     const text = await visibleText(page);
-    if (text.includes('已取消')) throw new Error('bulk 文件 kept canvas-only 已取消');
+    if (text.includes('新状态')) throw new Error('bulk 文件 kept canvas-only 新状态');
     if (!text.includes('加急')) throw new Error('bulk 文件 did not take disk 加急');
     if (readFileSync(join(root, SPEC_REL), 'utf8') !== specBefore) {
       throw new Error('做完了 wrote llmanspec/specs/');
@@ -372,15 +437,13 @@ async function scenarioBulkFile(browser: Browser): Promise<Failure[]> {
 }
 
 async function scenarioMixedPicks(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'stale', async (page, hub) => {
-    await openMachine(page, hub);
-    await waitDock(page);
-    await page.getByRole('button', { name: '你在本画布的调整：已取消' }).click();
-    await page.getByRole('button', { name: /你在本画布的调整：.*驳回/u }).click();
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
+    await page.getByRole('button', { name: '你在本画布的调整：新状态' }).click();
     await page.getByRole('button', { name: /文件里新来的：.*加急/u }).click();
     await confirmSync(page);
     const text = await visibleText(page);
-    if (!text.includes('已取消') || !text.includes('驳回') || !text.includes('加急')) {
+    if (!text.includes('新状态') || !text.includes('加急')) {
       throw new Error(`mixed picks did not keep both sides: ${text.slice(0, 240)}`);
     }
   });
@@ -389,8 +452,7 @@ async function scenarioMixedPicks(browser: Browser): Promise<Failure[]> {
 async function scenarioActivityAndComment(browser: Browser): Promise<Failure[]> {
   return runWithHub(browser, 'stale', async (page, hub) => {
     await openMachine(page, hub);
-    await waitDock(page);
-    await settle(page, 400);
+    await settle(page, 800);
     const badge = page.getByRole('button', { name: /还有人在改/u });
     await badge.waitFor({ state: 'visible', timeout: 8_000 });
     hub.broadcastEvent({
@@ -431,10 +493,9 @@ async function scenarioActivityAndComment(browser: Browser): Promise<Failure[]> 
 }
 
 async function scenarioTabRevision409(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'stale', async (page, hub) => {
-    await openMachine(page, hub);
-    await waitDock(page);
-    await settle(page, 800);
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
+    await openEditedThenStale(page, hub, root);
+    await settle(page, 400);
     const node = page.locator('.react-flow__node').filter({ hasText: '草稿' }).first();
     await node.dblclick();
     const editor = page.locator('.inline-canvas-editor input');
@@ -473,8 +534,26 @@ async function scenarioTabRevision409(browser: Browser): Promise<Failure[]> {
 }
 
 async function scenarioGuardClash(browser: Browser): Promise<Failure[]> {
-  return runWithHub(browser, 'guard-clash', async (page, hub) => {
+  return runWithHub(browser, 'clean', async (page, hub, root) => {
     await openMachine(page, hub);
+    const edgeLabel = page.locator('.react-flow__edge-text, .react-flow__edge').filter({
+      hasText: '通过',
+    });
+    if ((await edgeLabel.count()) > 0) await edgeLabel.first().click();
+    else {
+      const pending = page.locator('.react-flow__node').filter({ hasText: '待审' }).first();
+      const done = page.locator('.react-flow__node').filter({ hasText: '完成' }).first();
+      const a = await pending.boundingBox();
+      const b = await done.boundingBox();
+      if (!a || !b) throw new Error('nodes missing for guard edit');
+      await page.mouse.click((a.x + b.x + a.width) / 2, (a.y + b.y + a.height) / 2);
+    }
+    await settle(page, 300);
+    const cond = page.getByLabel('条件');
+    await cond.waitFor({ state: 'visible', timeout: 5_000 });
+    await cond.fill('金额>100');
+    await settle(page, 400);
+    await writeDiskStale(root, GUARD_THEIRS_ROWS);
     const dock = await waitDock(page);
     const text = await dock.innerText();
     if (!text.includes('这两条是同一件事，请选留哪一条')) {
@@ -504,6 +583,7 @@ async function main(): Promise<number> {
     const all: Failure[] = [];
     const cases: Array<[string, (b: Browser) => Promise<Failure[]>]> = [
       ['clean', scenarioClean],
+      ['auto-take-file', scenarioAutoTakeFile],
       ['enter-sync', scenarioEnterSync],
       ['picks-focus', scenarioPicksAndFocus],
       ['bulk-canvas', scenarioBulkCanvas],
