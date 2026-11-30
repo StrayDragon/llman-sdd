@@ -1,6 +1,9 @@
 ---
 depends_on: []
 title: Studio 属性面板改为右键查看属性触发
+branch: sdd/switch-property-panel-to-right-click
+base_branch: main
+base_sha: f32a40a50dbf0bd7a954d178b656eae514cd25e5
 ---
 
 ## Why

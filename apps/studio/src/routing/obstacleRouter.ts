@@ -476,7 +476,8 @@ export function routeObstacleAwareEdge(input: {
     const dist = Math.hypot(dx, dy) || 1;
     const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
     const bendObstacles = [...obstacles, ...endpointInserts];
-    for (const mag of [26, 52, 78, 104, 130, 160]) {
+    // Keep bends gentle; huge arcs read worse than the orthogonal corridor fallback.
+    for (const mag of [26, 52, 78]) {
       for (const sign of [1, -1]) {
         const bx2 = (-dy / dist) * mag * sign;
         const by2 = (dx / dist) * mag * sign;
