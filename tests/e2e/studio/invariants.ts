@@ -11,6 +11,8 @@ export interface Rect {
 
 export interface IdRect extends Rect {
   id: string;
+  /** True when the user dragged this edge label, so placement is user intent. */
+  manual?: boolean;
 }
 
 export interface Point {
@@ -134,7 +136,9 @@ export function checkEdgeNoCardCross(s: StudioGeometrySnapshot): StudioInvariant
 
 export function checkLabelNoOverlap(s: StudioGeometrySnapshot): StudioInvariantViolation[] {
   const out: StudioInvariantViolation[] = [];
-  const labels = s.edgeLabels;
+  // A label the user dragged (manual bend) follows the pointer by design; it is
+  // user intent, not automatic placement, so it is exempt from this axiom.
+  const labels = s.edgeLabels.filter((l) => !l.manual);
   for (let i = 0; i < labels.length; i += 1) {
     for (let j = i + 1; j < labels.length; j += 1) {
       const a = labels[i]!;

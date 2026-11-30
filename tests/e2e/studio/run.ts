@@ -144,7 +144,11 @@ async function collectSnapshot(page: Page): Promise<StudioGeometrySnapshot> {
     });
     const edgeLabels = [...document.querySelectorAll('[data-edge-label]')]
       .filter(visible)
-      .map((el, i) => ({ id: `${el.textContent?.trim() ?? ''}#${String(i)}`, ...toRect(el) }));
+      .map((el, i) => ({
+        id: `${el.textContent?.trim() ?? ''}#${String(i)}`,
+        ...toRect(el),
+        manual: el.getAttribute('data-edge-label-manual') === 'true',
+      }));
     const groups = [...document.querySelectorAll('[data-group-members]')]
       .filter(visible)
       .map((el, i) => ({

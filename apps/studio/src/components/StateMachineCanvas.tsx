@@ -82,6 +82,7 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   computeDriftCalibrationOverlay,
@@ -226,6 +227,10 @@ interface StateNodeData extends Record<string, unknown> {
   onInlineEdit: (x: number, y: number) => void;
 }
 
+// Previous-frame label rects per edge, so neighbouring labels relax apart without a
+// whole-canvas placement pass (partial re-renders stay cheap).
+const edgeLabelRects = new Map<string, RectBox>();
+
 interface ObstacleEdgeData extends Record<string, unknown> {
   label: string;
   dPath: string;
@@ -236,6 +241,8 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   machineKey?: string;
   edgeUid?: string;
   bendOffset?: EdgeBendOffset;
+  /** Vertical lane offset so reverse/parallel edges never stack labels on the same point. */
+  labelLane?: number;
   simClickable?: boolean;
   syncPulse?: 'ours' | 'theirs' | 'focus';
   focused?: boolean;
@@ -930,7 +937,9 @@ function ObstacleStateEdge({
     const mk = data?.machineKey;
     const uid = data?.edgeUid;
     if (!mk || !uid) return data?.bendOffset;
-    return s.layoutSessionBends[mk]?.[uid] ?? s.stateDoc?.edgeBends?.[mk]?.[uid] ?? data?.bendOffset;
+    return (
+      s.layoutSessionBends[mk]?.[uid] ?? s.stateDoc?.edgeBends?.[mk]?.[uid] ?? data?.bendOffset
+    );
   });
   const nodeDragging = useRfStore((s) => s.nodes.some((n) => n.dragging === true));
   const boxesSig = useRfStore((s) => {
@@ -1002,6 +1011,18 @@ function ObstacleStateEdge({
       obstacles.push({ x1: pos.x - 14, y1: pos.y - 14, x2: pos.x + w + 14, y2: pos.y + h + 14 });
     }
   }
+  // Label placement must avoid every card, including this edge's own endpoints.
+  const labelObstacles: RectBox[] = [];
+  if (!nodeDragging) {
+    for (const [, node] of rfStore.getState().nodeLookup) {
+      if (node.type !== 'specCard' && node.type !== 'stateNode') continue;
+      const w = node.measured.width ?? node.width ?? 0;
+      const h = node.measured.height ?? node.height ?? 0;
+      if (w < 8 || h < 8) continue;
+      const pos = node.internals.positionAbsolute;
+      labelObstacles.push({ x1: pos.x - 4, y1: pos.y - 4, x2: pos.x + w + 4, y2: pos.y + h + 4 });
+    }
+  }
   const sw = sourceNode?.measured.width ?? 0;
   const sh = sourceNode?.measured.height ?? 0;
   const tw = targetNode?.measured.width ?? 0;
@@ -1049,8 +1070,9 @@ function ObstacleStateEdge({
     return () => {
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
+      edgeLabelRects.delete(id);
     };
-  }, []);
+  }, [id]);
 
   if (!data) return null;
   const {
@@ -1103,9 +1125,29 @@ function ObstacleStateEdge({
     lx = geom.lx;
     ly = geom.ly;
   }
-  const lp = resolveLabelPosition(lx, ly, labelW, 20, [], nodeDragging ? [] : obstacles);
-  lx = lp.lx;
-  ly = lp.ly;
+  const lane = data.labelLane ?? 0;
+  // A user-bent label follows the pointer exactly; auto labels relax away from cards and peers.
+  const manualLabel = !loopPath && bent !== null;
+  if (!manualLabel) {
+    const otherLabels: RectBox[] = [];
+    for (const [key, rect] of edgeLabelRects) if (key !== id) otherLabels.push(rect);
+    const lp = resolveLabelPosition(
+      lx,
+      ly + lane,
+      labelW,
+      22,
+      otherLabels,
+      nodeDragging ? [] : labelObstacles,
+    );
+    edgeLabelRects.set(id, {
+      x1: lp.lx - labelW / 2,
+      y1: lp.ly - 11,
+      x2: lp.lx + labelW / 2,
+      y2: lp.ly + 11,
+    });
+    lx = lp.lx;
+    ly = lp.ly;
+  }
 
   const clickKey = `edge:${id}`;
   const handleEdgeActivate = (clientX: number, clientY: number): void => {
@@ -1134,7 +1176,8 @@ function ObstacleStateEdge({
         const dy = (mv.clientY - startY) / safeZoom;
         if (!moved && Math.hypot(dx, dy) < 4) return;
         moved = true;
-        onBendDrag({ dx: Math.round(base.dx + dx), dy: Math.round(base.dy + dy) });
+        // Demo parity: bend + label must move in the same frame as the pointer.
+        flushSync(() => onBendDrag({ dx: Math.round(base.dx + dx), dy: Math.round(base.dy + dy) }));
       },
       (cancelled) => {
         dragCleanupRef.current = null;
@@ -1197,7 +1240,7 @@ function ObstacleStateEdge({
       {label || onDoubleClick ? (
         <EdgeLabelRenderer>
           <div
-            onPointerDown={(e) => {
+            onMouseDown={(e) => {
               if (!onBendDrag || e.button !== 0) return;
               e.stopPropagation();
               e.preventDefault();
@@ -1223,6 +1266,7 @@ function ObstacleStateEdge({
             }}
             data-edge-label={label || ''}
             data-edge-id={id}
+            data-edge-label-manual={manualLabel ? 'true' : undefined}
             title="按住拖拽微调弧度；双击就地编辑事件与条件"
             className={`nodrag nopan nowheel studio-edge-label rounded-md border px-2 py-0.5 text-[10.5px] font-medium select-none ${syncPulseClass(syncPulse)}`}
             data-sync-pulse={syncPulse}
@@ -1578,12 +1622,16 @@ function StateMachineCanvasInner() {
   const marqueeElRef = useRef<HTMLDivElement>(null);
   const dragPosRef = useRef<Record<string, { x: number; y: number }>>({});
   const draggingRef = useRef(false);
+  const dragMovedRef = useRef(false);
   const openMachineEdgeMenuRef = useRef<
     (x: number, y: number, edgeUid: string, label: string) => void
   >(() => undefined);
   const openMachineNodeMenuRef = useRef<(x: number, y: number, stateUid: string) => void>(
     () => undefined,
   );
+  const openMacroEdgeMenuRef = useRef<
+    (x: number, y: number, edgeId: string, source: string, target: string) => void
+  >(() => undefined);
   const skipMacroPaneClearRef = useRef(false);
   const flowNodesRef = useRef<Node[]>([]);
   const [liveNodes, setLiveNodes] = useState<Node[]>([]);
@@ -2097,6 +2145,7 @@ function StateMachineCanvasInner() {
               setSelectedEdgeId(me.id);
               setSelectedNodeId(null);
             },
+            onContextMenu: (x, y) => openMacroEdgeMenuRef.current(x, y, me.id, me.from, me.to),
           },
         });
       }
@@ -2463,6 +2512,7 @@ function StateMachineCanvasInner() {
 
     const placedLabels: RectBox[] = [];
     const flowE: Edge<ObstacleEdgeData>[] = [];
+    const pairLanes = new Map<string, number>();
     for (const t of renderEdges) {
       const aPos = posByUid.get(t.fromUid);
       const bPos = posByUid.get(t.toUid);
@@ -2471,6 +2521,13 @@ function StateMachineCanvasInner() {
       if (!aPos || !bPos || !aSz || !bSz) continue;
       const ax = aPos.x + aSz.w / 2;
       const bendOffset = stateDoc.edgeBends?.[activeMachineKey]?.[t.uid];
+      let labelLane = 0;
+      if (t.fromUid !== t.toUid) {
+        const pairKey = [t.fromUid, t.toUid].sort().join('|');
+        const lane = pairLanes.get(pairKey) ?? 0;
+        pairLanes.set(pairKey, lane + 1);
+        labelLane = lane === 0 ? 0 : lane % 2 === 1 ? Math.ceil(lane / 2) * 24 : -(lane / 2) * 24;
+      }
 
       let edgePath = '';
       let rawLx = 0;
@@ -2548,6 +2605,7 @@ function StateMachineCanvasInner() {
           machineKey: activeMachineKey,
           edgeUid: t.uid,
           bendOffset,
+          labelLane,
           simClickable,
           syncPulse,
           onSimClick: () => triggerSimEvent(t.event),
@@ -2741,11 +2799,19 @@ function StateMachineCanvasInner() {
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       const { w: cardW, h: cardH } = macroCardSize(tier);
-      setLiveNodes((nds) => {
-        const base = nds.length > 0 ? nds : flowNodesRef.current;
-        const next = applyNodeChanges(changes, base);
-        return isMacro ? fitMacroGroupFrames(next, cardW, cardH) : next;
-      });
+      const apply = (): void =>
+        setLiveNodes((nds) => {
+          const base = nds.length > 0 ? nds : flowNodesRef.current;
+          const next = applyNodeChanges(changes, base);
+          return isMacro ? fitMacroGroupFrames(next, cardW, cardH) : next;
+        });
+      // Demo parity: the card must be painted in the same frame as the pointer move.
+      // A normal setState commit lands after that frame's rAF, leaving the card one frame behind.
+      if (draggingRef.current && changes.some((c) => c.type === 'position')) {
+        flushSync(apply);
+      } else {
+        apply();
+      }
       for (const ch of changes) {
         if (ch.type === 'select' && ch.selected) {
           setSelectedNodeId(ch.id);
@@ -3186,6 +3252,45 @@ function StateMachineCanvasInner() {
     });
   };
 
+  openMacroEdgeMenuRef.current = (clientX, clientY, edgeId, source, target) => {
+    const isManual = activeForestView.manualLinks.some((l) => l.id === edgeId);
+    setRadialMenu({
+      x: clientX,
+      y: clientY,
+      items: [
+        {
+          id: 'comment-macro-edge',
+          label: '留评论',
+          icon: <MessageSquare size={12} />,
+          onSelect: () =>
+            openCommentPopover(
+              { kind: 'macro-edge', edgeId },
+              `${source} -> ${target}`,
+              clientX,
+              clientY,
+            ),
+        },
+        {
+          id: 'reset-macro-bend',
+          label: '重置弧度',
+          icon: <RotateCcw size={12} />,
+          onSelect: () => resetEdgeBend('__macro__', edgeId),
+        },
+        ...(isManual
+          ? [
+              {
+                id: 'del-manual-link',
+                label: '删除参考虚线',
+                icon: <Trash2 size={12} />,
+                danger: true,
+                onSelect: () => removeManualLink(edgeId),
+              },
+            ]
+          : []),
+      ],
+    });
+  };
+
   openMachineEdgeMenuRef.current = (clientX, clientY, edgeUid, label) => {
     if (!activeMachineKey) return;
     const midPos = rf.screenToFlowPosition({ x: clientX, y: clientY });
@@ -3311,7 +3416,7 @@ function StateMachineCanvasInner() {
         panOnDrag={!isMacro}
         nodesDraggable
         autoPanOnNodeDrag={false}
-        nodeDragThreshold={4}
+        nodeDragThreshold={0}
         selectionOnDrag={false}
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
@@ -3320,17 +3425,21 @@ function StateMachineCanvasInner() {
         onMouseDown={handleMacroPaneMouseDown}
         onNodeDragStart={() => {
           draggingRef.current = true;
+          dragMovedRef.current = false;
           markStudioCanvasPointerBusy(true);
         }}
         onNodeDrag={(_ev, node) => {
           if (node.type === 'specCard' || node.type === 'stateNode' || node.type === 'stickyNote') {
             dragPosRef.current[node.id] = node.position;
+            dragMovedRef.current = true;
           }
         }}
         onNodeDragStop={(_ev, node) => {
           draggingRef.current = false;
           markStudioCanvasPointerBusy(false);
           delete dragPosRef.current[node.id];
+          // A plain click (threshold 0) must not write session positions or arm a layout PUT.
+          if (!dragMovedRef.current) return;
           const live = rf.getNodes();
           if (isMacro) {
             const patch: Record<string, { x: number; y: number }> = {};
@@ -3481,42 +3590,7 @@ function StateMachineCanvasInner() {
           e.stopPropagation();
           const label = String((edge.data as ObstacleEdgeData | undefined)?.label ?? edge.id);
           if (isMacro) {
-            const isManual = activeForestView.manualLinks.some((l) => l.id === edge.id);
-            setRadialMenu({
-              x: e.clientX,
-              y: e.clientY,
-              items: [
-                {
-                  id: 'comment-macro-edge',
-                  label: '留评论',
-                  icon: <MessageSquare size={12} />,
-                  onSelect: () =>
-                    openCommentPopover(
-                      { kind: 'macro-edge', edgeId: edge.id },
-                      `${edge.source} -> ${edge.target}`,
-                      e.clientX,
-                      e.clientY,
-                    ),
-                },
-                {
-                  id: 'reset-macro-bend',
-                  label: '重置弧度',
-                  icon: <RotateCcw size={12} />,
-                  onSelect: () => resetEdgeBend('__macro__', edge.id),
-                },
-                ...(isManual
-                  ? [
-                      {
-                        id: 'del-manual-link',
-                        label: '删除参考虚线',
-                        icon: <Trash2 size={12} />,
-                        danger: true,
-                        onSelect: () => removeManualLink(edge.id),
-                      },
-                    ]
-                  : []),
-              ],
-            });
+            openMacroEdgeMenuRef.current(e.clientX, e.clientY, edge.id, edge.source, edge.target);
           } else if (activeMachineKey) {
             const edgeUid =
               (edge.data as ObstacleEdgeData | undefined)?.edgeUid ?? edge.id.replace(/-rem$/u, '');

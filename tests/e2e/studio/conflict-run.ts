@@ -536,18 +536,22 @@ async function scenarioTabRevision409(browser: Browser): Promise<Failure[]> {
 async function scenarioGuardClash(browser: Browser): Promise<Failure[]> {
   return runWithHub(browser, 'clean', async (page, hub, root) => {
     await openMachine(page, hub);
-    const edgeLabel = page.locator('.react-flow__edge-text, .react-flow__edge').filter({
-      hasText: '通过',
-    });
-    if ((await edgeLabel.count()) > 0) await edgeLabel.first().click();
-    else {
+    // Property panel opens from the right-click radial menu (查看属性), not a plain click.
+    const edgeLabel = page.locator('[data-edge-label]').filter({ hasText: '通过' }).first();
+    if ((await edgeLabel.count()) > 0) {
+      await edgeLabel.click({ button: 'right' });
+    } else {
       const pending = page.locator('.react-flow__node').filter({ hasText: '待审' }).first();
       const done = page.locator('.react-flow__node').filter({ hasText: '完成' }).first();
       const a = await pending.boundingBox();
       const b = await done.boundingBox();
       if (!a || !b) throw new Error('nodes missing for guard edit');
-      await page.mouse.click((a.x + b.x + a.width) / 2, (a.y + b.y + a.height) / 2);
+      await page.mouse.click((a.x + b.x + a.width) / 2, (a.y + b.y + a.height) / 2, {
+        button: 'right',
+      });
     }
+    await settle(page, 200);
+    await page.locator('[data-testid="studio-radial-inspect"]').click();
     await settle(page, 300);
     const cond = page.getByLabel('条件');
     await cond.waitFor({ state: 'visible', timeout: 5_000 });

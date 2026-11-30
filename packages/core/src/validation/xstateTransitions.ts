@@ -200,7 +200,10 @@ export function parseNestRef(cell: string): NestRef | null {
 
 /** Split a `验证` cell on whitespace into nest refs. Empty cell → []. Invalid token keeps reqId ''. */
 export function parseVerifyPointers(cell: string): NestRef[] {
-  const parts = cell.trim().split(/\s+/u).filter((p) => p !== '');
+  const parts = cell
+    .trim()
+    .split(/\s+/u)
+    .filter((p) => p !== '');
   const out: NestRef[] = [];
   for (const part of parts) {
     out.push(parseNestRef(part) ?? { reqId: '', scenarioName: null, raw: part });
