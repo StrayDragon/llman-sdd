@@ -8,6 +8,7 @@ import { AlertTriangle, Check, ChevronDown, ChevronUp, FileText, PenLine } from 
 import { useStudioStore } from '../store/studioStore.ts';
 import { SYNC_COPY, syncSideCaption } from '../sync/copy.ts';
 import { syncItemAllowsKeepBoth, syncItemIsExclusivePick } from '../sync/overlay.ts';
+import { conflictDockOpen } from '../sync/stalePolicy.ts';
 
 function sideTone(side: 'ours' | 'theirs'): { ink: string; soft: string; border: string } {
   return side === 'ours'
@@ -156,7 +157,6 @@ export function SyncConflictDock() {
     syncPanelOpen,
     syncPicks,
     syncFocusItemId,
-    staleFiles,
     worldlineOpen,
     bulkSyncPick,
     confirmSyncApply,
@@ -165,7 +165,7 @@ export function SyncConflictDock() {
     setSyncFocusItemId,
   } = useStudioStore();
 
-  const open = syncItems.length > 0 || staleFiles.length > 0;
+  const open = conflictDockOpen(syncItems.length);
   if (!open) return null;
 
   return (

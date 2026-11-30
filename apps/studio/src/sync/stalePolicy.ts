@@ -11,3 +11,20 @@ export function staleHashPolicy(
   if (!hasSemanticDiff) return 'silent-hash';
   return pageCanvasEdited ? 'conflict-dock' : 'take-file';
 }
+
+/** Same source files still stale after an auto apply — do not take-file again. */
+export function staleGenerationKey(files: readonly string[]): string {
+  return [...files].sort().join('\n');
+}
+
+export function alreadyResolvedStaleGeneration(
+  resolvedKey: string | null,
+  files: readonly string[],
+): boolean {
+  return resolvedKey !== null && resolvedKey === staleGenerationKey(files);
+}
+
+/** Conflict dock is the r165 cell only. leftover staleFiles must not flash the banner. */
+export function conflictDockOpen(syncItemCount: number): boolean {
+  return syncItemCount > 0;
+}

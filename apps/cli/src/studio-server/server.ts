@@ -1070,7 +1070,12 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(res.body, res.status);
   });
 
-  const handleSyncApply = async (stateId: string, wsKey: string | undefined, raw: unknown) => {
+  const handleSyncApply = async (
+    stateId: string,
+    wsKey: string | undefined,
+    raw: unknown,
+    clientIdHeader: string | undefined,
+  ) => {
     const rec = resolveWs(wsKey);
     if (!rec) return { status: 404 as const, body: { error: 'workspace not found' } };
     const parsed = syncApplyRequestSchema.safeParse(raw);
@@ -1145,7 +1150,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
         wsKey: rec.item.wsKey,
         stateId: nextDoc.id,
         revision: nextRevision,
-        originClientId: null,
+        originClientId: clientIdHeader ?? null,
       });
       const body = syncApplyResponseSchema.parse({ ok: true, doc: nextDoc, blocked });
       return { status: 200 as const, body };
@@ -1159,13 +1164,23 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
 
   app.post('/api/states/:id/sync-apply', async (c) => {
     const raw = (await c.req.json().catch(() => null)) as unknown;
-    const res = await handleSyncApply(c.req.param('id'), c.req.query('wsKey'), raw);
+    const res = await handleSyncApply(
+      c.req.param('id'),
+      c.req.query('wsKey'),
+      raw,
+      c.req.header('x-studio-client-id') ?? undefined,
+    );
     return c.json(res.body, res.status);
   });
 
   app.post('/api/p/:wsKey/states/:id/sync-apply', async (c) => {
     const raw = (await c.req.json().catch(() => null)) as unknown;
-    const res = await handleSyncApply(c.req.param('id'), c.req.param('wsKey'), raw);
+    const res = await handleSyncApply(
+      c.req.param('id'),
+      c.req.param('wsKey'),
+      raw,
+      c.req.header('x-studio-client-id') ?? undefined,
+    );
     return c.json(res.body, res.status);
   });
 

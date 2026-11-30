@@ -59,7 +59,11 @@ import {
 } from '../simulate/xstateCompiler.ts';
 import { foldActivityItems, type ActivityItem } from '../sync/activity.ts';
 import { SYNC_COPY } from '../sync/copy.ts';
-import { staleHashPolicy } from '../sync/stalePolicy.ts';
+import {
+  alreadyResolvedStaleGeneration,
+  staleGenerationKey,
+  staleHashPolicy,
+} from '../sync/stalePolicy.ts';
 
 export type StudioSkin = 'linear' | 'washi';
 export type CardTier = 'glyph' | 'map' | 'detail';
@@ -659,6 +663,7 @@ function applyBootstrapToState(
 
 export const useStudioStore = create<StudioStoreState>((set, get) => {
   let resolvingStale = false;
+  let autoResolvedStaleKey: string | null = null;
   const scheduleStateSave = (): void => {
     set((prev) => ({
       dirtyState: true,
@@ -816,6 +821,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           const detail = await studioApi.fetchSpecDetail(activeTab.targetId, boot.workspace.wsKey);
           set((prev) => ({ specDetails: { ...prev.specDetails, [activeTab.targetId]: detail } }));
         }
+        autoResolvedStaleKey = null;
         if (boot.staleFiles.length > 0) {
           void get().enterFileSync();
         }
@@ -856,7 +862,15 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
                 syncedRevision: boot.stateDoc.revision ?? 0,
               }),
         });
-        if (boot.staleFiles.length > 0 && get().syncItems.length === 0 && !resolvingStale) {
+        if (boot.staleFiles.length === 0) {
+          autoResolvedStaleKey = null;
+        }
+        if (
+          boot.staleFiles.length > 0 &&
+          get().syncItems.length === 0 &&
+          !resolvingStale &&
+          !alreadyResolvedStaleGeneration(autoResolvedStaleKey, boot.staleFiles)
+        ) {
           void get().enterFileSync();
         }
       } catch {
@@ -937,6 +951,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       }
       get().stopSimulation();
       get().setWorldlineOpen(false);
+      autoResolvedStaleKey = null;
       set({ loading: true, commentPopover: null });
       try {
         const [wsRes, boot, viewsRes] = await Promise.all([
@@ -1977,6 +1992,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         return;
       }
       if (resolvingStale || s.syncItems.length > 0) return;
+      const staleKey = staleGenerationKey(s.staleFiles);
+      if (alreadyResolvedStaleGeneration(autoResolvedStaleKey, s.staleFiles)) return;
       resolvingStale = true;
       try {
         const preview = await studioApi.syncPreview(s.stateDoc.id, s.activeWorkspace.wsKey);
@@ -1987,6 +2004,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
             for (const item of preview.items) picks[item.id] = 'theirs';
           }
           const res = await studioApi.syncApply(s.stateDoc.id, picks, s.activeWorkspace.wsKey);
+          autoResolvedStaleKey = staleKey;
           set({
             stateDoc: res.doc,
             syncedRevision: res.doc.revision ?? s.syncedRevision,

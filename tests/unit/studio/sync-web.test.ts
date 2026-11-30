@@ -12,7 +12,12 @@ import {
   syncItemAllowsKeepBoth,
   syncItemIsExclusivePick,
 } from '../../../apps/studio/src/sync/overlay.ts';
-import { staleHashPolicy } from '../../../apps/studio/src/sync/stalePolicy.ts';
+import {
+  alreadyResolvedStaleGeneration,
+  conflictDockOpen,
+  staleGenerationKey,
+  staleHashPolicy,
+} from '../../../apps/studio/src/sync/stalePolicy.ts';
 
 describe('studio sync web copy & HUD (r165, r166)', () => {
   test('stale hash policy is the four-cell table', () => {
@@ -20,6 +25,19 @@ describe('studio sync web copy & HUD (r165, r166)', () => {
     expect(staleHashPolicy(false, true)).toBe('take-file');
     expect(staleHashPolicy(true, false)).toBe('silent-hash');
     expect(staleHashPolicy(true, true)).toBe('conflict-dock');
+  });
+
+  test('auto-resolve of a stale file set is not retried until hashes catch up', () => {
+    const key = staleGenerationKey(['b.feature', 'a.feature']);
+    expect(key).toBe(staleGenerationKey(['a.feature', 'b.feature']));
+    expect(alreadyResolvedStaleGeneration(key, ['a.feature', 'b.feature'])).toBe(true);
+    expect(alreadyResolvedStaleGeneration(null, ['a.feature'])).toBe(false);
+    expect(alreadyResolvedStaleGeneration(key, ['c.feature'])).toBe(false);
+  });
+
+  test('conflict dock stays closed when only leftover staleFiles remain', () => {
+    expect(conflictDockOpen(0)).toBe(false);
+    expect(conflictDockOpen(2)).toBe(true);
   });
 
   test('production copy table contains none of the forbidden jargon', () => {
