@@ -1,17 +1,25 @@
 import { expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 // Template↔CLI command-parity gate (monorepo-structure r67).
 //
 // Scans every literal `llman-sdd <path> ... --<flag>` reference in the
 // template sources (packages/core/templates/**) and verifies it against the
-// real CLI surface by probing `<path> --help`. Catches drift like a template
-// teaching `show --json` when the command only accepts `--output json`.
+// real CLI surface. Catches drift like a template teaching `show --json` when
+// the command only accepts `--output json`.
 // Rendered artifacts (.agents/skills, golden baselines) are downstream of the
 // templates — the source being clean implies they are.
+//
+// The surface is read from the SAME factory main.ts assembles (createProgram,
+// cli r107) instead of probing `<path> --help` in a child process: a subprocess
+// probe costs one bun spawn per distinct command path (~32 here), which pushed
+// this gate past bun's 5s default timeout under CI load. Reading the command
+// tree also makes the unknown-path branch real — `bun <cli> <typo> --help`
+// exits 0 with root help, so the probe could never fail a typo'd command.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CLI, REPO_ROOT } from '../helpers/spawn.ts';
+import { makeCliContext } from '../../apps/cli/src/cli-shared.ts';
+import { createProgram } from '../../apps/cli/src/program.ts';
+import { REPO_ROOT } from '../helpers/spawn.ts';
 
 const TEMPLATES_DIR = join(REPO_ROOT, 'packages', 'core', 'templates');
 
@@ -36,11 +44,13 @@ interface CommandRef {
   flags: string[];
 }
 
-// Reference = `llman-sdd` + tokens up to a backtick/pipe/redirect/dash
-// punctuation boundary. Command-path candidates are lowercase kebab words
-// (subcommand depth ≤ 2); `<placeholders>`, `show/list/x` shorthand and
-// positional values are not path words.
+// A reference is a literal invocation, so `llman-sdd` must OPEN it: at line
+// start (after optional list/quote indentation) or right after a backtick.
+// Prose that merely mentions the binary — e.g. the version-drift notice
+// `[NOTE] ... scaffolded with llman-sdd X; installed CLI is Y` — is not a
+// reference, and its surrounding words must not be read as a command path.
 const REF_PATTERN = /llman-sdd\s+([^`|\n>—（]+)/gu;
+const INVOCATION_START = /^\s*(?:[-*+]\s+|\d+\.\s+)?$/u;
 const PATH_WORD = /^[a-z][a-z0-9-]*$/u;
 
 function extractRefs(file: string, text: string): CommandRef[] {
@@ -49,6 +59,8 @@ function extractRefs(file: string, text: string): CommandRef[] {
     for (const m of line.matchAll(REF_PATTERN)) {
       const raw = m[1];
       if (raw === undefined) continue;
+      const head = line.slice(0, m.index);
+      if (!INVOCATION_START.test(head) && !head.endsWith('`')) continue;
       const tokens = raw
         .trim()
         .split(/\s+/u)
@@ -57,12 +69,13 @@ function extractRefs(file: string, text: string): CommandRef[] {
       const flags: string[] = [];
       for (const token of tokens) {
         if (token.startsWith('--')) {
-          flags.push(token);
+          // `--flag=value` registers the bare long name.
+          flags.push(token.split('=')[0] as string);
           continue;
         }
-        // A positional-looking word still counts toward the command path only
-        // while no flag has been seen (`graph c50 --depth 2` → path stays
-        // ["graph"]; the probe falls back to the shorter path on failure).
+        // A word only continues the command path while no flag has been seen
+        // (`graph c50 --depth 2` → path stays ["graph"]); whether it really is
+        // a subcommand or a positional is settled against the tree below.
         if (flags.length === 0 && path.length < 2 && PATH_WORD.test(token)) {
           path.push(token);
         }
@@ -73,24 +86,47 @@ function extractRefs(file: string, text: string): CommandRef[] {
   return refs;
 }
 
-interface Probe {
-  ok: boolean;
-  helpText: string;
+type Command = ReturnType<typeof createProgram>;
+
+/** Long flags registered on one command node (its own, not inherited). */
+function ownLongFlags(cmd: Command): string[] {
+  return cmd.options.flatMap((o) => (typeof o.long === 'string' ? [o.long] : []));
 }
 
-function probeHelp(path: string[]): Probe {
-  const run = spawnSync('bun', [CLI, ...path, '--help'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const ok = run.status === 0;
-  return { ok, helpText: ok ? `${run.stdout ?? ''}\n${run.stderr ?? ''}` : '' };
+/** Declared positional arguments of a command node. */
+function positionalArgs(cmd: Command): string[] {
+  return cmd.registeredArguments.map((a) => a.name());
 }
 
-function flagRegistered(helpText: string, flag: string): boolean {
-  // Word-boundary match: `--spec` must NOT be satisfied by `--specs`.
-  return new RegExp(`${flag}(?![a-z-])`, 'u').test(helpText);
+/**
+ * Resolve `path` against the tree. The first word MUST be a registered
+ * subcommand of the root (a typo'd command is drift, not prose). Each further
+ * word descends only when a child of that name exists; when it does not it is
+ * a positional VALUE, which is only legal if the current command declares a
+ * positional argument — `graph c50` is a change id, `change bogus` is drift.
+ */
+function resolvePath(
+  root: Command,
+  path: readonly string[],
+): { ok: true; node: Command } | { ok: false; reason: string } {
+  const [first, ...rest] = path;
+  const start = root.commands.find((c) => c.name() === first);
+  if (start === undefined) {
+    return { ok: false, reason: `unknown command "${String(first)}"` };
+  }
+  let node: Command = start;
+  for (const word of rest) {
+    const child = node.commands.find((c) => c.name() === word);
+    if (child !== undefined) {
+      node = child;
+      continue;
+    }
+    if (positionalArgs(node).length === 0 && node.commands.length > 0) {
+      return { ok: false, reason: `unknown subcommand "${word}" of "${node.name()}"` };
+    }
+    break;
+  }
+  return { ok: true, node };
 }
 
 test('template command references match the CLI surface (r67)', () => {
@@ -101,28 +137,20 @@ test('template command references match the CLI surface (r67)', () => {
   }
   expect(refs.length).toBeGreaterThan(0);
 
-  // Probe cache: same path words share one --help run.
-  const probes = new Map<string, Probe>();
-  const violations: string[] = [];
-  const seenFlagsPerPath = new Map<string, Set<string>>();
-
+  const program = createProgram(makeCliContext(REPO_ROOT));
   // Program-level flags (e.g. --max-scan-depth) are accepted by every
   // subcommand at runtime via commander's global-option propagation, even
   // though they only appear in the top-level help.
-  const topLevel = probeHelp([]);
-  expect(topLevel.ok).toBe(true);
+  const globalFlags = new Set(ownLongFlags(program));
+
+  const violations: string[] = [];
+  const seenFlagsPerPath = new Map<string, Set<string>>();
 
   for (const ref of refs) {
     const key = ref.path.join(' ');
-    let probe = probes.get(key);
-    if (!probe) {
-      // Longest path first, then fall back to the shorter command.
-      probe = probeHelp(ref.path);
-      if (!probe.ok && ref.path.length > 1) probe = probeHelp(ref.path.slice(0, 1));
-      probes.set(key, probe);
-    }
-    if (!probe.ok) {
-      violations.push(`[${ref.file}] llman-sdd ${key} → unknown command path`);
+    const resolved = resolvePath(program, ref.path);
+    if (!resolved.ok) {
+      violations.push(`[${ref.file}] llman-sdd ${key} → ${resolved.reason}`);
       continue;
     }
     let checked = seenFlagsPerPath.get(key);
@@ -130,11 +158,11 @@ test('template command references match the CLI surface (r67)', () => {
       checked = new Set<string>();
       seenFlagsPerPath.set(key, checked);
     }
+    const known = new Set([...ownLongFlags(resolved.node), ...globalFlags]);
     for (const flag of ref.flags) {
       if (checked.has(flag)) continue;
       checked.add(flag);
-      const known = flagRegistered(probe.helpText, flag) || flagRegistered(topLevel.helpText, flag);
-      if (!known) {
+      if (!known.has(flag)) {
         violations.push(`[${ref.file}] llman-sdd ${key} ${flag} → flag not registered on command`);
       }
     }
