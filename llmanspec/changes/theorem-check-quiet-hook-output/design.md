@@ -12,23 +12,21 @@
 
 > 说明：之所以禁止 `--quiet` 与 `--json`/`--compact-json` 组合，是为了避免调用方在通过时拿到空串触发 `JSON.parse` 崩溃；Hook 场景天然只关心退出码与失败诊断，因此使用 `--quiet` 最清晰且无歧义。
 
-## 2. Hook 模板与安装逻辑（`apps/cli/src/commands/theorem-write.ts`）
+## 2. lefthook 守卫脚本（`scripts/check-theorem-hook.ts`）
 
-更新 `theorem hook print` 与 `theorem hook install` 生成的命令片段：
+`theorem hook` 命令已由依赖 change 删除，本 change 不再生成 hook 片段；本仓守卫统一由 lefthook 承担：
 
-1. **原生 Git `pre-commit`**：
-   - 锁校验模式：`llman-sdd theorem check --strict --require-locked --quiet`
-   - 普通校验模式：`llman-sdd theorem check --strict --quiet`
-2. **`prek` YAML 片段**：
-   - `entry: llman-sdd theorem check --strict --require-locked --quiet`
-3. **既有托管块升级兼容**：
-   - `theorem hook install` 幂等覆盖 `LLMAN-SDD THEOREM HOOK` 托管块时，应能无缝将旧版无 `--quiet` 片段更新为新版带 `--quiet` 片段，不破坏用户自定义 hook 内容。
+1. **守卫脚本**：
+   - `scripts/check-theorem-hook.ts` 调用 `llman-sdd theorem check --strict --require-locked --quiet`；
+   - `lefthook.yml` 的 `theorem-guard` 通过该脚本执行。
+2. **`.git/hooks/pre-commit`**：
+   - 由 lefthook 接管，不再手工维护。
 
 ## 3. 规格变更落点（`llmanspec/specs/validation.feature`）
 
-在 `validation.feature` 既有 `theorem check` / `theorem hook` 规则中补充以下约束与可执行场景：
+在 `validation.feature` 既有 `theorem check` 规则中补充以下约束与可执行场景：
 - `theorem check` 支持 `-q, --quiet`：通过时零字节输出且退出码为 0；失败时输出完整失败详情且退出码非 0；与 `--json` / `--compact-json` 组合时拒绝报错。
-- `theorem hook <install|print>` 生成的 `pre-commit` 与 `prek` 片段默认携带 `--quiet`，确保正常 `git commit` 零噪音输出。
+- `theorem hook` 命令 MUST NOT 存在（由依赖 change 删除）；lefthook `theorem-guard` 通过 `scripts/check-theorem-hook.ts` 调用 `--quiet`。
 
 ## 4. 验证要点（供实施者参考）
 
@@ -36,5 +34,5 @@
    - `theorem check --strict --quiet` 通过时 `stdout === '' && stderr === '' && exitCode === 0`；
    - 写入非法 YAML 或未锁文件后，`theorem check --strict --require-locked --quiet` 退出码非 0 且完整输出失败原因；
    - `theorem check --quiet --json` 返回非 0 退出码与明确互斥提示；
-   - `theorem hook print` 输出片段包含 `--quiet`。
-2. CLI 旗标面变动后执行 `llman-sdd init --update` 检查 `.agents/skills/` 与 `tests/golden/`，最后跑通 `just qa` 与 `llman-sdd validate --strict --check`。
+   - `scripts/check-theorem-hook.ts` 调用包含 `--quiet`。
+2. CLI 旗标面变动后执行 `llman-sdd init --update` 检查 `.agents/skills/` 与 `tests/golden/`，最后跑通 `bun run qa` 与 `llman-sdd validate --check --strict`。
