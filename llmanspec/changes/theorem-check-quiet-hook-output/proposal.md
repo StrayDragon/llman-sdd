@@ -9,40 +9,35 @@ needs_specs_change: true
 
 ## Why
 
-当前 `llman-sdd theorem check` 缺省采用 TOON 报告输出。当由 `lefthook.yml` 的 `theorem-guard` 调用后，每次正常的 `git commit` 即使全部通过（0 failures），仍会在终端打印 4 行结构化结果：
+`llman-sdd theorem check` 缺省采用 TOON 报告输出，全部通过时仍打印 4 行结构化结果（`ok`、`theoremCount`、`stateCode`、`failures`）。噪音有两个来源：
 
-```text
-ok: true
-theoremCount: 3
-stateCode: S2_LOCKED_STRONG
-failures: []
-```
+1. `lefthook.yml` 的 `theorem-guard` 带 `files: git diff --cached --name-only -- llmanspec/theorems/` 过滤，提交触及定理文件时执行 `scripts/check-theorem-hook.ts`，脚本再调用 `theorem check --strict --require-locked`，终端被这 4 行占满。
+2. `bun run qa` 的 `check:theorems` 步骤（`scripts/qa.ts` 以 `stdio: inherit` 运行）每次都会打印这 4 行，与仓库「门禁默认静默」的约定冲突。
 
-这带来两个问题：
-1. **违背仓库静默门禁原则**：`llmanspec/AGENTS.md` 约定门禁默认静默、仅在失败或告警时输出完整详情；正常通过时不应制造额外终端噪音。
-2. **消耗 Agent 上下文 token 并拖慢迭代**：编码 Agent 高频执行 `git commit` 时，每次都会把无信息量的 4 行回显带入上下文窗口。
+4 行内容不携带可操作信息，却会被编码 Agent 的上下文窗口反复吸收。真正需要人看见的是「定理未锁定、提交前需执行 `theorem lock`」这一降级信号；健康通过时不需要任何输出。
 
 ## What Changes
 
-1. **新增 `theorem check --quiet`（`-q`）旗标**：
-   - 当校验全部通过（`result.ok === true` 且无告警）时，**零字节 stdout/stderr 输出**，退出码 `0`；
-   - 当校验失败（`result.ok === false`）或存在告警时，保持完整错误/告警诊断输出（`--output` 仍决定失败输出格式，缺省输出可读/结构化失败详情），退出码非 `0`；
-   - `--quiet` 与显式 `--json` / `--compact-json` 互斥报错（避免机器消费方静默拿到空串导致 `JSON.parse` 失败）。
-2. **更新 lefthook 守卫脚本**：
-   - 本仓库 `scripts/check-theorem-hook.ts` 调用 `theorem check` 时追加 `--quiet`；`lefthook.yml` 的 `theorem-guard` 通过该脚本执行；
-   - 本仓库 `.git/hooks/pre-commit` 由 lefthook 接管，不再手工维护。
-3. **同步更新行为合约与 CLI skills 模板**：
-   - 更新 `llmanspec/specs/validation.feature` 中 `theorem check` 规则；`theorem hook` 命令已由依赖 change 删除，不再更新其片段契约。
-   - 因涉及 CLI 旗标面变动，在绑定分支运行 `init --update` 刷新 `.agents/skills/`。
+1. **新增 `theorem check -q, --quiet`**，按状态分流：
+   - 健康态静默：`ok === true` 且 `stateCode` 为 `S0_ABSENT`、`S1_EMPTY` 或 `S2_LOCKED_STRONG` 时，stdout 与 stderr 均为空，退出码 `0`。
+   - 降级态提醒：`ok === true` 且 `stateCode` 为 `S3_LOCKED_WEAK`、`S4_UNLOCKED`、`S5_SPLIT_BRAIN` 或 `S8_UNSUPPORTED_FS` 时，向 stderr 输出一行锁提醒（含 `stateCode` 与 `RECOVERY_ACTIONS` 文案，`S5` 附 culprits），退出码 `0`。
+   - 失败：`ok === false` 时沿用既有模式选择输出完整失败诊断（缺省 TOON 走 stdout，`--output human` 时失败详情走 stderr），退出码 `1`。
+   - 互斥：`--quiet` 与 `--json`、`--compact-json`、`--output json|compact-json` 组合为用法错误，退出码 `2`；`--output human|toon` 允许。
+2. **更新 lefthook 守卫脚本**：`scripts/check-theorem-hook.ts` 调用 `theorem check` 时追加 `--quiet`。
+3. **更新 qa 门禁**：`package.json` 的 `check:theorems` 改为 `theorem check --strict --quiet`，同步 `tests/bdd/assert/quality-gates.ts` 的钉死断言。
+4. **同步规格**：更新 `llmanspec/specs/validation.feature` 的 `@req:r161` 旗标清单并补可执行场景。
+5. **刷新 skills**：CLI 旗标面变动后在绑定分支运行 `init --update`，预期零 diff。
 
 ## Capabilities
 
 ### Modified Capabilities
-- `validation`：扩展 `theorem check` 静默模式（`-q` / `--quiet`）及 lefthook `theorem-guard` 默认静默调用契约。
+- `validation`：`theorem check` 增加静默模式（健康态零输出、降级态锁提醒）与机器输出互斥契约；lefthook `theorem-guard` 与 `bun run qa` 默认静默调用。
 
 ## Impact
 
 - CLI 命令：`apps/cli/src/commands/theorem.ts`
+- 静默映射：`apps/cli/src/theorems/quiet.ts`（新增）
 - 守卫脚本：`scripts/check-theorem-hook.ts`
+- qa 门禁：`package.json`、`tests/bdd/assert/quality-gates.ts`
 - 规格合约：`llmanspec/specs/validation.feature`
-- 测试与快照：`tests/unit/`、`tests/bdd/steps/validation.ts`、`tests/golden/`（如刷新 skills）
+- 测试与快照：`tests/unit/`、`tests/bdd/steps/validation.ts`、`tests/golden/`

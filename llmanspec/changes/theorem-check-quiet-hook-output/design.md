@@ -1,38 +1,80 @@
 # 设计方案：theorem check 静默门禁模式与 Hook 去噪
 
-## 1. CLI 契约设计（`apps/cli/src/commands/theorem.ts`）
+## 1. 静默语义：健康态才静默
 
-在 `registerCheck` 中为 `theorem check` 增加 `-q, --quiet` 选项：
+`stateCode` 来自 `apps/cli/src/theorems/diagnose.ts` 的 9 态诊断。`--quiet` 只在健康态静默，降级态输出锁提醒，让人类或 Agent 看到「提交前需要锁定理」。
 
-| 组合 | 通过（`ok: true`） | 失败（`ok: false`） |
-| --- | --- | --- |
-| 默认（无 `--quiet`） | 保持既有行为（按 `--output` / `--json` / `--compact-json` 输出） | 保持既有行为 + 退出码 1 |
-| `--quiet` / `-q` | **零输出**（stdout / stderr 均为 0 字节），退出码 0 | 完整输出所有 `failures` 诊断（human 走 stderr，TOON 走 stdout）+ 退出码 1 |
-| `--quiet` + `--json` / `--compact-json` | 直接报错（`CliError`: `--quiet cannot be combined with --json or --compact-json`），退出码 1 | 同左 |
+| stateCode | ok | quiet 行为 | 退出码 |
+| --- | --- | --- | --- |
+| `S0_ABSENT` / `S1_EMPTY` | true | 静默（无可锁定理） | 0 |
+| `S2_LOCKED_STRONG` | true | 静默（健康态） | 0 |
+| `S3_LOCKED_WEAK` | true | 一行提醒：锁强度不足，需在支持强锁的文件系统上执行 `theorem lock` | 0 |
+| `S4_UNLOCKED` | true | 一行提醒：执行 `theorem lock` 后再提交 | 0 |
+| `S5_SPLIT_BRAIN` | true | 一行提醒：先审计 culprits，再执行 `theorem lock` 统一锁 | 0 |
+| `S8_UNSUPPORTED_FS` | true | 一行提醒：`--fallback-readonly` 或换支持强锁的文件系统 | 0 |
+| `S6_SCHEMA_INVALID` / `S7_LEGACY_CONFLICT` | false | 完整失败诊断（按模式） | 1 |
 
-> 说明：之所以禁止 `--quiet` 与 `--json`/`--compact-json` 组合，是为了避免调用方在通过时拿到空串触发 `JSON.parse` 崩溃；Hook 场景天然只关心退出码与失败诊断，因此使用 `--quiet` 最清晰且无歧义。
+提醒文案复用 `RECOVERY_ACTIONS`，格式 `theorem check: <stateCode>[ (<culprits>)] — <recovery>`，写 stderr 单行，退出码 `0`。
 
-## 2. lefthook 守卫脚本（`scripts/check-theorem-hook.ts`）
+```mermaid
+flowchart TB
+  R["theorem check 结束"] --> OK{"ok === true?"}
+  OK -->|"否"| F["按模式输出完整失败诊断 + 退出码 1"]
+  OK -->|"是"| Q{"--quiet?"}
+  Q -->|"否"| O["既有报告输出 + 退出码 0"]
+  Q -->|"是"| S{"stateCode 健康?"}
+  S -->|"S0/S1/S2"| Z["零输出 + 退出码 0"]
+  S -->|"S3/S4/S5/S8"| W["stderr 一行锁提醒 + 退出码 0"]
+```
 
-`theorem hook` 命令已由依赖 change 删除，本 change 不再生成 hook 片段；本仓守卫统一由 lefthook 承担：
+## 2. CLI 接入（`apps/cli/src/commands/theorem.ts`）
 
-1. **守卫脚本**：
-   - `scripts/check-theorem-hook.ts` 调用 `llman-sdd theorem check --strict --require-locked --quiet`；
-   - `lefthook.yml` 的 `theorem-guard` 通过该脚本执行。
-2. **`.git/hooks/pre-commit`**：
-   - 由 lefthook 接管，不再手工维护。
+`registerCheck` 增加 `-q, --quiet`。互斥校验先于既有输出路径，抛出 `CliError(..., 2)`；失败路径不变。
 
-## 3. 规格变更落点（`llmanspec/specs/validation.feature`）
+| 组合 | 健康态（ok true） | 降级态（ok true） | 失败（ok false） |
+| --- | --- | --- | --- |
+| 默认（无 `--quiet`） | 既有报告输出，退出码 0 | 既有报告输出，退出码 0 | 完整失败诊断，退出码 1 |
+| `--quiet` / `-q` | 零输出，退出码 0 | stderr 一行锁提醒，退出码 0 | 完整失败诊断，退出码 1 |
+| `--quiet` + `--json` / `--compact-json` / `--output json|compact-json` | 用法错误，退出码 2 | 用法错误，退出码 2 | 用法错误，退出码 2 |
 
-在 `validation.feature` 既有 `theorem check` 规则中补充以下约束与可执行场景：
-- `theorem check` 支持 `-q, --quiet`：通过时零字节输出且退出码为 0；失败时输出完整失败详情且退出码非 0；与 `--json` / `--compact-json` 组合时拒绝报错。
-- `theorem hook` 命令 MUST NOT 存在（由依赖 change 删除）；lefthook `theorem-guard` 通过 `scripts/check-theorem-hook.ts` 调用 `--quiet`。
+互斥文案：`--quiet cannot be combined with --json, --compact-json, or --output json|compact-json`。
 
-## 4. 验证要点（供实施者参考）
+## 3. 静默映射纯函数（`apps/cli/src/theorems/quiet.ts`）
 
-1. 单测/BDD 覆盖：
-   - `theorem check --strict --quiet` 通过时 `stdout === '' && stderr === '' && exitCode === 0`；
-   - 写入非法 YAML 或未锁文件后，`theorem check --strict --require-locked --quiet` 退出码非 0 且完整输出失败原因；
-   - `theorem check --quiet --json` 返回非 0 退出码与明确互斥提示；
-   - `scripts/check-theorem-hook.ts` 调用包含 `--quiet`。
-2. CLI 旗标面变动后执行 `llman-sdd init --update` 检查 `.agents/skills/` 与 `tests/golden/`，最后跑通 `bun run qa` 与 `llman-sdd validate --check --strict`。
+把分流决策抽成纯函数，便于单测覆盖 9 态：
+
+```ts
+export type QuietAction =
+  | { kind: 'silent' }
+  | { kind: 'reminder'; message: string }
+  | { kind: 'report' };
+
+export function quietAction(result: TheoremCheckResult): QuietAction;
+```
+
+`TheoremCheckResult` 增加 `culprits: string[]`（来自 `workspace.diagnosis.culprits`），供 `S5` 提醒列出可疑文件；其余字段不变，`validate --check` 与 `change archive` 消费方无感知。
+
+## 4. 失败输出形态
+
+`--quiet` 不改变失败路径：`ok === false` 时按 `resolveOutMode` 输出；`--output human` 下失败详情走 stderr、摘要行走 stdout，`main.ts` 追加 `Error: theorem check failed`，退出码 1。
+
+## 5. 门禁接线
+
+- `scripts/check-theorem-hook.ts` 调用参数追加 `--quiet`，保留 `--strict --require-locked`；未暂存定理文件时脚本直接退出，不触发检查。
+- `package.json` 的 `check:theorems` 改为 `bun apps/cli/src/main.ts theorem check --strict --quiet`；不升 `--require-locked`，保持现有 qa 门禁语义，未锁时以提醒而非失败呈现。
+- `tests/bdd/assert/quality-gates.ts` 的钉死字符串同步更新。
+
+## 6. 规格落点（`llmanspec/specs/validation.feature`）
+
+在 `@req:r161` 规则块内：
+
+1. 旗标清单补 `[-q|--quiet]`。
+2. 规则正文补一句静默契约：健康态零输出；降级态输出锁提醒且退出码 0；失败输出完整诊断；与机器输出互斥。
+3. 新增嵌套可执行场景：健康态零输出、降级态锁提醒、机器输出互斥。
+
+## 7. 验证要点
+
+1. 单测 `tests/unit/theorem-quiet.test.ts`：覆盖 S0–S8 与 `ok=false` 的全部分流。
+2. BDD：临时仓库内定理未锁时跑 `--quiet`，断言退出码 0 且 stderr 含 `S4_UNLOCKED` 或 `S8_UNSUPPORTED_FS` 与 `theorem lock`；互斥组合断言退出码 2。
+3. 门禁：`bun run qa` 不再打印 4 行 TOON；`bun run theorem-guard` 在无暂存定理时直接退出。
+4. `init --update` 预期零 diff：skills 模板未列 `theorem check` 旗标清单。
