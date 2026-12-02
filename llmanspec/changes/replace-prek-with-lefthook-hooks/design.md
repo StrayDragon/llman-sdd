@@ -12,6 +12,7 @@
 | **`prek` 去留** | **彻底移除 `prek`**（删除 `.pre-commit-config.yaml`、同步移除 CLI `--format prek`，仅留 `git \| lefthook`） | 消灭双轨维护负担，工具链彻底统一 |
 | **文件卫生检查模式** | **自动修复模式**：`scripts/check-file-hygiene.ts` 自动清理尾随空格与补尾换行，由 `lefthook` `stage_fixed: true` 自动重暂存 | 行为完全对齐原 `pre-commit-hooks`，开发提交最无感 |
 | **本仓 `theorem-guard` 触发范围** | **仅当暂存区触及 `llmanspec/theorems/**`（含增/改/删）时触发** | 日常提交零额外耗时，同时确保 `git rm` 与未锁改动绝不漏网 |
+| **Hook 命令复用原则** | **`lefthook.yml` 统一委托给 `justfile` 配方**（`just lint`、`just format`、`just qa-schema`、`just hygiene`、`just theorem-guard`） | 后续在 `justfile` 中叠加任何门禁/格式化逻辑自动透传至预提交钩子，避免多处重复写命令（若未来经独立草案 `retire-justfile-and-consolidate-all-task-orchestration-into` 退役 `justfile`，再统一切回 `bun run` 单源） |
 | **实施顺序** | **先删后建（Clean Slate）** | 先清理 `.pre-commit-config.yaml` 与全部 `prek` 残留，再重建 `lefthook` 与自研门禁 |
 
 ---
@@ -58,61 +59,57 @@
   4. 调用本地 `lefthook install --force`（使用 `--force` 自动接管旧 `prek` 或旧 `theorem hook install` 留下的 `.git/hooks/pre-commit`，彻底免除协作者手动删旧 hook！）。
   5. 若命令失败，输出完整 stderr 并以**非零退出码**失败（绝不静默吞错）。
 
-### 3.3 `lefthook.yml` 定稿配置
+### 3.3 `justfile` 配方复用与 `lefthook.yml` 定稿配置
+
+为避免在 `lefthook.yml` 中重复拼写底层命令，`lefthook.yml` **统一调用 `justfile` 配方**；在 `justfile` 中复用既有配方（`format`、`qa-schema`），并补充 3 个非 `qa-*` 配方（遵守 `monorepo-structure @req:r2`：非 `qa-*` 配方不进入 `qa` 聚合，不破坏 `qa-*` 覆盖断言）：
+
+```just
+# 代码静态检查（供 lefthook 复用）
+lint:
+    @{{BUN_RUN}} lint {{OXLINT_FLAGS}}
+
+# 文件卫生检查与自动修复（尾空格/尾换行/严格单文档 YAML/大文件；供 lefthook 与人工复用）
+hygiene *files:
+    bun scripts/check-file-hygiene.ts {{files}}
+
+# 人类定理提交守卫（拦截删定理与未锁定理提交；供 lefthook 复用）
+theorem-guard:
+    bun scripts/check-theorem-hook.ts
+```
+
+对应 `lefthook.yml` 定稿形态（采用 `group` 串行写盘子组消除 `oxfmt` 与 `hygiene` 并发写竞态，只读门禁与该组并发）：
 
 ```yaml
 # lefthook 驱动的 git hooks（随 `bun install` 经 `prepare` 自动激活）。
-# 手动全量演练：bunx lefthook run pre-commit --all-files；CI 自动跳过。
+# 所有命令统一复用 justfile 配方，避免多处维护；手动全量演练：bunx lefthook run pre-commit --all-files。
 pre-commit:
   parallel: true
-  commands:
-    lint:
-      run: bun run lint
-
-    format:
-      run: bun run format:write
-      stage_fixed: true
-
-    check-schema:
-      run: bun run check:schema
-
-    hygiene:
-      run: bun scripts/check-file-hygiene.ts {staged_files}
-      stage_fixed: true
-
-    theorem-guard:
+  jobs:
+    - name: lint
+      run: just lint
+    - name: check-schema
+      run: just qa-schema
+    - name: theorem-guard
       # 关键：lefthook 默认 {staged_files} 过滤了已删除文件(D)，必须用自定义 files 列表
       # 才能同时捕获新增(A)、修改(M)与删除(D)暂存；日常不碰定理时返回空列表直接跳过（~5ms）。
       files: git diff --cached --name-only -- llmanspec/theorems/
-      run: bun scripts/check-theorem-hook.ts
+      run: just theorem-guard
+    - name: format-and-hygiene
+      group:
+        parallel: false
+        jobs:
+          - name: oxfmt
+            run: just format
+            stage_fixed: true
+          - name: file-hygiene
+            run: just hygiene {staged_files}
+            stage_fixed: true
 ```
 
-> **并行安全说明**：`format`（`oxfmt --write`，忽略 `llmanspec/` 与 `AGENTS.md`）与 `hygiene`（主要修剪空白/尾换行，若改写同一 `.ts` 文件极小概率竞争）——为彻底消除并发写同一文件的竞态，实施时**二选一确保零竞态**：
-> - **推荐写法**：在 `lefthook.yml` 对 `format` 设置 `priority: 1`、对 `hygiene` 设置 `priority: 2`（或在 `hygiene` 中使用 `exclude: "*.{ts,tsx,js,jsx,json,css}"` 避免与 `oxfmt` 重叠写盘，或直接将 `pre-commit` 的写盘任务串行化、`lint`/`check-schema`/`theorem-guard` 并行——最稳妥确定的是把 `format` 与 `hygiene` 放在 `lefthook` 的 `group` 中设 `parallel: false`，其余只读门禁与该组并发 `parallel: true`！）。
-> - 采用 `group` 并发编排最终形态如下（**零文件写竞态 + 最快耗时**）：
->   ```yaml
->   pre-commit:
->     parallel: true
->     jobs:
->       - name: lint
->         run: bun run lint
->       - name: check-schema
->         run: bun run check:schema
->       - name: theorem-guard
->         files: git diff --cached --name-only -- llmanspec/theorems/
->         run: bun scripts/check-theorem-hook.ts
->       - name: format-and-hygiene
->         group:
->           parallel: false
->           jobs:
->             - name: oxfmt
->               run: bun run format:write
->               stage_fixed: true
->             - name: file-hygiene
->               run: bun scripts/check-file-hygiene.ts {staged_files}
->               stage_fixed: true
->   ```
->   （注：实施前跑一次 `bunx lefthook validate` 确认 `lefthook@2.2.4` schema 对 `jobs` / `group` 字段 100% 通过。）
+> **实施自检**：
+> 1. 实施前跑一次 `bunx lefthook validate` 确认 `lefthook@2.2.4` 对 `jobs` / `group` 与 `files` 字段 100% 通过；
+> 2. 确认 `just hygiene` 不带参数时默认校验空集（安全无操作），带 `--all --check` 时扫描全仓；
+> 3. `scripts/setup-hooks.ts` 在本地安装完成时可顺带探测 `just` 是否在 PATH（缺 `just` 时给出清晰告警提示，不阻塞 CI）。
 
 ---
 
@@ -181,7 +178,8 @@ pre-commit:
 
 1. **`tests/bdd/assert/quality-gates.ts`**（锁定 r2 质量门禁对账）：
    - 断言 `.pre-commit-config.yaml` **不再存在**（防回流）；
-   - 断言根 `lefthook.yml` 存在，且包含 `oxlint`（`bun run lint`）、`oxfmt`（`bun run format:write` + `stage_fixed: true`）、`check-schema`（`bun run check:schema`）、`file-hygiene`（`scripts/check-file-hygiene.ts` + `stage_fixed: true`）与 `theorem-guard`（`scripts/check-theorem-hook.ts`）；
+   - 断言根 `lefthook.yml` 存在，且通过 `just` 配方接入 `lint`（`just lint`）、`oxfmt`（`just format` + `stage_fixed: true`）、`check-schema`（`just qa-schema`）、`file-hygiene`（`just hygiene {staged_files}` + `stage_fixed: true`）与 `theorem-guard`（`just theorem-guard`）；
+   - 断言 `justfile` 含上述复用配方（且非 `qa-*` 配方未破坏 `qa-*` 聚合约束）；
    - 断言根 `package.json` 的 `devDependencies` 含 `lefthook` 且 `scripts.prepare` 为 `bun scripts/setup-hooks.ts`；
    - 断言 `scripts/check-file-hygiene.ts` 存在且**不含**多文档放宽或归档路径豁免。
 2. **`.feature` 规格修订（仅在绑定分支提交）**：

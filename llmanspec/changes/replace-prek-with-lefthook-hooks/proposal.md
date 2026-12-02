@@ -19,7 +19,7 @@ needs_specs_change: true
    - 移除 CLI `apps/cli/src/commands/theorem-write.ts` 中的 `prekSnippet()` 与 `--format prek` 分支。
 2. **引入 `lefthook` + 跨平台 `"prepare"` 自动激活**：
    - 在根 `package.json` 安装 `devDependencies.lefthook` 并配置 `"prepare": "bun scripts/setup-hooks.ts"`（Linux / macOS / Windows `windows-check` CI 统一兼容：CI 或非 git 目录静默跳过，本地开发环境自动运行 `lefthook install` 且失败不静默吞错）。
-   - 新增根 `lefthook.yml`，并发运行 `oxlint`、`oxfmt --write`（`stage_fixed: true`）、`check:schema`、自研文件卫生脚本与按需触发的 `theorem-guard`。
+   - 新增根 `lefthook.yml`，并发调用并**优先复用 `justfile` 既有与新增的非 `qa-*` 配方**（`just lint`、`just format`、`just qa-schema`、`just hygiene {staged_files}`、`just theorem-guard`），使后续对 `justfile` 补充的逻辑自动透传到 git hooks，减少命令多处维护。
 3. **以自研 Bun 脚本承接原 `pre-commit-hooks` 4 项文件卫生门禁（自动修复模式）**：
    - 新增 `scripts/check-file-hygiene.ts`，零外部 Python/Git 仓库依赖，完整承接：
      - 尾随空格自动清理（保留 `.md` 行尾双空格硬换行）+ 缺尾换行自动补全（配合 `lefthook` `stage_fixed: true` 自动重暂存，行为对齐原 `pre-commit-hooks`）；
@@ -49,5 +49,5 @@ needs_specs_change: true
 - **代码与配置影响面**：
   - 删除：`.pre-commit-config.yaml`
   - 新增：`lefthook.yml`、`scripts/setup-hooks.ts`、`scripts/check-file-hygiene.ts`、`scripts/check-theorem-hook.ts`、`tests/unit/check-file-hygiene.test.ts`、`tests/unit/setup-hooks.test.ts`
-  - 修改：`package.json`、`bun.lock`、`apps/cli/src/commands/theorem-write.ts`、`tests/unit/theorem-write.test.ts`、`tests/bdd/assert/quality-gates.ts`、`scripts/gen-schema.ts`、`llmanspec/AGENTS.md`、`llmanspec/specs/monorepo-structure.feature`、`llmanspec/specs/validation.feature`
+  - 修改：`package.json`、`bun.lock`、`justfile`、`apps/cli/src/commands/theorem-write.ts`、`tests/unit/theorem-write.test.ts`、`tests/bdd/assert/quality-gates.ts`、`scripts/gen-schema.ts`、`llmanspec/AGENTS.md`、`llmanspec/specs/monorepo-structure.feature`、`llmanspec/specs/validation.feature`
 - 当前为 `designed` 阶段（未建 `tasks.md`、未绑定分支、未改规格与代码），供后续排期直接经 `llman-sdd-propose` 补齐 `tasks.md` 并推进实施。
