@@ -215,7 +215,7 @@ export function prekSnippet(): string {
       '        name: Human Theorems guard',
       '        entry: llman-sdd theorem check --strict --require-locked',
       '        language: system',
-      '        files: ^' + THEOREMS_DIR_REL + '/.+\\\\.ya?ml\u0024',
+      '        files: ^' + THEOREMS_DIR_REL + '/.+\\.ya?ml\u0024',
     ].join('\n') + '\n'
   );
 }

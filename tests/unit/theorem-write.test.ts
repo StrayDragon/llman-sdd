@@ -455,8 +455,10 @@ describe('hook snippets (C3)', () => {
   });
 
   test('the prek fragment always requires a locked theorem', () => {
-    expect(prekSnippet()).toContain('--require-locked');
-    expect(prekSnippet()).toContain('files: ^llmanspec/theorems/');
+    const snippet = prekSnippet();
+    expect(snippet).toContain('--require-locked');
+    expect(snippet).toContain('files: ^llmanspec/theorems/.+\\.ya?ml$');
+    expect(snippet).not.toContain('\\\\.ya?ml');
   });
 });
 
