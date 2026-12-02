@@ -28,6 +28,7 @@ import {
 import { resolveBaseRef } from '../theorems/base.ts';
 import { isUnhealthy } from '../theorems/diagnose.ts';
 import { tokenizeCommand } from '../theorems/os-lock.ts';
+import { quietAction } from '../theorems/quiet.ts';
 import { makeCommandRunner } from '../theorems/runner.ts';
 import { loadTheoremWorkspace, type LoadedTheoremWorkspace } from '../theorems/workspace.ts';
 import { registerTheoremWrites } from './theorem-write.ts';
@@ -247,7 +248,11 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
     .option('--require-locked', 'every theorem file must be natively locked')
     .option('--run-verify', 'execute each verify.command under its timeout')
     .option('--base <ref>', 'base ref for the changed-theorems check (default: merge-base)')
-    .option('--deny-changes', 'fail when theorems changed relative to the base ref');
+    .option('--deny-changes', 'fail when theorems changed relative to the base ref')
+    .option(
+      '-q, --quiet',
+      'silent gate mode: no output on healthy pass, lock reminder on degraded states',
+    );
   addReportOutputOptions(check);
   addSpecDirOption(check);
   check.action(
@@ -257,14 +262,36 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
       runVerify?: boolean;
       base?: string;
       denyChanges?: boolean;
+      quiet?: boolean;
       output?: string;
       json?: boolean;
       compactJson?: boolean;
       directory?: string;
     }) => {
+      if (
+        options.quiet === true &&
+        (options.json === true ||
+          options.compactJson === true ||
+          options.output === 'json' ||
+          options.output === 'compact-json')
+      ) {
+        throw new CliError(
+          '--quiet cannot be combined with --json, --compact-json, or --output json|compact-json',
+          2,
+        );
+      }
       assertCompactJsonPairing(options);
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
-      const result = runTheoremCheck(ctx, options);
+      const outcome = runTheoremCheckDetailed(ctx, options);
+      const result = outcome.result;
+      if (options.quiet === true) {
+        const action = quietAction(result, outcome.culprits);
+        if (action.kind === 'silent') return;
+        if (action.kind === 'reminder') {
+          console.error(action.message);
+          return;
+        }
+      }
       if (mode === 'human') {
         for (const failure of result.failures) console.error(`  - ${failure}`);
         console.log(
@@ -287,18 +314,26 @@ export interface TheoremCheckResult {
   failures: string[];
 }
 
+export interface TheoremCheckOptions {
+  strict?: boolean;
+  requireLocked?: boolean;
+  runVerify?: boolean;
+  base?: string;
+  denyChanges?: boolean;
+  directory?: string;
+}
+
+// Quiet mode needs the diagnosis culprits, which never belong in the report DTO.
+export interface TheoremCheckOutcome {
+  result: TheoremCheckResult;
+  culprits: string[];
+}
+
 // Shared by `theorem check`, `validate --check` and `change archive`.
-export function runTheoremCheck(
+export function runTheoremCheckDetailed(
   ctx: CliContext,
-  options: {
-    strict?: boolean;
-    requireLocked?: boolean;
-    runVerify?: boolean;
-    base?: string;
-    denyChanges?: boolean;
-    directory?: string;
-  },
-): TheoremCheckResult {
+  options: TheoremCheckOptions,
+): TheoremCheckOutcome {
   const workspace = loadFor(ctx, options.directory);
   const failures: string[] = workspace.validation.issues.map(
     (issue) => `${issue.filePath}: ${issue.message}`,
@@ -350,11 +385,19 @@ export function runTheoremCheck(
   }
 
   return {
-    ok: failures.length === 0,
-    theoremCount: workspace.theorems.length,
-    stateCode: workspace.diagnosis.code,
-    failures,
+    result: {
+      ok: failures.length === 0,
+      theoremCount: workspace.theorems.length,
+      stateCode: workspace.diagnosis.code,
+      failures,
+    },
+    culprits: workspace.diagnosis.culprits,
   };
+}
+
+// Verdict-only face for `validate --check` and `change archive`.
+export function runTheoremCheck(ctx: CliContext, options: TheoremCheckOptions): TheoremCheckResult {
+  return runTheoremCheckDetailed(ctx, options).result;
 }
 
 // Execute one verify command under a hard timeout. The command is tokenized (no

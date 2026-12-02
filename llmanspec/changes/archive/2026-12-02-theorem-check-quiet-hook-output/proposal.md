@@ -3,6 +3,9 @@ depends_on:
   - replace-prek-with-lefthook-hooks
 title: "theorem check 支持静默门禁模式并消除 git commit hook 噪音输出"
 needs_specs_change: true
+branch: sdd/theorem-check-quiet-hook-output
+base_branch: main
+base_sha: d5137d4a9ef815c4c03fef3c0c877fcecea9b1d3
 ---
 
 # theorem check 支持静默门禁模式并消除 git commit hook 噪音输出

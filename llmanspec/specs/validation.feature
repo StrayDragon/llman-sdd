@@ -533,7 +533,7 @@
   规则: 人类定理（Human Theorems）结构化 YAML、跨平台 OS 强锁与纵深门禁
     项目 MAY 在 `llmanspec/theorems/` 下以单文件单定理（`llmanspec/theorems/**/<id>.yaml`，支持可选子目录递归扫描）沉淀少量由人类维护的硬不变量；目录内 MUST NOT 存放 `.theorems.lock.json` 等派生锁文件；缺失该目录时缺省 MUST 保持零报错向后兼容，`check --strict` 则 MUST 要求目录存在且至少含一条合法 `active` 定理。
     每条定理 YAML MUST 经纯域 Zod 契约校验（零 I/O）：必填 `id`（kebab-case、全工作区唯一且与文件基名一致）、`title`、`statement`、`rationale`，可选 `severity`（`hard | advisory`，缺省 `hard`）、`status`（`active | deprecated`，缺省 `active`）、`scope`（glob 数组，供按路径召回）、`tags` 与 `verify`（`{ command, timeout_sec }`，缺省 60 秒超时上限）；检测到旧版 `*.md` 或 `.theorems.lock.json` 时 MUST 报 `S7_LEGACY_CONFLICT` 迁移提示而非静默忽略。
-    CLI MUST 严格区分只读面与人类专属写面：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--include-deprecated]`、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes]` 与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。
+    CLI MUST 严格区分只读面与人类专属写面：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--include-deprecated]`、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes] [-q|--quiet]` 与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。`theorem check` MAY 支持 `-q|--quiet` 静默门禁模式：健康态（`S0_ABSENT`/`S1_EMPTY`/`S2_LOCKED_STRONG`）零输出且退出码 0；降级锁态（`S3_LOCKED_WEAK`/`S4_UNLOCKED`/`S5_SPLIT_BRAIN`/`S8_UNSUPPORTED_FS`）向 stderr 输出锁提醒且退出码 0；失败时保留完整诊断且退出码非 0；与 `--json`、`--compact-json` 或 `--output json|compact-json` 互斥并以退出码 2 拒绝。
     跨平台 OS 文件强锁 MUST 仅施加于 `.yaml` 文件（不锁目录，避免阻塞新增与 Git/worktree 协同）：Linux 使用 `sudo chattr +i`/`lsattr -d`，macOS 使用 `sudo chflags schg`/`stat -f '%Sf'`，Windows 使用基于 SID 的 `icacls`（Owner 设为 `*S-1-5-18` 且显式拒绝当前用户 `(W,D,WDAC,WO)`）/`takeown`；环境不支持强锁时 MUST 报 `S8_UNSUPPORTED_FS`（仅显式 `--fallback-readonly` 才降级为 `weak` 锁并持续告警），并提供 `--print-commands` 纯原生命令输出。
     `theorem hook` 命令 MUST NOT 存在；定理守卫 MUST 由 `lefthook.yml` 的 `theorem-guard` 调用 `scripts/check-theorem-hook.ts` 承担（拦截未锁提交、非法 YAML 与重复 ID）；`theorem check` MUST 接入 `bun run qa`、CI、`validate --check` 与 `change archive`，其中相对 `merge-base` 触及 `llmanspec/theorems/**` 的变更在 `--deny-changes` 或非交互 `change archive` 中 MUST 被阻断，`--run-verify` MUST 按 `verify.timeout_sec` 强制限时执行。
 
@@ -561,6 +561,26 @@
       假如 一个包含旧版 architecture.md 与 .theorems.lock.json 的临时仓库
       当 运行 theorem status --json 与 theorem check
       那么 status 报告 S7_LEGACY_CONFLICT 并指引执行 theorem migrate 且 check 以非零退出码拒绝
+
+    场景: theorem check --quiet 在无可锁定理时静默
+      假如 一个不含 llmanspec/theorems 目录的临时仓库
+      当 运行 theorem check --quiet
+      那么 退出码为 0 且 stdout 与 stderr 均为空
+
+    场景: theorem check --quiet 在定理未锁时输出锁提醒
+      假如 一个含未锁人类定理的临时仓库
+      当 运行 theorem check --strict --quiet
+      那么 退出码为 0 且 stdout 为空且 stderr 含定理锁状态提醒
+
+    场景: theorem check --quiet 与机器输出互斥
+      假如 一个不含 llmanspec/theorems 目录的临时仓库
+      当 运行 theorem check --quiet --json
+      那么 退出码为 2 且 stderr 含 "--quiet cannot be combined"
+
+    场景: theorem check --quiet 失败时保留完整诊断
+      假如 一个含非法 YAML 人类定理的临时仓库
+      当 运行 theorem check --strict --quiet
+      那么 退出码为 1 且 stdout 含 "ok: false" 且 stderr 含 "theorem check failed"
 
     @flow
     场景大纲: 人类定理全生命周期与协作主流程

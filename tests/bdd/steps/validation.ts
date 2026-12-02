@@ -2323,3 +2323,112 @@ bdd.thenStep(
     }
   },
 );
+// ---------------------------------------------------------------------------
+// theorem check 静默门禁模式(validation r161 quiet)
+// ---------------------------------------------------------------------------
+
+interface QuietResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+bdd.given('一个不含 llmanspec/theorems 目录的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-quiet-absent-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  ctx.fixtures['quietRepo'] = { dir };
+});
+
+bdd.given('一个含未锁人类定理的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-quiet-unlocked-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  writeFileSync(join(dir, 'llmanspec', 'theorems', 'guard.yaml'), theoremFileBody('v1'));
+  ctx.fixtures['quietRepo'] = { dir };
+});
+
+bdd.given('一个含非法 YAML 人类定理的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-quiet-broken-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  writeFileSync(join(dir, 'llmanspec', 'theorems', 'guard.yaml'), 'id: [unclosed\n');
+  ctx.fixtures['quietRepo'] = { dir };
+});
+
+function runQuietCli(ctx: { fixtures: Record<string, unknown> }, args: string[]): void {
+  const { dir } = ctx.fixtures['quietRepo'] as { dir: string };
+  try {
+    ctx.fixtures['quietRes'] = runCli(args, dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+bdd.when('运行 theorem check --quiet', (ctx) => {
+  runQuietCli(ctx, ['theorem', 'check', '--quiet']);
+});
+
+bdd.when('运行 theorem check --strict --quiet', (ctx) => {
+  runQuietCli(ctx, ['theorem', 'check', '--strict', '--quiet']);
+});
+
+bdd.when('运行 theorem check --quiet --json', (ctx) => {
+  runQuietCli(ctx, ['theorem', 'check', '--quiet', '--json']);
+});
+
+bdd.thenStep('退出码为 0 且 stdout 与 stderr 均为空', (ctx) => {
+  const res = ctx.fixtures['quietRes'] as QuietResult;
+  if (res.status !== 0) {
+    throw new Error(`quiet healthy pass must exit 0, got ${String(res.status)}`);
+  }
+  if (res.stdout !== '') {
+    throw new Error(`quiet healthy pass must print nothing, got ${JSON.stringify(res.stdout)}`);
+  }
+  if (res.stderr !== '') {
+    throw new Error(`quiet healthy pass must print nothing, got ${JSON.stringify(res.stderr)}`);
+  }
+});
+
+bdd.thenStep('退出码为 0 且 stdout 为空且 stderr 含定理锁状态提醒', (ctx) => {
+  const res = ctx.fixtures['quietRes'] as QuietResult;
+  if (res.status !== 0) {
+    throw new Error(`degraded quiet pass must exit 0, got ${String(res.status)}`);
+  }
+  if (res.stdout !== '') {
+    throw new Error(
+      `degraded quiet pass must keep stdout empty, got ${JSON.stringify(res.stdout)}`,
+    );
+  }
+  if (!/theorem check: S(3|4|5|8)/u.test(res.stderr)) {
+    throw new Error(`missing lock reminder: ${JSON.stringify(res.stderr)}`);
+  }
+  if (!res.stderr.includes('lock')) {
+    throw new Error(`reminder must mention locking: ${JSON.stringify(res.stderr)}`);
+  }
+});
+
+bdd.thenStep('退出码为 2 且 stderr 含 "--quiet cannot be combined"', (ctx) => {
+  const res = ctx.fixtures['quietRes'] as QuietResult;
+  if (res.status !== 2) {
+    throw new Error(`machine-output conflict must exit 2, got ${String(res.status)}`);
+  }
+  if (!res.stderr.includes('--quiet cannot be combined')) {
+    throw new Error(`missing conflict text: ${JSON.stringify(res.stderr)}`);
+  }
+});
+
+bdd.thenStep('退出码为 1 且 stdout 含 "ok: false" 且 stderr 含 "theorem check failed"', (ctx) => {
+  const res = ctx.fixtures['quietRes'] as QuietResult;
+  if (res.status !== 1) {
+    throw new Error(`quiet failure must exit 1, got ${String(res.status)}`);
+  }
+  if (!res.stdout.includes('ok: false')) {
+    throw new Error(`failure report must stay on stdout: ${JSON.stringify(res.stdout)}`);
+  }
+  if (!res.stderr.includes('theorem check failed')) {
+    throw new Error(`missing failure line: ${JSON.stringify(res.stderr)}`);
+  }
+});

@@ -24,7 +24,7 @@ function main(): void {
   const cli = join(import.meta.dirname, '..', 'apps', 'cli', 'src', 'main.ts');
   const result = spawnSync(
     process.execPath,
-    [cli, 'theorem', 'check', '--strict', '--require-locked'],
+    [cli, 'theorem', 'check', '--strict', '--require-locked', '--quiet'],
     { stdio: 'inherit' },
   );
   if (result.error) {

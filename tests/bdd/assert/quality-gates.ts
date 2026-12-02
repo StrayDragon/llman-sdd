@@ -71,7 +71,7 @@ if (scripts['pending-gate'] !== 'bun scripts/pending-gate.ts') {
 if (scripts['check:schema'] !== 'bun scripts/gen-schema.ts --check') {
   fail(`check:schema script 漂移: ${String(scripts['check:schema'])}`);
 }
-if (scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --strict') {
+if (scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --strict --quiet') {
   fail(`check:theorems script 漂移: ${String(scripts['check:theorems'])}`);
 }
 if (scripts['check:skills-template-render'] !== 'bun tests/golden/check.ts') {
