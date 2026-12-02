@@ -2,34 +2,39 @@
 depends_on:
   - rewrite-human-theorems
 title: "全仓统一将 XState v5 迁移升级至 XState v6"
-needs_specs_change: false
+needs_specs_change: true
 ---
 
 # 全仓统一将 XState v5 迁移升级至 XState v6
 
-> 本文件为 **延后 draft 草案**：将全仓 XState v5 → v6 升级与业务功能变更解耦，待 XState v6 稳定（或团队排期就绪）后统一推进，避免 monorepo 长期双版本并存与单次变更复杂度膨胀。
-
 ## Why
 
-1. **当前版本现状**：仓库已在 `apps/studio` 使用 `xstate: ^5.20.0`（`apps/studio/src/simulate/xstateCompiler.ts`），后续 `packages/core` 的人类定理写入事务状态机（`transactionMachine.ts`）也将先对齐 XState v5 并采用 v6 友好写法（对象形式转移、零 I/O 拓扑）以保持全仓版本一致。
-2. **演进方向**：XState v6（当前处于 beta 期，如 `6.0.0-beta.7`）内置与版本绑定的包内文档（`docs/agents.md` / `docs/api-stability.json`）、更严格纯粹的转移语法（对象/单函数转移、禁止裸字符串与数组形式）及自带的 `xstate validate` / `simulate` / `test`（`never`/`reachable` 不变量校验）与 `replay` 工具链，长期价值显著。
-3. **分割复杂度**：将 v5 → v6 迁移抽离为独立延后变更，可统一按官方 `@xstate/codemod` 闭环（`baseline` → `migrate` → 修复 `manualSites` → `verify`）一次扫清全仓所有消费点，而非分散在各个业务特性里零散混用。
+1. 版本现状：根目录、`apps/studio` 与 `packages/core` 三处 `package.json` 均为 `xstate: ^5.20.0`，锁文件解析到 `5.33.4`；消费点共 6 处（定理机、CLI 事务驱动、Studio 编译器、2 个单测）。
+2. 已实测可行：`6.0.0-beta.7` 在 Bun 1.4.5 下类型检查通过，1131 个测试通过、5 个跳过，Studio 构建与 4 组 e2e 全绿。
+3. 长期收益：动作、守卫、转移收敛为内联函数模型；`schemas` 提供事件 map 与 `meta` 类型；inspection 事件公开 `microsteps`，可去掉对私有 `_transitions` 的依赖；`machineFromJSON` 为动态 IR 编译提供受支持入口。
+4. 分割复杂度：机械改写交 `@xstate/codemod` 闭环，手工收敛到 `schemas` 契约与 Studio 轨迹，一次扫清全仓消费点。
 
-## What Changes（待正式化时细化）
+## What Changes
 
-1. **依赖统一升级**：将 monorepo 内全部子包（`apps/studio`、`packages/core` 及相关测试/工具）的 `xstate` 统一升级至目标 XState v6 版本，消除双版本并存。
-2. **消费点全量迁移**：
-   - `apps/studio/src/simulate/xstateCompiler.ts`（将 v5 转移数组 `on[event] = [...]` 与 `inspect` 回调迁移为 v6 标准 API 与对象/单函数转移语法）；
-   - `packages/core/src/theorems/transactionMachine.ts` 与 `apps/cli/src/theorems/transaction.ts`（及届时新增的其他 XState 机器）；
-   - 遵循 `xstate-v6` 技能流程：通读包内 `node_modules/xstate/docs/agents.md` 与 `docs/xstate-v5-to-v6.md`，严格通过 `@xstate/codemod` `baseline`/`migrate`/`verify` 闭环验证。
-3. **接入 v6 形式化校验能力**：评估在单测或门禁中引入 XState v6 自带的 `xstate validate` / `test`（`never` 与 `reachable` 检查）进一步加固状态机安全不变量。
+1. 依赖：三处 `package.json` 精确锁定 `6.0.0-beta.7`；新增开发依赖 `@xstate/test@2.0.0-beta.4`，只使用 `@xstate/test/paths` 入口。
+2. 定理机：契约迁到 `schemas`（`types<T>()`），异步槽改 `createAsyncLogic`，守卫内联，`纯域YAML与ID校验` 决策节点改 `type: 'choice'`。
+3. CLI 事务驱动：`provide` 注入的 actor 改 `createAsyncLogic`。
+4. Studio 编译器：IR 生成 JSON 定义后走 `machineFromJSON` 与命名 guard，轨迹改读 `@xstate.transition` 的 `eventType`、`snapshot` 与 `microsteps`。
+5. 测试：适配 `createAsyncLogic` 与 `schemas`；静态可达性改读 r190 规格边表；新增 `tests/unit/theorem-model.test.ts`，用 `testPaths` 断言稳定态 100% 覆盖。
+6. 规格：`studio-web.feature` 的 r148 实现约束去掉 `v5` 版本号，改为引擎无关表述；嵌套场景行为不变。
+7. 技能：删除仓库内 `xstate-v5` 技能与 `skills-lock.json` 条目。
+8. 不接入 `xstate validate/test` CLI：函数式转移被序列化为 `@code`，data-only 定义又缺 guard 实现，CLI 以 `EVALUATOR_REQUIRED` 或 `INVALID_MACHINE` 拒绝。
 
 ## Capabilities
 
 ### Modified Capabilities
-- 无行为合约变更（纯实现引擎升级，保持既有 `studio-web` 与 `validation` 外部契约与全部单测/BDD/E2E 等价通过；若届时引入新 CLI 门禁语义再于 `propose` 阶段转为 `needs_specs_change: true`）。
+- `studio-web`：r148 的实现约束措辞改为引擎无关，嵌套场景行为不变。
+- `validation`：r190 拓扑与外部契约不变，仅升级实现引擎。
 
 ## Impact
 
-- 潜在影响面：`apps/studio/package.json`、`apps/studio/src/simulate/xstateCompiler.ts`、`packages/core/package.json`、`packages/core/src/theorems/transactionMachine.ts`、`apps/cli/src/theorems/transaction.ts` 及对应单测/E2E。
-- 触发时机：建议在 XState v6 进入正式版（或团队确认锁定特定 RC/beta）且 `rewrite-human-theorems` 归档后，经 `llman-sdd-propose` 正式排期执行。
+- 依赖与锁：`package.json`、`apps/studio/package.json`、`packages/core/package.json`、`bun.lock`。
+- 实现：`packages/core/src/theorems/transactionMachine.ts`、`apps/cli/src/theorems/transaction.ts`、`apps/studio/src/simulate/xstateCompiler.ts`。
+- 测试：`tests/unit/theorems.test.ts`、`tests/unit/theorem-write.test.ts`、新增 `tests/unit/theorem-model.test.ts`。
+- 规格与技能：`llmanspec/specs/studio-web.feature`、`.agents/skills/`、`skills-lock.json`。
+- 触发时机：立即执行；beta 波动由精确锁版本与包内文档约束。
