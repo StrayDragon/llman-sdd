@@ -8,6 +8,7 @@ import type {
   StudioMachineIR,
   StudioStateNode,
   StudioTransitionEdge,
+  TimelineEntry,
 } from './model.ts';
 
 export interface StateRenameDiff {
@@ -73,6 +74,63 @@ export interface MachineSemanticDiff {
 }
 
 const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'bind', 'done'];
+
+export const NODE_ANNOTATION_FIELDS: readonly NodeMetaField[] = [
+  'summary',
+  'actor',
+  'bind',
+  'done',
+];
+export const EDGE_ANNOTATION_FIELDS: readonly TransitionChangedField[] = [
+  'action',
+  'actor',
+  'meta',
+];
+
+export type AnnotationEntity = 'node' | 'edge';
+
+export function isAnnotationField(entity: AnnotationEntity, field: string): boolean {
+  const fields: readonly string[] =
+    entity === 'node' ? NODE_ANNOTATION_FIELDS : EDGE_ANNOTATION_FIELDS;
+  return fields.includes(field);
+}
+
+export function isAnnotationOnlyPatch(
+  entity: AnnotationEntity,
+  patch: Readonly<Record<string, unknown>>,
+): boolean {
+  const keys = Object.keys(patch).filter((key) => patch[key] !== undefined);
+  return keys.length > 0 && keys.every((key) => isAnnotationField(entity, key));
+}
+
+export function isAnnotationOnlyEntry(entry: TimelineEntry): boolean {
+  return entry.annotation === true;
+}
+
+export function isAnnotationOnlyDiff(diff: MachineSemanticDiff): boolean {
+  if (!diff.hasChanges) return false;
+  if (
+    diff.statesAdded.length > 0 ||
+    diff.statesRemoved.length > 0 ||
+    diff.statesRenamed.length > 0 ||
+    diff.transitionsAdded.length > 0 ||
+    diff.transitionsRemoved.length > 0 ||
+    diff.nestLinksChanged.length > 0 ||
+    diff.nodeKindsChanged.length > 0 ||
+    diff.graphKindChanged
+  ) {
+    return false;
+  }
+  if (diff.nodeMetaChanged.some((item) => !isAnnotationField('node', item.field))) return false;
+  if (
+    diff.transitionsModified.some((item) =>
+      item.changedFields.some((field) => !isAnnotationField('edge', field)),
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function emptyAttr(): Pick<
   MachineSemanticDiff,

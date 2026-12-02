@@ -18,6 +18,7 @@ import {
   editStudioComment,
   formatSemanticDiff,
   nextPrefixedUid,
+  pruneStudioTimelines,
   recordWorldlineCommit,
   snapshotBeforeSync,
   redoTimeline,
@@ -66,6 +67,17 @@ import {
   staleGenerationKey,
   staleHashPolicy,
 } from '../sync/stalePolicy.ts';
+
+let propertyDraftFlusher: (() => void) | null = null;
+
+function pruneLoadedStateDoc(doc: StudioStateDoc): StudioStateDoc {
+  return pruneStudioTimelines(
+    doc,
+    new Date().toISOString(),
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    30,
+  );
+}
 
 export type StudioSkin = 'linear' | 'washi';
 export type CardTier = 'glyph' | 'map' | 'detail';
@@ -309,7 +321,10 @@ export interface StudioStoreState {
     label: string,
     mutator: (draft: StudioMachineIR) => void,
     actor?: 'human' | 'agent',
+    options?: { annotation?: boolean },
   ) => void;
+  registerPropertyDraftFlusher: (flusher: (() => void) | null) => void;
+  flushPropertyDraft: () => void;
   updateNodePosition: (
     machineKey: string,
     nodeUid: string,
@@ -323,6 +338,7 @@ export interface StudioStoreState {
   resetLayoutForScope: (scopeKey: string) => void;
   switchWorldlineTo: (machineKey: string, idx: number) => void;
   toggleWorldlineCompare: (entryId: string) => void;
+  clearWorldlineCompare: () => void;
   setWorldlineOpen: (open: boolean) => void;
   setTheoremsOpen: (open: boolean) => void;
   undoActiveMachine: () => void;
@@ -365,6 +381,7 @@ export interface StudioStoreState {
       done?: string;
       actor?: string;
     },
+    options?: { annotation?: boolean },
   ) => void;
   updateEdgeMeta: (
     machineKey: string,
@@ -378,6 +395,7 @@ export interface StudioStoreState {
       meta?: string;
       verify?: string;
     },
+    options?: { annotation?: boolean },
   ) => void;
   deleteEdge: (machineKey: string, edgeUid: string) => void;
   deleteState: (machineKey: string, stateUid: string) => void;
@@ -620,7 +638,8 @@ function applyBootstrapToState(
   };
   const persisted = loadPersistedUiSession(boot.workspace.wsKey);
   const specIds = new Set(boot.specs.map((s) => s.id));
-  const machineIds = new Set(Object.keys(boot.stateDoc.machines));
+  const stateDoc = pruneLoadedStateDoc(boot.stateDoc);
+  const machineIds = new Set(Object.keys(stateDoc.machines));
 
   let initialTabs: OpenTab[];
   let activeTabId: string;
@@ -642,7 +661,7 @@ function applyBootstrapToState(
       document.documentElement.dataset.skin = persisted.skin;
     }
   } else {
-    const firstMachineKey = Object.keys(boot.stateDoc.machines)[0];
+    const firstMachineKey = Object.keys(stateDoc.machines)[0];
     initialTabs =
       boot.specs.length === 0 && firstMachineKey
         ? [
@@ -650,8 +669,7 @@ function applyBootstrapToState(
             {
               id: `machine:${firstMachineKey}`,
               kind: 'machine',
-              title:
-                boot.stateDoc.machines[firstMachineKey]?.current?.capability ?? firstMachineKey,
+              title: stateDoc.machines[firstMachineKey]?.current?.capability ?? firstMachineKey,
               targetId: firstMachineKey,
             },
           ]
@@ -666,7 +684,7 @@ function applyBootstrapToState(
     activeWorkspace: boot.workspace,
     peerWorktrees: boot.peerWorktrees,
     demoMode: boot.demoMode,
-    stateDoc: boot.stateDoc,
+    stateDoc,
     specs: boot.specs,
     edges: boot.edges,
     staleFiles: boot.staleFiles,
@@ -675,7 +693,7 @@ function applyBootstrapToState(
     syncPanelOpen: false,
     syncFocusItemId: null,
     activityEvents: [],
-    activityItems: foldStudioActivity([], boot.workspace.wsKey, boot.stateDoc),
+    activityItems: foldStudioActivity([], boot.workspace.wsKey, stateDoc),
     theorems: boot.theorems,
     theoremProtectionSummary: boot.theoremProtectionSummary,
     specDetails: {},
@@ -715,7 +733,7 @@ function applyBootstrapToState(
     dirtyState: false,
     pageCanvasEdited: false,
     stateEditSeq: 0,
-    syncedRevision: boot.stateDoc.revision ?? 0,
+    syncedRevision: stateDoc.revision ?? 0,
     dirtyLayoutKeys: new Set(),
     macroSessionPositions: {},
     layoutSessionPositions: {},
@@ -922,7 +940,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           studioApi.fetchViews(targetWs).catch(() => null),
         ]);
         const cur = get();
-        const nextDoc = cur.dirtyState ? cur.stateDoc : boot.stateDoc;
+        const bootDoc = pruneLoadedStateDoc(boot.stateDoc);
+        const nextDoc = cur.dirtyState ? cur.stateDoc : bootDoc;
         set({
           workspaces: wsRes.workspaces,
           activeWorkspace: boot.workspace,
@@ -938,8 +957,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           ...(cur.dirtyState
             ? {}
             : {
-                stateDoc: boot.stateDoc,
-                syncedRevision: boot.stateDoc.revision ?? 0,
+                stateDoc: bootDoc,
+                syncedRevision: bootDoc.revision ?? 0,
               }),
         });
         if (boot.staleFiles.length === 0) {
@@ -976,9 +995,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 
       let allOk = true;
       if (includeState && s.dirtyState) {
+        const prunedDoc = pruneLoadedStateDoc(s.stateDoc);
+        if (prunedDoc !== s.stateDoc) set({ stateDoc: prunedDoc });
         const sentSeq = s.stateEditSeq;
         try {
-          const res = await studioApi.putState(s.stateDoc, s.syncedRevision, wsKey, opts);
+          const res = await studioApi.putState(prunedDoc, s.syncedRevision, wsKey, opts);
           const latest = get();
           if (latest.stateDoc) {
             const noNewEdits = latest.stateEditSeq === sentSeq;
@@ -1037,6 +1058,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 
     switchWorkspace: async (wsKey: string) => {
       // Flush-Before-Switch Barrier: NEVER drop pending semantic/layout/views edits.
+      get().flushPropertyDraft();
       const flushed = await get().flushPendingSaves();
       if (!flushed) {
         get().showToast('当前工作区尚有未保存改动，请先解决冲突后再切换');
@@ -1544,11 +1566,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       });
     },
 
-    setCanvasFocus: (focus) =>
+    setCanvasFocus: (focus) => {
+      get().flushPropertyDraft();
       set({
         canvasFocus: focus,
         focusStateUid: focus?.kind === 'state' ? focus.id : null,
-      }),
+      });
+    },
 
     toggleSubPeek: (machineKey, stateUid) => {
       const key = `${machineKey}:${stateUid}`;
@@ -1592,7 +1616,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       });
     },
 
-    mutateMachine: (machineKey, label, mutator, actor = 'human') => {
+    mutateMachine: (machineKey, label, mutator, actor = 'human', options) => {
       const s = get();
       const doc = s.stateDoc;
       const draft = doc?.machines[machineKey];
@@ -1604,9 +1628,18 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         createdAt: new Date().toISOString(),
         actor,
         branchRef: s.activeWorkspace?.branch,
+        annotation: options?.annotation,
       });
       set({ stateDoc: nextDoc, pageCanvasEdited: true });
       scheduleStateSave();
+    },
+
+    registerPropertyDraftFlusher: (flusher) => {
+      propertyDraftFlusher = flusher;
+    },
+
+    flushPropertyDraft: () => {
+      propertyDraftFlusher?.();
     },
 
     updateNodePosition: (machineKey, nodeUid, pos, persist = true) => {
@@ -1703,6 +1736,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     switchWorldlineTo: (machineKey, idx) => {
+      get().flushPropertyDraft();
       const doc = get().stateDoc;
       if (!doc) return;
       const nextDoc = switchWorldlineHead(doc, machineKey, idx, new Date().toISOString());
@@ -1866,46 +1900,58 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       });
     },
 
-    updateStateMeta: (machineKey, stateUid, patch) => {
-      get().mutateMachine(machineKey, '更新节点属性', (ir) => {
-        const st = ir.states.find((x) => x.uid === stateUid);
-        if (!st) return;
-        const setOpt = (key: 'nodeKind' | 'nestKey' | 'summary' | 'bind' | 'done' | 'actor') => {
-          const v = patch[key];
-          if (v === undefined) delete st[key];
-          else if (typeof v === 'string' && v.trim() === '') delete st[key];
-          else if (typeof v === 'string') st[key] = v.trim();
-        };
-        if ('nodeKind' in patch) setOpt('nodeKind');
-        if ('nestKey' in patch) setOpt('nestKey');
-        if ('summary' in patch) setOpt('summary');
-        if ('bind' in patch) setOpt('bind');
-        if ('done' in patch) setOpt('done');
-        if ('actor' in patch) setOpt('actor');
-      });
+    updateStateMeta: (machineKey, stateUid, patch, options) => {
+      get().mutateMachine(
+        machineKey,
+        '更新节点属性',
+        (ir) => {
+          const st = ir.states.find((x) => x.uid === stateUid);
+          if (!st) return;
+          const setOpt = (key: 'nodeKind' | 'nestKey' | 'summary' | 'bind' | 'done' | 'actor') => {
+            const v = patch[key];
+            if (v === undefined) delete st[key];
+            else if (typeof v === 'string' && v.trim() === '') delete st[key];
+            else if (typeof v === 'string') st[key] = v.trim();
+          };
+          if ('nodeKind' in patch) setOpt('nodeKind');
+          if ('nestKey' in patch) setOpt('nestKey');
+          if ('summary' in patch) setOpt('summary');
+          if ('bind' in patch) setOpt('bind');
+          if ('done' in patch) setOpt('done');
+          if ('actor' in patch) setOpt('actor');
+        },
+        'human',
+        options,
+      );
     },
 
-    updateEdgeMeta: (machineKey, edgeUid, patch) => {
-      get().mutateMachine(machineKey, '更新转移属性', (ir) => {
-        const edge = ir.transitions.find((t) => t.uid === edgeUid);
-        if (!edge) return;
-        const setOpt = (
-          key: 'event' | 'condition' | 'action' | 'actor' | 'edgeKind' | 'meta' | 'verify',
-        ) => {
-          const v = patch[key];
-          if (v === undefined) delete edge[key];
-          else if (typeof v === 'string' && v.trim() === '') delete edge[key];
-          else if (typeof v === 'string')
-            edge[key] = key === 'event' ? v.trim() || '流转' : v.trim();
-        };
-        if ('event' in patch) setOpt('event');
-        if ('condition' in patch) setOpt('condition');
-        if ('action' in patch) setOpt('action');
-        if ('actor' in patch) setOpt('actor');
-        if ('edgeKind' in patch) setOpt('edgeKind');
-        if ('meta' in patch) setOpt('meta');
-        if ('verify' in patch) setOpt('verify');
-      });
+    updateEdgeMeta: (machineKey, edgeUid, patch, options) => {
+      get().mutateMachine(
+        machineKey,
+        '更新转移属性',
+        (ir) => {
+          const edge = ir.transitions.find((t) => t.uid === edgeUid);
+          if (!edge) return;
+          const setOpt = (
+            key: 'event' | 'condition' | 'action' | 'actor' | 'edgeKind' | 'meta' | 'verify',
+          ) => {
+            const v = patch[key];
+            if (v === undefined) delete edge[key];
+            else if (typeof v === 'string' && v.trim() === '') delete edge[key];
+            else if (typeof v === 'string')
+              edge[key] = key === 'event' ? v.trim() || '流转' : v.trim();
+          };
+          if ('event' in patch) setOpt('event');
+          if ('condition' in patch) setOpt('condition');
+          if ('action' in patch) setOpt('action');
+          if ('actor' in patch) setOpt('actor');
+          if ('edgeKind' in patch) setOpt('edgeKind');
+          if ('meta' in patch) setOpt('meta');
+          if ('verify' in patch) setOpt('verify');
+        },
+        'human',
+        options,
+      );
     },
 
     deleteEdge: (machineKey, edgeUid) => {
@@ -1984,7 +2030,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       }
     },
 
+    clearWorldlineCompare: () => set({ worldlineComparing: false, worldlineCompareAId: null }),
+
     setWorldlineOpen: (open) => {
+      if (open) get().flushPropertyDraft();
       if (typeof document !== 'undefined') {
         document.body.classList.toggle('wl-open', open);
       }
@@ -1998,6 +2047,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       });
     },
     setTheoremsOpen: (open) => {
+      if (open) get().flushPropertyDraft();
       if (typeof document !== 'undefined') {
         document.body.classList.toggle('wl-open', open);
       }
@@ -2238,6 +2288,9 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     enterFileSync: async () => {
+      // A pending property draft is a canvas edit; commit it before deciding
+      // whether a stale file may be auto-taken.
+      get().flushPropertyDraft();
       const s = get();
       if (!s.stateDoc || !s.activeWorkspace || s.staleFiles.length === 0) {
         set({ syncItems: [], syncPicks: {}, syncPanelOpen: false });

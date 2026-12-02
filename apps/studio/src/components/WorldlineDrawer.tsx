@@ -3,12 +3,18 @@
  * Supports non-destructive parentId/actor branch tree, Git Worktree peer switching,
  * and 1:1 live interactive canvas overlay diff. Production-pure monochrome SVG UI.
  */
-import { formatStudioDateTime, partitionTimelineEntries } from '@llman-sdd/core/studio';
+import {
+  computeWorldlineOverlayDiff,
+  formatStudioDateTime,
+  partitionTimelineEntries,
+} from '@llman-sdd/core/studio';
 import { Check, Clock, GitBranch, Sparkles, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { buildTruthWinsPrompt, getPendingDriftProposals } from '../drift/reconcileOverlay.ts';
 import { useStudioStore } from '../store/studioStore.ts';
+import { anchorConfirmPopover } from './confirmPopoverAnchor.ts';
 
 export function WorldlineDrawer() {
   const {
@@ -24,6 +30,7 @@ export function WorldlineDrawer() {
     setLinterOpen,
     switchWorldlineTo,
     toggleWorldlineCompare,
+    clearWorldlineCompare,
     switchWorkspace,
     decideRevision,
     openPromptWorkbench,
@@ -33,6 +40,11 @@ export function WorldlineDrawer() {
   } = useStudioStore();
 
   const [olderOpen, setOlderOpen] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    idx: number;
+    anchor: { left: number; top: number; right: number; bottom: number };
+  } | null>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowIso = useMemo(() => new Date().toISOString(), []);
   const activeTab = tabs.find((t) => t.id === activeTabId);
@@ -44,10 +56,46 @@ export function WorldlineDrawer() {
     [entries, nowIso, timeZone],
   );
 
+  useEffect(() => {
+    if (!pendingSwitch) return;
+    confirmButtonRef.current?.focus();
+  }, [pendingSwitch]);
+
+  useEffect(() => {
+    if (!pendingSwitch) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPendingSwitch(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingSwitch]);
+
+  useEffect(() => {
+    setPendingSwitch(null);
+  }, [machineKey, activeTabId, worldlineOpen]);
+
   if (!worldlineOpen || !stateDoc || !activeWorkspace || activeTab?.kind === 'new-tab') return null;
 
   const headIdx = timeline?.headIdx ?? 0;
   const pendingDrift = getPendingDriftProposals(stateDoc.revisions, machineKey);
+  const pendingEntry = pendingSwitch ? entries[pendingSwitch.idx] : undefined;
+  const currentHeadEntry = entries[headIdx];
+  const pendingOverlay = pendingEntry
+    ? computeWorldlineOverlayDiff(currentHeadEntry?.snapshot ?? null, pendingEntry.snapshot)
+    : null;
+  const popoverViewport = {
+    width: typeof window === 'undefined' ? 1440 : window.innerWidth,
+    height: typeof window === 'undefined' ? 900 : window.innerHeight,
+  };
+  const popoverPosition = pendingSwitch
+    ? anchorConfirmPopover({
+        anchor: pendingSwitch.anchor,
+        panel: { width: 320, height: 360 },
+        viewport: popoverViewport,
+      })
+    : null;
+  const actorLabelOf = (entry: (typeof entries)[number]): string =>
+    entry.isBase ? '原规格' : entry.actor === 'agent' ? 'Agent' : '你';
 
   // Compute branch lane indentation cleanly from parentId
   const laneOf = new Map<string, number>([['BASE', 0]]);
@@ -79,7 +127,7 @@ export function WorldlineDrawer() {
             <span className="truncate">世界线 · {machineKey ?? activeWorkspace.repo}</span>
           </div>
           <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            点节点切左侧 1:1 真实画布；点「与当前对比」直接在画布上红绿高亮
+            点「切到此节点」并确认后切左侧 1:1 真实画布；点「与当前对比」直接在画布上红绿高亮
           </div>
         </div>
         <button
@@ -217,10 +265,7 @@ export function WorldlineDrawer() {
               return (
                 <div
                   key={`${entry.id}-${String(entry.seq)}`}
-                  onClick={() => {
-                    if (!isHead && machineKey) switchWorldlineTo(machineKey, idx);
-                  }}
-                  className="rounded-lg border p-2.5 text-xs cursor-pointer transition-colors"
+                  className="rounded-lg border p-2.5 text-xs cursor-default transition-colors"
                   style={{
                     marginLeft: lane * 14,
                     borderColor: isHead
@@ -257,6 +302,17 @@ export function WorldlineDrawer() {
                           对比基准
                         </span>
                       )}
+                      {entry.annotation && (
+                        <span
+                          className="rounded-full px-1.5 py-0.5 text-[9px]"
+                          style={{
+                            background: 'var(--surface-subtle)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          备注
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="font-medium text-[12px]">{entry.label}</div>
@@ -281,7 +337,16 @@ export function WorldlineDrawer() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            switchWorldlineTo(machineKey, idx);
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setPendingSwitch({
+                              idx,
+                              anchor: {
+                                left: rect.left,
+                                top: rect.top,
+                                right: rect.right,
+                                bottom: rect.bottom,
+                              },
+                            });
                           }}
                           className="rounded border px-1.5 py-0.5 text-[10px] cursor-pointer"
                           style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
@@ -318,25 +383,75 @@ export function WorldlineDrawer() {
                       return (
                         <div
                           key={`older-${entry.id}-${String(entry.seq)}`}
-                          onClick={() => {
-                            if (!isHead && machineKey) switchWorldlineTo(machineKey, idx);
-                          }}
-                          className="rounded-lg border p-2.5 text-xs cursor-pointer transition-colors mb-1"
+                          className="rounded-lg border p-2.5 text-xs cursor-default transition-colors mb-1"
                           style={{
                             marginLeft: lane * 14,
                             borderColor: 'var(--border)',
                             background: 'var(--surface)',
                           }}
                         >
-                          <div className="font-medium text-[12px]">{entry.label}</div>
-                          <span
-                            className="text-[10px] font-mono"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {formatStudioDateTime(entry.createdAt, timeZone)}
-                          </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="font-medium text-[12px]">{entry.label}</div>
+                            {entry.annotation && (
+                              <span
+                                className="rounded-full px-1.5 py-0.5 text-[9px]"
+                                style={{
+                                  background: 'var(--surface-subtle)',
+                                  color: 'var(--text-muted)',
+                                }}
+                              >
+                                备注
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between mt-1.5">
+                            <span
+                              className="text-[10px] font-mono"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {formatStudioDateTime(entry.createdAt, timeZone)}
+                            </span>
+                            {!isHead && machineKey && (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleWorldlineCompare(entry.id);
+                                  }}
+                                  className="rounded border px-1.5 py-0.5 text-[10px] cursor-pointer"
+                                  style={{ borderColor: 'var(--border)' }}
+                                >
+                                  {isCmpA ? '取消对比' : '与当前对比'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    setPendingSwitch({
+                                      idx,
+                                      anchor: {
+                                        left: rect.left,
+                                        top: rect.top,
+                                        right: rect.right,
+                                        bottom: rect.bottom,
+                                      },
+                                    });
+                                  }}
+                                  className="rounded border px-1.5 py-0.5 text-[10px] cursor-pointer"
+                                  style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                                >
+                                  切到此节点
+                                </button>
+                              </div>
+                            )}
+                          </div>
                           {isCmpA ? (
-                            <span className="ml-1 text-[9px]" style={{ color: 'var(--accent)' }}>
+                            <span
+                              className="mt-1 block text-[9px]"
+                              style={{ color: 'var(--accent)' }}
+                            >
                               对比基准
                             </span>
                           ) : null}
@@ -371,6 +486,100 @@ export function WorldlineDrawer() {
           <span>生成调整 Prompt</span>
         </button>
       </div>
+
+      {pendingSwitch && pendingEntry && popoverPosition && typeof document !== 'undefined'
+        ? createPortal(
+            <>
+              <div
+                className="fixed inset-0 z-[60] bg-black/10"
+                onClick={() => setPendingSwitch(null)}
+                aria-hidden="true"
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="切换世界线节点确认"
+                className="fixed z-[70] studio-float w-[320px] max-h-[min(70vh,420px)] overflow-y-auto p-3 text-xs flex flex-col gap-2"
+                style={{ left: popoverPosition.left, top: popoverPosition.top }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-[12px]">切换世界线节点</div>
+                  <button
+                    type="button"
+                    aria-label="取消切换"
+                    onClick={() => setPendingSwitch(null)}
+                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+                <div
+                  className="rounded border p-2"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
+                >
+                  <div className="font-medium text-[12px]">{pendingEntry.label}</div>
+                  <div
+                    className="font-mono text-[10px] mt-0.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {pendingEntry.id} · {actorLabelOf(pendingEntry)}
+                  </div>
+                </div>
+                <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-[11px]">
+                  <dt style={{ color: 'var(--text-muted)' }}>时间</dt>
+                  <dd>{formatStudioDateTime(pendingEntry.createdAt, timeZone)}</dd>
+                  <dt style={{ color: 'var(--text-muted)' }}>分支</dt>
+                  <dd className="font-mono">{pendingEntry.branchRef ?? activeWorkspace.branch}</dd>
+                  <dt style={{ color: 'var(--text-muted)' }}>父节点</dt>
+                  <dd className="font-mono">{pendingEntry.parentId ?? '原规格'}</dd>
+                  <dt style={{ color: 'var(--text-muted)' }}>当前画布</dt>
+                  <dd className="font-mono">
+                    {currentHeadEntry
+                      ? `${currentHeadEntry.id} · ${currentHeadEntry.label}`
+                      : '未记录'}
+                  </dd>
+                  <dt style={{ color: 'var(--text-muted)' }}>差异</dt>
+                  <dd>
+                    {pendingOverlay
+                      ? `+${String(pendingOverlay.addedStateUids.length)} 节点 / -${String(pendingOverlay.removedStates.length)} 节点 / ~${String(pendingOverlay.changedStateUids.length)} 节点；+${String(pendingOverlay.addedEdgeUids.length)} 边 / -${String(pendingOverlay.removedEdges.length)} 边`
+                      : '无差异'}
+                  </dd>
+                </dl>
+                <div
+                  className="text-[11px] leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  切换后画布回到该节点，后续修改会从这里分叉。
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPendingSwitch(null)}
+                    className="rounded border px-2 py-1 text-[11px] cursor-pointer hover:bg-black/5"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                  >
+                    取消
+                  </button>
+                  <button
+                    ref={confirmButtonRef}
+                    type="button"
+                    onClick={() => {
+                      if (!pendingSwitch || !machineKey) return;
+                      switchWorldlineTo(machineKey, pendingSwitch.idx);
+                      clearWorldlineCompare();
+                      setPendingSwitch(null);
+                    }}
+                    className="rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
+                    style={{ background: 'var(--ink)', color: 'var(--surface)' }}
+                  >
+                    确认切换
+                  </button>
+                </div>
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
     </aside>
   );
 }

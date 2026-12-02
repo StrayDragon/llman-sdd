@@ -47,6 +47,7 @@ import {
   makeSpawnGit,
   parseCapability,
   previewFeatureUnifiedDiff,
+  pruneStudioTimelines,
   putLayoutRequestSchema,
   putStateRequestSchema,
   putViewsRequestSchema,
@@ -112,6 +113,12 @@ import { collectDiskSyncPreview, fileDomainMatchesDisk } from './syncDisk.ts';
 
 // Read-only theorem view for the Studio API. There is deliberately no writer:
 // the drawer never mutates theorem files (r162).
+function pruneStateDocBeforeWrite(doc: StudioStateDoc): StudioStateDoc {
+  const nowIso = new Date().toISOString();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return pruneStudioTimelines(doc, nowIso, timeZone, 30);
+}
+
 function loadStudioTheorems(instanceRoot: string): {
   theorems: StudioTheoremDto[];
   entries: TheoremEntry[];
@@ -873,7 +880,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       updatedAt: now,
     };
     lastSelfStateWriteAt = Date.now();
-    writeStudioState(stateIo, nextDoc);
+    writeStudioState(stateIo, pruneStateDocBeforeWrite(nextDoc));
     broadcastEvent({
       type: 'state-updated',
       wsKey: rec.item.wsKey,
@@ -1052,16 +1059,17 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
           : rejectRevisionProposal(doc, c.req.param('revId'), now);
       const nextRevision = (doc.revision ?? 0) + 1;
       const nextDoc: StudioStateDoc = { ...updated, revision: nextRevision };
+      const prunedDoc = pruneStateDocBeforeWrite(nextDoc);
       lastSelfStateWriteAt = Date.now();
-      writeStudioState(stateIo, nextDoc);
+      writeStudioState(stateIo, prunedDoc);
       broadcastEvent({
         type: 'state-updated',
         wsKey: rec.item.wsKey,
-        stateId: nextDoc.id,
+        stateId: prunedDoc.id,
         revision: nextRevision,
         originClientId: c.req.header('x-studio-client-id') ?? null,
       });
-      return c.json({ ok: true, doc: nextDoc });
+      return c.json({ ok: true, doc: prunedDoc });
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
     }
@@ -1201,16 +1209,17 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
         baseHashes: nextHashes,
         ...(docDraftsChanged ? { docDrafts: nextDocDrafts } : {}),
       };
+      const prunedDoc = pruneStateDocBeforeWrite(nextDoc);
       lastSelfStateWriteAt = Date.now();
-      writeStudioState(stateIo, nextDoc);
+      writeStudioState(stateIo, prunedDoc);
       broadcastEvent({
         type: 'state-updated',
         wsKey: rec.item.wsKey,
-        stateId: nextDoc.id,
+        stateId: prunedDoc.id,
         revision: nextRevision,
         originClientId: clientIdHeader ?? null,
       });
-      const body = syncApplyResponseSchema.parse({ ok: true, doc: nextDoc, blocked });
+      const body = syncApplyResponseSchema.parse({ ok: true, doc: prunedDoc, blocked });
       return { status: 200 as const, body };
     } catch (error) {
       return {

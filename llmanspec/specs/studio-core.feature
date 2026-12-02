@@ -170,3 +170,44 @@
       假如 存在仅包含一条非 rN 编号 @state 规则的 capability 规格
       当 执行 buildForestGraph 生成宏观业务森林
       那么 该 capability 节点类型为 machine 且 kindCounts.doc 为 0 且 graphItems 长度为 1
+
+  @req:r194
+  规则: 备注字段注释提交与单窗口合并
+    纯域 MUST 导出注释字段分类：节点 `summary`/`bind`/`done`/`actor` 与边 `action`/`actor`/`meta` 为 annotation；`nodeKind`/`nestKey`/`event`/`condition`/`edgeKind`/`verify` 为非注释语义字段。`TimelineEntry` MUST 支持可选 `annotation` 标记；`recordWorldlineCommit` MUST 接受 `annotation` 输入并在条目上落标。同一编辑窗口内对同一图元的连续输入 MUST 只产生一格世界线：调用方在 blur 或空闲防抖后提交一次聚合 patch，提交前不得逐键调用提交函数。annotation-only 提交 MUST 标记 `annotation: true`；含任一非注释字段的提交 MUST 标记 `annotation: false` 或省略。纯域 MUST 导出 `isAnnotationField`、`isAnnotationOnlyPatch`、`isAnnotationOnlyEntry` 与 `isAnnotationOnlyDiff`；Diff MUST 能区分 annotation-only 变更与结构变更。
+
+    场景: 注释提交落标且连续输入只留一格
+      假如 一份含状态机草稿的 Studio 会话文档与一个连续输入窗口
+      当 以 annotation 标记提交聚合后的节点备注 patch 并重复读取世界线
+      那么 世界线只新增一格且该格 annotation 为 true
+      而且 条目快照为窗口结束时的 IR
+
+    场景: 语义提交不落注释标记
+      假如 一份含状态机草稿的 Studio 会话文档
+      当 以非注释 patch 提交节点类型变更
+      那么 新增条目 annotation 为 false 或未标记
+      而且 语义 Diff 判定为非 annotation-only
+
+    场景: 注释与语义字段分类稳定
+      假如 一组节点与边的注释字段和非注释字段
+      当 调用 isAnnotationField 与 isAnnotationOnlyPatch
+      那么 节点 summary/bind/done/actor 与边 action/actor/meta 判为注释
+      而且 nodeKind/nestKey/event/condition/edgeKind/verify 判为非注释
+
+  @req:r195
+  规则: 同步快照去重与释放
+    `snapshotBeforeSync` MUST 在已有打开快照时幂等返回；否则若 head 条目是同步快照（`branchRef` 为 `snapshot-before-sync` 或文案为「刚才在画布上的版本」）且当前 IR 与 head 快照语义等价，MUST 复用 head 条目 id 并登记 `syncOpen`，MUST NOT 追加新条目；BASE、普通编辑提交或语义不等价时才追加一格。语义等价判定 MUST 忽略布局坐标并覆盖状态、边、嵌套、节点类型、注释字段与图类型。`closeSyncSnapshot` MUST 可被同步面板关闭路径调用并移除 `syncOpen`；关闭后再次进入同步态 MUST 重新评估是否需要快照。`closeAllSyncSnapshots` MUST 遍历所有 `syncOpen` 键逐个关闭。
+
+    场景: head 等价复用且不追加
+      假如 一份当前 IR 与 head 同步快照语义等价且无打开快照的 Studio 会话文档
+      当 执行 snapshotBeforeSync 并读取世界线条目数
+      那么 syncOpen 指向 head 条目 id 且条目数不变
+
+    场景: 语义不等价才追加
+      假如 一份当前 IR 与 head 快照语义不等价的 Studio 会话文档
+      当 执行 snapshotBeforeSync
+      那么 世界线新增一格且 syncOpen 指向新条目
+
+    场景: 关闭面板释放快照占用
+      假如 一份已登记 syncOpen 的 Studio 会话文档
+      当 关闭同步面板并执行 closeAllSyncSnapshots
+      那么 syncOpen 被清空且再次进入同步态会重新评估

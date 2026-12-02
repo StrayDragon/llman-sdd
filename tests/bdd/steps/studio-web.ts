@@ -885,6 +885,9 @@ bdd.given('一份含画布草稿与已前进磁盘哈希的 Studio 会话', (ctx
     drafts: [created],
   });
   const key = created.current?.machineKey ?? Object.keys(doc.machines)[0]!;
+  const changed = cloneMachineIR(created.current!);
+  changed.states[0]!.summary = '画布上的备注';
+  doc.machines[key] = { ...doc.machines[key]!, current: changed };
   ctx.fixtures['r165'] = { doc, key };
 });
 

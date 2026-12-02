@@ -8,12 +8,15 @@ import {
   applySyncPicks,
   buildSyncItems,
   cloneMachineIR,
+  closeAllSyncSnapshots,
+  closeSyncSnapshot,
   commentWatchTag,
   computeMachineDiff,
   createMachineDraft,
   createStudioStateDoc,
   hasOpenSyncSnapshot,
   machineDomainEquals,
+  machineIrSemanticallyEquivalent,
   snapshotBeforeSync,
   type MachineDraft,
   type SyncItem,
@@ -253,6 +256,12 @@ describe('studio/sync (r164)', () => {
       createdAt: '2026-11-28T00:00:00.000Z',
       drafts: [draft],
     });
+    const canvasEdit = cloneMachineIR(doc.machines[key]!.current!);
+    canvasEdit.states[0]!.summary = '画布上的备注';
+    doc = {
+      ...doc,
+      machines: { ...doc.machines, [key]: { ...doc.machines[key]!, current: canvasEdit } },
+    };
     doc = snapshotBeforeSync(doc, key, '2026-11-28T01:00:00.000Z');
     expect(hasOpenSyncSnapshot(doc, key)).toBe(true);
     const firstCount = doc.timelines[key]!.entries.length;
@@ -261,6 +270,75 @@ describe('studio/sync (r164)', () => {
     expect(doc.timelines[key]!.entries.at(-1)?.createdAt).toBe('2026-11-28T01:00:00.000Z');
     doc = snapshotBeforeSync(doc, key, '2026-11-28T02:00:00.000Z');
     expect(doc.timelines[key]!.entries.length).toBe(firstCount);
+  });
+
+  test('snapshotBeforeSync reuses an equivalent head after release', () => {
+    const created = createMachineDraft({
+      capability: 'order',
+      reqId: 'r2',
+      ruleTitle: '订单同步',
+      scenarioName: '主流程',
+      states: [{ name: '草稿', initial: true }, { name: '待审' }],
+      transitions: [{ from: '草稿', event: '提交', to: '待审' }],
+    });
+    const key = created.current!.machineKey;
+    const draft: MachineDraft = {
+      ...created,
+      mode: 'modify',
+      baseline: cloneMachineIR(created.current!),
+    };
+    let doc = createStudioStateDoc({
+      id: 'sync-dedupe',
+      title: 'sync dedupe',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      drafts: [draft],
+    });
+    doc = snapshotBeforeSync(doc, key, '2026-11-28T01:00:00.000Z');
+    const firstCount = doc.timelines[key]!.entries.length;
+    const headId = doc.timelines[key]!.entries.at(-1)!.id;
+    doc = closeSyncSnapshot(doc, key);
+    doc = snapshotBeforeSync(doc, key, '2026-11-28T02:00:00.000Z');
+    expect(doc.timelines[key]!.entries.length).toBe(firstCount);
+    expect(doc.syncOpen?.[key]).toBe(headId);
+  });
+
+  test('snapshotBeforeSync appends when current diverges from head and releases all snapshots', () => {
+    const created = createMachineDraft({
+      capability: 'order',
+      reqId: 'r3',
+      ruleTitle: '订单分歧',
+      scenarioName: '主流程',
+      states: [{ name: '草稿', initial: true }, { name: '待审' }],
+      transitions: [{ from: '草稿', event: '提交', to: '待审' }],
+    });
+    const key = created.current!.machineKey;
+    const draft: MachineDraft = {
+      ...created,
+      mode: 'modify',
+      baseline: cloneMachineIR(created.current!),
+    };
+    let doc = createStudioStateDoc({
+      id: 'sync-diverge',
+      title: 'sync diverge',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      drafts: [draft],
+    });
+    doc = snapshotBeforeSync(doc, key, '2026-11-28T01:00:00.000Z');
+    const firstCount = doc.timelines[key]!.entries.length;
+    const changed = cloneMachineIR(doc.machines[key]!.current!);
+    changed.states[0]!.summary = '改了备注';
+    doc = {
+      ...doc,
+      machines: { ...doc.machines, [key]: { ...doc.machines[key]!, current: changed } },
+    };
+    expect(
+      machineIrSemanticallyEquivalent(doc.timelines[key]!.entries.at(-1)!.snapshot, changed),
+    ).toBe(false);
+    doc = closeSyncSnapshot(doc, key);
+    doc = snapshotBeforeSync(doc, key, '2026-11-28T02:00:00.000Z');
+    expect(doc.timelines[key]!.entries.length).toBe(firstCount + 1);
+    doc = closeAllSyncSnapshots(doc);
+    expect(doc.syncOpen).toBeUndefined();
   });
 
   test('commentWatchTag defaults to author', () => {

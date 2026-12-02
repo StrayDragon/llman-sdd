@@ -783,6 +783,56 @@ export function hasOpenSyncSnapshot(doc: StudioStateDoc, machineKey: string): bo
   return tl?.entries.some((e) => e.id === openId) === true;
 }
 
+function canonicalMachineIr(ir: StudioMachineIR | null): string {
+  if (ir === null) return 'null';
+  const states = [...ir.states]
+    .sort((a, b) => a.uid.localeCompare(b.uid))
+    .map((s) => ({
+      uid: s.uid,
+      name: s.name,
+      nodeKind: s.nodeKind,
+      nestKey: s.nestKey,
+      summary: s.summary,
+      bind: s.bind,
+      done: s.done,
+      actor: s.actor,
+    }));
+  const transitions = [...ir.transitions]
+    .sort((a, b) => a.uid.localeCompare(b.uid))
+    .map((e) => ({
+      uid: e.uid,
+      fromUid: e.fromUid,
+      event: e.event,
+      condition: e.condition,
+      action: e.action,
+      actor: e.actor,
+      edgeKind: e.edgeKind,
+      meta: e.meta,
+      verify: e.verify,
+      toUid: e.toUid,
+    }));
+  return JSON.stringify({
+    machineKey: ir.machineKey,
+    capability: ir.capability,
+    reqId: ir.reqId,
+    ruleTitle: ir.ruleTitle,
+    scenarioName: ir.scenarioName,
+    graphKind: ir.graphKind ?? 'machine',
+    initialStateUid: ir.initialStateUid,
+    columns: ir.columns,
+    states,
+    transitions,
+  });
+}
+
+/** Canonical semantic equality for two Studio machine IR snapshots (ignores layout coordinates). */
+export function machineIrSemanticallyEquivalent(
+  a: StudioMachineIR | null,
+  b: StudioMachineIR | null,
+): boolean {
+  return canonicalMachineIr(a) === canonicalMachineIr(b);
+}
+
 export function snapshotBeforeSync(
   doc: StudioStateDoc,
   machineKey: string,
@@ -790,6 +840,24 @@ export function snapshotBeforeSync(
 ): StudioStateDoc {
   if (hasOpenSyncSnapshot(doc, machineKey)) return doc;
   const current = doc.machines[machineKey]?.current ?? null;
+  const timeline = doc.timelines[machineKey];
+  const head = timeline?.entries[timeline.headIdx];
+  const isSyncSnapshotHead =
+    head?.branchRef === SYNC_SNAPSHOT_BRANCH_REF || head?.label === SYNC_SNAPSHOT_LABEL;
+  if (
+    timeline !== undefined &&
+    head !== undefined &&
+    !head.isBase &&
+    isSyncSnapshotHead &&
+    machineIrSemanticallyEquivalent(current, head.snapshot)
+  ) {
+    return {
+      ...doc,
+      updatedAt: nowIso,
+      revision: (doc.revision ?? 0) + 1,
+      syncOpen: { ...doc.syncOpen, [machineKey]: head.id },
+    };
+  }
   const snapped = recordWorldlineCommit(doc, machineKey, current, {
     label: SYNC_SNAPSHOT_LABEL,
     createdAt: nowIso,
@@ -810,6 +878,13 @@ export function closeSyncSnapshot(doc: StudioStateDoc, machineKey: string): Stud
   const next = { ...doc.syncOpen };
   delete next[machineKey];
   return { ...doc, syncOpen: Object.keys(next).length > 0 ? next : undefined };
+}
+
+/** Release every open sync snapshot in one pure pass (panel dismissal). */
+export function closeAllSyncSnapshots(doc: StudioStateDoc): StudioStateDoc {
+  let next = doc;
+  for (const key of Object.keys(doc.syncOpen ?? {})) next = closeSyncSnapshot(next, key);
+  return next;
 }
 
 export function picksMatchDiff(

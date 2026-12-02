@@ -1,7 +1,13 @@
 /**
  * Machine canvas property panel: zh-Hans column writeback for @nodes / edge optional cols (T3).
+ * Text fields use a local draft and commit one aggregated patch on blur or 600ms idle (r196).
  */
-import { splitMachineKey } from '@llman-sdd/core/studio';
+import {
+  isAnnotationOnlyPatch,
+  splitMachineKey,
+  type StudioStateNode,
+  type StudioTransitionEdge,
+} from '@llman-sdd/core/studio';
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 
@@ -13,6 +19,46 @@ import {
   clampPanelPosition,
   queryFocusScreenRect,
 } from './propertyPanelAnchor.ts';
+import { buildMetaPatch, isMetaPatchNoop } from './propertyPanelCommit.ts';
+
+type MetaEntity = 'node' | 'edge';
+
+interface PropertyDraftContext {
+  machineKey: string | null;
+  entity: MetaEntity | null;
+  uid: string | null;
+  draft: Record<string, string>;
+  dirty: Set<string>;
+}
+
+interface NestDraftContext {
+  machineKey: string | null;
+  stateUid: string | null;
+  value: string;
+}
+
+function valuesFor(
+  state: StudioStateNode | undefined,
+  edge: StudioTransitionEdge | undefined,
+): Record<string, string> {
+  if (state) {
+    return {
+      summary: state.summary ?? '',
+      bind: state.bind ?? '',
+      done: state.done ?? '',
+    };
+  }
+  if (edge) {
+    return {
+      event: edge.event ?? '',
+      condition: edge.condition ?? '',
+      verify: edge.verify ?? '',
+      action: edge.action ?? '',
+      meta: edge.meta ?? '',
+    };
+  }
+  return {};
+}
 
 export function MachinePropertyPanel() {
   const {
@@ -47,16 +93,200 @@ export function MachinePropertyPanel() {
       : undefined;
 
   const [nestDraft, setNestDraft] = useState('');
+  const [metaDraft, setMetaDraft] = useState<Record<string, string>>(() => valuesFor(state, edge));
+  const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
   const focusKey = focus ? `${focus.kind}:${focus.id}` : '';
   const panelRef = useRef<HTMLElement>(null);
   const [anchor, setAnchor] = useState({ left: 24, top: 76 });
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null);
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contextRef = useRef<PropertyDraftContext>({
+    machineKey: null,
+    entity: null,
+    uid: null,
+    draft: {},
+    dirty: new Set(),
+  });
+  const nestRef = useRef<NestDraftContext>({ machineKey: null, stateUid: null, value: '' });
+  const commitRef = useRef<() => void>(() => {});
+
+  const commitMetaDraft = (): void => {
+    if (commitTimer.current) {
+      clearTimeout(commitTimer.current);
+      commitTimer.current = null;
+    }
+    const ctx = contextRef.current;
+    if (!ctx.machineKey || !ctx.entity || !ctx.uid || ctx.dirty.size === 0) return;
+    const patch = buildMetaPatch([...ctx.dirty], ctx.draft);
+    const live = useStudioStore.getState();
+    const doc = live.stateDoc;
+    const machine = ctx.machineKey ? doc?.machines[ctx.machineKey]?.current : null;
+    if (!machine) return;
+    const current =
+      ctx.entity === 'node'
+        ? machine.states.find((s) => s.uid === ctx.uid)
+        : machine.transitions.find((t) => t.uid === ctx.uid);
+    if (!current) {
+      setDirtyFields(new Set());
+      return;
+    }
+    if (isMetaPatchNoop(current as unknown as Record<string, string | undefined>, patch)) {
+      setDirtyFields(new Set());
+      return;
+    }
+    const annotation = isAnnotationOnlyPatch(ctx.entity, patch);
+    if (ctx.entity === 'node') {
+      live.updateStateMeta(
+        ctx.machineKey,
+        ctx.uid,
+        patch as { summary?: string; bind?: string; done?: string },
+        { annotation },
+      );
+    } else {
+      live.updateEdgeMeta(
+        ctx.machineKey,
+        ctx.uid,
+        patch as {
+          event?: string;
+          condition?: string;
+          verify?: string;
+          action?: string;
+          meta?: string;
+        },
+        { annotation },
+      );
+    }
+    setDirtyFields(new Set());
+  };
+
+  const commitNestDraft = (): void => {
+    const ctx = nestRef.current;
+    if (!ctx.machineKey || !ctx.stateUid) return;
+    const live = useStudioStore.getState();
+    const doc = live.stateDoc;
+    const machine = doc?.machines[ctx.machineKey]?.current;
+    if (!machine) return;
+    const st = machine.states.find((s) => s.uid === ctx.stateUid);
+    if (!st) return;
+    const raw = ctx.value.trim();
+    let next: string | undefined;
+    if (raw === '') {
+      next = undefined;
+    } else {
+      const resolved = resolveNestRefInput(ctx.value, doc?.machines ?? {});
+      if (resolved) next = resolved;
+      else if (doc?.machines[raw]) next = raw;
+      else return;
+    }
+    if ((st.nestKey ?? '') === (next ?? '')) return;
+    live.updateStateMeta(ctx.machineKey, ctx.stateUid, { nestKey: next }, { annotation: false });
+  };
+
+  const flushDraft = (): void => {
+    commitMetaDraft();
+    commitNestDraft();
+  };
+
+  // Defer blur commits so a right-click on the canvas can open its radial menu
+  // before the state-doc re-render replaces the edge-label DOM node.
+  const deferFlushDraft = (): void => {
+    setTimeout(() => {
+      commitRef.current();
+    }, 0);
+  };
+
+  const setField = (field: string, value: string): void => {
+    setMetaDraft((prev) => ({ ...prev, [field]: value }));
+    setDirtyFields((prev) => {
+      const next = new Set(prev);
+      next.add(field);
+      return next;
+    });
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = setTimeout(() => {
+      commitTimer.current = null;
+      commitRef.current();
+    }, 600);
+  };
+
+  useEffect(() => {
+    if (commitTimer.current) {
+      clearTimeout(commitTimer.current);
+      commitTimer.current = null;
+    }
+    setMetaDraft(valuesFor(state, edge));
+    setDirtyFields(new Set());
+  }, [state?.uid, edge?.uid, machineKey]);
 
   useEffect(() => {
     if (state?.nestKey) setNestDraft(formatNestRefCell(state.nestKey));
     else setNestDraft('');
   }, [state?.uid, state?.nestKey]);
+
+  useEffect(() => {
+    if (dirtyFields.size > 0) return;
+    const next = valuesFor(state, edge);
+    setMetaDraft((prev) => {
+      let changed = false;
+      const merged = { ...prev };
+      for (const [key, value] of Object.entries(next)) {
+        if (merged[key] !== value) {
+          merged[key] = value;
+          changed = true;
+        }
+      }
+      return changed ? merged : prev;
+    });
+  }, [
+    state?.summary,
+    state?.bind,
+    state?.done,
+    edge?.event,
+    edge?.condition,
+    edge?.verify,
+    edge?.action,
+    edge?.meta,
+    dirtyFields.size,
+  ]);
+
+  useEffect(() => {
+    contextRef.current = {
+      machineKey: machineKey ?? null,
+      entity: state ? 'node' : edge ? 'edge' : null,
+      uid: state?.uid ?? edge?.uid ?? null,
+      draft: metaDraft,
+      dirty: dirtyFields,
+    };
+    nestRef.current = {
+      machineKey: machineKey ?? null,
+      stateUid: state?.uid ?? null,
+      value: nestDraft,
+    };
+  });
+
+  useEffect(() => {
+    commitRef.current = flushDraft;
+  });
+
+  useEffect(() => {
+    useStudioStore.getState().registerPropertyDraftFlusher(() => commitRef.current());
+    return () => useStudioStore.getState().registerPropertyDraftFlusher(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      commitRef.current();
+    };
+  }, [focusKey]);
+
+  useEffect(() => {
+    commitRef.current();
+  }, [activeTabId]);
+
+  useEffect(() => {
+    if (worldlineOpen || theoremsOpen) commitRef.current();
+  }, [worldlineOpen, theoremsOpen]);
 
   useEffect(() => {
     setDragOffset({ x: 0, y: 0 });
@@ -165,9 +395,12 @@ export function MachinePropertyPanel() {
               value={state.nodeKind ?? ''}
               onChange={(e) => {
                 const v = e.target.value.trim();
-                updateStateMeta(machineKey!, state.uid, {
-                  nodeKind: v === '' ? undefined : v,
-                });
+                updateStateMeta(
+                  machineKey!,
+                  state.uid,
+                  { nodeKind: v === '' ? undefined : v },
+                  { annotation: false },
+                );
               }}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -188,12 +421,9 @@ export function MachinePropertyPanel() {
             <textarea
               aria-label="人类说明"
               rows={3}
-              value={state.summary ?? ''}
-              onChange={(e) =>
-                updateStateMeta(machineKey!, state.uid, {
-                  summary: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.summary ?? ''}
+              onChange={(e) => setField('summary', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)', resize: 'vertical' }}
             />
@@ -206,17 +436,7 @@ export function MachinePropertyPanel() {
             <input
               value={nestDraft}
               onChange={(e) => setNestDraft(e.target.value)}
-              onBlur={() => {
-                const resolved = resolveNestRefInput(nestDraft, stateDoc?.machines ?? {});
-                if (nestDraft.trim() === '') {
-                  updateStateMeta(machineKey!, state.uid, { nestKey: undefined });
-                  return;
-                }
-                if (resolved) updateStateMeta(machineKey!, state.uid, { nestKey: resolved });
-                else if (stateDoc?.machines[nestDraft.trim()]) {
-                  updateStateMeta(machineKey!, state.uid, { nestKey: nestDraft.trim() });
-                }
-              }}
+              onBlur={deferFlushDraft}
               placeholder="@req:r10#场景名"
               className={`${fieldCls} font-mono`}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -239,9 +459,12 @@ export function MachinePropertyPanel() {
               value={state.actor ?? ''}
               onChange={(e) => {
                 const v = e.target.value.trim();
-                updateStateMeta(machineKey!, state.uid, {
-                  actor: v === '' ? undefined : v,
-                });
+                updateStateMeta(
+                  machineKey!,
+                  state.uid,
+                  { actor: v === '' ? undefined : v },
+                  { annotation: true },
+                );
               }}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -260,12 +483,9 @@ export function MachinePropertyPanel() {
               落地锚点
             </label>
             <input
-              value={state.bind ?? ''}
-              onChange={(e) =>
-                updateStateMeta(machineKey!, state.uid, {
-                  bind: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.bind ?? ''}
+              onChange={(e) => setField('bind', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />
@@ -276,12 +496,9 @@ export function MachinePropertyPanel() {
               完成标准
             </label>
             <input
-              value={state.done ?? ''}
-              onChange={(e) =>
-                updateStateMeta(machineKey!, state.uid, {
-                  done: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.done ?? ''}
+              onChange={(e) => setField('done', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />
@@ -296,12 +513,9 @@ export function MachinePropertyPanel() {
               触发
             </label>
             <input
-              value={edge.event}
-              onChange={(e) =>
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  event: e.target.value.trim() || '流转',
-                })
-              }
+              value={metaDraft.event ?? ''}
+              onChange={(e) => setField('event', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />
@@ -314,12 +528,9 @@ export function MachinePropertyPanel() {
               </label>
               <input
                 aria-label="验证"
-                value={edge.verify ?? ''}
-                onChange={(e) =>
-                  updateEdgeMeta(machineKey!, edge.uid, {
-                    verify: e.target.value.trim() === '' ? undefined : e.target.value,
-                  })
-                }
+                value={metaDraft.verify ?? ''}
+                onChange={(e) => setField('verify', e.target.value)}
+                onBlur={deferFlushDraft}
                 placeholder="@req:rN"
                 className={fieldCls}
                 style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -333,12 +544,9 @@ export function MachinePropertyPanel() {
             </label>
             <input
               aria-label="条件"
-              value={edge.condition ?? ''}
-              onChange={(e) =>
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  condition: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.condition ?? ''}
+              onChange={(e) => setField('condition', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />
@@ -352,9 +560,12 @@ export function MachinePropertyPanel() {
               value={edge.edgeKind ?? ''}
               onChange={(e) => {
                 const v = e.target.value.trim();
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  edgeKind: v === '' ? undefined : v,
-                });
+                updateEdgeMeta(
+                  machineKey!,
+                  edge.uid,
+                  { edgeKind: v === '' ? undefined : v },
+                  { annotation: false },
+                );
               }}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -376,9 +587,12 @@ export function MachinePropertyPanel() {
               value={edge.actor ?? ''}
               onChange={(e) => {
                 const v = e.target.value.trim();
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  actor: v === '' ? undefined : v,
-                });
+                updateEdgeMeta(
+                  machineKey!,
+                  edge.uid,
+                  { actor: v === '' ? undefined : v },
+                  { annotation: true },
+                );
               }}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
@@ -397,12 +611,9 @@ export function MachinePropertyPanel() {
               动作
             </label>
             <input
-              value={edge.action ?? ''}
-              onChange={(e) =>
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  action: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.action ?? ''}
+              onChange={(e) => setField('action', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />
@@ -413,12 +624,9 @@ export function MachinePropertyPanel() {
               元信息
             </label>
             <input
-              value={edge.meta ?? ''}
-              onChange={(e) =>
-                updateEdgeMeta(machineKey!, edge.uid, {
-                  meta: e.target.value.trim() === '' ? undefined : e.target.value,
-                })
-              }
+              value={metaDraft.meta ?? ''}
+              onChange={(e) => setField('meta', e.target.value)}
+              onBlur={deferFlushDraft}
               className={fieldCls}
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             />

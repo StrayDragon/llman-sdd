@@ -130,6 +130,8 @@ export interface TimelineEntry {
   actor?: TimelineActor;
   /** Optional Git branch/worktree label associated with this snapshot. */
   branchRef?: string;
+  /** True when this commit only touched human annotation fields (summary/bind/done/actor/action/meta). */
+  annotation?: boolean;
 }
 
 export interface MachineTimeline {

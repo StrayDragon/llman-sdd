@@ -2,7 +2,7 @@
  * Studio worldline clock formatting and retention (studio-core r187).
  * Pure: zero I/O, zero wall clock; nowIso and timeZone are injected.
  */
-import type { MachineTimeline, TimelineEntry } from './model.ts';
+import type { MachineTimeline, StudioStateDoc, TimelineEntry } from './model.ts';
 
 function localYmd(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -85,4 +85,23 @@ export function pruneTimelineEntries(
   const headId = timeline.entries[timeline.headIdx]?.id;
   const found = headId === undefined ? -1 : entries.findIndex((e) => e.id === headId);
   return { entries, headIdx: found < 0 ? Math.max(0, entries.length - 1) : found };
+}
+
+/** Prune every machine timeline in a Studio state doc without touching specs or non-timeline data. */
+export function pruneStudioTimelines(
+  doc: StudioStateDoc,
+  nowIso: string,
+  timeZone: string,
+  retainDays = 30,
+): StudioStateDoc {
+  let changed = false;
+  const timelines = { ...doc.timelines };
+  for (const [machineKey, timeline] of Object.entries(doc.timelines)) {
+    const next = pruneTimelineEntries(timeline, nowIso, timeZone, retainDays);
+    if (next.entries.length !== timeline.entries.length || next.headIdx !== timeline.headIdx) {
+      timelines[machineKey] = next;
+      changed = true;
+    }
+  }
+  return changed ? { ...doc, timelines } : doc;
 }

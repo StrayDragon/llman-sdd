@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { buildDemoStudioWebDrafts } from '@llman-sdd/core';
 
 import { renderMermaidDiagram } from '../../apps/studio/src/components/ChangeDagPanel.tsx';
+import { anchorConfirmPopover } from '../../apps/studio/src/components/confirmPopoverAnchor.ts';
 import { anchorPropertyPanel } from '../../apps/studio/src/components/propertyPanelAnchor.ts';
+import {
+  buildMetaPatch,
+  isMetaPatchNoop,
+  normalizeMetaDraftValue,
+} from '../../apps/studio/src/components/propertyPanelCommit.ts';
 import {
   buildExclusiveDomainGroups,
   layoutMainViewWithGroups,
@@ -30,6 +36,72 @@ function collectFiles(dir: string): string[] {
   }
   return out;
 }
+
+describe('studio-web property draft & confirm popover anchors (r196, r197)', () => {
+  test('property draft aggregates dirty fields and skips no-op patches', () => {
+    expect(
+      buildMetaPatch(['summary', 'bind', 'done'], {
+        summary: ' 人类备注 ',
+        bind: '',
+        done: '完成标准',
+      }),
+    ).toEqual({ summary: '人类备注', bind: undefined, done: '完成标准' });
+    expect(buildMetaPatch(['event', 'condition'], { event: '', condition: ' 金额>0 ' })).toEqual({
+      event: '流转',
+      condition: '金额>0',
+    });
+    expect(normalizeMetaDraftValue('event', '   ')).toBe('流转');
+    expect(isMetaPatchNoop({ summary: 'x' }, { summary: 'x' })).toBe(true);
+    expect(isMetaPatchNoop({ summary: 'x' }, { summary: 'y' })).toBe(false);
+    expect(isMetaPatchNoop({ event: '流转' }, { event: '流转' })).toBe(true);
+  });
+
+  test('confirm popover prefers right, flips left, then below/above, and clamps inside the viewport', () => {
+    const viewport = { width: 1440, height: 900 };
+    const panel = { width: 320, height: 360 };
+    const right = anchorConfirmPopover({
+      anchor: { left: 100, top: 100, right: 180, bottom: 140 },
+      panel,
+      viewport,
+    });
+    expect(right.placement).toBe('right');
+    expect(right.left).toBe(188);
+    expect(right.top).toBe(100);
+
+    const left = anchorConfirmPopover({
+      anchor: { left: 1300, top: 100, right: 1380, bottom: 140 },
+      panel,
+      viewport,
+    });
+    expect(left.placement).toBe('left');
+    expect(left.left).toBe(972);
+
+    const below = anchorConfirmPopover({
+      anchor: { left: 20, top: 100, right: 1400, bottom: 140 },
+      panel,
+      viewport,
+    });
+    expect(below.placement).toBe('below');
+    expect(below.top).toBe(148);
+
+    const above = anchorConfirmPopover({
+      anchor: { left: 20, top: 700, right: 1400, bottom: 740 },
+      panel,
+      viewport,
+    });
+    expect(above.placement).toBe('above');
+    expect(above.top).toBe(332);
+
+    const clamped = anchorConfirmPopover({
+      anchor: { left: 10, top: 10, right: 20, bottom: 20 },
+      panel: { width: 320, height: 360 },
+      viewport: { width: 300, height: 300 },
+    });
+    expect(clamped.placement).toBe('clamped');
+    expect(clamped.left).toBe(12);
+    expect(clamped.top).toBe(12);
+  });
+});
 
 describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r148)', () => {
   test('obstacle-aware corridor router produces zero card hits & zero label overlaps', () => {

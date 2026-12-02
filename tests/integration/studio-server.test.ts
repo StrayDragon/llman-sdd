@@ -9,6 +9,7 @@ import {
   putStateResponseSchema,
   specDetailResponseSchema,
   textfoldResponseSchema,
+  type StudioStateDoc,
 } from '@llman-sdd/core';
 
 import { resolveLiveHub, writeHubInfoFile } from '../../apps/cli/src/studio-server/hub.ts';
@@ -301,6 +302,54 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     expect(
       existsSync(join(repoDir, 'llmanspec', 'changes', 'refine-order-flow', 'proposal.md')),
     ).toBe(true);
+    expect(readFileSync(join(repoDir, 'llmanspec', 'specs', 'order-flow.feature'), 'utf8')).toBe(
+      SAMPLE_SPEC,
+    );
+  });
+
+  test('server write prunes expired worldline forks before persisting', async () => {
+    const repoDir = makeTempRepo();
+    const hub = createStudioHubApp({
+      initialDirectory: repoDir,
+      host: '127.0.0.1',
+      port: 4711,
+      demo: false,
+      writeHubFile: false,
+    });
+    cleanups.push(() => hub.cleanup());
+
+    const req = (path: string, init?: RequestInit) =>
+      hub.app.request(`http://127.0.0.1:4711${path}`, init);
+    const bootRes = await req('/api/bootstrap');
+    const boot = bootstrapResponseSchema.parse(await bootRes.json());
+    const doc = structuredClone(boot.stateDoc) as StudioStateDoc;
+    const machineKey = Object.keys(doc.timelines)[0];
+    expect(machineKey).toBeDefined();
+    const timeline = doc.timelines[machineKey!]!;
+    timeline.entries.push({
+      seq: 999,
+      id: '#999',
+      label: 'expired-fork',
+      createdAt: '2020-01-01T00:00:00.000Z',
+      isBase: false,
+      mode: 'modify',
+      snapshot: null,
+      parentId: 'BASE',
+    });
+
+    const put = await req(`/api/states/${boot.activeStateId}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        'x-studio-token': hub.token,
+      },
+      body: JSON.stringify({ doc, expectedRevision: doc.revision ?? 0 }),
+    });
+    expect(put.status).toBe(200);
+
+    const get = await req(`/api/states/${boot.activeStateId}`);
+    const saved = (await get.json()) as StudioStateDoc;
+    expect(saved.timelines[machineKey!]!.entries.some((entry) => entry.id === '#999')).toBe(false);
     expect(readFileSync(join(repoDir, 'llmanspec', 'specs', 'order-flow.feature'), 'utf8')).toBe(
       SAMPLE_SPEC,
     );

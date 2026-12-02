@@ -362,6 +362,7 @@ export function recordWorldlineCommit(
     parentId?: string | null;
     branchRef?: string;
     mode?: MachineDraft['mode'];
+    annotation?: boolean;
   },
 ): StudioStateDoc {
   const existingDraft = doc.machines[machineKey];
@@ -392,6 +393,7 @@ export function recordWorldlineCommit(
       parentId,
       actor: input.actor ?? 'human',
       ...(input.branchRef !== undefined ? { branchRef: input.branchRef } : {}),
+      ...(input.annotation === true ? { annotation: true } : {}),
     },
   ];
   return {

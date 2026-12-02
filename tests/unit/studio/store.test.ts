@@ -13,6 +13,7 @@ import {
   previewTimelineEntry,
   readStudioState,
   recordTimelineCommit,
+  recordWorldlineCommit,
   redoTimeline,
   rollbackTimeline,
   undoTimeline,
@@ -129,6 +130,41 @@ describe('studio/store & demos (r132)', () => {
     expect(deleteStudioState(mem.io, 'reimbursement-draft')).toBe(true);
     expect(deleteStudioState(mem.io, 'reimbursement-draft')).toBe(false);
     expect(listStudioStates(mem.io)).toEqual([]);
+  });
+
+  test('worldline commit marks annotation-only entries and stays append-only', () => {
+    const baseDemo = buildDemoStudioDrafts()[0]!;
+    const modifyDraft = {
+      ...baseDemo,
+      mode: 'modify' as const,
+      baseline: cloneMachineIR(baseDemo.current!),
+    };
+    const key = modifyDraft.current!.machineKey;
+    let doc = createStudioStateDoc({
+      id: 'worldline-annotation',
+      title: 'Worldline Annotation',
+      createdAt: '2026-11-26T12:00:00Z',
+      drafts: [modifyDraft],
+    });
+
+    const note = cloneMachineIR(doc.machines[key]!.current!);
+    note.states[0]!.summary = '这是人类备注';
+    doc = recordWorldlineCommit(doc, key, note, {
+      label: '更新节点属性',
+      createdAt: '2026-11-26T12:01:00Z',
+      annotation: true,
+    });
+    expect(doc.timelines[key]!.entries.at(-1)?.annotation).toBe(true);
+    const annotationCount = doc.timelines[key]!.entries.length;
+
+    const semantic = cloneMachineIR(doc.machines[key]!.current!);
+    semantic.states[0]!.nodeKind = '判断';
+    doc = recordWorldlineCommit(doc, key, semantic, {
+      label: '更新节点类型',
+      createdAt: '2026-11-26T12:02:00Z',
+    });
+    expect(doc.timelines[key]!.entries.at(-1)?.annotation).toBeUndefined();
+    expect(doc.timelines[key]!.entries.length).toBe(annotationCount + 1);
   });
 
   test('supports Git-like linear timeline commit, read-only preview, undo, redo, and rollback to BASE', () => {

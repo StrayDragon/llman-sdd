@@ -1,6 +1,9 @@
 ---
 depends_on: []
 title: "Studio 世界线降噪：合并属性提交、去重同步快照与显式切 head 确认"
+branch: sdd/reduce-studio-worldline-noise
+base_branch: main
+base_sha: 4f3971b273ee54be185db2e6dbd2fe1a75539011
 ---
 
 # Studio 世界线降噪：合并属性提交、去重同步快照与显式切 head 确认

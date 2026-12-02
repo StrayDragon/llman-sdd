@@ -5,6 +5,9 @@ import {
   computeMachineDiff,
   createMachineDraft,
   formatSemanticDiff,
+  isAnnotationField,
+  isAnnotationOnlyDiff,
+  isAnnotationOnlyPatch,
   markMachineRemoved,
   type MachineDraft,
 } from '@llman-sdd/core';
@@ -35,6 +38,24 @@ describe('studio/diff (r130)', () => {
     const diff = computeMachineDiff(draft);
     expect(diff.hasChanges).toBe(false);
     expect(formatSemanticDiff(diff, draft)).toBe('# no semantic changes');
+  });
+
+  test('classifies annotation fields and annotation-only diffs', () => {
+    const draft = baseModifyDraft();
+    draft.current!.states[0]!.summary = '人类备注';
+    expect(isAnnotationOnlyDiff(computeMachineDiff(draft))).toBe(true);
+
+    draft.current!.states[0]!.nodeKind = '判断';
+    expect(isAnnotationOnlyDiff(computeMachineDiff(draft))).toBe(false);
+
+    expect(isAnnotationField('node', 'summary')).toBe(true);
+    expect(isAnnotationField('node', 'nodeKind')).toBe(false);
+    expect(isAnnotationField('edge', 'action')).toBe(true);
+    expect(isAnnotationField('edge', 'condition')).toBe(false);
+    expect(isAnnotationOnlyPatch('node', { summary: 'x' })).toBe(true);
+    expect(isAnnotationOnlyPatch('node', { summary: 'x', nodeKind: '判断' })).toBe(false);
+    expect(isAnnotationOnlyPatch('edge', { action: '通知' })).toBe(true);
+    expect(isAnnotationOnlyPatch('edge', { action: '通知', condition: 'x' })).toBe(false);
   });
 
   test('tracks state rename by uid without creating false transition deletions or additions', () => {
