@@ -2,6 +2,9 @@
 depends_on: []
 title: "Studio 变更分支感知的规格过滤与专属变更视图"
 needs_specs_change: true
+branch: sdd/studio-change-scoped-spec-view
+base_branch: main
+base_sha: 6e9e484ad6b6e24a023006be5a4a5c2e042e9b15
 ---
 
 # Studio 变更分支感知的规格过滤与专属变更视图

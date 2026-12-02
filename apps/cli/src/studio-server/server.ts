@@ -99,6 +99,7 @@ import { makeNodeStudioStateIo } from '../commands/studioShared.ts';
 import { makeIo } from '../io.ts';
 import { currentPlatform, makeCommandRunner } from '../theorems/runner.ts';
 import { loadTheoremWorkspace } from '../theorems/workspace.ts';
+import { computeWorkspaceChangeScope } from './changeScope.ts';
 import {
   defaultHubFilePath,
   formatLoopbackUrl,
@@ -735,6 +736,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       graphMermaid: mermaid,
       theorems: theoremView.theorems,
       theoremProtectionSummary: theoremView.summary,
+      changeScope: computeWorkspaceChangeScope(rec.item.instanceRoot),
     };
   };
 

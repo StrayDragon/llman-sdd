@@ -355,3 +355,47 @@
       假如 一份含过期分叉的 Studio 草稿经服务端写盘
       当 服务端写入前执行回收
       那么 写盘结果不含过期分叉且 specs 零修改
+
+  @req:r199
+  规则: 变更分支作用域只读探测与纯域 .feature 细粒度差
+    `packages/core/src/studio/contracts.ts` MUST 定义 `studioTouchedSpecSchema` 与 `studioChangeScopeSchema` 并挂入 `bootstrapResponseSchema` 的只读字段 `changeScope`。
+    Studio 本地回环服务 `/api/bootstrap` MUST 复用核心既有 `base_branch` 解析序（绑定 change `base_branch` → `branch.<name>.base` / 本地 upstream → `init.defaultBranch` → `main` → `master` → `origin/HEAD`），只读聚合已提交分支差（`merge-base`）与工作区未提交 `.feature` 改动，兼容 worktree 且零写入 `llmanspec/specs/`。
+    纯域函数 `computeFeatureChangeDiff(baseRaw, currentRaw)` MUST 零 I/O 确定性提取 `touchedReqIds` / `reqStatuses`（`added`/`modified`/`deleted`）与 `touchedGraphIds` / `graphStatuses`（覆盖 `@state`/`@flow`/`@decision_table`）。
+
+    @decision_table
+    场景大纲: 变更视图激活判定
+      例子:
+        | 分支类型 | 有已提交规格差 | 有未提交规格差 | 作用域激活 | 默认主视图模式 |
+        | 默认分支 | 否             | 否             | 否         | 全部规格       |
+        | 默认分支 | 否             | 是             | 是         | 本次变更       |
+        | 特性分支 | 否             | 否             | 是         | 全部规格       |
+        | 特性分支 | 是             | 否             | 是         | 本次变更       |
+        | 特性分支 | 否             | 是             | 是         | 本次变更       |
+        | 特性分支 | 是             | 是             | 是         | 本次变更       |
+
+    场景: 纯域计算 .feature 新增修改删除规则与图谱锚点
+      假如 一份基准版本与当前版本的 .feature 规格文本，包含新增规则、修改状态机规则与删除规则
+      当 调用纯域函数 computeFeatureChangeDiff 计算差异
+      那么 返回准确的 touchedReqIds 与 reqStatuses 且标记受影响图谱锚点
+
+    场景: /api/bootstrap 在特性分支与未提交改动下返回只读 changeScope 且零写入 specs
+      假如 一个包含特性分支已提交与工作区未提交 .feature 改动的临时仓库并启动随机端口 Studio 服务
+      当 请求 /api/bootstrap
+      那么 changeScope.active 为真、包含分支与基准信息及受影响能力清单且 specs 目录零修改
+
+  @req:r200
+  规则: Studio Web 变更作用域胶囊、画布聚焦与能力内语义高亮
+    主视图 Tab 激活且 `changeScope.active` 为真时，左上 Tab 栏正下方 MUST 渲染变更作用域胶囊（与 @req:r193 能力切换条同位互斥，MUST NOT 占用顶栏中轴单槽）：存在改动时提供「本次变更 (N) / 全部规格 (M)」分段切换并默认聚焦「本次变更」，附分支对比与直达改动清单浮层；尚无改动时停留在「全部规格」并提示「当前分支尚无规格变动」；默认分支且无未提交改动时整颗胶囊隐藏。
+    「本次变更」画布 MUST 仅渲染受影响 capability 及其所属领域分组（隐藏空分组）并走排他分组与避障路由；当受影响 capability 数量不超过 4 且含被改动子图时 MUST 默认展开复合能力 L1 容器；MUST 按规则级证据（`evidence` 中 `sourceReqId`/`targetReqId` 命中 `touchedReqIds`）区分「+ 关联规格 (K)」与「+ 关联能力 (M)」开关（均默认关闭），开启后以低强调虚线卡片与「关联」角标展示对应上下游规格；切回「全部规格」保留低饱和语义色点与轻量 Badge（`新增`/`已改`/`未提交`/`已删`），严禁彩色 Emoji。
+    钻入 capability 后，@req:r193 能力内切换条的受影响子图与文档项 MUST 显示语义色点；当进入相对基准分支存在修改的 `@state`/`@flow` 画布时，能力内切换条 MUST 提供「对比 vs `<baseBranch>`」入口，复用世界线 1:1 红绿叠加引擎并在顶栏中轴单槽展示分支对比条（严守顶栏单槽互斥）；文档规则页在存在 `touchedReqIds` 时 MUST 扩展「本次变更 (k) | 全部 | 仅文档」过滤（从变更视角进入默认聚焦并支持一键展开其余未改动规则）；`⌘K` 与 `+ 新标签页` 顶部置顶「本次变更」分组；深链访问变更集外规格 MUST 放行不白屏。复合能力展开容器 MUST 采用与画布协调的低饱和中性虚线边框。
+
+    场景: 变更视图过滤受影响能力、自动展开少量复合能力并按需包含关联规格
+      假如 一份包含复合能力与跨能力依赖边的 SpecIndexItem 列表及 changeScope 载荷
+      当 分别以本次变更模式、开启关联规格与全部规格模式计算主视图投影
+      那么 本次变更模式仅保留受影响能力并自动展开含改动子图的复合能力
+      而且 开启关联规格后补充直接相连的未改动上下游能力且全部规格模式保留全量卡片
+
+    场景: 能力内文档视图按 touchedReqIds 过滤并一键展开未改动规则
+      假如 一份包含改动与未改动规则的 capability 文档规格及 touchedReqIds
+      当 在变更视角下进入文档视图并随后点击展开其余未改动规则
+      那么 初始仅展示 touchedReqIds 对应规则并标记剩余数量且展开后显示全部规则

@@ -119,6 +119,7 @@ import {
 } from '../nest/chrome.ts';
 import { getParentNestContext } from '../nest/parentContext.ts';
 import { hasSubtreeChanges } from '../nest/subtree.ts';
+import { projectMacroSpecsForChangeScope } from '../routing/changeScopeView.ts';
 import {
   buildExclusiveDomainGroupsWithManual,
   computeFocusAdjacencySet,
@@ -169,6 +170,9 @@ interface SpecNodeData extends Record<string, unknown> {
   commentCount: number;
   dimmed?: boolean;
   externalHop?: boolean;
+  changeStatus?: 'added' | 'modified' | 'deleted';
+  hasUncommitted?: boolean;
+  isRelatedSpec?: boolean;
   onOpen: () => void;
   onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
@@ -188,6 +192,7 @@ interface SubGraphCardNodeData extends Record<string, unknown> {
   item: SpecGraphItem;
   capTitle: string;
   dimmed?: boolean;
+  changeStatus?: 'added' | 'modified' | 'deleted';
   onOpen: () => void;
 }
 
@@ -414,7 +419,17 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
 }
 
 function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
-  const { spec, tier, commentCount, onOpen, onToggleExpand, onComment } = data;
+  const {
+    spec,
+    tier,
+    commentCount,
+    changeStatus,
+    hasUncommitted,
+    isRelatedSpec,
+    onOpen,
+    onToggleExpand,
+    onComment,
+  } = data;
   const expandable = isExpandableMultiGraph(spec);
   const breakdown = formatKindBreakdown(spec);
   const Icon =
@@ -459,6 +474,14 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   }
 
   const isDetail = tier === 'detail';
+  const changeAccent =
+    changeStatus === 'added'
+      ? 'var(--green)'
+      : changeStatus === 'deleted'
+        ? 'var(--red)'
+        : changeStatus === 'modified'
+          ? 'var(--amber)'
+          : undefined;
   return (
     <div
       className={`studio-card studio-spec-card relative cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
@@ -466,6 +489,9 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         width: isDetail ? 304 : 254,
         padding: isDetail ? '13px 14px' : '12px 13px',
         borderColor: selected ? 'var(--ink)' : undefined,
+        borderLeft: changeAccent ? `3px solid ${changeAccent}` : undefined,
+        borderStyle: isRelatedSpec ? 'dashed' : undefined,
+        opacity: isRelatedSpec ? 0.8 : undefined,
         boxShadow: selected ? '0 0 0 1px var(--ink), var(--shadow-float)' : undefined,
       }}
     >
@@ -492,7 +518,38 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
           <Icon size={15} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="font-bold text-[13.5px] leading-tight truncate">{spec.title}</div>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div className="font-bold text-[13.5px] leading-tight truncate">{spec.title}</div>
+            {changeStatus && changeAccent && (
+              <span
+                className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-medium"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  color: changeAccent,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: changeAccent }} />
+                {changeStatus === 'added' ? '新增' : changeStatus === 'deleted' ? '已删' : '已改'}
+              </span>
+            )}
+            {hasUncommitted && (
+              <span
+                className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-medium"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                未提交
+              </span>
+            )}
+            {isRelatedSpec && !changeStatus && (
+              <span
+                className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-medium"
+                style={{ background: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+              >
+                关联
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1.5 mt-0.5">
             <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
               {KIND_LABELS[spec.kind]} · {spec.ruleCount}r
@@ -598,12 +655,12 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
   const breakdown = formatKindBreakdown(spec);
   return (
     <div
-      className="relative rounded-2xl border-2 select-none"
+      className="relative rounded-2xl border-[1.5px] border-dashed select-none"
       style={{
         width,
         height,
-        background: 'rgba(14, 116, 144, 0.035)',
-        borderColor: selected ? 'var(--ink)' : 'var(--t-composite-bd)',
+        background: 'rgba(15, 23, 42, 0.02)',
+        borderColor: selected ? 'var(--ink)' : 'var(--border-strong)',
         boxShadow: 'var(--shadow-card)',
       }}
     >
@@ -613,7 +670,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
       <div
         className="flex items-center justify-between gap-2 px-3.5 py-2 border-b rounded-t-[14px]"
         style={{
-          borderColor: 'var(--t-composite-bd)',
+          borderColor: 'var(--border)',
           background: 'var(--surface)',
         }}
       >
@@ -692,7 +749,15 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
 }
 
 function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
-  const { item, dimmed, onOpen } = data;
+  const { item, dimmed, changeStatus, onOpen } = data;
+  const subChangeColor =
+    changeStatus === 'added'
+      ? 'var(--green)'
+      : changeStatus === 'deleted'
+        ? 'var(--red)'
+        : changeStatus === 'modified'
+          ? 'var(--amber)'
+          : undefined;
   const Icon =
     item.kind === 'machine'
       ? Workflow
@@ -722,6 +787,7 @@ function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
         opacity: dimmed ? 0.28 : 1,
         background: 'var(--surface)',
         borderColor: 'var(--border)',
+        borderLeft: subChangeColor ? `3px solid ${subChangeColor}` : undefined,
         boxShadow: 'var(--shadow-card)',
       }}
     >
@@ -743,11 +809,25 @@ function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
           <Icon size={12} />
         </span>
         <div className="min-w-0 flex-1">
-          <div
-            className="font-semibold text-[12px] leading-tight truncate"
-            style={{ color: 'var(--ink)' }}
-          >
-            {item.title}
+          <div className="flex items-center gap-1 min-w-0">
+            <div
+              className="font-semibold text-[12px] leading-tight truncate flex-1"
+              style={{ color: 'var(--ink)' }}
+            >
+              {item.title}
+            </div>
+            {changeStatus && subChangeColor && (
+              <span
+                className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  color: subChangeColor,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {changeStatus === 'added' ? '新增' : changeStatus === 'deleted' ? '已删' : '已改'}
+              </span>
+            )}
           </div>
           <div
             className="flex items-center gap-1.5 mt-0.5 font-mono text-[10px]"
@@ -1808,6 +1888,10 @@ function StateMachineCanvasInner() {
     nestStack,
     specs,
     edges: macroEdges,
+    changeScope,
+    changeScopeMode,
+    changeScopeRelatedMode,
+    branchComparing,
     stateDoc,
     tier,
     skin,
@@ -2193,14 +2277,28 @@ function StateMachineCanvasInner() {
     isFlow,
   ]);
 
-  // Compute 1:1 live overlay diff when Worldline compare is active
+  // Compute 1:1 live overlay diff when Worldline compare OR Branch-base compare is active
   const liveOverlayDiff = useMemo(() => {
-    if (!worldlineComparing || !worldlineCompareAId || !activeMachineKey || !stateDoc) return null;
+    if (!activeMachineKey || !stateDoc) return null;
+    if (branchComparing) {
+      const baseSnap = changeScope.baseMachines?.[activeMachineKey] ?? null;
+      const curSnap = stateDoc.machines[activeMachineKey]?.current ?? null;
+      if (!baseSnap || !curSnap) return null;
+      return computeWorldlineOverlayDiff(baseSnap, curSnap);
+    }
+    if (!worldlineComparing || !worldlineCompareAId) return null;
     const tl = stateDoc.timelines[activeMachineKey];
     const snapA = tl?.entries.find((e) => e.id === worldlineCompareAId)?.snapshot ?? null;
     const snapB = stateDoc.machines[activeMachineKey]?.current ?? null;
     return computeWorldlineOverlayDiff(snapA, snapB);
-  }, [worldlineComparing, worldlineCompareAId, activeMachineKey, stateDoc]);
+  }, [
+    branchComparing,
+    changeScope.baseMachines,
+    worldlineComparing,
+    worldlineCompareAId,
+    activeMachineKey,
+    stateDoc,
+  ]);
 
   const { flowNodes, flowEdges } = useMemo(() => {
     if (!stateDoc) return { flowNodes: [] as Node[], flowEdges: [] as Edge[] };
@@ -2219,7 +2317,23 @@ function StateMachineCanvasInner() {
 
     // ==================== MAIN & CUSTOM FOREST VIEW (EXCLUSIVE DOMAIN GROUPS + SPEC CARDS) ====================
     if (isMacro) {
-      let baseSpecs = specs.filter((s) => specMatchesLegendFilter(s, legendKindFilter));
+      const scopeProj =
+        activeTab?.kind === 'macro'
+          ? projectMacroSpecsForChangeScope({
+              specs,
+              edges: macroEdges,
+              changeScope,
+              mode: changeScopeMode,
+              relatedMode: changeScopeRelatedMode,
+            })
+          : null;
+      const scopedSpecs = scopeProj ? scopeProj.visibleSpecs : specs;
+      const touchedByCapId = scopeProj
+        ? scopeProj.touchedByCapId
+        : new Map(changeScope.touchedSpecs.map((t) => [t.capId, t] as const));
+      const relatedCapIds = scopeProj ? scopeProj.relatedCapIds : new Set<string>();
+
+      let baseSpecs = scopedSpecs.filter((s) => specMatchesLegendFilter(s, legendKindFilter));
       const externalHopSet = new Set<string>();
       if (activeTab?.kind === 'forest' && activeForestView.includedCapabilities.length > 0) {
         const inc = new Set(activeForestView.includedCapabilities);
@@ -2370,6 +2484,13 @@ function StateMachineCanvasInner() {
           });
 
           for (const p of exp.placements) {
+            const capTouched = touchedByCapId.get(sp.id);
+            const subChangeStatus =
+              p.item.kind === 'doc'
+                ? capTouched && capTouched.touchedReqIds.length > 0
+                  ? capTouched.status
+                  : undefined
+                : capTouched?.graphStatuses?.[p.item.id];
             specNodes.push({
               id: p.nodeId,
               type: 'subGraphCard',
@@ -2385,6 +2506,7 @@ function StateMachineCanvasInner() {
                 item: p.item,
                 capTitle: sp.title,
                 dimmed,
+                changeStatus: subChangeStatus,
                 onOpen: () => {
                   if (p.item.machineKey) {
                     openMachineTab(p.item.machineKey, sp.title);
@@ -2420,6 +2542,7 @@ function StateMachineCanvasInner() {
           continue;
         }
 
+        const spTouched = touchedByCapId.get(sp.id);
         specNodes.push({
           id: sp.id,
           type: 'specCard',
@@ -2437,6 +2560,9 @@ function StateMachineCanvasInner() {
             commentCount: cCount,
             dimmed,
             externalHop: externalHopSet.has(sp.id),
+            changeStatus: spTouched?.status,
+            hasUncommitted: spTouched?.hasUncommitted,
+            isRelatedSpec: relatedCapIds.has(sp.id),
             onOpen: () => void openSpecTab(sp),
             onToggleExpand: isExpandableMultiGraph(sp) ? () => toggleExpandSpec(sp.id) : undefined,
             onComment: (x, y) =>
@@ -3046,6 +3172,9 @@ function StateMachineCanvasInner() {
     isMacro,
     specs,
     macroEdges,
+    changeScope,
+    changeScopeMode,
+    changeScopeRelatedMode,
     legendKindFilter,
     tier,
     skin,

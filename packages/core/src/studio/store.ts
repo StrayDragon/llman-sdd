@@ -88,7 +88,7 @@ const columnsSchema = z.object({
   verify: z.string().optional(),
 });
 
-const machineIrSchema = z.object({
+export const machineIrSchema = z.object({
   machineKey: z.string().min(1),
   capability: z.string().min(1),
   reqId: z.string().nullable(),

@@ -93,8 +93,10 @@ export function NewTabQuickPage() {
     activeWorkspace,
     tabs,
     specs,
+    changeScope,
     localTagsByCap,
     openSpecTab,
+    openSpecDocTab,
     openSearchHit,
     createForestTab,
     activateTab,
@@ -231,6 +233,79 @@ export function NewTabQuickPage() {
             </button>
           )}
         </div>
+
+        {/* Change-Scoped Pinned Section (r200) */}
+        {!isFiltering && changeScope.active && changeScope.touchedSpecs.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="font-mono text-[10.5px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                本次变更（{changeScope.touchedSpecs.length}）
+              </span>
+              {changeScope.branch && (
+                <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {changeScope.branch}
+                  {changeScope.baseBranch ? ` · vs ${changeScope.baseBranch}` : ''}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {changeScope.touchedSpecs.map((item) => {
+                const sp = specs.find((s) => s.id === item.capId);
+                if (!sp) return null;
+                return (
+                  <button
+                    key={item.capId}
+                    type="button"
+                    onClick={() =>
+                      void (item.touchedReqIds.length > 0 ? openSpecDocTab(sp) : openSpecTab(sp))
+                    }
+                    className="studio-card p-3 text-left flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--ink)] transition-colors"
+                    style={{
+                      borderLeft: `3px solid ${item.status === 'added' ? 'var(--green)' : item.status === 'deleted' ? 'var(--red)' : 'var(--amber)'}`,
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-xs truncate">{sp.title}</div>
+                      {item.touchedReqIds.length > 0 && (
+                        <div
+                          className="font-mono text-[10px] truncate mt-0.5"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {item.touchedReqIds
+                            .slice(0, 3)
+                            .map((r) => `@req:${r}`)
+                            .join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                      style={{
+                        background: 'var(--surface-subtle)',
+                        color:
+                          item.status === 'added'
+                            ? 'var(--green)'
+                            : item.status === 'deleted'
+                              ? 'var(--red)'
+                              : 'var(--amber)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      {item.status === 'added'
+                        ? '新增'
+                        : item.status === 'deleted'
+                          ? '已删'
+                          : '已改'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Deep Full-Text / RAG Recall Hits */}
         {deepHits.length > 0 && (

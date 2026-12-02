@@ -21,6 +21,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import {
+  filterDocRulesForChangeScope,
+  type DocRuleFilterMode,
+} from '../routing/changeScopeView.ts';
 import { useStudioStore } from '../store/studioStore.ts';
 
 const FOLD_NAMES = ['全文', '简述', '关键句', '要点', '主题'] as const;
@@ -353,6 +357,8 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
   const {
     specDetails,
     stateDoc,
+    changeScope,
+    changeScopeMode,
     docFoldLevel,
     panelFindOpen,
     panelFindQuery,
@@ -363,8 +369,12 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
     updateDocDraft,
   } = useStudioStore();
   const detail = specDetails[capId];
+  const touchedSpec = changeScope.touchedSpecs.find((t) => t.capId === capId) ?? null;
+  const hasTouchedReqs = Boolean(touchedSpec && touchedSpec.touchedReqIds.length > 0);
   const [ruleQuery, setRuleQuery] = useState('');
-  const [hardnessFilter, setHardnessFilter] = useState<'all' | 'doc-only'>('all');
+  const [hardnessFilter, setHardnessFilter] = useState<DocRuleFilterMode>(() =>
+    changeScopeMode === 'changed' && hasTouchedReqs ? 'changed' : 'all',
+  );
   const [expandedRules, setExpandedRules] = useState<Set<number>>(new Set([0]));
   const [editingWording, setEditingWording] = useState(false);
 
@@ -379,10 +389,16 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
     );
   }
 
+  const effectiveFilterMode: DocRuleFilterMode =
+    hardnessFilter === 'changed' && !hasTouchedReqs ? 'all' : hardnessFilter;
+  const { visibleRules: scopeFilteredRules, hiddenUnchangedCount } = filterDocRulesForChangeScope(
+    detail.rules,
+    touchedSpec,
+    effectiveFilterMode,
+  );
   const effectiveRuleQuery =
     panelFindOpen && panelFindQuery.trim() !== '' ? panelFindQuery : ruleQuery;
-  const filteredRules = detail.rules.filter((r) => {
-    if (hardnessFilter === 'doc-only' && r.hardness !== 'doc') return false;
+  const filteredRules = scopeFilteredRules.filter((r) => {
     if (effectiveRuleQuery.trim() === '') return true;
     const q = effectiveRuleQuery.toLowerCase();
     return (
@@ -522,24 +538,38 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
                 className="inline-flex rounded-md p-0.5 text-[11px]"
                 style={{ background: 'var(--surface-subtle)' }}
               >
+                {hasTouchedReqs && (
+                  <button
+                    type="button"
+                    onClick={() => setHardnessFilter('changed')}
+                    className="rounded px-2 py-0.5 cursor-pointer"
+                    style={{
+                      background:
+                        effectiveFilterMode === 'changed' ? 'var(--surface)' : 'transparent',
+                      fontWeight: effectiveFilterMode === 'changed' ? 600 : 400,
+                    }}
+                  >
+                    本次变更 ({touchedSpec!.touchedReqIds.length})
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setHardnessFilter('all')}
                   className="rounded px-2 py-0.5 cursor-pointer"
                   style={{
-                    background: hardnessFilter === 'all' ? 'var(--surface)' : 'transparent',
-                    fontWeight: hardnessFilter === 'all' ? 600 : 400,
+                    background: effectiveFilterMode === 'all' ? 'var(--surface)' : 'transparent',
+                    fontWeight: effectiveFilterMode === 'all' ? 600 : 400,
                   }}
                 >
                   全部
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHardnessFilter('doc-only')}
+                  onClick={() => setHardnessFilter('doc')}
                   className="rounded px-2 py-0.5 cursor-pointer"
                   style={{
-                    background: hardnessFilter === 'doc-only' ? 'var(--surface)' : 'transparent',
-                    fontWeight: hardnessFilter === 'doc-only' ? 600 : 400,
+                    background: effectiveFilterMode === 'doc' ? 'var(--surface)' : 'transparent',
+                    fontWeight: effectiveFilterMode === 'doc' ? 600 : 400,
                   }}
                 >
                   仅文档
@@ -573,11 +603,22 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
                     : rule.hardness === 'tested'
                       ? '已绑测试'
                       : '仅文档';
+              const reqChangeStatus = rule.reqId
+                ? touchedSpec?.reqStatuses?.[rule.reqId]
+                : undefined;
               return (
                 <div
                   key={`${rule.reqId ?? ''}-${String(idx)}`}
                   className="rounded-lg border overflow-hidden"
-                  style={{ borderColor: 'var(--border)' }}
+                  style={{
+                    borderColor: 'var(--border)',
+                    borderLeft:
+                      reqChangeStatus === 'added'
+                        ? '3px solid var(--green)'
+                        : reqChangeStatus === 'modified'
+                          ? '3px solid var(--amber)'
+                          : undefined,
+                  }}
                 >
                   <div
                     onClick={() => {
@@ -602,6 +643,46 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
                       <span className="truncate">{rule.title}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {reqChangeStatus && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            background: 'var(--surface)',
+                            color:
+                              reqChangeStatus === 'added'
+                                ? 'var(--green)'
+                                : reqChangeStatus === 'deleted'
+                                  ? 'var(--red)'
+                                  : 'var(--amber)',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{
+                              background:
+                                reqChangeStatus === 'added'
+                                  ? 'var(--green)'
+                                  : reqChangeStatus === 'deleted'
+                                    ? 'var(--red)'
+                                    : 'var(--amber)',
+                            }}
+                          />
+                          {reqChangeStatus === 'added'
+                            ? '新增'
+                            : reqChangeStatus === 'deleted'
+                              ? '已删'
+                              : '已改'}
+                        </span>
+                      )}
+                      {reqChangeStatus && touchedSpec?.hasUncommitted && (
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          未提交
+                        </span>
+                      )}
                       {rule.scenarioCount > 0 && (
                         <span
                           className="font-mono text-[10px]"
@@ -672,6 +753,16 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
               );
             })}
           </div>
+          {effectiveFilterMode === 'changed' && hiddenUnchangedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setHardnessFilter('all')}
+              className="w-full rounded-lg border border-dashed py-2 text-xs font-medium cursor-pointer hover:bg-black/5 transition-colors"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            >
+              展开其余 {hiddenUnchangedCount} 条未改动规则
+            </button>
+          )}
         </section>
 
         {/* Deterministic Convertible Structure Hint */}

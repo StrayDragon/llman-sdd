@@ -12,7 +12,7 @@ import {
   TheoremVerifySchema,
 } from '../theorems/index.ts';
 import { forestEdgeEvidenceSchema, studioViewsDocSchema } from './forest.ts';
-import { studioStateDocSchema } from './store.ts';
+import { machineIrSchema, studioStateDocSchema } from './store.ts';
 
 export const studioGraphKindSchema = z.enum(['machine', 'flow']);
 export const studioGraphItemKindSchema = z.enum(['machine', 'flow', 'decision', 'doc']);
@@ -162,6 +162,32 @@ export const theoremProtectionSummarySchema = z.object({
   unlocked: z.number().int().nonnegative(),
 });
 export type TheoremProtectionSummary = z.infer<typeof theoremProtectionSummarySchema>;
+export const studioChangeItemStatusSchema = z.enum(['added', 'modified', 'deleted']);
+export type StudioChangeItemStatus = z.infer<typeof studioChangeItemStatusSchema>;
+
+export const studioTouchedSpecSchema = z.object({
+  capId: z.string().min(1),
+  status: studioChangeItemStatusSchema,
+  hasUncommitted: z.boolean(),
+  touchedReqIds: z.array(z.string()),
+  reqStatuses: z.record(z.string(), studioChangeItemStatusSchema),
+  touchedGraphIds: z.array(z.string()),
+  graphStatuses: z.record(z.string(), studioChangeItemStatusSchema),
+});
+export type StudioTouchedSpec = z.infer<typeof studioTouchedSpecSchema>;
+
+export const studioChangeScopeSchema = z.object({
+  active: z.boolean(),
+  branch: z.string().nullable(),
+  baseBranch: z.string().nullable(),
+  mergeBaseSha: z.string().nullable(),
+  boundChangeId: z.string().nullable(),
+  boundChangeTitle: z.string().nullable(),
+  touchedSpecs: z.array(studioTouchedSpecSchema),
+  baseMachines: z.record(z.string(), machineIrSchema).optional(),
+});
+export type StudioChangeScope = z.infer<typeof studioChangeScopeSchema>;
+
 export const bootstrapResponseSchema = z.object({
   workspace: workspaceItemSchema,
   demoMode: z.boolean(),
@@ -175,6 +201,7 @@ export const bootstrapResponseSchema = z.object({
   graphMermaid: z.string(),
   theorems: z.array(studioTheoremSchema),
   theoremProtectionSummary: theoremProtectionSummarySchema,
+  changeScope: studioChangeScopeSchema,
 });
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>;
 

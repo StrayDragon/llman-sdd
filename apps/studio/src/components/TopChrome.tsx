@@ -40,6 +40,7 @@ import {
   getPendingDriftProposals,
 } from '../drift/reconcileOverlay.ts';
 import { readTourCompleted } from '../ergonomics/guidedTour.ts';
+import { projectMacroSpecsForChangeScope } from '../routing/changeScopeView.ts';
 import { useStudioStore } from '../store/studioStore.ts';
 import { activityBadgeLabel, SYNC_COPY } from '../sync/copy.ts';
 
@@ -57,6 +58,7 @@ export function TopChrome() {
     peerWorktrees,
     stateDoc,
     specs,
+    edges,
     tabs,
     activeTabId,
     navIdx,
@@ -97,6 +99,8 @@ export function TopChrome() {
     decideRevision,
     openPromptWorkbench,
     openMachineTab,
+    openSpecTab,
+    openSpecDocTab,
     switchActiveTabToMachine,
     switchActiveTabToDoc,
     openNewTabPage,
@@ -105,9 +109,18 @@ export function TopChrome() {
     activityItems,
     activityOpen,
     setActivityOpen,
+    changeScope,
+    changeScopeMode,
+    changeScopeRelatedMode,
+    branchComparing,
+    setChangeScopeMode,
+    setChangeScopeRelatedMode,
+    toggleBranchCompare,
+    setBranchComparing,
   } = useStudioStore();
 
   const [wsOpen, setWsOpen] = useState(false);
+  const [scopeSummaryOpen, setScopeSummaryOpen] = useState(false);
   const [lintFilter, setLintFilter] = useState<'all' | 'error' | 'warning'>('all');
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{ id: string; before: boolean } | null>(null);
@@ -141,6 +154,21 @@ export function TopChrome() {
           reqId: null,
         }
       : null);
+  const activeCapTouched = activeCapSpec
+    ? (changeScope.touchedSpecs.find((t) => t.capId === activeCapSpec.id) ?? null)
+    : null;
+  const showMainChangeScopeBar = activeTab?.kind === 'macro' && changeScope.active;
+  const relatedStats = showMainChangeScopeBar
+    ? projectMacroSpecsForChangeScope({
+        specs,
+        edges,
+        changeScope,
+        mode: changeScopeMode,
+        relatedMode: changeScopeRelatedMode,
+      })
+    : null;
+  const exactRelatedCount = relatedStats?.exactRelatedCapIds.size ?? 0;
+  const broadRelatedCount = relatedStats?.broadRelatedCapIds.size ?? 0;
   const showCapSwitcher = Boolean(activeCapSpec && activeDocItem);
   const selectedNonDocInCurrentCap =
     selectedDocItemId !== null &&
@@ -179,11 +207,55 @@ export function TopChrome() {
     pendingDriftProposals.length > 0 ? pendingDriftProposals : allPendingDriftProposals;
   const driftShadowCount = countShadowEdgesInProposals(hudDriftProposals);
 
+  const branchBaseMachine =
+    activeTab?.kind === 'machine' && activeMachineKey
+      ? (changeScope.baseMachines?.[activeMachineKey] ?? null)
+      : null;
+  const branchCompareStats = (() => {
+    if (!branchComparing || !branchBaseMachine || !activeMachineKey || !stateDoc) return null;
+    const curSnap = stateDoc.machines[activeMachineKey]?.current ?? null;
+    if (!curSnap) return null;
+    const ov = computeWorldlineOverlayDiff(branchBaseMachine, curSnap);
+    return {
+      added: ov.addedStateUids.length + ov.addedEdgeUids.length,
+      removed: ov.removedStates.length + ov.removedEdges.length,
+    };
+  })();
+
   // Single-Slot Top-Center HUD Exclusivity (Axiom 2): CompareBanner > DriftCalibrationBanner > SimulateBanner > Tips Capsule
   // File-sync lives in SyncConflictDock above the bottom operation bar, not this slot.
   // Context-Aware Chrome (matching studio-demo.html): hide Tips & graph banners on + New Tab & Doc pages to prevent overlap!
   const renderTopCenterHud = () => {
     if (isStartPage) return null;
+    if (branchComparing && branchBaseMachine) {
+      return (
+        <div
+          data-top-slot=""
+          className="fixed top-[54px] z-40 inline-flex items-center gap-2.5 rounded-full px-3.5 py-1.5 text-xs shadow-lg"
+          style={{
+            left: worldlineOpen ? 'calc((100vw - 356px) / 2)' : '50%',
+            transform: 'translateX(-50%)',
+            background: 'var(--ink)',
+            color: 'var(--surface)',
+          }}
+        >
+          <span className="font-semibold">分支对比 · 相对 {changeScope.baseBranch ?? 'main'}</span>
+          {branchCompareStats && (
+            <span className="font-mono text-[11px] opacity-90">
+              +{branchCompareStats.added} 新增 · -{branchCompareStats.removed} 删除
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setBranchComparing(false)}
+            className="rounded-full px-2 py-0.5 text-[11px] font-medium cursor-pointer"
+            style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff' }}
+          >
+            退出对比
+          </button>
+        </div>
+      );
+    }
     if (worldlineComparing && worldlineCompareAId) {
       return (
         <div
@@ -616,6 +688,306 @@ export function TopChrome() {
           )}
         </div>
 
+        {/* Main View Change Scope Capsule (aligned directly beneath Top-Left Tab bar, r200) */}
+        {showMainChangeScopeBar && (
+          <div className="relative">
+            {changeScope.touchedSpecs.length === 0 ? (
+              <div
+                aria-label="变更分支状态提示"
+                className="studio-island inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <GitBranch size={11} style={{ color: 'var(--text-muted)' }} />
+                <span className="font-mono font-medium max-w-[180px] truncate">
+                  {changeScope.branch ?? 'detached'}
+                </span>
+                {changeScope.baseBranch && (
+                  <span style={{ color: 'var(--text-muted)' }}>vs {changeScope.baseBranch}</span>
+                )}
+                <div className="w-px h-3" style={{ background: 'var(--border)' }} />
+                <span style={{ color: 'var(--text-muted)' }}>当前分支尚无规格变动</span>
+              </div>
+            ) : (
+              <div
+                aria-label="变更作用域切换器"
+                className="studio-island inline-flex flex-wrap items-center gap-1.5 rounded-lg p-1 text-[11px]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <div
+                  className="inline-flex items-center rounded-md p-0.5"
+                  style={{ background: 'var(--surface-subtle)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setChangeScopeMode('changed')}
+                    className="rounded px-2 py-0.5 cursor-pointer transition-colors"
+                    style={{
+                      background: changeScopeMode === 'changed' ? 'var(--surface)' : 'transparent',
+                      color: changeScopeMode === 'changed' ? 'var(--ink)' : 'var(--text-muted)',
+                      fontWeight: changeScopeMode === 'changed' ? 600 : 400,
+                      boxShadow:
+                        changeScopeMode === 'changed' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                    }}
+                  >
+                    本次变更 <span className="font-mono">({changeScope.touchedSpecs.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChangeScopeMode('all')}
+                    className="rounded px-2 py-0.5 cursor-pointer transition-colors"
+                    style={{
+                      background: changeScopeMode === 'all' ? 'var(--surface)' : 'transparent',
+                      color: changeScopeMode === 'all' ? 'var(--ink)' : 'var(--text-muted)',
+                      fontWeight: changeScopeMode === 'all' ? 600 : 400,
+                      boxShadow: changeScopeMode === 'all' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                    }}
+                  >
+                    全部规格 <span className="font-mono">({specs.length})</span>
+                  </button>
+                </div>
+
+                {changeScopeMode === 'changed' && exactRelatedCount > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setChangeScopeRelatedMode(
+                          changeScopeRelatedMode === 'none' ? 'exact' : 'none',
+                        )
+                      }
+                      title="仅显示与本次改动规则 (@req) 直接互相引用的规格"
+                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 cursor-pointer transition-colors"
+                      style={{
+                        borderColor:
+                          changeScopeRelatedMode !== 'none' ? 'var(--accent)' : 'var(--border)',
+                        background:
+                          changeScopeRelatedMode !== 'none' ? 'var(--accent-soft)' : 'transparent',
+                        color:
+                          changeScopeRelatedMode !== 'none'
+                            ? 'var(--accent)'
+                            : 'var(--text-secondary)',
+                        fontWeight: changeScopeRelatedMode !== 'none' ? 600 : 400,
+                      }}
+                    >
+                      <span>
+                        {changeScopeRelatedMode !== 'none'
+                          ? `已含关联规格 (${exactRelatedCount})`
+                          : `+ 关联规格 (${exactRelatedCount})`}
+                      </span>
+                    </button>
+                    {changeScopeRelatedMode !== 'none' && broadRelatedCount > exactRelatedCount && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChangeScopeRelatedMode(
+                            changeScopeRelatedMode === 'broad' ? 'exact' : 'broad',
+                          )
+                        }
+                        title="包含所改能力内其他历史规则关联的上下游规格"
+                        className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 cursor-pointer transition-colors"
+                        style={{
+                          borderColor:
+                            changeScopeRelatedMode === 'broad' ? 'var(--ink)' : 'var(--border)',
+                          background:
+                            changeScopeRelatedMode === 'broad'
+                              ? 'var(--surface-subtle)'
+                              : 'transparent',
+                          color:
+                            changeScopeRelatedMode === 'broad' ? 'var(--ink)' : 'var(--text-muted)',
+                          fontWeight: changeScopeRelatedMode === 'broad' ? 600 : 400,
+                        }}
+                      >
+                        <span>
+                          {changeScopeRelatedMode === 'broad'
+                            ? `已含关联能力 (${broadRelatedCount})`
+                            : `+ 关联能力 (${broadRelatedCount})`}
+                        </span>
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {changeScopeMode === 'changed' &&
+                  exactRelatedCount === 0 &&
+                  broadRelatedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setChangeScopeRelatedMode(
+                          changeScopeRelatedMode === 'broad' ? 'none' : 'broad',
+                        )
+                      }
+                      title="本次改动规则无直接跨能力引用；点击可查看所改能力的全部上下游规格"
+                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 cursor-pointer transition-colors"
+                      style={{
+                        borderColor:
+                          changeScopeRelatedMode === 'broad' ? 'var(--accent)' : 'var(--border)',
+                        background:
+                          changeScopeRelatedMode === 'broad' ? 'var(--accent-soft)' : 'transparent',
+                        color:
+                          changeScopeRelatedMode === 'broad'
+                            ? 'var(--accent)'
+                            : 'var(--text-secondary)',
+                        fontWeight: changeScopeRelatedMode === 'broad' ? 600 : 400,
+                      }}
+                    >
+                      <span>
+                        {changeScopeRelatedMode === 'broad'
+                          ? `已含关联能力 (${broadRelatedCount})`
+                          : `+ 关联能力 (${broadRelatedCount})`}
+                      </span>
+                    </button>
+                  )}
+
+                <div className="w-px h-3.5" style={{ background: 'var(--border)' }} />
+                <button
+                  type="button"
+                  onClick={() => setScopeSummaryOpen((v) => !v)}
+                  title={changeScope.boundChangeTitle ?? '查看本次改动直达清单'}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 hover:bg-black/5 cursor-pointer"
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ background: 'var(--amber)' }}
+                  />
+                  <span className="font-mono max-w-[160px] truncate">
+                    {changeScope.branch ?? 'working-tree'}
+                  </span>
+                  {changeScope.baseBranch && (
+                    <span style={{ color: 'var(--text-muted)' }}>vs {changeScope.baseBranch}</span>
+                  )}
+                  <ChevronDown size={11} />
+                </button>
+              </div>
+            )}
+
+            {scopeSummaryOpen && changeScope.touchedSpecs.length > 0 && (
+              <div
+                className="studio-island absolute left-0 top-full mt-1.5 w-80 rounded-xl p-3 z-40 flex flex-col gap-2 text-xs"
+                style={{ background: 'var(--surface)' }}
+              >
+                <div
+                  className="flex items-start justify-between gap-2 pb-2 border-b"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate" style={{ color: 'var(--ink)' }}>
+                      {changeScope.boundChangeTitle ??
+                        changeScope.boundChangeId ??
+                        '工作区规格变更'}
+                    </div>
+                    <div
+                      className="font-mono text-[10.5px] mt-0.5 truncate"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {changeScope.branch ?? 'HEAD'}
+                      {changeScope.baseBranch ? ` · vs ${changeScope.baseBranch}` : ''}
+                      {changeScope.mergeBaseSha ? ` (${changeScope.mergeBaseSha})` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScopeSummaryOpen(false)}
+                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1 max-h-64 overflow-y-auto">
+                  {changeScope.touchedSpecs.map((item) => {
+                    const spec = specs.find((s) => s.id === item.capId);
+                    const statusLabel =
+                      item.status === 'added'
+                        ? '新增'
+                        : item.status === 'deleted'
+                          ? '已删'
+                          : '已改';
+                    const statusColor =
+                      item.status === 'added'
+                        ? 'var(--green)'
+                        : item.status === 'deleted'
+                          ? 'var(--red)'
+                          : 'var(--amber)';
+                    return (
+                      <button
+                        key={item.capId}
+                        type="button"
+                        disabled={!spec}
+                        onClick={() => {
+                          if (!spec) return;
+                          setScopeSummaryOpen(false);
+                          if (item.touchedGraphIds.length > 0) {
+                            const firstMachine = item.touchedGraphIds.find(
+                              (gid) => !gid.startsWith('decision:'),
+                            );
+                            if (firstMachine) {
+                              openMachineTab(firstMachine, spec.title);
+                              return;
+                            }
+                          }
+                          void (item.touchedReqIds.length > 0
+                            ? openSpecDocTab(spec)
+                            : openSpecTab(spec));
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium truncate" style={{ color: 'var(--ink)' }}>
+                            {item.capId}
+                          </div>
+                          {item.touchedReqIds.length > 0 && (
+                            <div
+                              className="font-mono text-[10px] truncate"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {item.touchedReqIds
+                                .slice(0, 4)
+                                .map((r) => `@req:${r}`)
+                                .join(' · ')}
+                              {item.touchedReqIds.length > 4
+                                ? ` +${item.touchedReqIds.length - 4}`
+                                : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0 text-[10px] font-medium">
+                          <span
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
+                            style={{
+                              background: 'var(--surface-subtle)',
+                              color: statusColor,
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ background: statusColor }}
+                            />
+                            {statusLabel}
+                          </span>
+                          {item.hasUncommitted && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
+                              style={{
+                                background: 'var(--accent-soft)',
+                                color: 'var(--accent)',
+                              }}
+                            >
+                              未提交
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* L2 Capability Sub-Graph & Doc Switcher Bar (aligned directly beneath Top-Left Tab bar) */}
         {showCapSwitcher && activeCapSpec && activeDocItem && (
           <div
@@ -639,6 +1011,7 @@ export function TopChrome() {
                   const ItemIcon =
                     item.kind === 'machine' ? Workflow : item.kind === 'flow' ? GitMerge : Table2;
                   const isNested = (item.nestedBy?.length ?? 0) > 0;
+                  const graphChangeStatus = activeCapTouched?.graphStatuses?.[item.id];
                   return (
                     <button
                       key={item.id}
@@ -667,6 +1040,15 @@ export function TopChrome() {
                       }}
                       title={item.reqId ? `${item.title} (@req:${item.reqId})` : item.title}
                     >
+                      {graphChangeStatus && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{
+                            background:
+                              graphChangeStatus === 'added' ? 'var(--green)' : 'var(--amber)',
+                          }}
+                        />
+                      )}
                       <ItemIcon size={11} />
                       <span className="max-w-[140px] truncate">{item.title}</span>
                       {isNested && !isActive && (
@@ -704,7 +1086,38 @@ export function TopChrome() {
             >
               <FileText size={11} />
               <span>文档规则</span>
+              {activeCapTouched && activeCapTouched.touchedReqIds.length > 0 && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    background:
+                      activeCapTouched.status === 'added' ? 'var(--green)' : 'var(--amber)',
+                  }}
+                />
+              )}
             </button>
+            {branchBaseMachine && (
+              <>
+                <div className="w-px h-3.5 shrink-0" style={{ background: 'var(--border)' }} />
+                <button
+                  type="button"
+                  onClick={toggleBranchCompare}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium cursor-pointer transition-colors"
+                  style={{
+                    background: branchComparing ? 'var(--accent)' : 'var(--accent-soft)',
+                    color: branchComparing ? '#ffffff' : 'var(--accent)',
+                  }}
+                  title={`与基准分支 ${changeScope.baseBranch ?? 'main'} 在画布上 1:1 红绿叠加对比`}
+                >
+                  <GitBranch size={11} />
+                  <span>
+                    {branchComparing
+                      ? '退出分支对比'
+                      : `对比 vs ${changeScope.baseBranch ?? 'main'}`}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

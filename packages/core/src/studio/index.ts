@@ -18,4 +18,5 @@ export * from './forest.ts';
 export * from './search.ts';
 export * from './sync.ts';
 export * from './time.ts';
+export * from './changeScope.ts';
 export { isJudgmentKind, parseNestRef, type NestRef } from '../validation/xstateTransitions.ts';

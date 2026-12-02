@@ -591,8 +591,10 @@ export function SearchPaletteModal() {
     activeWorkspace,
     specs,
     stateDoc,
+    changeScope,
     setCmdkOpen,
     openSpecTab,
+    openSpecDocTab,
     openMachineTab,
     openSearchHit,
     setFocusStateUid,
@@ -724,6 +726,61 @@ export function SearchPaletteModal() {
                         )}
                       </Command.Item>
                     ))}
+                  </Command.Group>
+                )}
+                {changeScope.active && changeScope.touchedSpecs.length > 0 && (
+                  <Command.Group heading="本次变更">
+                    {changeScope.touchedSpecs.map((item) => {
+                      const sp = specs.find((s) => s.id === item.capId);
+                      if (!sp) return null;
+                      return (
+                        <Command.Item
+                          key={`changed:${item.capId}`}
+                          value={`本次变更 ${item.capId} ${item.touchedReqIds.join(' ')} ${sp.summary}`}
+                          onSelect={() => {
+                            setCmdkOpen(false);
+                            void (item.touchedReqIds.length > 0
+                              ? openSpecDocTab(sp)
+                              : openSpecTab(sp));
+                          }}
+                          className="flex items-center justify-between gap-2 rounded-md px-3 py-1.5 cursor-pointer aria-selected:bg-black/5"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-medium">{sp.id}</span>
+                            {item.touchedReqIds.length > 0 && (
+                              <span
+                                className="ml-2 font-mono text-[10px]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {item.touchedReqIds
+                                  .slice(0, 3)
+                                  .map((r) => `@req:${r}`)
+                                  .join(' ')}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                            style={{
+                              background: 'var(--surface-subtle)',
+                              color:
+                                item.status === 'added'
+                                  ? 'var(--green)'
+                                  : item.status === 'deleted'
+                                    ? 'var(--red)'
+                                    : 'var(--amber)',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            {item.status === 'added'
+                              ? '新增'
+                              : item.status === 'deleted'
+                                ? '已删'
+                                : '已改'}
+                          </span>
+                        </Command.Item>
+                      );
+                    })}
                   </Command.Group>
                 )}
                 <Command.Group heading="规格文档与决策表">

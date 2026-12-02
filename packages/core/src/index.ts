@@ -496,6 +496,17 @@ export {
 } from './studio/decisionTree.ts';
 export { foldFeatureAst, foldPlainText, type TextfoldLevels } from './studio/textfold.ts';
 export {
+  EMPTY_CHANGE_SCOPE,
+  resolveChangeScopeActivation,
+  type ChangeScopeActivationDecision,
+  type ChangeScopeActivationInput,
+  type StudioScopeViewMode,
+} from './studio/changeScope.ts';
+export {
+  computeFeatureChangeDiff,
+  type FeatureChangeDiffResult,
+} from './studio/changeScopeDiff.ts';
+export {
   bootstrapResponseSchema,
   convertibleHintSchema,
   decisionTreeEdgeSchema,
@@ -514,6 +525,8 @@ export {
   specIndexEdgeSchema,
   specIndexItemSchema,
   specRuleItemSchema,
+  studioChangeItemStatusSchema,
+  studioChangeScopeSchema,
   studioDecisionTableSchema,
   studioDeepLinkJsonSchema,
   studioFocusContextSchema,
@@ -521,6 +534,7 @@ export {
   studioGraphKindSchema,
   studioSpecKindSchema,
   studioSseEventSchema,
+  studioTouchedSpecSchema,
   textfoldRequestSchema,
   textfoldResponseSchema,
   verificationHardnessSchema,
@@ -542,11 +556,14 @@ export {
   type SpecIndexEdge,
   type SpecIndexItem,
   type SpecRuleItem,
+  type StudioChangeItemStatus,
+  type StudioChangeScope,
   type StudioDecisionTableDto,
   type StudioDeepLinkJson,
   type StudioFocusContext,
   type StudioFocusObject,
   type StudioSseEvent,
+  type StudioTouchedSpec,
   type TextfoldRequest,
   type TextfoldResponse,
   type ViewsResponse,

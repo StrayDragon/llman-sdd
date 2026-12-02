@@ -16,6 +16,7 @@ import {
   defaultStudioViewsDoc,
   deleteStudioComment,
   editStudioComment,
+  EMPTY_CHANGE_SCOPE,
   formatSemanticDiff,
   nextPrefixedUid,
   pruneStudioTimelines,
@@ -35,7 +36,9 @@ import {
   type SpecDetailResponse,
   type SpecIndexEdge,
   type SpecIndexItem,
+  type StudioChangeScope,
   type StudioMachineIR,
+  type StudioScopeViewMode,
   type StudioSearchHit,
   type StudioStateDoc,
   type StudioTabView,
@@ -53,6 +56,11 @@ import { create } from 'zustand';
 import { studioApi, STUDIO_CLIENT_ID, StudioConflictError } from '../api/client.ts';
 import { defaultHostFocusUid } from '../nest/parentContext.ts';
 import { buildSubtreeDiffText, getSubtreeMachineIds } from '../nest/subtree.ts';
+import {
+  computeAutoExpandedSpecIds,
+  computeDefaultChangeScopeMode,
+  type RelatedSpecsMode,
+} from '../routing/changeScopeView.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { primaryMachineKey, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
 import {
@@ -178,6 +186,10 @@ export interface StudioStoreState {
   theorems: StudioTheoremDto[];
   theoremProtectionSummary: TheoremProtectionSummary;
   theoremsOpen: boolean;
+  changeScope: StudioChangeScope;
+  changeScopeMode: StudioScopeViewMode;
+  changeScopeRelatedMode: RelatedSpecsMode;
+  branchComparing: boolean;
   specDetails: Record<string, SpecDetailResponse>;
   graphMermaid: string;
 
@@ -448,6 +460,10 @@ export interface StudioStoreState {
   confirmSyncApply: () => Promise<void>;
   ingestSseActivity: (ev: StudioSseEvent) => void;
   setActivityOpen: (open: boolean) => void;
+  setChangeScopeMode: (mode: StudioScopeViewMode) => void;
+  setChangeScopeRelatedMode: (mode: RelatedSpecsMode) => void;
+  toggleBranchCompare: () => void;
+  setBranchComparing: (on: boolean) => void;
 
   // Settings & Chrome
   setSkin: (skin: StudioSkin) => void;
@@ -696,6 +712,10 @@ function applyBootstrapToState(
     activityItems: foldStudioActivity([], boot.workspace.wsKey, stateDoc),
     theorems: boot.theorems,
     theoremProtectionSummary: boot.theoremProtectionSummary,
+    changeScope: boot.changeScope ?? EMPTY_CHANGE_SCOPE,
+    changeScopeMode: computeDefaultChangeScopeMode(boot.changeScope ?? EMPTY_CHANGE_SCOPE),
+    changeScopeRelatedMode: 'none',
+    branchComparing: false,
     specDetails: {},
     graphMermaid: boot.graphMermaid,
     tabs: initialTabs,
@@ -713,13 +733,18 @@ function applyBootstrapToState(
           docFoldLevel: persisted.docFoldLevel,
           collapsedGroups: new Set(persisted.collapsedGroups),
           ungroupedDomains: new Set(persisted.ungroupedDomains),
-          expandedSpecIds: new Set(persisted.expandedSpecIds),
+          expandedSpecIds: new Set([
+            ...persisted.expandedSpecIds,
+            ...computeAutoExpandedSpecIds(boot.specs, boot.changeScope ?? EMPTY_CHANGE_SCOPE),
+          ]),
           viewports: persisted.viewports,
         }
       : {
           collapsedGroups: new Set(),
           ungroupedDomains: new Set(),
-          expandedSpecIds: new Set(),
+          expandedSpecIds: new Set(
+            computeAutoExpandedSpecIds(boot.specs, boot.changeScope ?? EMPTY_CHANGE_SCOPE),
+          ),
           viewports: {},
         }),
     worldlineComparing: false,
@@ -820,6 +845,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     theorems: [],
     theoremProtectionSummary: emptyProtectionSummary,
     theoremsOpen: false,
+    changeScope: EMPTY_CHANGE_SCOPE,
+    changeScopeMode: 'all',
+    changeScopeRelatedMode: 'none',
+    branchComparing: false,
     specDetails: {},
     graphMermaid: 'flowchart TD\n',
 
@@ -951,6 +980,21 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           staleFiles: boot.staleFiles,
           theorems: boot.theorems,
           theoremProtectionSummary: boot.theoremProtectionSummary,
+          changeScope: boot.changeScope ?? EMPTY_CHANGE_SCOPE,
+          ...((boot.changeScope?.active ?? false) &&
+          (boot.changeScope?.touchedSpecs.length ?? 0) > 0 &&
+          (!cur.changeScope.active || cur.changeScope.touchedSpecs.length === 0)
+            ? {
+                changeScopeMode: 'changed' as const,
+                expandedSpecIds: new Set([
+                  ...cur.expandedSpecIds,
+                  ...computeAutoExpandedSpecIds(boot.specs, boot.changeScope ?? EMPTY_CHANGE_SCOPE),
+                ]),
+              }
+            : !(boot.changeScope?.active ?? false) ||
+                (boot.changeScope?.touchedSpecs.length ?? 0) === 0
+              ? { changeScopeMode: 'all' as const, changeScopeRelatedMode: 'none' as const }
+              : {}),
           graphMermaid: boot.graphMermaid,
           activityItems: foldStudioActivity(cur.activityEvents, boot.workspace.wsKey, nextDoc),
           ...(!cur.dirtyViews && viewsRes?.viewsDoc ? { viewsDoc: viewsRes.viewsDoc } : {}),
@@ -2402,6 +2446,34 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     setActivityOpen: (activityOpen) => set({ activityOpen }),
+    setChangeScopeMode: (changeScopeMode) => {
+      const cur = get();
+      if (changeScopeMode === 'changed') {
+        const autoIds = computeAutoExpandedSpecIds(cur.specs, cur.changeScope);
+        set({
+          changeScopeMode,
+          ...(autoIds.length > 0
+            ? { expandedSpecIds: new Set([...cur.expandedSpecIds, ...autoIds]) }
+            : {}),
+        });
+      } else {
+        set({ changeScopeMode });
+      }
+    },
+    setChangeScopeRelatedMode: (changeScopeRelatedMode) => set({ changeScopeRelatedMode }),
+    toggleBranchCompare: () =>
+      set((s) => {
+        const next = !s.branchComparing;
+        return {
+          branchComparing: next,
+          ...(next ? { worldlineComparing: false, worldlineCompareAId: null } : {}),
+        };
+      }),
+    setBranchComparing: (branchComparing) =>
+      set({
+        branchComparing,
+        ...(branchComparing ? { worldlineComparing: false, worldlineCompareAId: null } : {}),
+      }),
 
     setSkin: (skin) => {
       if (typeof document !== 'undefined') document.documentElement.dataset.skin = skin;

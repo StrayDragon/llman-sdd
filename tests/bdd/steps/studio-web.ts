@@ -13,6 +13,7 @@ import {
   cloneMachineIR,
   compileDecisionTableToTree,
   computeCrossForestBridges,
+  computeFeatureChangeDiff,
   computeMachineDiff,
   createStudioStateDoc,
   defaultStudioViewsDoc,
@@ -39,6 +40,8 @@ import {
   viewsResponseSchema,
   type SpecIndexEdge,
   type SpecIndexItem,
+  type SpecRuleItem,
+  type StudioChangeScope,
   commentWatchTag,
   formatStudioDeepLinkQuery,
   parseStudioDeepLink,
@@ -89,6 +92,10 @@ import {
   buildSubtreeDiffText,
   getSubtreeMachineIds,
 } from '../../../apps/studio/src/nest/subtree.ts';
+import {
+  filterDocRulesForChangeScope,
+  projectMacroSpecsForChangeScope,
+} from '../../../apps/studio/src/routing/changeScopeView.ts';
 import {
   buildExclusiveDomainGroupsWithManual,
   extractPortalEvidence,
@@ -1660,4 +1667,294 @@ bdd.thenStep('仅勾选复合图例时只保留复合能力卡片且构成徽章
     'decision:1',
     'doc:2',
   ]);
+});
+
+// ── r199 & r200: Studio change-scoped spec view ──
+
+bdd.given(
+  '一份基准版本与当前版本的 .feature 规格文本，包含新增规则、修改状态机规则与删除规则',
+  (ctx) => {
+    const baseRaw = `# language: zh-CN\n# purpose: 基准规格\n\n功能: demo-scope\n\n  @req:r1\n  规则: 状态机规则\n    原始说明。\n\n    @state\n    场景大纲: 流程\n      例子:\n        | 当前 | 触发 | 目标 |\n        | A | go | B |\n\n  @req:r2\n  规则: 待删规则\n    将被删除。\n`;
+    const currentRaw = `# language: zh-CN\n# purpose: 基准规格\n\n功能: demo-scope\n\n  @req:r1\n  规则: 状态机规则\n    更新说明。\n\n    @state\n    场景大纲: 流程\n      例子:\n        | 当前 | 触发 | 目标 |\n        | A | go | C |\n\n  @req:r3\n  规则: 新增规则\n    新增加的内容。\n`;
+    ctx.fixtures['r199Raw'] = { baseRaw, currentRaw };
+  },
+);
+
+bdd.when('调用纯域函数 computeFeatureChangeDiff 计算差异', (ctx) => {
+  const { baseRaw, currentRaw } = ctx.fixtures['r199Raw'] as {
+    baseRaw: string;
+    currentRaw: string;
+  };
+  ctx.fixtures['r199Diff'] = computeFeatureChangeDiff(baseRaw, currentRaw, 'demo-scope');
+});
+
+bdd.thenStep('返回准确的 touchedReqIds 与 reqStatuses 且标记受影响图谱锚点', (ctx) => {
+  const diff = ctx.fixtures['r199Diff'] as ReturnType<typeof computeFeatureChangeDiff>;
+  expect(diff.touchedReqIds).toEqual(['r1', 'r3', 'r2']);
+  expect(diff.reqStatuses).toEqual({ r1: 'modified', r3: 'added', r2: 'deleted' });
+  expect(diff.touchedGraphIds.length).toBeGreaterThan(0);
+  expect(Object.values(diff.graphStatuses)).toContain('modified');
+});
+
+bdd.given(
+  '一个包含特性分支已提交与工作区未提交 .feature 改动的临时仓库并启动随机端口 Studio 服务',
+  (ctx) => {
+    const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-r199-'));
+    const runGit = (args: string[]) =>
+      Bun.spawnSync(['git', ...args], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Test',
+          GIT_AUTHOR_EMAIL: 'test@example.com',
+          GIT_COMMITTER_NAME: 'Test',
+          GIT_COMMITTER_EMAIL: 'test@example.com',
+        },
+      });
+    runGit(['init', '-b', 'main']);
+    mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+    writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'version: "1"\nlocale: zh-Hans\n');
+    const specFile = join(dir, 'llmanspec', 'specs', 'alpha.feature');
+    writeFileSync(
+      specFile,
+      '# language: zh-CN\n# purpose: alpha\n\n功能: alpha\n\n  @req:r1\n  规则: 初始\n    正文。\n',
+    );
+    runGit(['add', '.']);
+    runGit(['commit', '-m', 'init']);
+    runGit(['checkout', '-b', 'sdd/alpha-change']);
+    const updated =
+      '# language: zh-CN\n# purpose: alpha\n\n功能: alpha\n\n  @req:r1\n  规则: 初始\n    已修改正文。\n';
+    writeFileSync(specFile, updated);
+    runGit(['add', '.']);
+    runGit(['commit', '-m', 'feat: alpha']);
+    writeFileSync(
+      join(dir, 'llmanspec', 'specs', 'beta.feature'),
+      '# language: zh-CN\n# purpose: beta\n\n功能: beta\n\n  @req:r2\n  规则: 未提交\n    未提交正文。\n',
+    );
+    const hub = createStudioHubApp({ initialDirectory: dir });
+    ctx.fixtures['r199Hub'] = { dir, hub, specFile, updated };
+  },
+);
+
+bdd.when('请求 /api/bootstrap', async (ctx) => {
+  const { dir, hub, specFile, updated } = ctx.fixtures['r199Hub'] as {
+    dir: string;
+    hub: CreatedStudioHubApp;
+    specFile: string;
+    updated: string;
+  };
+  try {
+    const res = await hub.app.fetch(
+      new Request('http://127.0.0.1:4710/api/bootstrap', {
+        headers: { host: '127.0.0.1:4710' },
+      }),
+    );
+    const boot = bootstrapResponseSchema.parse(await res.json());
+    const afterDisk = readFileSync(specFile, 'utf8');
+    ctx.fixtures['r199BootRes'] = { boot, afterDisk, updated };
+  } finally {
+    hub.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+bdd.thenStep(
+  'changeScope.active 为真、包含分支与基准信息及受影响能力清单且 specs 目录零修改',
+  (ctx) => {
+    const { boot, afterDisk, updated } = ctx.fixtures['r199BootRes'] as {
+      boot: ReturnType<typeof bootstrapResponseSchema.parse>;
+      afterDisk: string;
+      updated: string;
+    };
+    expect(boot.changeScope.active).toBe(true);
+    expect(boot.changeScope.branch).toBe('sdd/alpha-change');
+    expect(boot.changeScope.baseBranch).toBe('main');
+    expect(boot.changeScope.touchedSpecs.map((t) => t.capId)).toEqual(['alpha', 'beta']);
+    expect(afterDisk).toBe(updated);
+  },
+);
+
+bdd.given('一份包含复合能力与跨能力依赖边的 SpecIndexItem 列表及 changeScope 载荷', (ctx) => {
+  const specs: SpecIndexItem[] = [
+    {
+      id: 'cap-main',
+      title: 'cap-main',
+      file: 'llmanspec/specs/cap-main.feature',
+      kind: 'composite',
+      hardness: 'tested',
+      ruleCount: 3,
+      scenarioCount: 4,
+      decisionTableCount: 0,
+      machineKeys: ['cap-main/r1/主图'],
+      summary: '主复合能力',
+      reqPreview: ['@req:r1'],
+      tags: [],
+      stale: false,
+    },
+    {
+      id: 'cap-neighbor',
+      title: 'cap-neighbor',
+      file: 'llmanspec/specs/cap-neighbor.feature',
+      kind: 'doc',
+      hardness: 'tested',
+      ruleCount: 2,
+      scenarioCount: 2,
+      decisionTableCount: 0,
+      machineKeys: [],
+      summary: '直接上下游能力',
+      reqPreview: ['@req:r2'],
+      tags: [],
+      stale: false,
+    },
+    {
+      id: 'cap-other',
+      title: 'cap-other',
+      file: 'llmanspec/specs/cap-other.feature',
+      kind: 'doc',
+      hardness: 'doc',
+      ruleCount: 1,
+      scenarioCount: 0,
+      decisionTableCount: 0,
+      machineKeys: [],
+      summary: '无关能力',
+      reqPreview: ['@req:r3'],
+      tags: [],
+      stale: false,
+    },
+  ];
+  const edges: SpecIndexEdge[] = [
+    { id: 'e1', from: 'cap-main', to: 'cap-neighbor', label: '@req:r2', kind: 'spec-ref' },
+  ];
+  const changeScope: StudioChangeScope = {
+    active: true,
+    branch: 'sdd/cap-main',
+    baseBranch: 'main',
+    mergeBaseSha: '1234567',
+    boundChangeId: 'cap-main',
+    boundChangeTitle: '变更测试',
+    touchedSpecs: [
+      {
+        capId: 'cap-main',
+        status: 'modified',
+        hasUncommitted: false,
+        touchedReqIds: ['r1'],
+        reqStatuses: { r1: 'modified' },
+        touchedGraphIds: ['cap-main/r1/主图'],
+        graphStatuses: { 'cap-main/r1/主图': 'modified' },
+      },
+    ],
+  };
+  ctx.fixtures['r200Macro'] = { specs, edges, changeScope };
+});
+
+bdd.when('分别以本次变更模式、开启关联规格与全部规格模式计算主视图投影', (ctx) => {
+  const { specs, edges, changeScope } = ctx.fixtures['r200Macro'] as {
+    specs: SpecIndexItem[];
+    edges: SpecIndexEdge[];
+    changeScope: StudioChangeScope;
+  };
+  ctx.fixtures['r200MacroRes'] = {
+    changed: projectMacroSpecsForChangeScope({
+      specs,
+      edges,
+      changeScope,
+      mode: 'changed',
+      includeRelated: false,
+    }),
+    withRelated: projectMacroSpecsForChangeScope({
+      specs,
+      edges,
+      changeScope,
+      mode: 'changed',
+      includeRelated: true,
+    }),
+    all: projectMacroSpecsForChangeScope({
+      specs,
+      edges,
+      changeScope,
+      mode: 'all',
+      includeRelated: false,
+    }),
+  };
+});
+
+bdd.thenStep('本次变更模式仅保留受影响能力并自动展开含改动子图的复合能力', (ctx) => {
+  const { changed } = ctx.fixtures['r200MacroRes'] as {
+    changed: ReturnType<typeof projectMacroSpecsForChangeScope>;
+  };
+  expect(changed.visibleSpecs.map((s) => s.id)).toEqual(['cap-main']);
+  expect(changed.autoExpandedCapIds).toEqual(['cap-main']);
+});
+
+bdd.thenStep('开启关联规格后补充直接相连的未改动上下游能力且全部规格模式保留全量卡片', (ctx) => {
+  const { withRelated, all } = ctx.fixtures['r200MacroRes'] as {
+    withRelated: ReturnType<typeof projectMacroSpecsForChangeScope>;
+    all: ReturnType<typeof projectMacroSpecsForChangeScope>;
+  };
+  expect(withRelated.visibleSpecs.map((s) => s.id)).toEqual(['cap-main', 'cap-neighbor']);
+  expect([...withRelated.relatedCapIds]).toEqual(['cap-neighbor']);
+  expect(all.visibleSpecs.length).toBe(3);
+});
+
+bdd.given('一份包含改动与未改动规则的 capability 文档规格及 touchedReqIds', (ctx) => {
+  const rules: SpecRuleItem[] = [
+    {
+      reqId: 'r199',
+      title: '改动规则',
+      description: 'a',
+      hardness: 'tested',
+      scenarioCount: 1,
+      scenarios: [],
+    },
+    {
+      reqId: 'r143',
+      title: '未改规则1',
+      description: 'b',
+      hardness: 'tested',
+      scenarioCount: 1,
+      scenarios: [],
+    },
+    {
+      reqId: 'r144',
+      title: '未改规则2',
+      description: 'c',
+      hardness: 'doc',
+      scenarioCount: 0,
+      scenarios: [],
+    },
+  ];
+  ctx.fixtures['r200Doc'] = {
+    rules,
+    touched: {
+      capId: 'studio-web',
+      status: 'modified' as const,
+      hasUncommitted: true,
+      touchedReqIds: ['r199'],
+      reqStatuses: { r199: 'added' as const },
+      touchedGraphIds: [],
+      graphStatuses: {},
+    },
+  };
+});
+
+bdd.when('在变更视角下进入文档视图并随后点击展开其余未改动规则', (ctx) => {
+  const { rules, touched } = ctx.fixtures['r200Doc'] as {
+    rules: SpecRuleItem[];
+    touched: StudioChangeScope['touchedSpecs'][number];
+  };
+  ctx.fixtures['r200DocRes'] = {
+    initial: filterDocRulesForChangeScope(rules, touched, 'changed'),
+    expanded: filterDocRulesForChangeScope(rules, touched, 'all'),
+  };
+});
+
+bdd.thenStep('初始仅展示 touchedReqIds 对应规则并标记剩余数量且展开后显示全部规则', (ctx) => {
+  const { initial, expanded } = ctx.fixtures['r200DocRes'] as {
+    initial: ReturnType<typeof filterDocRulesForChangeScope>;
+    expanded: ReturnType<typeof filterDocRulesForChangeScope>;
+  };
+  expect(initial.visibleRules.map((r) => r.reqId)).toEqual(['r199']);
+  expect(initial.hiddenUnchangedCount).toBe(2);
+  expect(expanded.visibleRules.length).toBe(3);
+  expect(expanded.hiddenUnchangedCount).toBe(0);
 });
