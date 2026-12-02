@@ -1205,7 +1205,7 @@ function ObstacleStateEdge({
     if (s.nodes.some((n) => n.dragging)) return 0;
     let sig = 0;
     for (const n of s.nodes) {
-      if (n.type !== 'specCard' && n.type !== 'stateNode') continue;
+      if (!isMacroCapNodeType(n.type) && n.type !== 'stateNode') continue;
       const w = n.measured?.width ?? n.width ?? 0;
       const h = n.measured?.height ?? n.height ?? 0;
       sig =
@@ -1254,7 +1254,7 @@ function ObstacleStateEdge({
   if (!nodeDragging && boxesSig >= 0) {
     for (const [nid, node] of rfStore.getState().nodeLookup) {
       if (nid === source || nid === target) continue;
-      if (node.type !== 'specCard' && node.type !== 'stateNode') continue;
+      if (!isMacroCapNodeType(node.type) && node.type !== 'stateNode') continue;
       const w = node.measured.width ?? node.width ?? 0;
       const h = node.measured.height ?? node.height ?? 0;
       if (w < 8 || h < 8) continue;
@@ -1266,7 +1266,7 @@ function ObstacleStateEdge({
   const labelObstacles: RectBox[] = [];
   if (!nodeDragging) {
     for (const [, node] of rfStore.getState().nodeLookup) {
-      if (node.type !== 'specCard' && node.type !== 'stateNode') continue;
+      if (!isMacroCapNodeType(node.type) && node.type !== 'stateNode') continue;
       const w = node.measured.width ?? node.width ?? 0;
       const h = node.measured.height ?? node.height ?? 0;
       if (w < 8 || h < 8) continue;
@@ -1583,37 +1583,54 @@ const NODE_TYPES = {
 };
 const EDGE_TYPES = { obstacleEdge: ObstacleStateEdge };
 
+function isMacroCapNodeType(type: string | undefined): boolean {
+  return type === 'specCard' || type === 'capabilityContainer';
+}
+
 function macroCardSize(tier: CardTier): { w: number; h: number } {
   if (tier === 'glyph') return { w: 148, h: 132 };
   if (tier === 'detail') return { w: 304, h: 218 };
   return { w: 254, h: 158 };
 }
 
-/** Keep exclusive group frames wrapped around live card positions while dragging. */
+/** Keep exclusive group frames wrapped around live card/container positions while dragging or expanding. */
 function fitMacroGroupFrames(nodes: Node[], cardW: number, cardH: number): Node[] {
   const padX = 24;
   const padTop = 36;
   const padBottom = 22;
-  const pos = new Map(
-    nodes.filter((n) => n.type === 'specCard').map((n) => [n.id, n.position] as const),
+  const boxes = new Map(
+    nodes
+      .filter((n) => isMacroCapNodeType(n.type))
+      .map(
+        (n) =>
+          [
+            n.id,
+            {
+              x: n.position.x,
+              y: n.position.y,
+              w: n.measured?.width ?? n.width ?? cardW,
+              h: n.measured?.height ?? n.height ?? cardH,
+            },
+          ] as const,
+      ),
   );
   return nodes.map((n) => {
     if (n.type !== 'domainGroup') return n;
     const data = n.data as DomainGroupNodeData;
     if (data.collapsed) return n;
     const members = data.memberIds
-      .map((id) => pos.get(id))
-      .filter((p): p is { x: number; y: number } => p !== undefined);
+      .map((id) => boxes.get(id))
+      .filter((b): b is { x: number; y: number; w: number; h: number } => b !== undefined);
     if (members.length === 0) return n;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (const p of members) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + cardW);
-      maxY = Math.max(maxY, p.y + cardH);
+    for (const b of members) {
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w);
+      maxY = Math.max(maxY, b.y + b.h);
     }
     const x = minX - padX;
     const y = minY - padTop;
@@ -3082,12 +3099,19 @@ function StateMachineCanvasInner() {
           : {};
       if (prev.length === 0 || Object.keys(session).length === 0) return flowNodes;
       const prevById = new Map(prev.map((n) => [n.id, n]));
-      return flowNodes.map((n) => {
-        if (n.type !== 'specCard' && n.type !== 'stateNode' && n.type !== 'stickyNote') return n;
+      const pinnedNodes = flowNodes.map((n) => {
+        if (!isMacroCapNodeType(n.type) && n.type !== 'stateNode' && n.type !== 'stickyNote') {
+          return n;
+        }
         const pinned = session[n.id] ?? prevById.get(n.id)?.position;
         if (!pinned) return n;
         return { ...n, position: pinned };
       });
+      if (isMacro) {
+        const { w: cardW, h: cardH } = macroCardSize(tier);
+        return fitMacroGroupFrames(pinnedNodes, cardW, cardH);
+      }
+      return pinnedNodes;
     });
   }, [flowNodes, isMacro, activeMachineKey, macroSessionPositions, layoutSessionPositions]);
 
@@ -3179,7 +3203,9 @@ function StateMachineCanvasInner() {
   // Memoized & shallow-compared selection handler so React Flow's SelectionListener NEVER loops (fixes React #185!)
   const handleSelectionChange = useCallback(
     ({ nodes: selNodes }: { nodes: Node[]; edges: Edge[] }) => {
-      const next = isMacro ? selNodes.filter((n) => n.type === 'specCard').map((n) => n.id) : [];
+      const next = isMacro
+        ? selNodes.filter((n) => isMacroCapNodeType(n.type)).map((n) => n.id)
+        : [];
       setSelectedMacroIds((prev) =>
         prev.length === next.length && prev.every((id, idx) => id === next[idx]) ? prev : next,
       );
@@ -3471,11 +3497,15 @@ function StateMachineCanvasInner() {
           paintMarqueeBox(x1, y1, x2, y2);
           if (!moved) return;
           const next = new Set(base);
-          document.querySelectorAll<HTMLElement>('.react-flow__node-specCard').forEach((el) => {
-            const id = el.dataset.id;
-            if (!id) return;
-            if (marqueeOverlaps({ x1, y1, x2, y2 }, el.getBoundingClientRect())) next.add(id);
-          });
+          document
+            .querySelectorAll<HTMLElement>(
+              '.react-flow__node-specCard, .react-flow__node-capabilityContainer',
+            )
+            .forEach((el) => {
+              const id = el.dataset.id;
+              if (!id) return;
+              if (marqueeOverlaps({ x1, y1, x2, y2 }, el.getBoundingClientRect())) next.add(id);
+            });
           setSelectedMacroIds([...next]);
         },
         () => {
@@ -3783,7 +3813,11 @@ function StateMachineCanvasInner() {
           markStudioCanvasPointerBusy(true);
         }}
         onNodeDrag={(_ev, node) => {
-          if (node.type === 'specCard' || node.type === 'stateNode' || node.type === 'stickyNote') {
+          if (
+            isMacroCapNodeType(node.type) ||
+            node.type === 'stateNode' ||
+            node.type === 'stickyNote'
+          ) {
             dragPosRef.current[node.id] = node.position;
             dragMovedRef.current = true;
           }
@@ -3798,7 +3832,7 @@ function StateMachineCanvasInner() {
           if (isMacro) {
             const patch: Record<string, { x: number; y: number }> = {};
             for (const n of live) {
-              if (n.type !== 'specCard') continue;
+              if (!isMacroCapNodeType(n.type)) continue;
               patch[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
             }
             patchMacroSessionPositions(patch);
@@ -3814,7 +3848,7 @@ function StateMachineCanvasInner() {
         }}
         onNodeMouseEnter={(_ev, node) => {
           if (draggingRef.current) return;
-          if (node.type === 'specCard' || node.type === 'stateNode') setHoveredNodeId(node.id);
+          if (isMacroCapNodeType(node.type) || node.type === 'stateNode') setHoveredNodeId(node.id);
         }}
         onNodeMouseLeave={() => {
           if (draggingRef.current) return;
@@ -3840,7 +3874,7 @@ function StateMachineCanvasInner() {
         }}
         onNodeClick={(ev, node) => {
           if (isMacro) {
-            if (node.type !== 'specCard') return;
+            if (!isMacroCapNodeType(node.type)) return;
             if (ev.shiftKey) {
               setSelectedMacroIds((prev) =>
                 prev.includes(node.id) ? prev.filter((id) => id !== node.id) : [...prev, node.id],
@@ -3988,8 +4022,10 @@ function StateMachineCanvasInner() {
               }
               if (n.type === 'portalPill') return '#cbd5e1';
               if (n.type === 'stickyNote') return '#e5d5b5';
-              if (n.type === 'specCard') {
-                const kind = (n.data as SpecNodeData | undefined)?.spec?.kind;
+              if (isMacroCapNodeType(n.type)) {
+                const kind = (n.data as SpecNodeData | CapabilityContainerNodeData | undefined)
+                  ?.spec?.kind;
+                if (kind === 'composite') return '#0e7490';
                 if (kind === 'machine') return '#0d7a6c';
                 if (kind === 'flow') return '#6d28d9';
                 if (kind === 'decision') return '#2f54eb';

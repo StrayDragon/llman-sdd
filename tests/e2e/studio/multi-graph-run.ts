@@ -100,6 +100,16 @@ const SINGLE_MACHINE_FEATURE = `# language: zh-CN
         | 已预占 | 超时释放 | 可售 |
 `;
 
+const GROUP_SIBLING_FEATURE = `# language: zh-CN
+# purpose: E2E sibling capability so order-* forms a domainGroup
+
+功能: order-notify
+
+  @req:on1
+  规则: 订单状态通知
+    订单完成后推送通知。
+`;
+
 function git(cwd: string, args: string[]): void {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
@@ -110,6 +120,7 @@ function makeFixture(): string {
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
   writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'locale: zh-Hans\n');
   writeFileSync(join(dir, 'llmanspec', 'specs', 'order-checkout.feature'), COMPOSITE_FEATURE);
+  writeFileSync(join(dir, 'llmanspec', 'specs', 'order-notify.feature'), GROUP_SIBLING_FEATURE);
   writeFileSync(
     join(dir, 'llmanspec', 'specs', 'inventory-service.feature'),
     SINGLE_MACHINE_FEATURE,
@@ -165,15 +176,40 @@ async function main(): Promise<number> {
       await settle(page, 600);
     }
 
-    // 2. L1 container, 5 sub-cards, translucent background, and 2 internal 引用 edges
+    // 2. L1 container, 5 sub-cards, translucent background, domainGroup containment, and 2 internal 引用 edges
+    const domainGroup = page.locator('.react-flow__node-domainGroup').first();
     const container = page.locator('.react-flow__node-capabilityContainer').first();
     const subCards = page.locator('.react-flow__node-subGraphCard');
+    if ((await domainGroup.count()) !== 1) {
+      failures.push('expected 1 domainGroup wrapping order-* capabilities');
+    }
     if ((await container.count()) !== 1) {
       failures.push('expanded capabilityContainer not found');
     }
     if ((await subCards.count()) !== 5) {
       failures.push(`expected 5 subGraphCard nodes, got ${String(await subCards.count())}`);
     }
+
+    const assertContainedInGroup = async (phase: string): Promise<void> => {
+      const gBox = await domainGroup.boundingBox();
+      const cBox = await container.boundingBox();
+      if (!gBox || !cBox) {
+        failures.push(`${phase}: missing domainGroup or capabilityContainer boundingBox`);
+        return;
+      }
+      const tol = 2;
+      if (
+        cBox.x < gBox.x - tol ||
+        cBox.y < gBox.y - tol ||
+        cBox.x + cBox.width > gBox.x + gBox.width + tol ||
+        cBox.y + cBox.height > gBox.y + gBox.height + tol
+      ) {
+        failures.push(
+          `${phase}: expanded capabilityContainer escaped domainGroup: container=(${Math.round(cBox.x)},${Math.round(cBox.y)},${Math.round(cBox.width)}x${Math.round(cBox.height)}) group=(${Math.round(gBox.x)},${Math.round(gBox.y)},${Math.round(gBox.width)}x${Math.round(gBox.height)})`,
+        );
+      }
+    };
+    await assertContainedInGroup('after-expand');
 
     const internalEdgeCount = await page.locator('.react-flow__edge[data-id^="subref:"]').count();
     if (internalEdgeCount !== 2) {
@@ -221,6 +257,7 @@ async function main(): Promise<number> {
             `child did not follow parent drag: parent=(${dParentX},${dParentY}) child=(${dChildX},${dChildY})`,
           );
         }
+        await assertContainedInGroup('after-drag');
       }
     }
 
