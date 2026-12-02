@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../artifacts/schema/theorems/llmanspec-theorem.schema.json
+id: cli-dual-runtime
+title: CLI 双运行时兼容
+statement: |-
+  `apps/cli/src/**` 不得使用 `Bun.*` API 或 `import.meta.dir`，保持标准 Node.js 与 Bun 双运行时兼容。
+rationale: |-
+  避免发布到 npm 或非 Bun 运行环境时发生运行时崩溃。
+severity: hard
+status: active
+scope:
+  - apps/cli/src/**
+tags:
+  - architecture
+  - runtime
+  - cli
+verify:
+  command: bun tests/bdd/assert/core-purity.ts
+  timeout_sec: 60

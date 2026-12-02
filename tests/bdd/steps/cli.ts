@@ -138,6 +138,10 @@ bdd.when('运行 CLI 的 studio 分组不带子命令', (ctx) => {
   recordResult(ctx, runCli(['studio']));
 });
 
+bdd.when('运行 CLI 的 theorem 分组不带子命令', (ctx) => {
+  recordResult(ctx, runCli(['theorem']));
+});
+
 bdd.given('一个含活跃 change alpha-fix 与 beta-fix 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   seedChange(repo, 'alpha-fix');

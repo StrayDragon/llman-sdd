@@ -10,7 +10,7 @@
     MUST 保持退出码 0;错误渲染逻辑 MUST 收敛在主入口统一出口,各命令 MUST NOT 自行散落 `process.exitCode = 1` 写退出码点。
     参数解析失败 MUST 一律以退出码 2 退出,口径覆盖缺必需参数、多余参数、非法枚举值与非法旗标组合(前代对 handler 级校验如 `--format`
     以退出码 1 退出,本仓统一为 2,属有意 divergence)。不带子命令的根裸调用(含只给根级选项的情形)MUST 等同 `--help`:帮助文本写
-    stdout 且退出码 0;五个纯父分组 `change`/`spec`/`project`/`self`/`studio` 缺必需子命令 MUST 报用法错误到 stderr 且退出码 2;
+    stdout 且退出码 0;六个纯父分组 `change`/`spec`/`project`/`self`/`studio`/`theorem` 缺必需子命令 MUST 报用法错误到 stderr 且退出码 2;
     `config` MUST 保留其默认 action(裸调用输出概览且退出码 0)。
 
     场景: 未知命令单一前缀与退出码
@@ -40,6 +40,12 @@
       那么 stderr 含 "Usage:"
       而且 退出码为 2
 
+    场景: 纯父分组 theorem 裸调报用法错误且无空 Error 行
+      假如 本仓库的真实 llmanspec 工作区
+      当 运行 CLI 的 theorem 分组不带子命令
+      那么 stderr 含 "Usage:" 且不含空的 Error 行
+      而且 退出码为 2
+
 
     场景: index 与 context 为未知命令
       假如 本仓库的真实 llmanspec 工作区
@@ -60,7 +66,7 @@
     报告命令 list/show/validate/review 的输出旗标 MUST 由共享注册函数统一挂载,旗标面 MUST 一致为
     `--output <toon|json|compact-json|human>`、`--json` 与 `--compact-json` 三个(缺省无输出旗标时输出 TOON);各命令文件
     MUST NOT 自行重复注册 `--output`;`show --output compact-json` MUST 输出可 `JSON.parse` 的单行 JSON,不得回落人读文本。
-    共享面 MUST 覆盖 `change next-id`、`change diff` 与 `spec next-req-id`;`--compact-json` MUST 作为 `--json` 的成对修饰符
+    共享面 MUST 覆盖 `change next-id`、`change diff`、`spec next-req-id` 与 `theorem list/show/check/status`;`--compact-json` MUST 作为 `--json` 的成对修饰符
     解释(`--compact-json` 与 `--output toon|human` 同用 MUST 报用法错误且退出码 2);紧凑输出 MUST 由单点以无缩进
     `JSON.stringify` 生成,MUST NOT 通过删除换行拼装;`--json` 与 `--json --compact-json` 的载荷字节 MUST 与前代一致。
     CLI 配置加载共享入口(loadCliConfig)在检测到 legacy `bdd:` 段被兼容提升为新 `specs:` 语义时 MUST 向 stderr 输出一次

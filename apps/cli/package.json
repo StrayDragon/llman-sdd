@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
+    "@inquirer/prompts": "^8.8.1",
     "@llman-sdd/core": "workspace:*",
     "@modelcontextprotocol/server": "^2.4.0",
     "commander": "^15.1.0",

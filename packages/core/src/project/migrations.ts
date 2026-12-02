@@ -256,6 +256,19 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
           '`llman-sdd validate --specs --strict` exits 0.',
         ],
       },
+      {
+        title: 'Human Theorems: single-file YAML replaces Markdown + lock manifest',
+        steps: [
+          'Run `llman-sdd theorem migrate` interactively. It converts every `## theorem:<id>` heading under `llmanspec/theorems/**` into one `<id>.yaml` file, deletes the old `.md` sources and removes `.theorems.lock.json` entirely.',
+          'Run `llman-sdd theorem lock` to apply native OS locks to the new `.yaml` files (use `--print-commands` to inspect the exact commands first).',
+          'Run `llman-sdd theorem check --strict` — it must exit 0 with state `S2_LOCKED_STRONG`.',
+        ],
+        checks: [
+          '`llmanspec/theorems/**` contains only `.yaml` files; no `*.md` and no `.theorems.lock.json` remain.',
+          '`llman-sdd theorem list --json` lists every migrated theorem with its `severity`, `status`, `scope` and `verify`.',
+          '`llman-sdd theorem check --strict` exits 0.',
+        ],
+      },
     ],
   },
 ];

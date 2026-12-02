@@ -23,7 +23,7 @@ metadata:
 
 对比现算 `git diff <merge-base>...HEAD`（`merge-base` 现算，不得用审计用 `base_sha` 截断范围），两轴结论分离呈现、互不掩盖：
 
-1. **合约与定理轴**：对照分支上 `llmanspec/specs/**`、`llmanspec/theorems/` 与 `proposal.md`/`design.md`/`tasks.md`，核对需求语义、边界条件、是否违背只读人类定理（如存在则跑 `llman-sdd theorem check`）。前后对比类证据必须核对在 change 分支上测量。
+1. **合约与定理轴**：对照分支上 `llmanspec/specs/**`、`llmanspec/theorems/` 与 `proposal.md`/`design.md`/`tasks.md`，核对需求语义、边界条件、是否违背只读人类定理（如存在则跑 `llman-sdd theorem check --strict --deny-changes`）。前后对比类证据必须核对在 change 分支上测量。
 2. **工程标准轴**：对照 `llmanspec/AGENTS.md` 与架构边界检查重复逻辑、职责错位、泄漏抽象与测试缺失（工具已强制项不重复报）。
 3. **只读核验与人审关卡**：可跑 `llman-sdd change diff <id>` 复核变更面；无 CRITICAL 后跑 `llman-sdd review`，退出码为 0 时输出分级报告（CRITICAL / WARNING / SUGGESTION）并宜接 `llman-sdd-archive`。
 {% if specs_verify_prompt %}

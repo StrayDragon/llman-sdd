@@ -18,7 +18,7 @@ metadata:
 
 ## 硬约束
 
-- **人类定理只读**：先查阅 `llmanspec/theorems/`，提案不得违背既有硬不变量，也不得修改定理文件。
+- **人类定理只读**：先运行 `llman-sdd theorem list --for <目标路径>` 查阅命中定理；提案不得违背既有硬不变量，也不得修改定理文件。
 - **change id 非阻塞**：用户给了就用；否则推导合法 kebab-case id（动词前缀），宣布后直接继续，不得等确认。
 - **specs 唯一事实来源**：只在绑定后的非默认分支编辑 `llmanspec/specs/**`，不得在默认分支改 specs；不得中途问“是否继续”。
 {% if extra_skill_continue %}

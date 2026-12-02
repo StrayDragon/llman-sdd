@@ -1,197 +1,145 @@
-/**
- * Read-only Right-Anchored Human Theorems Preview Drawer (studio-web r162).
- * - Mutually exclusive with WorldlineDrawer (Axiom 1: opens right, shifts minimap left)
- * - Strictly read-only: displays lock status, filterable statements, rationale, executable gates,
- *   and copies the human CLI unlock command (`llman-sdd theorem unlock`).
- */
-import { Copy, Lock, ShieldCheck, ShieldAlert, Terminal, X } from 'lucide-react';
+// Read-only right-anchor Human Theorems drawer (studio-web r162).
+//
+// Pure presentation: it never writes a theorem file and never offers a mutation
+// action. Humans edit theorems through the CLI (`llman-sdd theorem edit <id>`),
+// which is why the footer prints that exact command. No emoji, no window.prompt.
 import { useMemo, useState } from 'react';
 
 import { useStudioStore } from '../store/studioStore.ts';
 
+const LOCK_LABEL: Record<string, string> = {
+  strong: 'OS 强锁',
+  weak: '弱只读',
+  none: '未加锁',
+};
+
+const STATE_LABEL: Record<string, string> = {
+  S0_ABSENT: '未启用',
+  S1_EMPTY: '空目录',
+  S2_LOCKED_STRONG: '已强锁',
+  S3_LOCKED_WEAK: '弱只读降级',
+  S4_UNLOCKED: '未加锁',
+  S5_SPLIT_BRAIN: '裂脑或野文件',
+  S6_SCHEMA_INVALID: '格式损坏',
+  S7_LEGACY_CONFLICT: '旧版待迁',
+  S8_UNSUPPORTED_FS: '环境不支持强锁',
+};
+
 export function TheoremsDrawer() {
-  const { theoremsOpen, theorems, theoremLockStatus, setTheoremsOpen, showToast } =
-    useStudioStore();
+  const { theoremsOpen, theorems, theoremProtectionSummary, setTheoremsOpen } = useStudioStore();
   const [query, setQuery] = useState('');
 
-  const filtered = useMemo(() => {
+  const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return theorems;
-    return theorems.filter((th) =>
-      `${th.id} ${th.title} ${th.statement} ${th.rationale ?? ''} ${th.gate ?? ''} ${th.tags.join(' ')}`
-        .toLowerCase()
-        .includes(q),
-    );
+    if (q === '') return theorems;
+    return theorems.filter((theorem) => {
+      const haystack = [
+        theorem.id,
+        theorem.title,
+        theorem.statement,
+        theorem.rationale,
+        ...(theorem.scope ?? []),
+        ...(theorem.tags ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
   }, [theorems, query]);
 
   if (!theoremsOpen) return null;
 
-  const lockBadge =
-    theoremLockStatus === 'sealed'
-      ? {
-          label: '哈希已封签',
-          bg: 'var(--green-soft)',
-          color: 'var(--green)',
-          border: 'var(--green-border)',
-        }
-      : theoremLockStatus === 'tampered'
-        ? {
-            label: '封签漂移警告',
-            bg: 'var(--red-soft)',
-            color: 'var(--red)',
-            border: 'var(--red-border)',
-          }
-        : {
-            label: '未封签',
-            bg: 'var(--amber-soft)',
-            color: 'var(--amber)',
-            border: 'var(--amber-border)',
-          };
+  const stateLabel =
+    STATE_LABEL[theoremProtectionSummary.stateCode] ?? theoremProtectionSummary.stateCode;
 
   return (
     <aside
       aria-label="人类定理抽屉"
-      className="fixed right-3 top-[56px] bottom-3.5 w-[360px] z-40 studio-float flex flex-col overflow-hidden text-xs"
+      className="studio-island fixed right-3 top-14 bottom-3 w-[380px] z-30 flex flex-col text-xs"
+      style={{ color: 'var(--ink)' }}
     >
-      <div
-        className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
-        style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
+      <header
+        className="flex items-center justify-between px-3 py-2 border-b"
+        style={{ borderColor: 'var(--line)' }}
       >
-        <div className="flex items-center gap-1.5 font-semibold min-w-0">
-          {theoremLockStatus === 'tampered' ? (
-            <ShieldAlert size={14} style={{ color: 'var(--red)' }} />
-          ) : (
-            <ShieldCheck size={14} style={{ color: 'var(--green)' }} />
-          )}
-          <span className="truncate">人类定理（只读 · {theorems.length}）</span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
-            style={{
-              background: lockBadge.bg,
-              color: lockBadge.color,
-              borderColor: lockBadge.border,
-            }}
-          >
-            {lockBadge.label}
-          </span>
-          <button
-            type="button"
-            aria-label="关闭人类定理抽屉"
-            onClick={() => setTheoremsOpen(false)}
-            className="p-1 rounded hover:bg-black/5 cursor-pointer"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      </div>
+        <span className="font-semibold truncate">人类定理（只读 · {theorems.length}）</span>
+        <button
+          type="button"
+          onClick={() => setTheoremsOpen(false)}
+          className="px-2 py-0.5 rounded cursor-pointer"
+          style={{ background: 'var(--surface-subtle)' }}
+        >
+          关闭
+        </button>
+      </header>
 
       <div
-        className="px-3 py-2 border-b flex flex-col gap-1.5"
-        style={{ borderColor: 'var(--border)' }}
+        className="px-3 py-2 border-b text-[11px] flex flex-wrap gap-x-3 gap-y-1"
+        style={{ borderColor: 'var(--line)' }}
       >
+        <span>防护状态：{stateLabel}</span>
+        <span>总数：{theoremProtectionSummary.total}</span>
+        <span>强锁：{theoremProtectionSummary.strongLocked}</span>
+        <span>弱锁：{theoremProtectionSummary.weakLocked}</span>
+        <span>未锁：{theoremProtectionSummary.unlocked}</span>
+      </div>
+
+      <div className="px-3 py-2 border-b" style={{ borderColor: 'var(--line)' }}>
         <input
-          type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="检索定理 ID、约束正文或门禁命令..."
-          className="w-full rounded-md border px-2.5 py-1.5 text-xs outline-none"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="筛选定理（id / 标题 / 正文 / 标签）"
+          className="w-full px-2 py-1 rounded border text-xs"
+          style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
         />
-        <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-          人类定理为项目硬不变量，Agent 与 Studio
-          仅只读遵循。需修订时请由人类在终端解锁编辑并重新封签。
-        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
-        {filtered.length === 0 ? (
-          <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-            {theorems.length === 0
-              ? '当前工作区尚未声明 llmanspec/theorems/*.md 人类定理。'
-              : '未找到匹配的人类定理条目。'}
-          </div>
+      <div className="flex-1 overflow-auto px-3 py-2 flex flex-col gap-2">
+        {visible.length === 0 ? (
+          <div style={{ color: 'var(--text-muted)' }}>当前工作区未声明人类定理，或筛选无命中。</div>
         ) : (
-          filtered.map((th) => (
-            <div
-              key={th.id}
-              className="rounded-lg border p-3 flex flex-col gap-1.5"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+          visible.map((theorem) => (
+            <article
+              key={theorem.id}
+              className="rounded border p-2 flex flex-col gap-1"
+              style={{ borderColor: 'var(--line)' }}
             >
               <div className="flex items-center justify-between gap-2">
-                <span
-                  className="font-mono font-semibold text-[11px]"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  theorem:{th.id}
+                <span className="font-mono text-[11px]">theorem:{theorem.id}</span>
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {theorem.severity} · {theorem.status} ·{' '}
+                  {LOCK_LABEL[theorem.lockStrength] ?? theorem.lockStrength}
                 </span>
-                {th.readOnly && (
-                  <span
-                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
-                    style={{ background: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-                  >
-                    <Lock size={9} />
-                    <span>OS 只读</span>
-                  </span>
-                )}
               </div>
-              <div className="font-semibold text-[12px]">{th.title}</div>
-              <div
-                className="rounded-md p-2 text-[11.5px] leading-relaxed"
-                style={{ background: 'var(--paper-warm)', color: 'var(--ink)' }}
-              >
-                {th.statement}
+              <div className="font-medium">{theorem.title}</div>
+              <div style={{ color: 'var(--text-secondary)' }}>{theorem.statement}</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                依据：{theorem.rationale}
               </div>
-              {th.rationale && (
-                <div
-                  className="text-[11px] leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  依据：{th.rationale}
+              {theorem.scope !== undefined && theorem.scope.length > 0 ? (
+                <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                  scope: {theorem.scope.join(', ')}
                 </div>
-              )}
-              {th.gate && (
-                <div
-                  className="inline-flex items-center gap-1.5 rounded border px-2 py-1 font-mono text-[10.5px]"
-                  style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
-                >
-                  <Terminal size={10} style={{ color: 'var(--text-muted)' }} />
-                  <span className="truncate">{th.gate}</span>
+              ) : null}
+              {theorem.verify !== undefined ? (
+                <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                  verify: {theorem.verify.command}（{theorem.verify.timeout_sec}s）
                 </div>
-              )}
-              <div
-                className="flex items-center justify-between pt-0.5 text-[10px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <span className="font-mono truncate">{th.file}</span>
-                {th.scope && <span className="font-mono shrink-0">{th.scope}</span>}
+              ) : null}
+              <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {theorem.filePath}
               </div>
-            </div>
+            </article>
           ))
         )}
       </div>
 
-      <div
-        className="px-3 py-2 border-t flex items-center justify-between gap-2 text-[11px]"
-        style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
+      <footer
+        className="px-3 py-2 border-t text-[11px]"
+        style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
       >
-        <span className="font-mono truncate" style={{ color: 'var(--text-secondary)' }}>
-          llman-sdd theorem unlock
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText('llman-sdd theorem unlock');
-            showToast('已复制人类解锁命令：llman-sdd theorem unlock');
-          }}
-          className="inline-flex items-center gap-1 rounded border px-2 py-0.5 cursor-pointer hover:bg-black/5 shrink-0"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-        >
-          <Copy size={10} />
-          <span>复制命令</span>
-        </button>
-      </div>
+        人类编辑：llman-sdd theorem edit &lt;id&gt;（Agent 只读，禁止改写定理文件）
+      </footer>
     </aside>
   );
 }

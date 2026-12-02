@@ -861,7 +861,7 @@ export function TopChrome() {
           )}
         </div>
 
-        {/* Worldline & Read-Only Theorems Triggers (Axiom 1 Right-Anchor) + Undo/Redo + ⌘K */}
+        {/* Theorem and Worldline Triggers (Axiom 1 Right-Anchor) + Undo/Redo + ⌘K */}
         {!isStartPage && (
           <div className="studio-island flex items-center gap-0.5 p-[3px] text-xs">
             {theorems.length > 0 && (

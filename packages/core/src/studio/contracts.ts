@@ -5,7 +5,12 @@
  */
 import { z } from 'zod';
 
-import { theoremItemSchema } from '../theorems/theorems.ts';
+import {
+  THEOREM_LOCK_STRENGTHS,
+  TheoremSeveritySchema,
+  TheoremStatusSchema,
+  TheoremVerifySchema,
+} from '../theorems/index.ts';
 import { forestEdgeEvidenceSchema, studioViewsDocSchema } from './forest.ts';
 import { studioStateDocSchema } from './store.ts';
 
@@ -93,14 +98,44 @@ export const viewsResponseSchema = z.object({
 });
 export type ViewsResponse = z.infer<typeof viewsResponseSchema>;
 
-export const studioTheoremSchema = theoremItemSchema.extend({
-  readOnly: z.boolean(),
+// Read-only Human Theorem DTO shown in the Studio right-anchor drawer (r162).
+// Every field mirrors the single-file YAML contract; no writer endpoint exists.
+export const studioTheoremSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  statement: z.string().min(1),
+  rationale: z.string().min(1),
+  severity: TheoremSeveritySchema,
+  status: TheoremStatusSchema,
+  scope: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  verify: TheoremVerifySchema.optional(),
+  // Instance-relative path of the .yaml file.
+  filePath: z.string().min(1),
+  // Native OS lock strength currently observed on this machine.
+  lockStrength: z.enum(THEOREM_LOCK_STRENGTHS),
 });
 export type StudioTheoremDto = z.infer<typeof studioTheoremSchema>;
 
-export const theoremLockStatusSchema = z.enum(['none', 'sealed', 'unsealed', 'tampered']);
-export type TheoremLockStatus = z.infer<typeof theoremLockStatusSchema>;
-
+// Workspace-wide protection summary: the r189 state code plus per-lock counts.
+export const theoremProtectionSummarySchema = z.object({
+  stateCode: z.enum([
+    'S0_ABSENT',
+    'S1_EMPTY',
+    'S2_LOCKED_STRONG',
+    'S3_LOCKED_WEAK',
+    'S4_UNLOCKED',
+    'S5_SPLIT_BRAIN',
+    'S6_SCHEMA_INVALID',
+    'S7_LEGACY_CONFLICT',
+    'S8_UNSUPPORTED_FS',
+  ]),
+  total: z.number().int().nonnegative(),
+  strongLocked: z.number().int().nonnegative(),
+  weakLocked: z.number().int().nonnegative(),
+  unlocked: z.number().int().nonnegative(),
+});
+export type TheoremProtectionSummary = z.infer<typeof theoremProtectionSummarySchema>;
 export const bootstrapResponseSchema = z.object({
   workspace: workspaceItemSchema,
   demoMode: z.boolean(),
@@ -112,8 +147,8 @@ export const bootstrapResponseSchema = z.object({
   staleFiles: z.array(z.string()),
   peerWorktrees: z.array(workspaceItemSchema),
   graphMermaid: z.string(),
-  theorems: z.array(studioTheoremSchema).optional(),
-  theoremLockStatus: theoremLockStatusSchema.optional(),
+  theorems: z.array(studioTheoremSchema),
+  theoremProtectionSummary: theoremProtectionSummarySchema,
 });
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>;
 

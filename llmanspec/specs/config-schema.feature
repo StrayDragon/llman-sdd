@@ -91,3 +91,15 @@
       假如 一个含全部顶层字段与未知字段的 config 内容
       当 加载该 config
       那么 加载成功且未知字段宽松放行
+
+  @req:r188
+  规则: 人类定理 YAML JSON Schema artifact 确定性生成与漂移门
+    人类定理结构化 YAML 的 JSON Schema artifact（`artifacts/schema/theorems/llmanspec-theorem.schema.json`）MUST 可由 `packages/core` 的 Zod schema 确定性再生成，并纳入 `scripts/gen-schema.ts --check` 与 `bun run check:schema` 门禁；任何漂移 MUST 以非零退出码拒绝。
+
+    场景: 人类定理 schema artifact 漂移被 check 拒绝
+      假如 一个复制到临时目录的 theorem schema artifact 副本
+      当 以该副本路径运行 theorem gen-schema 检查
+      那么 theorem schema 检查退出码为 0
+      当 篡改该副本后再次以该路径运行 theorem gen-schema 检查
+      那么 theorem schema 检查退出码非零
+      而且 仓库内 theorem schema artifact 未被修改

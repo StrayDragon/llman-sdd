@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../artifacts/schema/theorems/llmanspec-theorem.schema.json
+id: studio-production-hygiene
+title: Studio 生产界面六真言与零静默覆写
+statement: |-
+  Studio Web 生产界面不得出现彩色 Emoji 滥用、`window.prompt()` 或 `[DEMO-SIM]`/预留占位按钮；所有画布与 Agent 协商动作不得在默认分支未经人类确认静默覆盖 `llmanspec/specs/`。
+rationale: |-
+  守住产品级视觉克制、人类最终裁决权与主干分支规格可信度。
+severity: hard
+status: active
+scope:
+  - apps/studio/src/**
+tags:
+  - studio
+  - ux
+  - safety
+verify:
+  command: bun test tests/unit/studio-web-frontend.test.ts
+  timeout_sec: 120

@@ -258,14 +258,14 @@
       那么 studio-onboard 与 studio-collab 技能含反向提炼与协商回执指引且通过 ethics 门禁
 
   @req:r163
-  规则: 人类定理全域只读注入与核心技能轻量化精简
-    内置 zh-Hans 模板的 `llmanspec-agents-stub.md` 与共享单元 `units/skills/structured-protocol.md` MUST 注入人类定理（`llmanspec/theorems/`）只读硬不变量遵循约束，明确要求 Agent 会话先查并遵守且不得擅自修改或绕过。
+  规则: 人类定理全域只读注入、冲突升级协议与核心技能轻量化精简
+    内置 zh-Hans 模板的根 `AGENTS.md` 托管块、`llmanspec-agents-stub.md` 与全部内置技能模板（经共享协议单元统一注入，不得遗漏 `quick`/`draft`/`ff`/`graph`/`validate`/`specs-*` 等任意技能）MUST 注入人类定理（`llmanspec/theorems/`）只读查阅与冲突停机升级协议：要求 Agent 会话先以 `llman-sdd theorem list` 查阅并严守硬不变量，严禁擅自修改、删除或绕过定理文件；遇需求或实现与人类定理冲突时 MUST 立即停工并向人类报告冲突详情等待裁决。
     核心 4 份技能模板（`llman-sdd-propose`、`llman-sdd-apply`、`llman-sdd-verify`、`llman-sdd-archive`）MUST 保持精简聚焦（不复读共享单元与教材式套话），同时完整保留 r70/r66/r138/r19 全部契约标记并通过 check:stc 与 golden 一致性门禁。
 
-    场景: 渲染产物含人类定理只读注入且精简后的核心技能通过全部门禁
+    场景: 根 AGENTS 与全部渲染技能均含人类定理只读与冲突升级约束且通过门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
-      当 渲染全部 skills 与 llmanspec AGENTS 模板
-      那么 AGENTS 模板与核心技能均含 llmanspec/theorems 只读遵循约束且通过 ethics 门禁
+      当 渲染全部 skills、根 AGENTS 模板与 llmanspec AGENTS 模板
+      那么 根 AGENTS、llmanspec AGENTS 与全部内置技能均含 llmanspec/theorems 只读与冲突停机升级约束且通过 ethics 门禁
 
   @req:r175
   规则: llman-sdd-specs-structure 技能模板与基线同步

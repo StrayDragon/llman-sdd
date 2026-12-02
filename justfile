@@ -92,6 +92,7 @@ qa: check
     @{{BUN_RUN}} check:skills-template-render && echo "[pass] check:skills-template-render"
     @{{BUN_RUN}} pending-gate && echo "[pass] pending-gate"
     @{{BUN_RUN}} check:schema && echo "[pass] check:schema"
+    @{{BUN_RUN}} check:theorems && echo "[pass] check:theorems"
     @{{BUN_RUN}} qa-studio-e2e && echo "[pass] qa-studio-e2e"
 
 # 测试:单元 + BDD runner(tests/bdd)
@@ -121,6 +122,10 @@ qa-stc:
 # skills 模板渲染门单门入口(qa body 直呼脚本,此处仅供人单独触发)
 qa-skills-render:
     bun run check:skills-template-render
+
+# 人类定理硬不变量门:YAML/Zod/ID 校验 + 遗留 S7 检测 + 缺目录/零 active 拒绝
+qa-theorems:
+    bun run check:theorems
 
 # 单文件二进制冒烟:先构建再跑 tests/integration/binary.test.ts
 smoke-binary:

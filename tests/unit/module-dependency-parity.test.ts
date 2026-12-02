@@ -32,7 +32,8 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   report: ['archive', 'change', 'git', 'render', 'root', 'spec', 'util', 'validation'],
   review: ['report', 'spec', 'validation'],
   self: [],
-  // studio -> theorems (add-human-theorems-and-lean-skills): Studio contracts & BM25 search consume read-only Human Theorems DTOs (leaf module).
+  // studio -> theorems: Studio contracts expose the read-only theorem DTOs and
+  // the BM25 index consumes them; theorems stays a leaf module.
   studio: ['spec', 'theorems', 'util', 'validation'],
   theorems: [],
   util: [],

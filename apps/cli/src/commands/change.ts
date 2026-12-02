@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import {
   CLOSE_OUT_TASK_HINT,
+  THEOREMS_DIR_REL,
   closeOutTaskLines,
   archiveChange,
   archiveTaskGate,
@@ -40,6 +41,8 @@ import {
   resolveOutMode,
 } from '../cli-shared.ts';
 import { makeCliHarnessRunner } from '../harness.ts';
+import { isPromptAborted, makeInquirerPromptPort } from '../theorems/prompts.ts';
+import { changedTheoremFiles } from './theorem.ts';
 
 function runValidateSweep(ctx: CliContext): boolean {
   // r118: the sweep validates the resolved instance root's registry, not the
@@ -215,6 +218,44 @@ function deriveNewId(ctx: CliContext, description: string, verb: string | undefi
   return slug;
 }
 
+// The archive theorem gate. A non-interactive caller is refused outright; an
+// interactive human sees the changed theorems and must confirm them explicitly.
+// Kept separate from the command so the decision is unit-testable without a
+// whole change fixture.
+export async function enforceArchiveTheoremGate(
+  changed: readonly string[],
+  options: {
+    interactive?: boolean;
+    confirm?: (message: string) => Promise<boolean>;
+  } = {},
+): Promise<void> {
+  if (changed.length === 0) return;
+  const list = changed.join(', ');
+  const interactive =
+    options.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true);
+  if (!interactive) {
+    throw new CliError(
+      `changes under \`${THEOREMS_DIR_REL}/\` detected relative to merge-base: ${list}. Agent workflows must not modify Human Theorems. Ask a human to review and commit theorem updates separately, or resolve the conflict before archiving.`,
+    );
+  }
+  console.error(
+    `[WARNING] this archive carries \`${THEOREMS_DIR_REL}/\` changes relative to the merge base: ${list}`,
+  );
+  console.error(
+    'Human Theorems are human-owned. Confirm only if you personally reviewed these changes.',
+  );
+  let confirmed: boolean;
+  try {
+    const confirm =
+      options.confirm ??
+      (async (message: string) => (await makeInquirerPromptPort()).confirm(message));
+    confirmed = await confirm('Archive anyway with these theorem changes?');
+  } catch (error) {
+    if (isPromptAborted(error)) confirmed = false;
+    else throw error;
+  }
+  if (!confirmed) throw new CliError('archive cancelled: theorem changes were not confirmed');
+}
 export function registerChange(program: Command, ctx: CliContext): void {
   const change = program
     .command('change')
@@ -356,7 +397,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
     .option('--dry-run', 'print the rename plan only');
   addSpecDirOption(archiveCmd);
   archiveCmd.action(
-    (
+    async (
       id: string,
       options: {
         into?: string;
@@ -398,6 +439,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
         if (failed) {
           throw new CliError('archive aborted: validation sweep failed (use --no-check to skip)');
         }
+        // r161: an agent workflow must not smuggle theorem edits into an archive.
+        await enforceArchiveTheoremGate(changedTheoremFiles(rctx, undefined));
       }
       if (!isCleanTree(ctx.git)) {
         throw new CliError('`change archive` requires a clean working tree');

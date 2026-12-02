@@ -17,7 +17,7 @@ metadata:
 
 ## 硬约束
 
-- **不可变边界**：先遵守 `llmanspec/theorems/` 人类定理（只读，不得擅自修改）与 `llmanspec/AGENTS.md`，再逐条落实分支上的 `llmanspec/specs/**` 与 `proposal.md`/`design.md`/`tasks.md`。
+- **不可变边界**：先运行 `llman-sdd theorem list --for <目标路径>` 或 `--changed` 查阅命中人类定理（只读，不得擅自修改）并遵守 `llmanspec/AGENTS.md`，再逐条落实分支上的 `llmanspec/specs/**` 与 `proposal.md`/`design.md`/`tasks.md`。
 - **范围与收尾**：改动最小，不顺手改无关文件，不留旧兼容层；不得在 apply 循环内跑 `change archive`（收口归 `llman-sdd-archive`）；因 blocker 中断前做一次 WIP commit 保全现场。
 - **收口不是 task**：每完成一项立刻勾 `- [x]`；若 `tasks.md` 误列 `change archive` 须删去。
 - **编辑与验证串行**：验证必须在编辑落盘后执行，不得把编辑与测试/校验放进同一批并行工具调用。

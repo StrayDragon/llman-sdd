@@ -5,10 +5,12 @@
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -523,3 +525,81 @@ bdd.thenStep(
     }
   },
 );
+
+// ---------------------------------------------------------------------------
+// r188: theorem schema artifact 漂移门(独立步骤名，不与 r6 config 场景共用)
+// ---------------------------------------------------------------------------
+
+interface TheoremSchemaFixture {
+  dir: string;
+  copy: string;
+  repoArtifact: string;
+  repoBefore: string;
+}
+
+bdd.given('一个复制到临时目录的 theorem schema artifact 副本', (ctx) => {
+  const repoArtifact = join(
+    REPO_ROOT,
+    'artifacts',
+    'schema',
+    'theorems',
+    'llmanspec-theorem.schema.json',
+  );
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-r188-'));
+  const copy = join(dir, 'llmanspec-theorem.schema.json');
+  cpSync(repoArtifact, copy);
+  ctx.fixtures['theoremSchema副本'] = {
+    dir,
+    copy,
+    repoArtifact,
+    repoBefore: readFileSync(repoArtifact, 'utf8'),
+  } satisfies TheoremSchemaFixture;
+});
+
+bdd.when('以该副本路径运行 theorem gen-schema 检查', (ctx) => {
+  const { copy } = ctx.fixtures['theoremSchema副本'] as TheoremSchemaFixture;
+  const proc = spawnSync('bun', [join(REPO_ROOT, 'scripts', 'gen-schema.ts'), '--check', copy], {
+    encoding: 'utf8',
+  });
+  ctx.fixtures['theoremSchema检查结果'] = {
+    code: proc.status ?? 1,
+    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
+  };
+});
+
+bdd.thenStep('theorem schema 检查退出码为 0', (ctx) => {
+  const r = ctx.fixtures['theoremSchema检查结果'] as { code: number; out: string };
+  if (r.code !== 0) throw new Error(`fresh theorem artifact copy must pass: ${r.out}`);
+});
+
+bdd.when('篡改该副本后再次以该路径运行 theorem gen-schema 检查', (ctx) => {
+  const { copy } = ctx.fixtures['theoremSchema副本'] as TheoremSchemaFixture;
+  const content = readFileSync(copy, 'utf8');
+  if (!content.includes('TheoremDocument')) {
+    throw new Error('tamper anchor missing from the theorem artifact copy');
+  }
+  writeFileSync(copy, content.replace('TheoremDocument', 'TheoremDocumentDrifted'));
+  const proc = spawnSync('bun', [join(REPO_ROOT, 'scripts', 'gen-schema.ts'), '--check', copy], {
+    encoding: 'utf8',
+  });
+  ctx.fixtures['theoremSchema检查结果'] = {
+    code: proc.status ?? 1,
+    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
+  };
+});
+
+bdd.thenStep('theorem schema 检查退出码非零', (ctx) => {
+  const r = ctx.fixtures['theoremSchema检查结果'] as { code: number; out: string };
+  if (r.code === 0) throw new Error('a tampered theorem artifact must fail the drift check');
+  if (!r.out.includes('drift')) throw new Error(`drift report missing: ${r.out}`);
+});
+
+bdd.thenStep('仓库内 theorem schema artifact 未被修改', (ctx) => {
+  const { dir, repoArtifact, repoBefore } = ctx.fixtures[
+    'theoremSchema副本'
+  ] as TheoremSchemaFixture;
+  if (readFileSync(repoArtifact, 'utf8') !== repoBefore) {
+    throw new Error('repo theorem schema artifact must stay untouched by --check runs');
+  }
+  rmSync(dir, { recursive: true, force: true });
+});

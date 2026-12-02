@@ -5,7 +5,7 @@
 - 达成一个可验证结果；报告附结果路径与校验状态。
 
 ## Constraints
-- 遵守正文硬约束与 `llmanspec/theorems/` 只读人类定理（不得由 Agent 擅自修改）。先判断规模选路径：合约变更走完整 SDD，实现层走 quick；不确定选完整 SDD。改动最小；已知校验错误不得强行继续。
+- 遵守正文硬约束；开工前按 `llman-sdd theorem list --for <目标路径>` 或 `--changed` 查阅 `llmanspec/theorems/` 只读人类定理，遇冲突立刻停工向人类升级，不得由 Agent 擅自修改。先判断规模选路径：合约变更走完整 SDD，实现层走 quick；不确定选完整 SDD。改动最小；已知校验错误不得强行继续。
 
 ## Workflow
 - 每步以 `llman-sdd` 命令结果为事实来源；改动工件后必跑 `llman-sdd validate`；命令细节见 `llman-sdd <cmd> --help`。

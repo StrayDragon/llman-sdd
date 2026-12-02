@@ -33,6 +33,7 @@ for (const gate of [
   'check:skills-template-render',
   'pending-gate',
   'check:schema',
+  'check:theorems',
   'qa-studio-e2e',
 ]) {
   if (!qaBodyText.includes(gate)) fail(`justfile qa 门缺 ${gate}`);
@@ -43,6 +44,7 @@ const QA_STAR_IN_QA_BODY: Record<string, string> = {
   'qa-stc': 'check:stc',
   'qa-skills-render': 'check:skills-template-render',
   'qa-schema': 'check:schema',
+  'qa-theorems': 'check:theorems',
   'qa-studio-e2e': 'qa-studio-e2e',
 };
 const qaStarRecipes = [...just.matchAll(/^qa-([a-z0-9-]+):/gmu)].map((m) => `qa-${m[1] ?? ''}`);
@@ -62,7 +64,7 @@ if (scripts['format:check'] !== 'oxfmt --check') {
   fail(`format:check script 漂移: ${String(scripts['format:check'])}`);
 }
 const QA_SCRIPT =
-  'bun run check && bun run test && bun run check:stc && bun run check:skills-template-render && bun run pending-gate && bun run check:schema && bun run qa-studio-e2e';
+  'bun run check && bun run test && bun run check:stc && bun run check:skills-template-render && bun run pending-gate && bun run check:schema && bun run check:theorems && bun run qa-studio-e2e';
 if (scripts['qa'] !== QA_SCRIPT) {
   fail(
     `qa script 未聚合 check + test + check:stc + check:skills-template-render + pending-gate + check:schema + qa-studio-e2e: ${String(scripts['qa'])}`,
@@ -95,6 +97,7 @@ for (const step of [
   'bun run check:skills-template-render',
   'bun run pending-gate',
   'bun run check:schema',
+  'bun run check:theorems',
   'bun run qa-studio-e2e',
 ]) {
   if (!runSteps.has(step)) fail(`ci.yml 缺 run 步 ${step}`);

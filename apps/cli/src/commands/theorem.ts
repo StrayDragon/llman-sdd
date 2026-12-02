@@ -1,297 +1,465 @@
-/**
- * `llman-sdd theorem` subcommands (validation r161):
- * - `list`: inspect parsed Human Theorems & read-only/lock status
- * - `check`: validate syntax, duplicate ids, `.theorems.lock.json` integrity, and optional `--run-gates`
- * - `lock`: seal `.theorems.lock.json` and apply optional OS `chmod 0444` (`--root` prints sudo hardening recipe)
- * - `unlock`: restore `chmod 0644` for human editing
- * Strictly Node-compatible (zero Bun.* APIs).
- */
+// `llman-sdd theorem` read-only command surface (validation r161/r189).
+//
+// The read face is for both humans and agents: list / show / check / status /
+// doctor. Human-only write commands live in theorem-write.ts and are gated on a
+// real TTY. No command here ever writes a theorem file.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import {
   THEOREMS_DIR_REL,
-  THEOREMS_LOCK_FILE,
-  THEOREMS_LOCK_REL,
-  buildTheoremLockManifest,
-  theoremLockManifestSchema,
-  validateTheoremSet,
-  verifyTheoremLockManifest,
-  type StudioTheoremDto,
-  type TheoremLockManifest,
-  type TheoremLockStatus,
-  type TheoremSourceFile,
+  renderMachine,
+  selectTheoremsByTag,
+  selectTheoremsForPaths,
+  type TheoremEntry,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
-import { CliError, resolveCommandRoot, type CliContext } from '../cli-shared.ts';
+import {
+  CliError,
+  addReportOutputOptions,
+  addSpecDirOption,
+  assertCompactJsonPairing,
+  formatNotFound,
+  resolveCommandRoot,
+  resolveOutMode,
+  type CliContext,
+  type OutMode,
+} from '../cli-shared.ts';
+import { resolveBaseRef } from '../theorems/base.ts';
+import { isUnhealthy } from '../theorems/diagnose.ts';
+import { tokenizeCommand } from '../theorems/os-lock.ts';
+import { makeCommandRunner } from '../theorems/runner.ts';
+import { loadTheoremWorkspace, type LoadedTheoremWorkspace } from '../theorems/workspace.ts';
+import { registerTheoremWrites } from './theorem-write.ts';
 
-function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
+// The read-only priority notice, rendered at the top of human output and in the
+// machine payload's meta.notice (design 4.2 item 1).
+export const THEOREM_READ_ONLY_NOTICE = [
+  'Human Theorems are project-level read-only invariants owned exclusively by humans.',
+  'Priority: HIGHEST. Do NOT edit, delete, or bypass files under llmanspec/theorems/.',
+  'If a requirement or change conflicts with a `severity: hard` theorem, STOP immediately and escalate to the human.',
+].join('\n');
+
+// Instance-relative paths git reports as untracked (S5 wild-file signal).
+function untrackedTheoremFiles(ctx: CliContext): string[] {
+  const out = ctx.git.runOpt(['status', '--porcelain', '--', THEOREMS_DIR_REL]) ?? '';
+  const files: string[] = [];
+  for (const line of out.split('\n')) {
+    if (!line.startsWith('?? ')) continue;
+    files.push(line.slice(3).trim());
+  }
+  return files;
 }
 
-export interface LoadedWorkspaceTheorems {
-  dirAbs: string;
-  files: TheoremSourceFile[];
-  theorems: StudioTheoremDto[];
-  validationIssues: string[];
-  lockStatus: TheoremLockStatus;
-  lockIssues: string[];
+function loadFor(ctx: CliContext, directory: string | undefined): LoadedTheoremWorkspace {
+  const root = resolveCommandRoot(ctx, directory);
+  return loadTheoremWorkspace({
+    io: ctx.io,
+    root,
+    run: makeCommandRunner({ cwd: root }),
+    platform: currentPlatformFor(),
+    untrackedFiles: untrackedTheoremFiles(ctx),
+  });
 }
 
-export function loadWorkspaceTheorems(instanceRoot: string): LoadedWorkspaceTheorems {
-  const dirAbs = join(instanceRoot, THEOREMS_DIR_REL);
-  if (!existsSync(dirAbs)) {
-    return {
-      dirAbs,
-      files: [],
-      theorems: [],
-      validationIssues: [],
-      lockStatus: 'none',
-      lockIssues: [],
-    };
+// Platform read is a CLI-boundary concern (core stays platform-agnostic).
+function currentPlatformFor(): 'linux' | 'darwin' | 'win32' {
+  const platform = process.platform;
+  return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
+}
+
+// Filter by status/scope/tag the way `theorem list` promises.
+function selectTheorems(
+  theorems: readonly TheoremEntry[],
+  options: { forPaths?: string[]; tag?: string; includeDeprecated?: boolean },
+): TheoremEntry[] {
+  let selected = [...theorems];
+  if (options.includeDeprecated !== true) {
+    selected = selected.filter((theorem) => theorem.status === 'active');
   }
-  const names = readdirSync(dirAbs)
-    .filter((n) => n.endsWith('.md') && !n.startsWith('.'))
-    .toSorted();
-
-  const files: TheoremSourceFile[] = [];
-  const readOnlyByFile = new Map<string, boolean>();
-  for (const name of names) {
-    const abs = join(dirAbs, name);
-    const st = statSync(abs);
-    if (!st.isFile()) continue;
-    const rel = `${THEOREMS_DIR_REL}/${name}`;
-    files.push({ file: rel, content: readFileSync(abs, 'utf8') });
-    // Read-only if owner-write bit (0o200) is cleared
-    readOnlyByFile.set(rel, (st.mode & 0o200) === 0);
+  if (options.forPaths !== undefined && options.forPaths.length > 0) {
+    selected = selectTheoremsForPaths(selected, options.forPaths);
   }
+  if (options.tag !== undefined) selected = selectTheoremsByTag(selected, options.tag);
+  return selected;
+}
 
-  const validation = validateTheoremSet(files);
-  const lockAbs = join(instanceRoot, THEOREMS_LOCK_REL);
-  let manifest: TheoremLockManifest | null = null;
-  const lockParseIssues: string[] = [];
-  if (existsSync(lockAbs)) {
-    try {
-      const raw = JSON.parse(readFileSync(lockAbs, 'utf8')) as unknown;
-      manifest = theoremLockManifestSchema.parse(raw);
-    } catch (error) {
-      lockParseIssues.push(
-        `corrupt ${THEOREMS_LOCK_REL}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-  const verified = verifyTheoremLockManifest(files, manifest, sha256Hex);
-  const lockStatus: TheoremLockStatus =
-    files.length === 0 && !manifest
-      ? 'none'
-      : lockParseIssues.length > 0
-        ? 'tampered'
-        : verified.status;
-  const lockIssues = [...lockParseIssues, ...verified.issues];
-
-  const theorems: StudioTheoremDto[] = validation.theorems.map((t) => ({
-    ...t,
-    readOnly: readOnlyByFile.get(t.file) ?? false,
-  }));
-
+// Serialized DTO shared by every read command (stable field order).
+function theoremDto(theorem: TheoremEntry, strength: string): Record<string, unknown> {
   return {
-    dirAbs,
-    files,
-    theorems,
-    validationIssues: validation.issues,
-    lockStatus,
-    lockIssues,
+    id: theorem.id,
+    title: theorem.title,
+    statement: theorem.statement,
+    rationale: theorem.rationale,
+    severity: theorem.severity,
+    status: theorem.status,
+    scope: theorem.scope ?? [],
+    tags: theorem.tags,
+    verify: theorem.verify ?? null,
+    filePath: theorem.filePath,
+    lockStrength: strength,
   };
 }
 
+// `theorem list`: scope-accurate recall of active theorems.
+function registerList(theorem: Command, ctx: CliContext): void {
+  const list = theorem
+    .command('list')
+    .description('List Human Theorems (read-only, scope-accurate recall)')
+    .option('--for <path...>', 'only theorems whose scope covers these paths')
+    .option('--changed', 'only theorems whose scope covers files changed in this branch')
+    .option('--tag <tag>', 'only theorems carrying this tag')
+    .option('--include-deprecated', 'also show theorems with status: deprecated');
+  addReportOutputOptions(list);
+  addSpecDirOption(list);
+  list.action(
+    (options: {
+      for?: string[];
+      changed?: boolean;
+      tag?: string;
+      includeDeprecated?: boolean;
+      output?: string;
+      json?: boolean;
+      compactJson?: boolean;
+      directory?: string;
+    }) => {
+      assertCompactJsonPairing(options);
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      const workspace = loadFor(ctx, options.directory);
+      const forPaths = options.changed === true ? changedPaths(ctx) : options.for;
+      const theorems = selectTheorems(workspace.theorems, {
+        ...(forPaths !== undefined ? { forPaths } : {}),
+        ...(options.tag !== undefined ? { tag: options.tag } : {}),
+        ...(options.includeDeprecated !== undefined
+          ? { includeDeprecated: options.includeDeprecated }
+          : {}),
+      });
+      emitList(theorems, workspace, mode);
+    },
+  );
+}
+
+// Files changed relative to the merge base (the `--changed` recall source).
+function changedPaths(ctx: CliContext): string[] {
+  const base = resolveBaseRef(ctx);
+  // A repository without any commit has nothing to diff; recall is empty.
+  if (base === null) return [];
+  const out = ctx.git.runOpt(['diff', '--name-only', base, 'HEAD']) ?? '';
+  return out
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+function emitList(
+  theorems: readonly TheoremEntry[],
+  workspace: LoadedTheoremWorkspace,
+  mode: OutMode,
+): void {
+  const items = theorems.map((theorem) =>
+    theoremDto(theorem, workspace.lockStrengthByFile[theorem.filePath] ?? 'none'),
+  );
+  if (mode === 'human') {
+    console.log(THEOREM_READ_ONLY_NOTICE);
+    console.log('');
+    if (items.length === 0) {
+      console.log('No Human Theorems matched.');
+      return;
+    }
+    console.log(`Human Theorems (${String(items.length)}):`);
+    for (const item of items) {
+      console.log(
+        `  - theorem:${String(item.id)} (${String(item.title)}) [${String(item.severity)}]`,
+      );
+      console.log(`    ${String(item.filePath)} (lock: ${String(item.lockStrength)})`);
+    }
+    return;
+  }
+  console.log(
+    renderMachine(
+      { notice: THEOREM_READ_ONLY_NOTICE, stateCode: workspace.diagnosis.code, items },
+      mode,
+    ),
+  );
+}
+
+// `theorem show <id>`: one theorem with its native lock state.
+function registerShow(theorem: Command, ctx: CliContext): void {
+  const show = theorem
+    .command('show')
+    .description('Show one Human Theorem with its OS lock state')
+    .argument('<id>', 'theorem id');
+  addReportOutputOptions(show);
+  addSpecDirOption(show);
+  show.action(
+    (
+      id: string,
+      options: { output?: string; json?: boolean; compactJson?: boolean; directory?: string },
+    ) => {
+      assertCompactJsonPairing(options);
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      const workspace = loadFor(ctx, options.directory);
+      const theoremEntry = workspace.theorems.find((entry) => entry.id === id);
+      if (theoremEntry === undefined) {
+        // r171: deterministic candidates so a near-miss id is self-correcting.
+        throw new CliError(
+          formatNotFound(
+            'theorem',
+            id,
+            workspace.theorems.map((entry) => entry.id),
+          ),
+        );
+      }
+      const dto = theoremDto(
+        theoremEntry,
+        workspace.lockStrengthByFile[theoremEntry.filePath] ?? 'none',
+      );
+      if (mode === 'human') {
+        console.log(`theorem:${theoremEntry.id} — ${theoremEntry.title}`);
+        console.log(`  severity: ${theoremEntry.severity}`);
+        console.log(`  status:   ${theoremEntry.status}`);
+        console.log(`  file:     ${theoremEntry.filePath}`);
+        console.log(`  lock:     ${String(dto.lockStrength)}`);
+        if (theoremEntry.scope !== undefined) {
+          console.log(`  scope:    ${theoremEntry.scope.join(', ')}`);
+        }
+        console.log('');
+        console.log(`Statement: ${theoremEntry.statement}`);
+        console.log(`Rationale: ${theoremEntry.rationale}`);
+        if (theoremEntry.verify !== undefined) {
+          console.log(
+            `Verify: ${theoremEntry.verify.command} (timeout ${String(theoremEntry.verify.timeout_sec)}s)`,
+          );
+        }
+        return;
+      }
+      console.log(renderMachine(dto, mode));
+    },
+  );
+}
+
+// `theorem check`: the read-only gate for agents, CI and hooks.
+function registerCheck(theorem: Command, ctx: CliContext): void {
+  const check = theorem
+    .command('check')
+    .description('Validate theorems (YAML/Zod/id, legacy leftovers, locks, verify)')
+    .option('--strict', 'require the directory to exist with at least one active theorem')
+    .option('--require-locked', 'every theorem file must be natively locked')
+    .option('--run-verify', 'execute each verify.command under its timeout')
+    .option('--base <ref>', 'base ref for the changed-theorems check (default: merge-base)')
+    .option('--deny-changes', 'fail when theorems changed relative to the base ref');
+  addReportOutputOptions(check);
+  addSpecDirOption(check);
+  check.action(
+    (options: {
+      strict?: boolean;
+      requireLocked?: boolean;
+      runVerify?: boolean;
+      base?: string;
+      denyChanges?: boolean;
+      output?: string;
+      json?: boolean;
+      compactJson?: boolean;
+      directory?: string;
+    }) => {
+      assertCompactJsonPairing(options);
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      const result = runTheoremCheck(ctx, options);
+      if (mode === 'human') {
+        for (const failure of result.failures) console.error(`  - ${failure}`);
+        console.log(
+          result.ok
+            ? `Human Theorems check passed (${String(result.theoremCount)} theorem(s), state ${result.stateCode}).`
+            : `Human Theorems check failed (${String(result.failures.length)} issue(s), state ${result.stateCode}).`,
+        );
+      } else {
+        console.log(renderMachine(result, mode));
+      }
+      if (!result.ok) throw new CliError('theorem check failed');
+    },
+  );
+}
+
+export interface TheoremCheckResult {
+  ok: boolean;
+  theoremCount: number;
+  stateCode: string;
+  failures: string[];
+}
+
+// Shared by `theorem check`, `validate --check` and `change archive`.
+export function runTheoremCheck(
+  ctx: CliContext,
+  options: {
+    strict?: boolean;
+    requireLocked?: boolean;
+    runVerify?: boolean;
+    base?: string;
+    denyChanges?: boolean;
+    directory?: string;
+  },
+): TheoremCheckResult {
+  const workspace = loadFor(ctx, options.directory);
+  const failures: string[] = workspace.validation.issues.map(
+    (issue) => `${issue.filePath}: ${issue.message}`,
+  );
+
+  // S7: legacy leftovers are a hard failure whenever the directory exists.
+  for (const legacy of workspace.legacyFiles) {
+    failures.push(`${legacy}: legacy theorem file detected — run \`llman-sdd theorem migrate\``);
+  }
+
+  if (options.strict === true) {
+    if (!workspace.directoryExists) {
+      failures.push(`strict mode requires ${THEOREMS_DIR_REL}/ to exist`);
+    } else if (!workspace.theorems.some((entry) => entry.status === 'active')) {
+      failures.push('strict mode requires at least one active theorem');
+    }
+  }
+
+  if (options.requireLocked === true) {
+    for (const entry of workspace.theorems) {
+      if (workspace.lockStrengthByFile[entry.filePath] !== 'strong') {
+        failures.push(`${entry.filePath}: not natively locked`);
+      }
+    }
+  }
+
+  if (options.denyChanges === true) {
+    const changed = changedTheoremFiles(ctx, options.base);
+    if (changed.length > 0) {
+      failures.push(
+        `changes under \`${THEOREMS_DIR_REL}/\` detected relative to ${options.base ?? 'merge-base'}: ${changed.join(', ')}`,
+      );
+    }
+  }
+
+  // --run-verify executes each declared command under its own hard timeout.
+  if (options.runVerify === true) {
+    for (const entry of workspace.theorems) {
+      if (entry.status !== 'active' || entry.verify === undefined) continue;
+      const outcome = runVerifyCommand(ctx, entry.verify.command, entry.verify.timeout_sec * 1000);
+      if (outcome.timedOut) {
+        failures.push(
+          `${entry.filePath}: verify timed out after ${String(entry.verify.timeout_sec)}s`,
+        );
+      } else if (outcome.status !== 0) {
+        failures.push(`${entry.filePath}: verify failed (exit ${String(outcome.status)})`);
+      }
+    }
+  }
+
+  return {
+    ok: failures.length === 0,
+    theoremCount: workspace.theorems.length,
+    stateCode: workspace.diagnosis.code,
+    failures,
+  };
+}
+
+// Execute one verify command under a hard timeout. The command is tokenized (no
+// shell) so a theorem cannot smuggle shell operators past the gate.
+function runVerifyCommand(
+  ctx: CliContext,
+  command: string,
+  timeoutMs: number,
+): { status: number; timedOut: boolean } {
+  const tokens = tokenizeCommand(command);
+  const binary = tokens[0];
+  if (binary === undefined) return { status: 1, timedOut: false };
+  const result = spawnSync(binary, tokens.slice(1), {
+    cwd: ctx.root,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const timedOut = result.error !== undefined || result.status === null;
+  return { status: result.status ?? 1, timedOut };
+}
+
+// Theorem files changed relative to a base ref, including uncommitted work so a
+// dirty working copy cannot slip a theorem edit past the gate.
+export function changedTheoremFiles(ctx: CliContext, base: string | undefined): string[] {
+  const ref = resolveBaseRef(ctx, base);
+  if (ref === null) return [];
+  const committed =
+    ctx.git.runOpt(['diff', '--name-only', ref, 'HEAD', '--', THEOREMS_DIR_REL]) ?? '';
+  // Unstaged + staged edits against HEAD (agent scripts often stop before commit).
+  const dirty = ctx.git.runOpt(['status', '--porcelain', '--', THEOREMS_DIR_REL]) ?? '';
+  const files = new Set<string>();
+  for (const line of committed.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed !== '') files.add(trimmed);
+  }
+  for (const line of dirty.split('\n')) {
+    const trimmed = line.slice(3).trim();
+    if (trimmed !== '') files.add(trimmed);
+  }
+  return [...files].toSorted();
+}
+
+// `theorem status` / `theorem doctor`: platform capability and 9-state diagnosis.
+function statusPayload(ctx: CliContext, directory: string | undefined): Record<string, unknown> {
+  const workspace = loadFor(ctx, directory);
+  return {
+    platform: workspace.capability.platform,
+    capabilitySupported: workspace.capability.supported,
+    mechanism: workspace.capability.mechanism,
+    stateCode: workspace.diagnosis.code,
+    culprits: workspace.diagnosis.culprits,
+    recovery: workspace.diagnosis.recovery,
+    directoryExists: workspace.directoryExists,
+    theoremCount: workspace.theorems.length,
+    legacyFiles: workspace.legacyFiles,
+    files: workspace.theorems.map((theorem) => ({
+      filePath: theorem.filePath,
+      lockStrength: workspace.lockStrengthByFile[theorem.filePath] ?? 'none',
+    })),
+  };
+}
+
+function registerStatus(theorem: Command, ctx: CliContext, name: 'status' | 'doctor'): void {
+  const cmd = theorem
+    .command(name)
+    .description(
+      name === 'doctor'
+        ? 'Diagnose the theorem workspace (non-zero exit on an unhealthy state)'
+        : 'Report theorem workspace state and native lock capability',
+    );
+  addReportOutputOptions(cmd);
+  addSpecDirOption(cmd);
+  cmd.action(
+    (options: { output?: string; json?: boolean; compactJson?: boolean; directory?: string }) => {
+      assertCompactJsonPairing(options);
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      const payload = statusPayload(ctx, options.directory);
+      if (mode === 'human') {
+        console.log(`platform:  ${String(payload.platform)} (${String(payload.mechanism)})`);
+        console.log(`state:     ${String(payload.stateCode)}`);
+        console.log(`theorems:  ${String(payload.theoremCount)}`);
+        console.log(`recovery:  ${String(payload.recovery)}`);
+        for (const file of payload.files as Array<{ filePath: string; lockStrength: string }>) {
+          console.log(`  - ${file.filePath} (lock: ${file.lockStrength})`);
+        }
+      } else {
+        console.log(renderMachine(payload, mode));
+      }
+      if (name === 'doctor' && isUnhealthy(payload.stateCode as never)) {
+        throw new CliError(`unhealthy theorem state: ${String(payload.stateCode)}`);
+      }
+    },
+  );
+}
+
+// Mount the read-only theorem surface plus the human-only write commands.
 export function registerTheorem(program: Command, ctx: CliContext): void {
   const theorem = program
     .command('theorem')
-    .description('Manage human-owned read-only invariants (llmanspec/theorems/)');
-
-  theorem
-    .command('list')
-    .description('List all Human Theorems and their lock status')
-    .option('--json', 'emit JSON output')
-    .option('-d, --directory <path>', 'target project directory')
-    .action((options: { json?: boolean; directory?: string }) => {
-      const root = resolveCommandRoot(ctx, options.directory);
-      const loaded = loadWorkspaceTheorems(root);
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              lockStatus: loaded.lockStatus,
-              theorems: loaded.theorems,
-              issues: [...loaded.validationIssues, ...loaded.lockIssues],
-            },
-            null,
-            2,
-          ),
-        );
-        return;
-      }
-      if (loaded.theorems.length === 0) {
-        console.log(
-          `No Human Theorems found under ${THEOREMS_DIR_REL}/ (status: ${loaded.lockStatus}).`,
-        );
-        return;
-      }
-      console.log(
-        `Human Theorems (${String(loaded.theorems.length)}, lock: ${loaded.lockStatus}):`,
-      );
-      for (const th of loaded.theorems) {
-        const ro = th.readOnly ? ' [ro]' : '';
-        console.log(`  - theorem:${th.id} (${th.title})${ro} — ${th.file}`);
-        console.log(`    statement: ${th.statement}`);
-        if (th.gate) console.log(`    gate: ${th.gate}`);
-      }
-    });
-
-  theorem
-    .command('check')
-    .description(
-      'Verify Human Theorem syntax, lock manifest integrity, and optional executable gates',
-    )
-    .option('--run-gates', 'execute each theorem declared gate command')
-    .option('--json', 'emit JSON output')
-    .option('-d, --directory <path>', 'target project directory')
-    .action((options: { runGates?: boolean; json?: boolean; directory?: string }) => {
-      const root = resolveCommandRoot(ctx, options.directory);
-      const loaded = loadWorkspaceTheorems(root);
-      const issues = [...loaded.validationIssues, ...loaded.lockIssues];
-      const gateResults: Array<{ id: string; gate: string; ok: boolean; exitCode: number }> = [];
-
-      if (options.runGates === true && issues.length === 0) {
-        for (const th of loaded.theorems) {
-          if (!th.gate) continue;
-          const proc = spawnSync(th.gate, {
-            cwd: root,
-            shell: true,
-            stdio: options.json ? 'pipe' : 'inherit',
-          });
-          const code = proc.status ?? 1;
-          gateResults.push({ id: th.id, gate: th.gate, ok: code === 0, exitCode: code });
-          if (code !== 0) {
-            issues.push(`theorem:${th.id} gate failed (exit ${String(code)}): ${th.gate}`);
-          }
-        }
-      }
-
-      const ok =
-        issues.length === 0 && (loaded.lockStatus === 'sealed' || loaded.lockStatus === 'none');
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              ok,
-              lockStatus: loaded.lockStatus,
-              theoremCount: loaded.theorems.length,
-              gateResults,
-              issues,
-            },
-            null,
-            2,
-          ),
-        );
-      } else if (ok) {
-        console.log(
-          `Human Theorems check passed (${String(loaded.theorems.length)} theorem(s), lock: ${loaded.lockStatus}).`,
-        );
-      } else {
-        for (const msg of issues) console.error(`  - ${msg}`);
-      }
-
-      if (!ok) {
-        throw new CliError(`Human Theorems check failed (${String(issues.length)} issue(s))`, 1);
-      }
-    });
-
-  theorem
-    .command('lock')
-    .description('Seal .theorems.lock.json and set theorem files read-only (0444)')
-    .option('--no-chmod', 'seal lock manifest without changing filesystem permissions')
-    .option('--root', 'print sudo chown root:root hardening commands for OS-level immutability')
-    .option('-d, --directory <path>', 'target project directory')
-    .action((options: { chmod?: boolean; root?: boolean; directory?: string }) => {
-      const root = resolveCommandRoot(ctx, options.directory);
-      const loaded = loadWorkspaceTheorems(root);
-      if (loaded.files.length === 0) {
-        throw new CliError(`no theorem markdown files found in ${THEOREMS_DIR_REL}/`, 1);
-      }
-      if (loaded.validationIssues.length > 0) {
-        throw new CliError(
-          `cannot lock invalid theorems: ${loaded.validationIssues.join('; ')}`,
-          1,
-        );
-      }
-      const lockAbs = join(root, THEOREMS_LOCK_REL);
-      if (existsSync(lockAbs)) {
-        try {
-          chmodSync(lockAbs, 0o644);
-        } catch {
-          // Proceed to write if writable
-        }
-      }
-      const manifest = buildTheoremLockManifest(loaded.files, sha256Hex, new Date().toISOString());
-      writeFileSync(lockAbs, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-
-      if (options.chmod !== false) {
-        for (const f of loaded.files) {
-          chmodSync(join(root, f.file), 0o444);
-        }
-        chmodSync(lockAbs, 0o444);
-      }
-
-      console.log(
-        `Sealed ${String(loaded.files.length)} theorem file(s) in ${THEOREMS_LOCK_REL}${options.chmod === false ? ' (--no-chmod)' : ' (chmod 0444)'}.`,
-      );
-      if (options.root === true) {
-        const targets = [
-          ...loaded.files.map((f) => `"${join(root, f.file)}"`),
-          `"${lockAbs}"`,
-        ].join(' ');
-        console.log('\nOptional OS root-ownership hardening (human runs explicitly):');
-        console.log(`  Lock:   sudo chown root:root ${targets} && sudo chmod 0444 ${targets}`);
-        console.log(
-          `  Unlock: sudo chown "$(id -un):$(id -gn)" ${targets} && chmod 0644 ${targets}`,
-        );
-        console.log(
-          '  Note: unlock before git checkout/merge/archive if tracked theorem files change across branches.',
-        );
-      }
-    });
-
-  theorem
-    .command('unlock')
-    .description('Restore writable permissions (0644) on theorem files for human editing')
-    .option('-d, --directory <path>', 'target project directory')
-    .action((options: { directory?: string }) => {
-      const root = resolveCommandRoot(ctx, options.directory);
-      const dirAbs = join(root, THEOREMS_DIR_REL);
-      if (!existsSync(dirAbs)) {
-        throw new CliError(`${THEOREMS_DIR_REL}/ does not exist`, 1);
-      }
-      const targets = readdirSync(dirAbs)
-        .filter((n) => n.endsWith('.md') || n === THEOREMS_LOCK_FILE)
-        .map((n) => join(dirAbs, n));
-      let unlocked = 0;
-      for (const abs of targets) {
-        try {
-          chmodSync(abs, 0o644);
-          unlocked += 1;
-        } catch (error) {
-          throw new CliError(
-            `cannot unlock ${abs} (if owned by root, run sudo chown first): ${error instanceof Error ? error.message : String(error)}`,
-            1,
-          );
-        }
-      }
-      console.log(
-        `Unlocked ${String(unlocked)} file(s) under ${THEOREMS_DIR_REL}/ (0644). Run \`llman-sdd theorem lock\` after editing.`,
-      );
-    });
+    .description('Inspect human-owned read-only invariants (llmanspec/theorems/)');
+  registerList(theorem, ctx);
+  registerShow(theorem, ctx);
+  registerCheck(theorem, ctx);
+  registerStatus(theorem, ctx, 'status');
+  registerStatus(theorem, ctx, 'doctor');
+  registerTheoremWrites(theorem, ctx);
 }

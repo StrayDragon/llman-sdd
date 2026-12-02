@@ -39,12 +39,12 @@ import {
   type StudioStateDoc,
   type StudioTabView,
   type StudioTheoremDto,
+  type TheoremProtectionSummary,
   setStudioCommentWatchTag,
   type StudioSseEvent,
   type StudioViewsDoc,
   type SyncItem,
   type SyncPick,
-  type TheoremLockStatus,
   type WorkspaceItem,
 } from '@llman-sdd/core/studio';
 import { create } from 'zustand';
@@ -131,6 +131,15 @@ export interface SearchProvider {
   search: (query: string) => SearchProviderItem[];
 }
 
+// Initial protection summary before bootstrap lands (S0: no theorem directory).
+const emptyProtectionSummary: TheoremProtectionSummary = {
+  stateCode: 'S0_ABSENT',
+  total: 0,
+  strongLocked: 0,
+  weakLocked: 0,
+  unlocked: 0,
+};
+
 export interface StudioStoreState {
   loading: boolean;
   error: string | null;
@@ -155,7 +164,7 @@ export interface StudioStoreState {
   activityEvents: StudioSseEvent[];
   promptIncludeIds: string[];
   theorems: StudioTheoremDto[];
-  theoremLockStatus: TheoremLockStatus;
+  theoremProtectionSummary: TheoremProtectionSummary;
   theoremsOpen: boolean;
   specDetails: Record<string, SpecDetailResponse>;
   graphMermaid: string;
@@ -657,8 +666,8 @@ function applyBootstrapToState(
     syncFocusItemId: null,
     activityEvents: [],
     activityItems: foldStudioActivity([], boot.workspace.wsKey, boot.stateDoc),
-    theorems: boot.theorems ?? [],
-    theoremLockStatus: boot.theoremLockStatus ?? 'none',
+    theorems: boot.theorems,
+    theoremProtectionSummary: boot.theoremProtectionSummary,
     specDetails: {},
     graphMermaid: boot.graphMermaid,
     tabs: initialTabs,
@@ -779,7 +788,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     activityEvents: [],
     promptIncludeIds: [],
     theorems: [],
-    theoremLockStatus: 'none',
+    theoremProtectionSummary: emptyProtectionSummary,
     theoremsOpen: false,
     specDetails: {},
     graphMermaid: 'flowchart TD\n',
@@ -908,8 +917,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           specs: boot.specs,
           edges: boot.edges,
           staleFiles: boot.staleFiles,
-          theorems: boot.theorems ?? [],
-          theoremLockStatus: boot.theoremLockStatus ?? 'none',
+          theorems: boot.theorems,
+          theoremProtectionSummary: boot.theoremProtectionSummary,
           graphMermaid: boot.graphMermaid,
           activityItems: foldStudioActivity(cur.activityEvents, boot.workspace.wsKey, nextDoc),
           ...(!cur.dirtyViews && viewsRes?.viewsDoc ? { viewsDoc: viewsRes.viewsDoc } : {}),
@@ -1871,6 +1880,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       if (typeof document !== 'undefined') {
         document.body.classList.toggle('wl-open', open);
       }
+      // Theorems drawer and worldline drawer are mutually exclusive (axiom 1:
+      // one right-anchor panel at a time, minimap shifts left).
       set({
         worldlineOpen: open,
         ...(open
@@ -2262,10 +2273,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       set({ panelFindMatchIds, panelFindActiveId }),
     openSearchHit: (hit) => {
       const s = get();
-      if (hit.targetKind === 'theorem') {
-        s.setTheoremsOpen(true);
-        return;
-      }
       if (hit.machineKey) {
         s.openMachineTab(hit.machineKey, hit.capId);
         if (hit.targetKind === 'state' || hit.targetKind === 'edge') {

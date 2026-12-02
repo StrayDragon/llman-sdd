@@ -81,7 +81,7 @@ Worktree 决策表：
 
 ## 硬约束
 
-- **人类定理只读**：先查阅 `llmanspec/theorems/`，提案不得违背既有硬不变量，也不得修改定理文件。
+- **人类定理只读**：先运行 `llman-sdd theorem list --for <目标路径>` 查阅命中定理；提案不得违背既有硬不变量，也不得修改定理文件。
 - **change id 非阻塞**：用户给了就用；否则推导合法 kebab-case id（动词前缀），宣布后直接继续，不得等确认。
 - **specs 唯一事实来源**：只在绑定后的非默认分支编辑 `llmanspec/specs/**`，不得在默认分支改 specs；不得中途问“是否继续”。
 
@@ -141,7 +141,7 @@ Worktree 决策表：
 - 达成一个可验证结果；报告附结果路径与校验状态。
 
 ## Constraints
-- 遵守正文硬约束与 `llmanspec/theorems/` 只读人类定理（不得由 Agent 擅自修改）。先判断规模选路径：合约变更走完整 SDD，实现层走 quick；不确定选完整 SDD。改动最小；已知校验错误不得强行继续。
+- 遵守正文硬约束；开工前按 `llman-sdd theorem list --for <目标路径>` 或 `--changed` 查阅 `llmanspec/theorems/` 只读人类定理，遇冲突立刻停工向人类升级，不得由 Agent 擅自修改。先判断规模选路径：合约变更走完整 SDD，实现层走 quick；不确定选完整 SDD。改动最小；已知校验错误不得强行继续。
 
 ## Workflow
 - 每步以 `llman-sdd` 命令结果为事实来源；改动工件后必跑 `llman-sdd validate`；命令细节见 `llman-sdd <cmd> --help`。
@@ -154,7 +154,7 @@ Worktree 决策表：
 
 ## Ethics Governance
 - `ethics.risk_level`：low——只读写本仓库与 `llmanspec/`，无外发动作；正文另有声明时按正文执行。
-- `ethics.prohibited_actions`：违反正文硬约束的动作；用户未明确要求时，不得 push、发 PR 或向外部上传。
+- `ethics.prohibited_actions`：违反正文硬约束的动作；用户未明确要求时，不得 push、发 PR 或向外部上传。不得修改、删除或绕过 `llmanspec/theorems/` 下人类定理文件。
 - `ethics.required_evidence`：结论必须给出命令输出或文件路径；门禁状态以 `llman-sdd validate` 输出为准。
 - `ethics.refusal_contract`：门禁 CRITICAL 未清零时，不得进入下一阶段；自修复达到上限时，报告 blocker。
-- `ethics.escalation_policy`：改动 SDD 合约、模板，或执行不可逆动作前，必须先取得用户确认。
+- `ethics.escalation_policy`：改动 SDD 合约、模板，或执行不可逆动作前，必须先取得用户确认。代码或需求与 `severity: hard` 人类定理冲突时，立即停工向人类报告定理 ID、原文与冲突点等待裁决。

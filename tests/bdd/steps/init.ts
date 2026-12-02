@@ -539,7 +539,7 @@ bdd.thenStep('gitignore 含 eval-local-results 与 groups-yaml 两行', (ctx) =>
 
 // ── r163: Human Theorems global read-only injection & lean core skills ──
 
-bdd.when('渲染全部 skills 与 llmanspec AGENTS 模板', (ctx) => {
+bdd.when('渲染全部 skills、根 AGENTS 模板与 llmanspec AGENTS 模板', (ctx) => {
   const cfg =
     (ctx.fixtures['init'] as { cfg?: string } | undefined)?.cfg ??
     'schema: spec-driven\nlocale: zh-Hans\n';
@@ -551,20 +551,37 @@ bdd.when('渲染全部 skills 与 llmanspec AGENTS 模板', (ctx) => {
 });
 
 bdd.thenStep(
-  'AGENTS 模板与核心技能均含 llmanspec/theorems 只读遵循约束且通过 ethics 门禁',
+  '根 AGENTS、llmanspec AGENTS 与全部内置技能均含 llmanspec/theorems 只读与冲突停机升级约束且通过 ethics 门禁',
   (ctx) => {
     const root = ctx.fixtures['r163Root'] as string;
     try {
-      const agents = readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8');
-      if (!agents.includes('llmanspec/theorems/')) {
-        throw new Error('llmanspec/AGENTS.md missing llmanspec/theorems/ read-only guidance');
+      // init --update renders the managed block into llmanspec/AGENTS.md; the root
+      // AGENTS.md template is checked directly from the template source below.
+      for (const agentsPath of [join('llmanspec', 'AGENTS.md')]) {
+        const agents = readFileSync(join(root, agentsPath), 'utf8');
+        if (!agents.includes('llmanspec/theorems/')) {
+          throw new Error(`${agentsPath} missing llmanspec/theorems/ read-only guidance`);
+        }
+        if (!agents.includes('theorem list')) {
+          throw new Error(`${agentsPath} missing the theorem list recall command`);
+        }
       }
-      for (const skill of [
-        'llman-sdd-propose',
-        'llman-sdd-apply',
-        'llman-sdd-verify',
-        'llman-sdd-archive',
-      ]) {
+      const rootTemplate = readFileSync(
+        join(REPO_ROOT, 'packages', 'core', 'templates', 'zh-Hans', 'agents-root-stub.md'),
+        'utf8',
+      );
+      if (!rootTemplate.includes('llmanspec/theorems/')) {
+        throw new Error('agents-root-stub.md missing llmanspec/theorems/ read-only guidance');
+      }
+      if (!rootTemplate.includes('theorem list')) {
+        throw new Error('agents-root-stub.md missing the theorem list recall command');
+      }
+      const skillDir = join(root, '.agents', 'skills');
+      const skillNames = readdirSync(skillDir);
+      if (skillNames.length < 21) {
+        throw new Error(`expected at least 21 rendered skills, got ${String(skillNames.length)}`);
+      }
+      for (const skill of skillNames) {
         const content = readFileSync(join(root, '.agents', 'skills', skill, 'SKILL.md'), 'utf8');
         if (!content.includes('llmanspec/theorems/')) {
           throw new Error(`${skill}/SKILL.md missing llmanspec/theorems/ read-only constraint`);

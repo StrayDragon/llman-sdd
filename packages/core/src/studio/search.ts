@@ -3,7 +3,7 @@
  * Zero I/O, zero node:*, zero wall-clock calls, zero external dependencies.
  */
 import type { CapabilityDoc } from '../spec/ir.ts';
-import type { TheoremItem } from '../theorems/theorems.ts';
+import type { TheoremEntry } from '../theorems/schema.ts';
 import { extractDecisionTables } from './decisionTree.ts';
 import { extractStudioMachines } from './extract.ts';
 import type { StudioStateDoc } from './model.ts';
@@ -99,11 +99,11 @@ export interface SearchableSpecInput {
   doc: CapabilityDoc;
 }
 
-/** Build workspace-isolated search documents from parsed specs, active stateDoc, and Human Theorems. */
+/** Build workspace-isolated search documents from specs, the active stateDoc and theorems. */
 export function buildWorkspaceSearchDocuments(
   specs: readonly SearchableSpecInput[],
   stateDoc?: StudioStateDoc | null,
-  theorems?: readonly TheoremItem[],
+  theorems?: readonly TheoremEntry[],
 ): WorkspaceSearchDocument[] {
   const docs: WorkspaceSearchDocument[] = [];
 
@@ -234,23 +234,26 @@ export function buildWorkspaceSearchDocuments(
     }
   }
 
-  if (theorems) {
-    for (const th of theorems) {
+  // Human Theorems are indexed by every field a reader can search on.
+  if (theorems !== undefined) {
+    for (const theorem of theorems) {
       docs.push({
-        id: `theorem:${th.id}`,
+        id: `theorem:${theorem.id}`,
         targetKind: 'theorem',
-        targetId: th.id,
-        capId: th.file,
-        title: `人类定理 · ${th.id} · ${th.title}`,
+        targetId: theorem.id,
+        capId: theorem.filePath,
+        title: `人类定理 · ${theorem.id} · ${theorem.title}`,
         body: [
-          th.title,
-          th.statement,
-          th.rationale ?? '',
-          th.gate ?? '',
-          th.scope ?? '',
-          ...th.tags,
+          theorem.title,
+          theorem.statement,
+          theorem.rationale,
+          theorem.severity,
+          theorem.status,
+          ...(theorem.scope ?? []),
+          ...theorem.tags,
+          theorem.verify?.command ?? '',
         ]
-          .filter(Boolean)
+          .filter((part) => part !== '')
           .join('\n'),
       });
     }

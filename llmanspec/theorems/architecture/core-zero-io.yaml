@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../artifacts/schema/theorems/llmanspec-theorem.schema.json
+id: core-zero-io
+title: 核心域零副作用与零墙钟
+statement: |-
+  `packages/core/src/**` 不得直接导入 `node:*`、读取 `process.*` 或调用无参 `new Date()` / `Date.now()`；所有 I/O 与时钟必须通过接口参数注入。
+rationale: |-
+  保证纯域算法、解析器与 Studio 契约可在 CLI、单测与浏览器端安全共用且 100% 确定性可测。
+severity: hard
+status: active
+scope:
+  - packages/core/src/**
+tags:
+  - architecture
+  - purity
+  - core
+verify:
+  command: bun tests/bdd/assert/core-purity.ts
+  timeout_sec: 60

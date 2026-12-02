@@ -85,15 +85,19 @@ import {
   type StudioFocusContext,
   type StudioSseEvent,
   type StudioStateDoc,
+  type StudioTheoremDto,
   type TextfoldResponse,
+  type TheoremEntry,
+  type TheoremProtectionSummary,
   type WorkspaceItem,
 } from '@llman-sdd/core';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
 import { makeNodeStudioStateIo } from '../commands/studioShared.ts';
-import { loadWorkspaceTheorems } from '../commands/theorem.ts';
 import { makeIo } from '../io.ts';
+import { currentPlatform, makeCommandRunner } from '../theorems/runner.ts';
+import { loadTheoremWorkspace } from '../theorems/workspace.ts';
 import {
   defaultHubFilePath,
   formatLoopbackUrl,
@@ -106,6 +110,46 @@ import { createLoopbackSecurityMiddleware, generateStudioToken } from './securit
 import { loadStudioAsset, renderSpaHtmlWithFocus } from './static.ts';
 import { collectDiskSyncPreview, fileDomainMatchesDisk } from './syncDisk.ts';
 
+// Read-only theorem view for the Studio API. There is deliberately no writer:
+// the drawer never mutates theorem files (r162).
+function loadStudioTheorems(instanceRoot: string): {
+  theorems: StudioTheoremDto[];
+  entries: TheoremEntry[];
+  summary: TheoremProtectionSummary;
+} {
+  const workspace = loadTheoremWorkspace({
+    io: makeIo(instanceRoot),
+    root: instanceRoot,
+    run: makeCommandRunner({ cwd: instanceRoot }),
+    platform: currentPlatform(),
+  });
+  const theorems: StudioTheoremDto[] = workspace.theorems.map((theorem) => ({
+    id: theorem.id,
+    title: theorem.title,
+    statement: theorem.statement,
+    rationale: theorem.rationale,
+    severity: theorem.severity,
+    status: theorem.status,
+    ...(theorem.scope !== undefined ? { scope: theorem.scope } : {}),
+    ...(theorem.tags.length > 0 ? { tags: theorem.tags } : {}),
+    ...(theorem.verify !== undefined ? { verify: theorem.verify } : {}),
+    filePath: theorem.filePath,
+    lockStrength: workspace.lockStrengthByFile[theorem.filePath] ?? 'none',
+  }));
+  const strong = theorems.filter((theorem) => theorem.lockStrength === 'strong').length;
+  const weak = theorems.filter((theorem) => theorem.lockStrength === 'weak').length;
+  return {
+    theorems,
+    entries: workspace.theorems,
+    summary: {
+      stateCode: workspace.diagnosis.code,
+      total: theorems.length,
+      strongLocked: strong,
+      weakLocked: weak,
+      unlocked: theorems.length - strong - weak,
+    },
+  };
+}
 export interface StudioHubOptions {
   initialDirectory: string;
   host?: string;
@@ -668,6 +712,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
         workspaces.set(peer.wsKey, { item: peer, demoMode: rec.demoMode });
       }
     }
+    const theoremView = loadStudioTheorems(rec.item.instanceRoot);
     return {
       workspace: { ...rec.item, specCount: specs.length },
       demoMode: rec.demoMode,
@@ -679,10 +724,8 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       staleFiles,
       peerWorktrees,
       graphMermaid: mermaid,
-      ...(() => {
-        const th = loadWorkspaceTheorems(rec.item.instanceRoot);
-        return { theorems: th.theorems, theoremLockStatus: th.lockStatus };
-      })(),
+      theorems: theoremView.theorems,
+      theoremProtectionSummary: theoremView.summary,
     };
   };
 
@@ -1335,8 +1378,8 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     } catch {
       activeStateDoc = null;
     }
-    const th = loadWorkspaceTheorems(rec.item.instanceRoot);
-    const docs = buildWorkspaceSearchDocuments(parsedSpecs, activeStateDoc, th.theorems);
+    const theoremView = loadStudioTheorems(rec.item.instanceRoot);
+    const docs = buildWorkspaceSearchDocuments(parsedSpecs, activeStateDoc, theoremView.entries);
 
     const ragUrl = endpoint ?? process.env.LLMAN_SDD_STUDIO_RAG_URL;
     let degradedReason: string | undefined;
@@ -1386,8 +1429,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
                 h.targetKind === 'edge' ||
                 h.targetKind === 'decision' ||
                 h.targetKind === 'comment' ||
-                h.targetKind === 'timeline' ||
-                h.targetKind === 'theorem'
+                h.targetKind === 'timeline'
                   ? h.targetKind
                   : 'spec';
               const targetId =

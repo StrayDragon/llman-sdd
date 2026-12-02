@@ -27,9 +27,10 @@ flowchart LR
 
 ## 步骤
 1. 用 `llman-sdd list --specs` 列出规格，再直读相关 `.feature`，确认没有要改的行为合约。
-2. 直接改代码。
-3. 若要动 `llmanspec/specs/**`，STOP——除非已在绑定的非默认 change 分支上（迷你 change：`change start` → 编辑 → commit）。不得在默认分支 commit specs，即使 typo 或仅收紧 scope 也不行。优先把 specs 维护路由到 `llman-sdd-propose`。
-4. git commit（message 写明 why）。无需 change 目录，无需 archive。
+2. 运行 `llman-sdd theorem list --for <目标路径>` 查阅命中人类定理；遇 `severity: hard` 冲突立刻停工升级。
+3. 直接改代码。
+4. 若要动 `llmanspec/specs/**`，STOP——除非已在绑定的非默认 change 分支上（迷你 change：`change start` → 编辑 → commit）。不得在默认分支 commit specs，即使 typo 或仅收紧 scope 也不行。优先把 specs 维护路由到 `llman-sdd-propose`。
+5. git commit（message 写明 why）。无需 change 目录，无需 archive。
 
 ## 边界处理
 - 修改中发现要改行为合约 → STOP，转 `llman-sdd-propose`。
@@ -40,7 +41,7 @@ flowchart LR
 
 ## Ethics Governance
 - `ethics.risk_level`：low——只读写本仓库与 `llmanspec/`，无外发动作；正文另有声明时按正文执行。
-- `ethics.prohibited_actions`：违反正文硬约束的动作；用户未明确要求时，不得 push、发 PR 或向外部上传。
+- `ethics.prohibited_actions`：违反正文硬约束的动作；用户未明确要求时，不得 push、发 PR 或向外部上传。不得修改、删除或绕过 `llmanspec/theorems/` 下人类定理文件。
 - `ethics.required_evidence`：结论必须给出命令输出或文件路径；门禁状态以 `llman-sdd validate` 输出为准。
 - `ethics.refusal_contract`：门禁 CRITICAL 未清零时，不得进入下一阶段；自修复达到上限时，报告 blocker。
-- `ethics.escalation_policy`：改动 SDD 合约、模板，或执行不可逆动作前，必须先取得用户确认。
+- `ethics.escalation_policy`：改动 SDD 合约、模板，或执行不可逆动作前，必须先取得用户确认。代码或需求与 `severity: hard` 人类定理冲突时，立即停工向人类报告定理 ID、原文与冲突点等待裁决。

@@ -41,6 +41,7 @@ import {
 } from '../cli-shared.ts';
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
+import { runTheoremCheck } from './theorem.ts';
 
 interface VItem {
   id: string;
@@ -480,6 +481,19 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       const eff: CliContext = reRootContext(ctx, options.directory);
 
       const harness = makeHarnessGate(eff, options);
+
+      // r161: `validate --check` also runs the Human Theorems gate.
+      if (options.check === true) {
+        const theoremResult = runTheoremCheck(eff, { directory: undefined });
+        if (!theoremResult.ok) {
+          for (const failure of theoremResult.failures) {
+            console.error(`[ERROR] theorem: ${failure}`);
+          }
+          console.error('Error: theorem check failed');
+          exitWith(1);
+          return;
+        }
+      }
 
       // ---- single item (auto-disambiguate: spec first, then change) ----
       if (item !== undefined) {

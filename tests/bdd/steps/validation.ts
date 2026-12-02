@@ -3,6 +3,7 @@
 // 过滤)、r11/r13/r63/r64/r65(executable 化 HIGH 批:报告聚合、--check
 // no-op、completeness/脏 specs WARNING、frontmatter 合法字段门、孤儿验收
 // WARNING,全部走 CLI 子进程)。
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -2060,59 +2061,265 @@ bdd.thenStep('各 capability 均 valid 为 true 且无 spec id 失配 ERROR', (c
   }
 });
 
-// ── r161: Human Theorems lock sealing & tamper rejection ──
+// ---------------------------------------------------------------------------
+// 人类定理结构化 YAML 校验与 scope 召回(validation r161)
+// ---------------------------------------------------------------------------
 
-bdd.given('一个包含人类定理文档的临时仓库', (ctx) => {
+function theoremFileBody(marker: string): string {
+  return (
+    [
+      'id: guard',
+      'title: Guard',
+      'statement: |-',
+      `  ${marker}`,
+      'rationale: |-',
+      '  Because it matters.',
+    ].join('\n') + '\n'
+  );
+}
+
+function theoremYamlFor(id: string, scope: string): string {
+  return (
+    [
+      `id: ${id}`,
+      `title: Theorem ${id}`,
+      'statement: |-',
+      `  Rule ${id} applies.`,
+      'rationale: |-',
+      '  Because it matters.',
+      'severity: hard',
+      'status: active',
+      'scope:',
+      `  - ${scope}`,
+    ].join('\n') + '\n'
+  );
+}
+
+bdd.given('一个包含按子目录组织的结构化 YAML 人类定理的临时仓库', (ctx) => {
   const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-theorems-'));
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
-  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
-  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: zh-Hans\n');
-  const file = join(dir, 'llmanspec', 'theorems', 'core.md');
+  mkdirSync(join(dir, 'llmanspec', 'theorems', 'architecture'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   writeFileSync(
-    file,
-    [
-      '---',
-      'title: "核心不变量"',
-      'owner: human',
-      '---',
-      '',
-      '## theorem:no-silent-drop — 禁止静默丢弃事件',
-      '- **statement**: 所有关键事件写入失败时必须显式报错。',
-      '- **gate**: `true`',
-      '',
-    ].join('\n'),
+    join(dir, 'llmanspec', 'theorems', 'architecture', 'core-zero-io.yaml'),
+    theoremYamlFor('core-zero-io', 'packages/core/src/**'),
   );
-  ctx.fixtures['r161Repo'] = { dir, file };
+  writeFileSync(
+    join(dir, 'llmanspec', 'theorems', 'architecture', 'cli-dual-runtime.yaml'),
+    theoremYamlFor('cli-dual-runtime', 'apps/cli/src/**'),
+  );
+  ctx.fixtures['r161Repo'] = { dir };
 });
 
-bdd.when('依次运行 theorem lock、theorem check，再篡改定理正文后再次运行 theorem check', (ctx) => {
-  const { dir, file } = ctx.fixtures['r161Repo'] as { dir: string; file: string };
+bdd.when(
+  '依次运行 theorem check --strict、theorem list --for 匹配路径 --json，再写入文件名与 id 不符或非法 YAML 后运行 theorem check',
+  (ctx) => {
+    const { dir } = ctx.fixtures['r161Repo'] as { dir: string };
+    try {
+      const checkOk = runCli(['theorem', 'check', '--strict', '--directory', dir], dir);
+      const listRes = runCli(
+        ['theorem', 'list', '--for', 'packages/core/src/x.ts', '--json', '--directory', dir],
+        dir,
+      );
+      writeFileSync(
+        join(dir, 'llmanspec', 'theorems', 'architecture', 'wrong-name.yaml'),
+        theoremYamlFor('renamed', 'apps/studio/src/**'),
+      );
+      const checkBadName = runCli(['theorem', 'check', '--strict', '--directory', dir], dir);
+      rmSync(join(dir, 'llmanspec', 'theorems', 'architecture', 'wrong-name.yaml'), {
+        force: true,
+      });
+      writeFileSync(
+        join(dir, 'llmanspec', 'theorems', 'architecture', 'broken.yaml'),
+        'id: [unclosed\n',
+      );
+      const checkBroken = runCli(['theorem', 'check', '--strict', '--directory', dir], dir);
+      ctx.fixtures['r161Res'] = { checkOk, listRes, checkBadName, checkBroken };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+bdd.thenStep(
+  '合法定理校验退出码为 0 且按 scope 仅召回匹配条目，非法定理被 check 以非零退出码拒绝',
+  (ctx) => {
+    const res = ctx.fixtures['r161Res'] as {
+      checkOk: { status: number };
+      listRes: { status: number; stdout: string };
+      checkBadName: { status: number };
+      checkBroken: { status: number };
+    };
+    if (res.checkOk.status !== 0) {
+      throw new Error(
+        `valid theorem set must pass check --strict, got rc=${String(res.checkOk.status)}`,
+      );
+    }
+    const listed = JSON.parse(res.listRes.stdout) as { items: Array<{ id: string }> };
+    const ids = listed.items.map((item) => item.id);
+    if (ids.length !== 1 || ids[0] !== 'core-zero-io') {
+      throw new Error(`scope recall must return only core-zero-io, got ${ids.join(',')}`);
+    }
+    if (res.checkBadName.status === 0) throw new Error('file/id mismatch must fail check');
+    if (res.checkBroken.status === 0) throw new Error('malformed YAML must fail check');
+  },
+);
+
+// ---------------------------------------------------------------------------
+// 旧版 Markdown 迁移冲突诊断(validation r161 S7)
+// ---------------------------------------------------------------------------
+
+bdd.given('一个包含旧版 architecture.md 与 .theorems.lock.json 的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-legacy-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  writeFileSync(
+    join(dir, 'llmanspec', 'theorems', 'architecture.md'),
+    [
+      '## theorem:legacy-rule - Old rule',
+      '- **statement**: Legacy statement.',
+      '- **rationale**: Legacy rationale.',
+    ].join('\n'),
+  );
+  writeFileSync(join(dir, 'llmanspec', 'theorems', '.theorems.lock.json'), '{}\n');
+  ctx.fixtures['r161Legacy'] = { dir };
+});
+
+bdd.when('运行 theorem status --json 与 theorem check', (ctx) => {
+  const { dir } = ctx.fixtures['r161Legacy'] as { dir: string };
   try {
-    const lockRes = runCli(['theorem', 'lock', '-d', dir], dir);
-    const checkSealed = runCli(['theorem', 'check', '-d', dir], dir);
-    runCli(['theorem', 'unlock', '-d', dir], dir);
-    writeFileSync(file, `${readFileSync(file, 'utf8')}\n# tampered\n`);
-    const checkTampered = runCli(['theorem', 'check', '-d', dir], dir);
-    ctx.fixtures['r161Res'] = { lockRes, checkSealed, checkTampered };
+    const statusRes = runCli(['theorem', 'status', '--json', '--directory', dir], dir);
+    const checkRes = runCli(['theorem', 'check', '--directory', dir], dir);
+    ctx.fixtures['r161LegacyRes'] = { statusRes, checkRes };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-bdd.thenStep('封签后 check 退出码为 0 且篡改后 check 退出码非零并指明篡改文件', (ctx) => {
-  const { lockRes, checkSealed, checkTampered } = ctx.fixtures['r161Res'] as {
-    lockRes: { status: number };
-    checkSealed: { status: number };
-    checkTampered: { status: number; stderr: string };
+bdd.thenStep(
+  'status 报告 S7_LEGACY_CONFLICT 并指引执行 theorem migrate 且 check 以非零退出码拒绝',
+  (ctx) => {
+    const res = ctx.fixtures['r161LegacyRes'] as {
+      statusRes: { status: number; stdout: string };
+      checkRes: { status: number };
+    };
+    const status = JSON.parse(res.statusRes.stdout) as { stateCode: string; recovery: string };
+    if (status.stateCode !== 'S7_LEGACY_CONFLICT') {
+      throw new Error(`expected S7_LEGACY_CONFLICT, got ${status.stateCode}`);
+    }
+    if (!status.recovery.includes('theorem migrate')) {
+      throw new Error(`S7 recovery must point at theorem migrate, got: ${status.recovery}`);
+    }
+    if (res.checkRes.status === 0) throw new Error('legacy leftovers must fail check');
+  },
+);
+
+// ---------------------------------------------------------------------------
+// 非交互终端写命令被 TTY 门禁拒绝与 --deny-changes 阻断(validation r190/r191)
+// ---------------------------------------------------------------------------
+
+bdd.given('一个含人类定理且在特性分支修改了定理文件的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-tty-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  const file = join(dir, 'llmanspec', 'theorems', 'guard.yaml');
+  writeFileSync(file, theoremFileBody('v1'), 'utf8');
+  const git = (args: string[]): void => {
+    spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
   };
-  if (lockRes.status !== 0 || checkSealed.status !== 0) {
-    throw new Error(
-      `expected lock & sealed check rc 0, got ${lockRes.status} / ${checkSealed.status}`,
+  git(['init', '-q', '-b', 'main']);
+  git(['config', 'user.email', 't@t']);
+  git(['config', 'user.name', 't']);
+  git(['add', '-A']);
+  git(['commit', '-qm', 'init']);
+  git(['checkout', '-q', '-b', 'feature']);
+  writeFileSync(file, theoremFileBody('v2'), 'utf8');
+  ctx.fixtures['r190Repo'] = { dir };
+});
+
+bdd.when(
+  '在非 TTY 环境下运行 theorem add，以及在特性分支运行 theorem check --deny-changes',
+  (ctx) => {
+    const { dir } = ctx.fixtures['r190Repo'] as { dir: string };
+    try {
+      // No TTY is attached to a spawned subprocess, so the guard must refuse.
+      const addRes = runCli(['theorem', 'add', '--directory', dir], dir);
+      const denyRes = runCli(['theorem', 'check', '--deny-changes', '--directory', dir], dir);
+      ctx.fixtures['r190Res'] = { addRes, denyRes };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+// C4 回归: 特性分支改定理后再追加一次普通提交,HEAD~1 会落在定理提交之后,
+// 因此范围必须由 merge-base 决定,否则 --deny-changes 会静默放过定理改动。
+bdd.given('一个含人类定理且在特性分支修改定理后又追加一次普通提交的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-multicommit-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  const file = join(dir, 'llmanspec', 'theorems', 'guard.yaml');
+  writeFileSync(file, theoremFileBody('v1'), 'utf8');
+  const git = (args: string[]): void => {
+    spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  };
+  git(['init', '-q', '-b', 'main']);
+  git(['config', 'user.email', 't@t']);
+  git(['config', 'user.name', 't']);
+  git(['add', '-A']);
+  git(['commit', '-qm', 'init']);
+  git(['checkout', '-q', '-b', 'feature']);
+  writeFileSync(file, theoremFileBody('v2'), 'utf8');
+  git(['add', '-A']);
+  git(['commit', '-qm', 'theorem edit']);
+  // The second, ordinary commit moves HEAD~1 past the theorem change.
+  writeFileSync(join(dir, 'README.md'), 'ordinary change\n', 'utf8');
+  git(['add', '-A']);
+  git(['commit', '-qm', 'ordinary change']);
+  ctx.fixtures['r191MultiRepo'] = { dir };
+});
+
+bdd.when('在特性分支运行 theorem check --deny-changes', (ctx) => {
+  const { dir } = ctx.fixtures['r191MultiRepo'] as { dir: string };
+  try {
+    ctx.fixtures['r191MultiRes'] = runCli(
+      ['theorem', 'check', '--deny-changes', '--directory', dir],
+      dir,
     );
-  }
-  if (checkTampered.status === 0 || !checkTampered.stderr.includes('core.md')) {
-    throw new Error(
-      `expected tampered check non-zero mentioning core.md, got rc=${checkTampered.status} stderr=${checkTampered.stderr}`,
-    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
+
+bdd.thenStep('--deny-changes 仍以非零退出码阻断并指出被改动的定理文件', (ctx) => {
+  const res = ctx.fixtures['r191MultiRes'] as { status: number; stderr: string; stdout: string };
+  if (res.status === 0) {
+    throw new Error('--deny-changes must fail even after an ordinary commit');
+  }
+  const text = res.stderr + res.stdout;
+  if (!text.includes('guard.yaml')) {
+    throw new Error('the blocking message must name the changed theorem file: ' + text);
+  }
+});
+
+bdd.thenStep(
+  '非 TTY 写命令以退出码 1 拒绝并输出人类升级提示，且 --deny-changes 检出定理改动并以非零退出码阻断',
+  (ctx) => {
+    const res = ctx.fixtures['r190Res'] as {
+      addRes: { status: number; stderr: string };
+      denyRes: { status: number; stderr: string };
+    };
+    if (res.addRes.status !== 1) {
+      throw new Error(`non-TTY theorem add must exit 1, got ${String(res.addRes.status)}`);
+    }
+    if (!res.addRes.stderr.includes('requires an interactive human TTY')) {
+      throw new Error(`missing TTY escalation text: ${res.addRes.stderr}`);
+    }
+    if (res.denyRes.status === 0) {
+      throw new Error('--deny-changes must fail when theorem files changed');
+    }
+  },
+);
