@@ -35,6 +35,8 @@ for (const gate of [
   'check:stc',
   'check:skills-template-render',
   'pending-gate',
+  'check:dangling-bdd',
+  'check:hygiene',
   'check:schema',
   'check:theorems',
   'qa-studio-e2e',
@@ -71,6 +73,12 @@ if (scripts['pending-gate'] !== 'bun scripts/pending-gate.ts') {
 if (scripts['check:schema'] !== 'bun scripts/gen-schema.ts --check') {
   fail(`check:schema script 漂移: ${String(scripts['check:schema'])}`);
 }
+if (scripts['check:hygiene'] !== 'bun scripts/check-file-hygiene.ts --all --check') {
+  fail(`check:hygiene script 漂移: ${String(scripts['check:hygiene'])}`);
+}
+if (scripts['check:dangling-bdd'] !== 'bun scripts/check-dangling-bdd.ts') {
+  fail(`check:dangling-bdd script 漂移: ${String(scripts['check:dangling-bdd'])}`);
+}
 if (scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --strict --quiet') {
   fail(`check:theorems script 漂移: ${String(scripts['check:theorems'])}`);
 }
@@ -93,6 +101,8 @@ for (const step of [
   'bun run check:stc',
   'bun run check:skills-template-render',
   'bun run pending-gate',
+  'bun run check:hygiene',
+  'bun run check:dangling-bdd',
   'bun run check:schema',
   'bun run check:theorems',
   'bun run qa-studio-e2e',

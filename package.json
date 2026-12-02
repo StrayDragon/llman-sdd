@@ -16,6 +16,7 @@
     "format:write": "oxfmt --write",
     "prepare": "bun scripts/setup-hooks.ts",
     "hygiene": "bun scripts/check-file-hygiene.ts",
+    "check:hygiene": "bun scripts/check-file-hygiene.ts --all --check",
     "theorem-guard": "bun scripts/check-theorem-hook.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests/ --only-failures",

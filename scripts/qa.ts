@@ -23,6 +23,7 @@ export const STEPS: readonly Step[] = [
   { name: 'typecheck', tag: 'check', quiet: 'typecheck', full: 'typecheck' },
   { name: 'lint', tag: 'check', quiet: 'lint', full: 'lint:full' },
   { name: 'format', tag: 'check', quiet: 'format:check', full: 'format:check' },
+  { name: 'check:hygiene', tag: 'pass', quiet: 'check:hygiene', full: 'check:hygiene' },
   { name: 'test', tag: 'pass', quiet: 'test', full: 'test:full' },
   {
     name: 'check:skills-template-render',
@@ -32,6 +33,12 @@ export const STEPS: readonly Step[] = [
   },
   { name: 'check:stc', tag: 'pass', quiet: 'check:stc', full: 'check:stc' },
   { name: 'pending-gate', tag: 'pass', quiet: 'pending-gate', full: 'pending-gate' },
+  {
+    name: 'check:dangling-bdd',
+    tag: 'pass',
+    quiet: 'check:dangling-bdd',
+    full: 'check:dangling-bdd',
+  },
   { name: 'check:schema', tag: 'pass', quiet: 'check:schema', full: 'check:schema' },
   { name: 'check:theorems', tag: 'pass', quiet: 'check:theorems', full: 'check:theorems' },
   {

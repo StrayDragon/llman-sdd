@@ -521,7 +521,7 @@ bdd.thenStep('模板文风门随 qa 聚合运行', (ctx) => {
   const qaRunner = readFileSync(join(REPO_ROOT, 'scripts', 'qa.ts'), 'utf8');
   if (!qaRunner.includes('check:stc')) problems.push('scripts/qa.ts qa 缺 check:stc');
   const ci = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  if (!ci.includes('bun run check:stc')) problems.push('ci.yml 缺 check:stc run 步');
+  if (!ci.includes('bun run qa')) problems.push('ci.yml 未运行 bun run qa 聚合门');
   if (problems.length > 0) throw new Error(problems.join('; '));
 });
 
