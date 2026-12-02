@@ -3,11 +3,11 @@
 // an abstract actor slot injected later through `machine.provide({ actors })` by
 // the CLI runtime, so this module stays inside the core purity theorem.
 //
-// Written in modern v5 + v6-friendly style: setup(...).createMachine(...), every
-// transition uses the object form with an explicit target literal, and each state
-// carries `meta.specState` naming its r190 row so the spec topology can be
-// diffed against this machine in tests.
-import { assign, fromPromise, setup } from 'xstate';
+// Written in XState v6 style: contracts live under `schemas`, transitions are
+// single object/function values with explicit target literals, and the branch
+// node is a `choice` state. Every state carries `meta.specState` naming its r190
+// row so the spec topology can be diffed against this machine in tests.
+import { createAsyncLogic, setup, types } from 'xstate';
 
 // Every state name in this machine, in declaration order. The r190 spec table is
 // the source of truth; tests diff these two sets both ways.
@@ -52,23 +52,30 @@ export interface TheoremTransactionContext {
   editRounds: number;
 }
 
-export type TheoremTransactionEvent =
-  | { type: 'START' }
-  | { type: 'TTY_OK' }
-  | { type: 'TTY_DENIED' }
-  | { type: 'PROBE_OK' }
-  | { type: 'PROBE_S8' }
-  | { type: 'DRAFT_READY' }
-  | { type: 'VALIDATION_FAILED'; issues: string[] }
-  | { type: 'VERIFY_FAILED'; issues: string[] }
-  | { type: 'CONFIRM' }
-  | { type: 'CANCEL' }
-  | { type: 'ABANDON' }
-  | { type: 'PRIVILEGE_CANCELLED' }
-  | { type: 'WRITE_FAILED'; reason: string }
-  | { type: 'WRITE_OK' }
-  | { type: 'RELOCK_OK' }
-  | { type: 'RELOCK_FAILED' };
+// Event payload map. The public union below is derived from it so the two stay
+// in sync; v6 event schemas are keyed by event type.
+interface TheoremTransactionEventMap {
+  START: {};
+  TTY_OK: {};
+  TTY_DENIED: {};
+  PROBE_OK: {};
+  PROBE_S8: {};
+  DRAFT_READY: {};
+  VALIDATION_FAILED: { issues: string[] };
+  VERIFY_FAILED: { issues: string[] };
+  CONFIRM: {};
+  CANCEL: {};
+  ABANDON: {};
+  PRIVILEGE_CANCELLED: {};
+  WRITE_FAILED: { reason: string };
+  WRITE_OK: {};
+  RELOCK_OK: {};
+  RELOCK_FAILED: {};
+}
+
+export type TheoremTransactionEvent = {
+  [K in keyof TheoremTransactionEventMap]: { type: K } & TheoremTransactionEventMap[K];
+}[keyof TheoremTransactionEventMap];
 
 // Abstract actor slots. The CLI runtime provides the real implementations; the
 // tests provide 0ms mocks. Each returns data only (no side effect on context).
@@ -95,49 +102,63 @@ function doneOutput(event: unknown): unknown {
   return 'output' in event ? (event as { output: unknown }).output : undefined;
 }
 
-type TxTypes = {
-  context: TheoremTransactionContext;
-  events: TheoremTransactionEvent;
-  input: unknown;
-};
+// The issue list a draft round delivered, whatever shape carried it.
+function issuesFrom(event: unknown): string[] {
+  const output = doneOutput(event);
+  return Array.isArray(output) ? (output as string[]) : [];
+}
 
-// The pure topology. Every transition is an object with a static target literal;
-// no bare-string targets, no I/O inside guards or actions.
+// The pure topology. Transitions are single functions; guards are inline boolean
+// checks so the machine carries no side effects.
 export const theoremTransactionMachine = setup({
-  types: {} as TxTypes,
+  schemas: {
+    context: types<TheoremTransactionContext>(),
+    events: {
+      START: types<{}>(),
+      TTY_OK: types<{}>(),
+      TTY_DENIED: types<{}>(),
+      PROBE_OK: types<{}>(),
+      PROBE_S8: types<{}>(),
+      DRAFT_READY: types<{}>(),
+      VALIDATION_FAILED: types<{ issues: string[] }>(),
+      VERIFY_FAILED: types<{ issues: string[] }>(),
+      CONFIRM: types<{}>(),
+      CANCEL: types<{}>(),
+      ABANDON: types<{}>(),
+      PRIVILEGE_CANCELLED: types<{}>(),
+      WRITE_FAILED: types<{ reason: string }>(),
+      WRITE_OK: types<{}>(),
+      RELOCK_OK: types<{}>(),
+      RELOCK_FAILED: types<{}>(),
+    },
+    meta: types<{ specState: string }>(),
+  },
   actors: {
-    checkTty: fromPromise<boolean>(async () => true),
-    probeLockCapability: fromPromise<boolean>(async () => true),
-    collectDraft: fromPromise<string[]>(async () => []),
-    confirmDiff: fromPromise<boolean>(async () => false),
-    unlockAndWrite: fromPromise<boolean>(async () => false),
-    rollbackAndRelock: fromPromise<boolean>(async () => true),
-    relockAndInspect: fromPromise<boolean>(async () => true),
-  },
-  guards: {
-    validationPassed: ({ context }) => context.validationIssues.length === 0,
-    tooManyRounds: ({ context }) => context.editRounds >= MAX_EDIT_ROUNDS,
-    ttyOk: ({ event }) => doneOutput(event) === true,
-    capabilityOk: ({ event }) => doneOutput(event) === true,
-    confirmed: ({ event }) => doneOutput(event) === true,
-    written: ({ event }) => doneOutput(event) === true,
-    relocked: ({ event }) => doneOutput(event) === true,
-  },
-  actions: {
-    noteReason: assign({
-      reason: ({ event }) => ('reason' in event ? String(event.reason) : 'cancelled'),
+    checkTty: createAsyncLogic({ schemas: { output: types<boolean>() }, run: async () => true }),
+    probeLockCapability: createAsyncLogic({
+      schemas: { output: types<boolean>() },
+      run: async () => true,
     }),
-    // Reads the issue list from whichever shape delivered it: a user event
-    // (VALIDATION_FAILED / VERIFY_FAILED) or a collectDraft done event.
-    noteIssues: assign({
-      validationIssues: ({ event }) => {
-        if ('issues' in event && Array.isArray(event.issues)) return event.issues;
-        const output = doneOutput(event);
-        return Array.isArray(output) ? (output as string[]) : [];
-      },
+    collectDraft: createAsyncLogic({
+      schemas: { output: types<string[]>() },
+      run: async () => [],
     }),
-    clearIssues: assign({ validationIssues: () => [] }),
-    countRound: assign({ editRounds: ({ context }) => context.editRounds + 1 }),
+    confirmDiff: createAsyncLogic({
+      schemas: { output: types<boolean>() },
+      run: async () => false,
+    }),
+    unlockAndWrite: createAsyncLogic({
+      schemas: { output: types<boolean>() },
+      run: async () => false,
+    }),
+    rollbackAndRelock: createAsyncLogic({
+      schemas: { output: types<boolean>() },
+      run: async () => true,
+    }),
+    relockAndInspect: createAsyncLogic({
+      schemas: { output: types<boolean>() },
+      run: async () => true,
+    }),
   },
 }).createMachine({
   id: 'theoremTransaction',
@@ -148,7 +169,10 @@ export const theoremTransactionMachine = setup({
       meta: { specState: 'TTY交互门禁检查' },
       invoke: {
         src: 'checkTty',
-        onDone: [{ guard: 'ttyOk', target: '环境探针与预演' }, { target: '拒绝并输出升级提示' }],
+        onDone: ({ event }) =>
+          doneOutput(event) === true
+            ? { target: '环境探针与预演' }
+            : { target: '拒绝并输出升级提示' },
         onError: { target: '拒绝并输出升级提示' },
       },
     },
@@ -160,10 +184,10 @@ export const theoremTransactionMachine = setup({
       meta: { specState: '环境探针与预演' },
       invoke: {
         src: 'probeLockCapability',
-        onDone: [
-          { guard: 'capabilityOk', target: '副本编辑与向导录入' },
-          { target: '报告S8并打印原生建议' },
-        ],
+        onDone: ({ event }) =>
+          doneOutput(event) === true
+            ? { target: '副本编辑与向导录入' }
+            : { target: '报告S8并打印原生建议' },
         onError: { target: '报告S8并打印原生建议' },
       },
     },
@@ -175,7 +199,10 @@ export const theoremTransactionMachine = setup({
       meta: { specState: '副本编辑与向导录入' },
       invoke: {
         src: 'collectDraft',
-        onDone: { target: '纯域YAML与ID校验', actions: ['noteIssues', 'countRound'] },
+        onDone: ({ event, context }) => ({
+          target: '纯域YAML与ID校验',
+          context: { validationIssues: issuesFrom(event), editRounds: context.editRounds + 1 },
+        }),
         onError: { target: '放弃草稿原锁未动' },
       },
       on: { ABANDON: { target: '放弃草稿原锁未动' } },
@@ -184,14 +211,14 @@ export const theoremTransactionMachine = setup({
       meta: { specState: '纯域YAML与ID校验' },
       // Pure decision node: the draft arrived with its issue list already
       // attached by the collectDraft actor, so no I/O happens here.
-      always: [
-        { guard: 'validationPassed', target: 'Diff与免责声明确认', actions: ['clearIssues'] },
+      type: 'choice',
+      choice: ({ context }) => {
+        if (context.validationIssues.length === 0) return { target: 'Diff与免责声明确认' };
         // Safety bound: a draft that never validates must be abandonable,
         // never an unbounded retry loop.
-        { guard: 'tooManyRounds', target: '放弃草稿原锁未动' },
-        { target: '副本编辑与向导录入' },
-      ],
-      on: { ABANDON: { target: '放弃草稿原锁未动' } },
+        if (context.editRounds >= MAX_EDIT_ROUNDS) return { target: '放弃草稿原锁未动' };
+        return { target: '副本编辑与向导录入' };
+      },
     },
     放弃草稿原锁未动: {
       meta: { specState: '放弃草稿原锁未动' },
@@ -199,12 +226,14 @@ export const theoremTransactionMachine = setup({
     },
     Diff与免责声明确认: {
       meta: { specState: 'Diff与免责声明确认' },
+      // The validated draft is clean by the time this state is entered.
+      entry: () => ({ context: { validationIssues: [] } }),
       invoke: {
         src: 'confirmDiff',
-        onDone: [
-          { guard: 'confirmed', target: '提权解锁并原子覆写' },
-          { target: '放弃草稿原锁未动' },
-        ],
+        onDone: ({ event }) =>
+          doneOutput(event) === true
+            ? { target: '提权解锁并原子覆写' }
+            : { target: '放弃草稿原锁未动' },
         onError: { target: '放弃草稿原锁未动' },
       },
       on: { CANCEL: { target: '放弃草稿原锁未动' } },
@@ -213,10 +242,10 @@ export const theoremTransactionMachine = setup({
       meta: { specState: '提权解锁并原子覆写' },
       invoke: {
         src: 'unlockAndWrite',
-        onDone: [
-          { guard: 'written', target: '立即重锁并复核锁态' },
-          { target: '放弃草稿原锁未动' },
-        ],
+        onDone: ({ event }) =>
+          doneOutput(event) === true
+            ? { target: '立即重锁并复核锁态' }
+            : { target: '放弃草稿原锁未动' },
         onError: { target: '回滚自动重锁原文件' },
       },
       on: { PRIVILEGE_CANCELLED: { target: '放弃草稿原锁未动' } },
@@ -233,10 +262,10 @@ export const theoremTransactionMachine = setup({
       meta: { specState: '立即重锁并复核锁态' },
       invoke: {
         src: 'relockAndInspect',
-        onDone: [
-          { guard: 'relocked', target: '[结束:已安全重锁]' },
-          { target: '高危告警并打印原生锁命令' },
-        ],
+        onDone: ({ event }) =>
+          doneOutput(event) === true
+            ? { target: '[结束:已安全重锁]' }
+            : { target: '高危告警并打印原生锁命令' },
         onError: { target: '高危告警并打印原生锁命令' },
       },
     },

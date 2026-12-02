@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { renderTheoremUnifiedDiff, validateTheoremSet } from '@llman-sdd/core';
-import { createActor, fromPromise, setup } from 'xstate';
+import { createActor, createAsyncLogic, setup, types } from 'xstate';
 
 import { enforceArchiveTheoremGate } from '../../apps/cli/src/commands/change.ts';
 import {
@@ -343,11 +343,16 @@ describe('editor temp-copy loop (C1)', () => {
 describe('event-driven transaction wait (C1)', () => {
   test('waitForFinal resolves on the terminal snapshot without polling', async () => {
     const machine = setup({
-      types: {} as { context: Record<string, never>; events: { type: 'GO' } },
+      schemas: {
+        context: types<Record<string, never>>(),
+        events: { GO: types<{}>() },
+      },
       actors: {
-        work: fromPromise(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          return true;
+        work: createAsyncLogic({
+          run: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            return true;
+          },
         }),
       },
     }).createMachine({

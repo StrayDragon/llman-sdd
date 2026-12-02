@@ -18,7 +18,7 @@ import {
   validateTheoremSet,
   type TheoremTransactionSpecState,
 } from '@llman-sdd/core';
-import { createActor, fromPromise } from 'xstate';
+import { createActor, createAsyncLogic } from 'xstate';
 
 import type { CliContext } from '../cli-shared.ts';
 import {
@@ -233,13 +233,13 @@ export async function runWriteTransaction(
 
   const machine = theoremTransactionMachine.provide({
     actors: {
-      checkTty: fromPromise(actors.checkTty),
-      probeLockCapability: fromPromise(actors.probeLockCapability),
-      collectDraft: fromPromise(actors.collectDraft),
-      confirmDiff: fromPromise(actors.confirmDiff),
-      unlockAndWrite: fromPromise(actors.unlockAndWrite),
-      rollbackAndRelock: fromPromise(actors.rollbackAndRelock),
-      relockAndInspect: fromPromise(actors.relockAndInspect),
+      checkTty: createAsyncLogic({ run: actors.checkTty }),
+      probeLockCapability: createAsyncLogic({ run: actors.probeLockCapability }),
+      collectDraft: createAsyncLogic({ run: actors.collectDraft }),
+      confirmDiff: createAsyncLogic({ run: actors.confirmDiff }),
+      unlockAndWrite: createAsyncLogic({ run: actors.unlockAndWrite }),
+      rollbackAndRelock: createAsyncLogic({ run: actors.rollbackAndRelock }),
+      relockAndInspect: createAsyncLogic({ run: actors.relockAndInspect }),
     },
   });
   const actor = createActor(machine);

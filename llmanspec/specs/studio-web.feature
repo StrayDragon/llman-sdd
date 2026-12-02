@@ -67,7 +67,7 @@
 
   @req:r148
   规则: 单步推演编译与变更依赖实时图
-    `apps/studio` MUST 在前端基于 `xstate` v5 将 `StudioMachineIR` 编译为可执行本地 actor 并通过原生 `inspect` 捕获微步轨迹（`xstate` 不得污染 `packages/core`）；实时「变更依赖」视图 MUST 消费 `graphMermaid` 并保留 `obsidianmd/pele` 用于 Mermaid 渲染。
+    `apps/studio` MUST 在前端基于 `xstate` 将 `StudioMachineIR` 编译为可执行本地 actor 并通过原生 `inspect` 捕获微步轨迹（`xstate` 不得污染 `packages/core`）；实时「变更依赖」视图 MUST 消费 `graphMermaid` 并保留 `obsidianmd/pele` 用于 Mermaid 渲染。
 
     场景: 状态机编译为 XState actor 按条件开关单步推演
       假如 自举 Studio Web 状态机 IR 与条件开关映射

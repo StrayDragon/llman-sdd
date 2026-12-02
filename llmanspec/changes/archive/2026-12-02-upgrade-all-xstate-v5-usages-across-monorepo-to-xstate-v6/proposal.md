@@ -3,6 +3,9 @@ depends_on:
   - rewrite-human-theorems
 title: "全仓统一将 XState v5 迁移升级至 XState v6"
 needs_specs_change: true
+branch: sdd/upgrade-all-xstate-v5-usages-across-monorepo-to-xstate-v6
+base_branch: main
+base_sha: 8a4a2c007a89137329c432b0f3ba38f9cba285de
 ---
 
 # 全仓统一将 XState v5 迁移升级至 XState v6

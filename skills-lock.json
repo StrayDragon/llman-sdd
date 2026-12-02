@@ -15,13 +15,6 @@
       "skillPath": "skills/stately/SKILL.md",
       "computedHash": "e555e06f9abcbe6904999e635417eaae0ace468fc87559baa4884b2c28b62662"
     },
-    "xstate-v5": {
-      "source": "statelyai/skills",
-      "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",
-      "sourceType": "github",
-      "skillPath": "skills/xstate-v5/SKILL.md",
-      "computedHash": "259461b41410da31990a5d530ffc396dd6361b82859b100c5fd28cc864fa2323"
-    },
     "xstate-v6": {
       "source": "statelyai/skills",
       "commit": "b49ab4603bfe7b3ed5f050e8fb01ac95bdbeef45",

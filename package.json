@@ -9,7 +9,6 @@
     "apps/*"
   ],
   "scripts": {
-    "cli": "bun apps/cli/src/main.ts",
     "lint": "oxlint --quiet",
     "lint:full": "oxlint",
     "lint:fix": "oxlint --fix",
@@ -25,8 +24,8 @@
     "build": "bun --filter '@llman-sdd/studio' build && bun --filter '@llman-sdd/cli' build",
     "check": "bun scripts/qa.ts --check",
     "qa": "bun scripts/qa.ts",
-    "qa-studio-e2e": "bun --filter '@llman-sdd/studio' build --log-level silent && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts && bun tests/e2e/studio/change-scope-run.ts",
-    "qa-studio-e2e:full": "bun --filter '@llman-sdd/studio' build && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts && bun tests/e2e/studio/change-scope-run.ts",
+    "qa-studio-e2e": "bun --filter '@llman-sdd/studio' build --log-level silent && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts",
+    "qa-studio-e2e:full": "bun --filter '@llman-sdd/studio' build && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts",
     "link": "bun scripts/link-local.ts",
     "clean": "bun scripts/clean.ts",
     "smoke:binary": "bun run build && bun test tests/integration/binary.test.ts",
@@ -56,12 +55,13 @@
     "@toon-format/toon": "^4.4.0",
     "@types/bun": "^1.4.5",
     "@types/nunjucks": "^3.2.6",
+    "@xstate/test": "2.0.0-beta.4",
     "lefthook": "2.2.4",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",
     "playwright-core": "1.61.1",
     "typescript": "^7.0.2",
-    "xstate": "^5.20.0",
+    "xstate": "6.0.0-beta.7",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

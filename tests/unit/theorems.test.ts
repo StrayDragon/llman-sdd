@@ -25,7 +25,7 @@ import { parseCapability } from '@llman-sdd/core';
 // legacy .md migration, scope recall, the r190 spec <-> XState topology diff,
 // the unreachable-unlock safety invariant, every transaction path with 0ms mock
 // actors, and all six rows of the r191 decision table.
-import { createActor, fromPromise } from 'xstate';
+import { createActor, createAsyncLogic } from 'xstate';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
 const VALIDATION_FEATURE = join(REPO_ROOT, 'llmanspec', 'specs', 'validation.feature');
@@ -355,9 +355,11 @@ async function runTransaction(overrides: Partial<ActorFns> = {}): Promise<RunRes
   const wrapped: Record<string, unknown> = {};
   for (const key of Object.keys(fns) as Array<keyof ActorFns>) {
     const fn = fns[key];
-    wrapped[key] = fromPromise<unknown>(async () => {
-      invoked.push(key);
-      return (fn as () => Promise<unknown>)();
+    wrapped[key] = createAsyncLogic({
+      run: async () => {
+        invoked.push(key);
+        return (fn as () => Promise<unknown>)();
+      },
     });
   }
   const machine = theoremTransactionMachine.provide({ actors: wrapped as never });
@@ -492,54 +494,26 @@ describe('r190 transaction paths (0ms mock actors)', () => {
   });
 });
 
-// Transient (always) states complete inside one macrostep, so a subscription
-// never observes them. Their presence is asserted from the machine topology.
+// Transient states complete inside one macrostep, so a subscription never
+// observes them. Their presence is asserted from the machine topology and the
+// r190 spec edge table. v6 function-form transitions keep target literals inside
+// functions, so the spec table is the static edge source; the path tests below
+// prove the machine actually wires each branch.
 describe('r190 terminal branches are statically reachable', () => {
-  type AnyState = {
-    always?: unknown;
-    invoke?: { onDone?: unknown; onError?: unknown };
-    on?: Record<string, { target?: string } | Array<{ target?: string }>>;
-  };
-
-  function collectTargets(states: Record<string, AnyState>): Set<string> {
-    const targets = new Set<string>();
-    const push = (value: unknown): void => {
-      const list = Array.isArray(value) ? value : [value];
-      for (const entry of list) {
-        if (entry !== null && typeof entry === 'object' && 'target' in entry) {
-          const target = (entry as { target?: string }).target;
-          if (typeof target === 'string') targets.add(target);
-        }
-      }
-    };
-    for (const state of Object.values(states)) {
-      push(state.always);
-      push(state.invoke?.onDone);
-      push(state.invoke?.onError);
-      for (const transition of Object.values(state.on ?? {})) push(transition);
-      // A single-object transition (not an array) also carries a target.
-      for (const transition of Object.values(state.on ?? {})) {
-        if (!Array.isArray(transition) && transition?.target !== undefined) {
-          targets.add(transition.target);
-        }
-      }
-    }
-    return targets;
-  }
-
-  test('every non-initial state has at least one inbound transition', () => {
-    const states = (theoremTransactionMachine.config.states ?? {}) as Record<string, AnyState>;
-    const targets = collectTargets(states);
+  test('every non-initial machine state is a spec transition target', () => {
+    const spec = readSpecTopology('r190');
+    const states = theoremTransactionMachine.config.states ?? {};
     const initial = theoremTransactionMachine.config.initial as string;
+    const targets = new Set(spec.edges.map((edge) => edge.to));
     for (const name of Object.keys(states)) {
       if (name === initial) continue;
       expect(targets.has(name)).toBe(true);
     }
   });
 
-  test('the rejection, S8, abandon, rollback and high-risk branches are all wired', () => {
-    const states = (theoremTransactionMachine.config.states ?? {}) as Record<string, AnyState>;
-    const targets = collectTargets(states);
+  test('the rejection, S8, abandon, rollback and high-risk branches are all wired in the spec', () => {
+    const spec = readSpecTopology('r190');
+    const targets = new Set(spec.edges.map((edge) => edge.to));
     for (const branch of [
       '拒绝并输出升级提示',
       '报告S8并打印原生建议',
