@@ -1,5 +1,5 @@
 // r2 质量门禁合约对账(只读断言,退出码即判定)。
-// scripts/qa.ts 聚合门 + package.json 脚本接线 + CI 同集合 + lefthook hook 面在此锁定;
+// scripts/qa.ts 聚合门 + package.json 脚本接线 + CI 直接调用聚合门 + lefthook hook 面在此锁定;
 // 默认静默与 QA_VERBOSE 两档契约亦在此锁定。
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -80,15 +80,15 @@ if (scripts['check:skills-template-render'] !== 'bun tests/golden/check.ts') {
   );
 }
 
-// CI 必须运行与本地 qa 同一集合(check 三项 + test + 脚本门 + studio-e2e)
+// CI 直接调用聚合门,并禁止重列 qa 内部步骤(漂移源)
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 const runSteps = new Set(
   [...ci.matchAll(/^[ \t]*- run:[ \t]*(.+)$/gmu)].map((m) => m[1]?.trim() ?? ''),
 );
+for (const step of ['bun tests/bdd/assert/quality-gates.ts', 'bun run qa']) {
+  if (!runSteps.has(step)) fail(`ci.yml 缺 run 步 ${step}`);
+}
 for (const step of [
-  'bun run typecheck',
-  'bun run lint',
-  'bun run format:check',
   'bun test tests/',
   'bun run check:stc',
   'bun run check:skills-template-render',
@@ -97,7 +97,7 @@ for (const step of [
   'bun run check:theorems',
   'bun run qa-studio-e2e',
 ]) {
-  if (!runSteps.has(step)) fail(`ci.yml 缺 run 步 ${step}`);
+  if (runSteps.has(step)) fail(`ci.yml 不得重列 ${step}; 改由 bun run qa 聚合`);
 }
 
 // lefthook hook 面
