@@ -535,7 +535,12 @@
     每条定理 YAML MUST 经纯域 Zod 契约校验（零 I/O）：必填 `id`（kebab-case、全工作区唯一且与文件基名一致）、`title`、`statement`、`rationale`，可选 `severity`（`hard | advisory`，缺省 `hard`）、`status`（`active | deprecated`，缺省 `active`）、`scope`（glob 数组，供按路径召回）、`tags` 与 `verify`（`{ command, timeout_sec }`，缺省 60 秒超时上限）；检测到旧版 `*.md` 或 `.theorems.lock.json` 时 MUST 报 `S7_LEGACY_CONFLICT` 迁移提示而非静默忽略。
     CLI MUST 严格区分只读面与人类专属写面：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--include-deprecated]`、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes]` 与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。
     跨平台 OS 文件强锁 MUST 仅施加于 `.yaml` 文件（不锁目录，避免阻塞新增与 Git/worktree 协同）：Linux 使用 `sudo chattr +i`/`lsattr -d`，macOS 使用 `sudo chflags schg`/`stat -f '%Sf'`，Windows 使用基于 SID 的 `icacls`（Owner 设为 `*S-1-5-18` 且显式拒绝当前用户 `(W,D,WDAC,WO)`）/`takeown`；环境不支持强锁时 MUST 报 `S8_UNSUPPORTED_FS`（仅显式 `--fallback-readonly` 才降级为 `weak` 锁并持续告警），并提供 `--print-commands` 纯原生命令输出。
-    `theorem hook <install|status|print>` MUST 支持原生 Git `pre-commit` 与 `prek` 片段管理（拦截未锁提交、非法 YAML 与重复 ID）；`theorem check` MUST 接入 `bun run qa`、CI、`validate --check` 与 `change archive`，其中相对 `merge-base` 触及 `llmanspec/theorems/**` 的变更在 `--deny-changes` 或非交互 `change archive` 中 MUST 被阻断，`--run-verify` MUST 按 `verify.timeout_sec` 强制限时执行。
+    `theorem hook` 命令 MUST NOT 存在；定理守卫 MUST 由 `lefthook.yml` 的 `theorem-guard` 调用 `scripts/check-theorem-hook.ts` 承担（拦截未锁提交、非法 YAML 与重复 ID）；`theorem check` MUST 接入 `bun run qa`、CI、`validate --check` 与 `change archive`，其中相对 `merge-base` 触及 `llmanspec/theorems/**` 的变更在 `--deny-changes` 或非交互 `change archive` 中 MUST 被阻断，`--run-verify` MUST 按 `verify.timeout_sec` 强制限时执行。
+
+    场景: theorem hook 命令不存在
+      假如 工作目录是仓库根
+      当 执行命令 "bun apps/cli/src/main.ts theorem hook install"
+      那么 退出码为 2
 
     场景: 合法单文件 YAML 定理通过校验并支持按 scope 召回与非法文件拦截
       假如 一个包含按子目录组织的结构化 YAML 人类定理的临时仓库
@@ -587,7 +592,7 @@
         | 是否与定理冲突   | 判断 |           | Agent   | 对照 @req:r191 决策表判定是否与 severity=hard 定理冲突                   | packages/core/templates/zh-Hans/           |
         | 停工并升级问人   |      |           | Agent   | 立刻停止改动，报告定理 id、原文、冲突点与选项，交由人类裁决              | packages/core/templates/zh-Hans/           |
         | 按约束继续开发   |      |           | Agent   | 遵守全部命中定理继续推进实现与测试，不触碰 llmanspec/theorems/           | packages/core/templates/zh-Hans/           |
-        | 本地与CI纵深门禁 | 判断 |           | Git门禁 | 依次执行 pre-commit、bun run qa、validate --check 与 change archive 门禁    | apps/cli/src/commands/theorem.ts           |
+        | 本地与CI纵深门禁 | 判断 |           | Git门禁 | 依次执行 lefthook theorem-guard、bun run qa、validate --check 与 change archive 门禁 | scripts/check-theorem-hook.ts              |
         | [结束:安全合入]  |      |           | Git门禁 | 定理未被擅改且全部校验与门禁通过，变更安全合并                           | apps/cli/src/commands/change.ts            |
 
   @req:r189

@@ -1,0 +1,20 @@
+# lefthook 驱动的 git hooks（lefthook postinstall 与根 prepare 在 bun install 时自动激活）。
+pre-commit:
+  parallel: true
+  jobs:
+    - name: lint
+      run: bun run lint
+    - name: check-schema
+      run: bun run check:schema
+    - name: theorem-guard
+      files: git diff --cached --name-only -- llmanspec/theorems/
+      run: bun run theorem-guard
+    - group:
+        parallel: false
+        jobs:
+          - name: format
+            run: bun run format:write {staged_files}
+            stage_fixed: true
+          - name: file-hygiene
+            run: bun run hygiene {staged_files}
+            stage_fixed: true

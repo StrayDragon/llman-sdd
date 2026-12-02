@@ -1,5 +1,5 @@
 // Human-only theorem write layer (r190 fixes): wizard, diff, editor loop,
-// transaction driver, hook snippets and reference scanning. Every interactive
+// transaction driver and reference scanning. Every interactive
 // path is driven by a scripted fake prompt port; no test needs a terminal.
 import { describe, expect, test } from 'bun:test';
 import type { spawnSync } from 'node:child_process';
@@ -14,8 +14,6 @@ import { enforceArchiveTheoremGate } from '../../apps/cli/src/commands/change.ts
 import {
   nonTtyRefusal,
   pickTheoremFile,
-  preCommitSnippet,
-  prekSnippet,
   scanTheoremReferences,
   type WriteContext,
 } from '../../apps/cli/src/commands/theorem-write.ts';
@@ -443,28 +441,6 @@ describe('transaction driver (C1)', () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
-  });
-});
-
-describe('hook snippets (C3)', () => {
-  test('a staged theorem change runs the locked check', () => {
-    const snippet = preCommitSnippet();
-    expect(snippet).toContain('llman-sdd theorem check --strict --require-locked');
-    expect(snippet).toContain('--diff-filter=AM');
-  });
-
-  test('a staged theorem deletion blocks with a human-review prompt', () => {
-    const snippet = preCommitSnippet();
-    expect(snippet).toContain('--diff-filter=D');
-    expect(snippet).toContain('requires human review');
-    expect(snippet).toContain('theorem remove');
-  });
-
-  test('the prek fragment always requires a locked theorem', () => {
-    const snippet = prekSnippet();
-    expect(snippet).toContain('--require-locked');
-    expect(snippet).toContain('files: ^llmanspec/theorems/.+\\.ya?ml$');
-    expect(snippet).not.toContain('\\\\.ya?ml');
   });
 });
 

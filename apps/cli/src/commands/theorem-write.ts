@@ -5,7 +5,7 @@
 // itself is driven by the pure r190 state machine; this module supplies the
 // actors (TTY check, capability probe, wizard, diff confirmation, atomic
 // unlock/write/relock) and the command surface.
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { THEOREMS_DIR_REL, discoverTheoremFiles, validateTheoremSet } from '@llman-sdd/core';
@@ -173,107 +173,6 @@ export function reportLockOutcome(
 // Probe capability with the theorem directory so a tmpfs is detected as S8.
 export function probeCapability(context: WriteContext): { supported: boolean; reason?: string } {
   return probeLockCapability(context.platform, context.run, context.directory);
-}
-
-// Generated pre-commit guard body. A staged theorem change must be locked and
-// valid before it can be committed, otherwise the whole point of the OS lock is
-// lost at the only step an agent actually controls.
-export function preCommitSnippet(): string {
-  return (
-    [
-      '#!/bin/sh',
-      '# Human Theorems guard (installed by llman-sdd theorem hook install).',
-      'set -eu',
-      'changed=\u0024(git diff --cached --name-only --diff-filter=AM -- ' + THEOREMS_DIR_REL + '/)',
-      'deleted=\u0024(git diff --cached --name-only --diff-filter=D -- ' + THEOREMS_DIR_REL + '/)',
-      'if [ -n "\u0024deleted" ]; then',
-      '  echo "theorem guard: deleting theorem files requires human review" >&2',
-      '  echo "\u0024deleted" >&2',
-      '  echo "Restore the file, or ask a human to run \u0060llman-sdd theorem remove <id>\u0060 interactively." >&2',
-      '  exit 1',
-      'fi',
-      '# --strict fails on bad YAML, duplicate ids and legacy leftovers;',
-      '# --require-locked refuses a staged theorem that is natively unlocked.',
-      'if [ -n "\u0024changed" ]; then',
-      '  llman-sdd theorem check --strict --require-locked',
-      'else',
-      '  llman-sdd theorem check --strict',
-      'fi',
-    ].join('\n') + '\n'
-  );
-}
-
-// The prek fragment. prek has no per-file conditional, so the hook always runs
-// the locked form: the file filter already scopes it to theorem YAML changes.
-export function prekSnippet(): string {
-  return (
-    [
-      'repos:',
-      '  - repo: local',
-      '    hooks:',
-      '      - id: theorem-guard',
-      '        name: Human Theorems guard',
-      '        entry: llman-sdd theorem check --strict --require-locked',
-      '        language: system',
-      '        files: ^' + THEOREMS_DIR_REL + '/.+\\.ya?ml\u0024',
-    ].join('\n') + '\n'
-  );
-}
-
-// The managed hook path inside the git dir.
-function hookPath(root: string): string {
-  return join(root, '.git', 'hooks', 'pre-commit');
-}
-
-export interface HookOptions {
-  format?: string;
-  directory?: string;
-}
-
-// \u0060theorem hook <install|status|print>\u0060: non-destructive hook management.
-export function registerHook(theorem: Command, ctx: CliContext): void {
-  theorem
-    .command('hook')
-    .description('Manage the Git pre-commit theorem guard')
-    .argument('<action>', 'install | status | print')
-    .option('--format <format>', 'git (native hook) | prek (config fragment)')
-    .option('--directory <path>', 'instance root resolution start')
-    .action(async (action: string, options: HookOptions) => {
-      const format = options.format ?? 'git';
-      if (format !== 'git' && format !== 'prek') {
-        throw new CliError('invalid --format: ' + format + ' (git | prek)', 2);
-      }
-      const context = await writeContext(ctx, options.directory);
-      const snippet = format === 'prek' ? prekSnippet() : preCommitSnippet();
-      if (action === 'print') {
-        console.log(snippet);
-        return;
-      }
-      const path = hookPath(context.root);
-      if (action === 'status') {
-        const present = context.io.exists(path);
-        console.log(
-          present ? 'theorem guard hook: present (' + path + ')' : 'theorem guard hook: absent',
-        );
-        return;
-      }
-      if (action !== 'install') {
-        throw new CliError('invalid hook action: ' + action + ' (install | status | print)', 2);
-      }
-      // Non-destructive: never overwrite a hook we do not own.
-      if (context.io.exists(path)) {
-        const existing = context.io.readText(path);
-        if (!existing.includes('Human Theorems guard')) {
-          throw new CliError(
-            'a foreign pre-commit hook already exists at ' +
-              path +
-              '; merge the guard manually (run \u0060llman-sdd theorem hook print\u0060).',
-          );
-        }
-      }
-      writeFileSync(path, snippet, { mode: 0o755 });
-      console.log('Installed theorem guard hook at ' + path + '.');
-    });
 }
 
 // \u0060theorem lock\u0060: apply native OS locks, printing the manual escape hatches.
@@ -745,7 +644,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
 export function registerTheoremWrites(theorem: Command, ctx: CliContext): void {
   registerLock(theorem, ctx);
   registerUnlock(theorem, ctx);
-  registerHook(theorem, ctx);
   registerAdd(theorem, ctx);
   registerEdit(theorem, ctx);
   registerRemove(theorem, ctx);

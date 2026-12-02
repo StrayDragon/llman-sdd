@@ -4,7 +4,7 @@
 //   artifacts/schema/configs/en/llmanspec-config.schema.json  (SddConfig, config-schema r6)
 //   artifacts/schema/theorems/llmanspec-theorem.schema.json   (TheoremDocument, r188)
 //
-// `--check [artifactPath]` exits non-zero on drift instead of writing (prek/CI
+// `--check [artifactPath]` exits non-zero on drift instead of writing (lefthook/CI
 // gate); an explicit artifact path compares against that copy only — the repo
 // file is never touched (r6/r188 executable acceptance: copy -> check 0 ->
 // tamper -> check != 0).

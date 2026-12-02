@@ -1,7 +1,7 @@
 // r2 质量门禁合约对账(只读断言,退出码即判定)。
-// scripts/qa.ts 聚合门 + package.json 脚本接线 + CI 同集合 + prek hook 面在此锁定;
+// scripts/qa.ts 聚合门 + package.json 脚本接线 + CI 同集合 + lefthook hook 面在此锁定;
 // 默认静默与 QA_VERBOSE 两档契约亦在此锁定。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const fail = (message: string): never => {
   console.error(`quality-gates: ${message}`);
@@ -10,8 +10,10 @@ const fail = (message: string): never => {
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
   scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 };
 const scripts = pkg.scripts ?? {};
+const devDependencies = pkg.devDependencies ?? {};
 
 for (const name of ['typecheck', 'lint', 'format:check']) {
   if (typeof scripts[name] !== 'string') fail(`package.json 缺 ${name} 脚本`);
@@ -98,15 +100,25 @@ for (const step of [
   if (!runSteps.has(step)) fail(`ci.yml 缺 run 步 ${step}`);
 }
 
-// prek hook 面
-const preCommit = readFileSync('.pre-commit-config.yaml', 'utf8');
-if (!preCommit.includes('name: oxlint')) fail('pre-commit 缺 oxlint local hook');
-if (!preCommit.includes('name: oxfmt --write')) fail('pre-commit 缺 oxfmt --write local hook');
-for (const hook of ['trailing-whitespace', 'end-of-file-fixer']) {
-  if (!preCommit.includes(hook)) fail(`pre-commit 缺 whitespace 系检查 ${hook}`);
+// lefthook hook 面
+if (existsSync('.pre-commit-config.yaml')) fail('.pre-commit-config.yaml 不得回流');
+if (devDependencies.lefthook === undefined) fail('package.json 缺 lefthook devDependency');
+if (scripts['prepare'] !== 'bun scripts/setup-hooks.ts') {
+  fail(`prepare script 漂移: ${String(scripts['prepare'])}`);
 }
-if (!preCommit.includes('check-yaml')) fail('pre-commit 缺 check-yaml');
-if (preCommit.includes('--allow-multiple-documents')) {
-  fail('pre-commit 不得放宽 check-yaml(冻结卡须归一为单文档,不得豁免归档路径)');
+for (const name of ['hygiene', 'theorem-guard']) {
+  if (typeof scripts[name] !== 'string') fail(`package.json 缺 ${name} 脚本`);
+}
+const lefthook = readFileSync('lefthook.yml', 'utf8');
+for (const hook of ['lint', 'check-schema', 'theorem-guard', 'format', 'file-hygiene']) {
+  if (!lefthook.includes('name: ' + hook)) fail(`lefthook.yml 缺 ${hook} job`);
+}
+if (!lefthook.includes('files: git diff --cached --name-only -- llmanspec/theorems/')) {
+  fail('lefthook.yml 的 theorem-guard 缺暂存区定理文件过滤');
+}
+if (!lefthook.includes('stage_fixed: true')) fail('lefthook.yml 缺 stage_fixed');
+const hygiene = readFileSync('scripts/check-file-hygiene.ts', 'utf8');
+if (hygiene.includes('allow-multiple-documents') || hygiene.includes('llmanspec/changes/archive')) {
+  fail('文件卫生脚本不得放宽多文档 YAML 或豁免归档路径');
 }
 console.log('quality-gates: r2 contract ok');

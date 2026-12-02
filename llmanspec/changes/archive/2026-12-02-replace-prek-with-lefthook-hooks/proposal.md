@@ -3,6 +3,9 @@ depends_on:
   - retire-justfile-and-reduce-run-cmds-tokens
 title: "以 lefthook 全面替代 prek，实现 Bun 零记忆自动安装与自研文件卫生门禁"
 needs_specs_change: true
+branch: sdd/replace-prek-with-lefthook-hooks
+base_branch: main
+base_sha: 53c142780c8a14f3b5290a042d2bd8fdf6bc326d
 ---
 
 # 以 lefthook 全面替代 prek，实现 Bun 零记忆自动安装与自研文件卫生门禁

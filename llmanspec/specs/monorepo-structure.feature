@@ -20,8 +20,7 @@
     依次聚合 check、bun test、check:skills-template-render(skills 模板渲染基线门)、check:stc(模板中文文风门,
     合约见 init-generators r97)、pending-gate(未绑定需求门)、
     check:schema(config schema 产物漂移)与 qa-studio-e2e(Studio 真实浏览器门)。根 package.json 的 check 与 qa 脚本 MUST 调用该脚本;CI MUST 运行同一集合,不得多于或少于本地 qa。
-    上述三处一致性 MUST 由只读对账断言锁定,缺项 MUST 逐项报出。门禁默认 MUST 静默:成功只输出每步一行摘要,失败 MUST 输出完整详情且退出码非零;QA_VERBOSE 非空且非 `0` 时 MUST 展开全量。pre-commit(prek)MUST 至少包含 oxlint 与 oxfmt --write 两个 local
-    hook,并附带 pre-commit-hooks v5 的 whitespace 系检查。package.json MAY 另含不进入 qa 聚合的非 qa 脚本(如外部剧本 `eval`);该脚本 MUST
+    上述三处一致性 MUST 由只读对账断言锁定,缺项 MUST 逐项报出。门禁默认 MUST 静默:成功只输出每步一行摘要,失败 MUST 输出完整详情且退出码非零;QA_VERBOSE 非空且非 `0` 时 MUST 展开全量。预提交门禁 MUST 由 lefthook 承担:根 `lefthook.yml` MUST 至少包含 oxlint、oxfmt --write、check:schema、自研文件卫生与 theorem-guard;`package.json` 的 `prepare` MUST 在 `bun install` 时安装 hooks(CI、无 `.git` 或非空 `core.hooksPath` 时跳过);文件卫生 MUST 覆盖尾随空格、尾换行、严格单文档 YAML 与大文件,archive 不豁免 YAML。package.json MAY 另含不进入 qa 聚合的非 qa 脚本(如外部剧本 `eval`);该脚本 MUST
     NOT 被 qa 调用。
 
     场景: 质量门禁合约对账通过
