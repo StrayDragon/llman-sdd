@@ -15,6 +15,7 @@ import {
   type EdgeBendOffset,
   type ForestEdgeEvidence,
   type SemanticAnchor,
+  type SpecGraphItem,
   type SpecIndexItem,
   nestLevelLabel,
   type StudioMachineIR,
@@ -127,6 +128,12 @@ import {
   type GroupTone,
 } from '../routing/domainGroups.ts';
 import {
+  computeExpandedCapabilityLayout,
+  formatKindBreakdown,
+  isExpandableMultiGraph,
+  specMatchesLegendFilter,
+} from '../routing/multiGraph.ts';
+import {
   officialPathHitSamples,
   resolveLabelPosition,
   routeObstacleAwareEdge,
@@ -163,7 +170,25 @@ interface SpecNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   externalHop?: boolean;
   onOpen: () => void;
+  onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
+}
+
+interface CapabilityContainerNodeData extends Record<string, unknown> {
+  spec: SpecIndexItem;
+  width: number;
+  height: number;
+  commentCount: number;
+  onCollapse: () => void;
+  onOpenDoc: () => void;
+  onComment: (x: number, y: number) => void;
+}
+
+interface SubGraphCardNodeData extends Record<string, unknown> {
+  item: SpecGraphItem;
+  capTitle: string;
+  dimmed?: boolean;
+  onOpen: () => void;
 }
 
 interface StickyNoteNodeData extends Record<string, unknown> {
@@ -257,6 +282,7 @@ const KIND_LABELS: Record<SpecIndexItem['kind'], string> = {
   flow: '流程图',
   decision: '决策表',
   doc: '规则',
+  composite: '复合',
 };
 
 const HARDNESS_LABELS: Record<SpecIndexItem['hardness'], string> = {
@@ -388,15 +414,19 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
 }
 
 function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
-  const { spec, tier, commentCount, onOpen, onComment } = data;
+  const { spec, tier, commentCount, onOpen, onToggleExpand, onComment } = data;
+  const expandable = isExpandableMultiGraph(spec);
+  const breakdown = formatKindBreakdown(spec);
   const Icon =
-    spec.kind === 'machine'
-      ? Workflow
-      : spec.kind === 'flow'
-        ? GitMerge
-        : spec.kind === 'decision'
-          ? Table2
-          : FileText;
+    spec.kind === 'composite'
+      ? Layers
+      : spec.kind === 'machine'
+        ? Workflow
+        : spec.kind === 'flow'
+          ? GitMerge
+          : spec.kind === 'decision'
+            ? Table2
+            : FileText;
 
   if (tier === 'glyph') {
     return (
@@ -495,14 +525,52 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         </div>
       )}
 
+      {expandable && breakdown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 mb-2">
+          {breakdown.map((chip) => (
+            <span
+              key={chip.kind}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium"
+              style={{
+                background: 'var(--surface-subtle)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <span>{chip.count}</span>
+              <span>{chip.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div
         className="flex items-center justify-between pt-2 border-t text-[10.5px]"
         style={{ borderColor: 'var(--surface-subtle)' }}
       >
-        <span className="font-mono truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-mono truncate max-w-[110px]" style={{ color: 'var(--text-muted)' }}>
           {spec.tags[0] ?? (isDetail ? spec.file.split('/').pop() : `#${spec.kind}`)}
         </span>
         <div className="mini-act-row inline-flex items-center gap-1">
+          {expandable && onToggleExpand && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand();
+              }}
+              className="nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer transition-colors hover:bg-black/5"
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--surface-subtle)',
+                color: 'var(--ink)',
+              }}
+              title="在主视图上展开此 capability 的全部子图与文档规则"
+            >
+              <Layers size={10} />
+              <span>展开 ({spec.graphItems?.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
@@ -520,6 +588,198 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
             <span>进入 Tab</span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityContainerNodeData>>) {
+  const { spec, width, height, commentCount, onCollapse, onOpenDoc, onComment } = data;
+  const breakdown = formatKindBreakdown(spec);
+  return (
+    <div
+      className="relative rounded-2xl border-2 select-none"
+      style={{
+        width,
+        height,
+        background: 'rgba(14, 116, 144, 0.035)',
+        borderColor: selected ? 'var(--ink)' : 'var(--t-composite-bd)',
+        boxShadow: 'var(--shadow-card)',
+      }}
+    >
+      <Handle type="target" position={Position.Left} className="studio-port" />
+      <Handle type="source" position={Position.Right} className="studio-port" />
+
+      <div
+        className="flex items-center justify-between gap-2 px-3.5 py-2 border-b rounded-t-[14px]"
+        style={{
+          borderColor: 'var(--t-composite-bd)',
+          background: 'var(--surface)',
+        }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-bold text-[13px] truncate" style={{ color: 'var(--ink)' }}>
+            {spec.title}
+          </span>
+          <div className="hidden sm:flex items-center gap-1">
+            {breakdown.map((chip) => (
+              <span
+                key={chip.kind}
+                className="rounded px-1.5 py-0.5 font-mono text-[9.5px]"
+                style={{
+                  background: 'var(--surface)',
+                  color: 'var(--text-muted)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {chip.count} {chip.label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {commentCount > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onComment(e.clientX, e.clientY);
+              }}
+              className="nodrag rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold cursor-pointer"
+              style={{ background: 'var(--ink)', color: '#ffffff' }}
+            >
+              {commentCount}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDoc();
+            }}
+            className="nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:bg-black/5"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--text-secondary)',
+            }}
+            title="打开该 capability 完整规格文档"
+          >
+            <FileText size={10} />
+            <span>全文</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCollapse();
+            }}
+            className="nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:bg-black/5"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--ink)',
+            }}
+            title="收起回 L0 能力卡片"
+          >
+            <Minimize2 size={10} />
+            <span>收起</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
+  const { item, dimmed, onOpen } = data;
+  const Icon =
+    item.kind === 'machine'
+      ? Workflow
+      : item.kind === 'flow'
+        ? GitMerge
+        : item.kind === 'decision'
+          ? Table2
+          : FileText;
+  const isNested = (item.nestedBy?.length ?? 0) > 0;
+  const metaText =
+    item.kind === 'doc'
+      ? `${item.ruleCount ?? 0} 条常规规则`
+      : item.kind === 'decision'
+        ? `${item.rowCount ?? 0} 条决策行`
+        : `${item.stateCount ?? 0} 个节点`;
+
+  return (
+    <div
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      className="nodrag studio-card relative flex flex-col justify-between rounded-xl border px-3 py-2 cursor-pointer transition-all hover:border-[#14171f]"
+      style={{
+        width: 208,
+        height: 74,
+        opacity: dimmed ? 0.28 : 1,
+        background: 'var(--surface)',
+        borderColor: 'var(--border)',
+        boxShadow: 'var(--shadow-card)',
+      }}
+    >
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="studio-port"
+        style={{ opacity: isNested ? 1 : 0 }}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="studio-port"
+        style={{ opacity: (item.nests?.length ?? 0) > 0 ? 1 : 0 }}
+      />
+
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`type-icon-box ${item.kind} w-[24px] h-[24px] shrink-0`}>
+          <Icon size={12} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div
+            className="font-semibold text-[12px] leading-tight truncate"
+            style={{ color: 'var(--ink)' }}
+          >
+            {item.title}
+          </div>
+          <div
+            className="flex items-center gap-1.5 mt-0.5 font-mono text-[10px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <span>{KIND_LABELS[item.kind]}</span>
+            {item.reqId && <span>· @req:{item.reqId}</span>}
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="flex items-center justify-between text-[10px]"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <span>{metaText}</span>
+        {isNested ? (
+          <span
+            className="rounded px-1.5 py-0.2 font-medium"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            子图
+          </span>
+        ) : (
+          <span
+            className="inline-flex items-center gap-0.5 font-medium"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ExternalLink size={9} />
+            打开
+          </span>
+        )}
       </div>
     </div>
   );
@@ -1313,6 +1573,8 @@ function ObstacleStateEdge({
 const NODE_TYPES = {
   domainGroup: DomainGroupNode,
   specCard: SpecCardNode,
+  capabilityContainer: CapabilityContainerNode,
+  subGraphCard: SubGraphCardNode,
   stickyNote: StickyNoteNode,
   parentContext: ParentContextFrameNode,
   machineBoundary: MachineBoundaryNode,
@@ -1542,6 +1804,7 @@ function StateMachineCanvasInner() {
     syncFocusItemId,
     collapsedGroups,
     ungroupedDomains,
+    expandedSpecIds,
     stickyNotes,
     viewsDoc,
     macroSessionPositions,
@@ -1557,6 +1820,9 @@ function StateMachineCanvasInner() {
     setViewportForView,
     clearViewportForView,
     openSpecTab,
+    openSpecDocTab,
+    openMachineTab,
+    toggleExpandSpec,
     createForestTab,
     addManualGroup,
     addManualLink,
@@ -1936,7 +2202,7 @@ function StateMachineCanvasInner() {
 
     // ==================== MAIN & CUSTOM FOREST VIEW (EXCLUSIVE DOMAIN GROUPS + SPEC CARDS) ====================
     if (isMacro) {
-      let baseSpecs = specs.filter((s) => legendKindFilter.has(s.kind));
+      let baseSpecs = specs.filter((s) => specMatchesLegendFilter(s, legendKindFilter));
       const externalHopSet = new Set<string>();
       if (activeTab?.kind === 'forest' && activeForestView.includedCapabilities.length > 0) {
         const inc = new Set(activeForestView.includedCapabilities);
@@ -1963,6 +2229,15 @@ function StateMachineCanvasInner() {
         ungroupedDomains,
       );
       const savedPos = macroSessionPositions;
+      const expandedLayouts = new Map<string, ReturnType<typeof computeExpandedCapabilityLayout>>();
+      const cardSizes: Record<string, { w: number; h: number }> = {};
+      for (const sp of visibleSpecs) {
+        if (expandedSpecIds.has(sp.id) && isExpandableMultiGraph(sp)) {
+          const exp = computeExpandedCapabilityLayout(sp);
+          expandedLayouts.set(sp.id, exp);
+          cardSizes[sp.id] = { w: exp.width, h: exp.height };
+        }
+      }
       const layout = layoutMainViewWithGroups(
         visibleSpecs,
         groups,
@@ -1970,6 +2245,7 @@ function StateMachineCanvasInner() {
         collapsedGroups,
         savedPos,
         tier,
+        cardSizes,
       );
 
       // Cross-Forest Bridge Highlight (when bridgeOnly is active and >= 2 groups exist)
@@ -2036,40 +2312,121 @@ function StateMachineCanvasInner() {
         },
       }));
 
-      const specNodes: Node<SpecNodeData>[] = visibleSpecs
-        .filter((sp) => !hiddenByCollapse.has(sp.id))
-        .map((sp) => {
-          const pos = dragPosRef.current[sp.id] ?? layout.specPositions[sp.id] ?? { x: 80, y: 80 };
-          const cCount = stateDoc.comments.filter(
-            (c) =>
-              c.status === 'open' && c.anchor.kind === 'forest' && c.anchor.capability === sp.id,
-          ).length;
-          const dimmed =
-            (bridgeNodeSet !== null && !bridgeNodeSet.has(sp.id)) ||
-            (hoverAdj !== null && !hoverAdj.has(sp.id));
-          return {
+      const specNodes: Array<
+        Node<SpecNodeData> | Node<CapabilityContainerNodeData> | Node<SubGraphCardNodeData>
+      > = [];
+      const internalSubEdges: Edge[] = [];
+
+      for (const sp of visibleSpecs) {
+        if (hiddenByCollapse.has(sp.id)) continue;
+        const pos = dragPosRef.current[sp.id] ?? layout.specPositions[sp.id] ?? { x: 80, y: 80 };
+        const cCount = stateDoc.comments.filter(
+          (c) => c.status === 'open' && c.anchor.kind === 'forest' && c.anchor.capability === sp.id,
+        ).length;
+        const dimmed =
+          (bridgeNodeSet !== null && !bridgeNodeSet.has(sp.id)) ||
+          (hoverAdj !== null && !hoverAdj.has(sp.id));
+
+        const exp = expandedLayouts.get(sp.id);
+        if (exp) {
+          specNodes.push({
             id: sp.id,
-            type: 'specCard',
+            type: 'capabilityContainer',
             position: pos,
-            width: cardW,
-            height: cardH,
-            zIndex: 4,
+            width: exp.width,
+            height: exp.height,
+            zIndex: 1,
             draggable: true,
             selectable: false,
             selected: selectedMacroIds.includes(sp.id),
             style: dimmed ? { opacity: 0.22 } : undefined,
             data: {
               spec: sp,
-              tier,
+              width: exp.width,
+              height: exp.height,
               commentCount: cCount,
-              dimmed,
-              externalHop: externalHopSet.has(sp.id),
-              onOpen: () => void openSpecTab(sp),
+              onCollapse: () => toggleExpandSpec(sp.id),
+              onOpenDoc: () => void openSpecDocTab(sp),
               onComment: (x, y) =>
                 openCommentPopover({ kind: 'forest', capability: sp.id }, sp.title, x, y),
             },
-          };
+          });
+
+          for (const p of exp.placements) {
+            specNodes.push({
+              id: p.nodeId,
+              type: 'subGraphCard',
+              parentId: sp.id,
+              extent: 'parent',
+              position: { x: p.dx, y: p.dy },
+              width: p.w,
+              height: p.h,
+              zIndex: 6,
+              draggable: false,
+              selectable: false,
+              data: {
+                item: p.item,
+                capTitle: sp.title,
+                dimmed,
+                onOpen: () => {
+                  if (p.item.machineKey) {
+                    openMachineTab(p.item.machineKey, sp.title);
+                  } else {
+                    void openSpecDocTab(sp);
+                  }
+                },
+              },
+            });
+          }
+
+          for (const ie of exp.internalEdges) {
+            internalSubEdges.push({
+              id: ie.id,
+              source: ie.sourceNodeId,
+              target: ie.targetNodeId,
+              type: 'smoothstep',
+              zIndex: 5,
+              label: ie.label,
+              markerEnd: { type: 'arrowclosed' as const, color: '#2f54eb', width: 14, height: 14 },
+              labelStyle: { fontSize: 10, fill: 'var(--accent)', fontWeight: 600 },
+              labelBgStyle: { fill: 'var(--surface)', fillOpacity: 0.94 },
+              labelBgPadding: [4, 2] as [number, number],
+              labelBgBorderRadius: 4,
+              style: {
+                stroke: 'var(--accent)',
+                strokeWidth: 1.75,
+                strokeDasharray: '4 3',
+                opacity: dimmed ? 0.2 : 0.92,
+              },
+            });
+          }
+          continue;
+        }
+
+        specNodes.push({
+          id: sp.id,
+          type: 'specCard',
+          position: pos,
+          width: cardW,
+          height: cardH,
+          zIndex: 4,
+          draggable: true,
+          selectable: false,
+          selected: selectedMacroIds.includes(sp.id),
+          style: dimmed ? { opacity: 0.22 } : undefined,
+          data: {
+            spec: sp,
+            tier,
+            commentCount: cCount,
+            dimmed,
+            externalHop: externalHopSet.has(sp.id),
+            onOpen: () => void openSpecTab(sp),
+            onToggleExpand: isExpandableMultiGraph(sp) ? () => toggleExpandSpec(sp.id) : undefined,
+            onComment: (x, y) =>
+              openCommentPopover({ kind: 'forest', capability: sp.id }, sp.title, x, y),
+          },
         });
+      }
 
       const noteNodes: Node<StickyNoteNodeData>[] = stickyNotes.map((n) => ({
         id: n.id,
@@ -2143,7 +2500,10 @@ function StateMachineCanvasInner() {
         });
       }
 
-      return { flowNodes: [...groupNodes, ...specNodes, ...noteNodes], flowEdges: flowE };
+      return {
+        flowNodes: [...groupNodes, ...specNodes, ...noteNodes],
+        flowEdges: [...flowE, ...internalSubEdges],
+      };
     }
 
     // ==================== STATE MACHINE / FLOWCHART VIEW (BOX-IN-BOX + PORTALS) ====================
@@ -2681,6 +3041,7 @@ function StateMachineCanvasInner() {
     simActiveUid,
     collapsedGroups,
     ungroupedDomains,
+    expandedSpecIds,
     stickyNotes,
     viewsDoc,
     macroSessionPositions,

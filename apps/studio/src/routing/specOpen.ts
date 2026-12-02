@@ -2,7 +2,10 @@ import type { SpecIndexItem } from '@llman-sdd/core/studio';
 
 /** Demo: machine and flow cards open the graph canvas; decision/doc open the rule table. */
 export function specOpensOnGraphCanvas(spec: Pick<SpecIndexItem, 'kind' | 'machineKeys'>): boolean {
-  return (spec.kind === 'machine' || spec.kind === 'flow') && spec.machineKeys.length > 0;
+  return (
+    (spec.kind === 'machine' || spec.kind === 'flow' || spec.kind === 'composite') &&
+    spec.machineKeys.length > 0
+  );
 }
 
 /**

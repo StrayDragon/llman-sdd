@@ -1408,3 +1408,155 @@ bdd.thenStep('格式化结果含本地日期与时区或偏移', (ctx) => {
     throw new Error(`missing timezone/offset: ${formatted}`);
   }
 });
+
+bdd.given(
+  '存在包含两张流程图、一张状态机、一张决策表与两条普通规则的 capability 规格且主流程引用状态机与子流程',
+  (ctx) => {
+    const raw = `# language: zh-CN
+功能: order-checkout
+
+  @req:r1
+  规则: 订单基础校验
+    金额必须大于零。
+
+    场景: 校验金额
+      假如 待提交订单
+      当 提交订单
+      那么 校验通过
+
+  @req:r2
+  规则: 订单结账主流程
+    主流程说明。
+
+    @flow
+    场景大纲: 结账主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 |
+        | 提交订单 | 通过 | 支付处理 |
+        | 支付处理 | 退款 | 退款补偿 |
+
+    @nodes
+    场景大纲: 主流程节点
+      例子:
+        | 节点 | 引用 |
+        | 支付处理 | @req:r3 |
+        | 退款补偿 | @req:r4 |
+
+  @req:r3
+  规则: 支付状态机
+    支付流转。
+
+    @state
+    场景大纲: 支付单状态流转
+      例子:
+        | 当前 | 触发 | 目标 |
+        | 待支付 | 扣款 | 已支付 |
+
+  @req:r4
+  规则: 退款补偿子流程
+    退款流转。
+
+    @flow
+    场景大纲: 退款流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 |
+        | 发起退款 | 成功 | [结束:已退款] |
+
+  @req:r5
+  规则: 风控放行决策表
+    风控矩阵。
+
+    @decision_table
+    场景大纲: 风控判定矩阵
+      例子:
+        | 信用等级 | 金额 | 判定 |
+        | 高 | 低 | 放行 |
+
+  @req:r6
+  规则: 账单导出格式
+    导出 CSV。
+`;
+    ctx.fixtures['r192Entries'] = [
+      {
+        fileName: 'llmanspec/specs/order-checkout.feature',
+        doc: parseCapability(raw, 'llmanspec/specs/order-checkout.feature'),
+      },
+    ];
+  },
+);
+
+bdd.given('存在仅包含一条非 rN 编号 @state 规则的 capability 规格', (ctx) => {
+  const raw = `# language: zh-CN
+功能: inventory-service
+
+  @req:inv1
+  规则: 库存预占状态机
+    库存状态流转。
+
+    @state
+    场景大纲: 库存预占状态流转
+      例子:
+        | 当前 | 触发 | 目标 |
+        | 可售 | 锁定 | 已预占 |
+`;
+  ctx.fixtures['r192Entries'] = [
+    {
+      fileName: 'llmanspec/specs/inventory-service.feature',
+      doc: parseCapability(raw, 'llmanspec/specs/inventory-service.feature'),
+    },
+  ];
+});
+
+bdd.when('执行 buildForestGraph 生成宏观业务森林', (ctx) => {
+  const entries = ctx.fixtures['r192Entries'] as Parameters<typeof buildForestGraph>[0];
+  ctx.fixtures['r192Forest'] = buildForestGraph(entries);
+});
+
+bdd.thenStep(
+  '该 capability 节点类型为 composite 且 kindCounts 为 flow=2、machine=1、decision=1、doc=2',
+  (ctx) => {
+    const forest = ctx.fixtures['r192Forest'] as ReturnType<typeof buildForestGraph>;
+    const node = forest.nodes.find((n) => n.id === 'order-checkout');
+    if (!node) throw new Error('missing order-checkout forest node');
+    if (node.kind !== 'composite') throw new Error(`expected composite, got ${node.kind}`);
+    const kc = node.kindCounts;
+    if (!kc || kc.flow !== 2 || kc.machine !== 1 || kc.decision !== 1 || kc.doc !== 2) {
+      throw new Error(`unexpected kindCounts: ${JSON.stringify(kc)}`);
+    }
+  },
+);
+
+bdd.thenStep('graphItems 包含五项且主流程的 nests 包含被引用的状态机与子流程', (ctx) => {
+  const forest = ctx.fixtures['r192Forest'] as ReturnType<typeof buildForestGraph>;
+  const node = forest.nodes.find((n) => n.id === 'order-checkout');
+  const items = node?.graphItems ?? [];
+  if (items.length !== 5) throw new Error(`expected 5 graphItems, got ${items.length}`);
+  const mainFlow = items.find((i) => i.reqId === 'r2');
+  const stateItem = items.find((i) => i.reqId === 'r3');
+  const subFlow = items.find((i) => i.reqId === 'r4');
+  if (!mainFlow?.nests || !stateItem?.machineKey || !subFlow?.machineKey) {
+    throw new Error(`missing nests metadata: ${JSON.stringify(items)}`);
+  }
+  if (
+    !mainFlow.nests.includes(stateItem.machineKey) ||
+    !mainFlow.nests.includes(subFlow.machineKey)
+  ) {
+    throw new Error(`mainFlow nests missing targets: ${JSON.stringify(mainFlow.nests)}`);
+  }
+});
+
+bdd.thenStep(
+  '该 capability 节点类型为 machine 且 kindCounts.doc 为 0 且 graphItems 长度为 1',
+  (ctx) => {
+    const forest = ctx.fixtures['r192Forest'] as ReturnType<typeof buildForestGraph>;
+    const node = forest.nodes.find((n) => n.id === 'inventory-service');
+    if (!node) throw new Error('missing inventory-service forest node');
+    if (node.kind !== 'machine') throw new Error(`expected machine, got ${node.kind}`);
+    if (node.kindCounts?.doc !== 0) {
+      throw new Error(`expected kindCounts.doc=0, got ${String(node.kindCounts?.doc)}`);
+    }
+    if ((node.graphItems?.length ?? 0) !== 1) {
+      throw new Error(`expected 1 graphItem, got ${String(node.graphItems?.length)}`);
+    }
+  },
+);

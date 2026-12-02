@@ -155,3 +155,18 @@
       当 执行 pruneTimelineEntries 与 formatStudioDateTime
       那么 祖先仍在、无链过期分叉已删
       而且 格式化结果含本地日期与时区或偏移
+
+  @req:r192
+  规则: 宏观森林复合能力分类与单文件多图索引投影
+    当单个 .feature 文件包含多种规则类型或多张图谱（@flow/@state/@decision_table）时，buildForestGraph MUST 将其归类为 composite 类型，并在 ForestNode / SpecIndexItem 中输出 graphItems（含同文件 @nodes 双向嵌套引用 nests 与 nestedBy）及 kindCounts；常规规则计数 MUST 基于场景标签判定而非依赖 reqId 格式，避免单图规则被误计为常规文档规则。
+
+    场景: 单文件含多张图谱与常规规则时归类为 composite 并输出完整子图索引
+      假如 存在包含两张流程图、一张状态机、一张决策表与两条普通规则的 capability 规格且主流程引用状态机与子流程
+      当 执行 buildForestGraph 生成宏观业务森林
+      那么 该 capability 节点类型为 composite 且 kindCounts 为 flow=2、machine=1、decision=1、doc=2
+      而且 graphItems 包含五项且主流程的 nests 包含被引用的状态机与子流程
+
+    场景: 单状态机文件不含常规规则时不被误归类为 composite
+      假如 存在仅包含一条非 rN 编号 @state 规则的 capability 规格
+      当 执行 buildForestGraph 生成宏观业务森林
+      那么 该 capability 节点类型为 machine 且 kindCounts.doc 为 0 且 graphItems 长度为 1

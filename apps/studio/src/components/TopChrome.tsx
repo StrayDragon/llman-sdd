@@ -17,6 +17,7 @@ import {
   Crosshair,
   FileText,
   GitBranch,
+  GitMerge,
   Layers,
   Pin,
   Plus,
@@ -55,6 +56,7 @@ export function TopChrome() {
     activeWorkspace,
     peerWorktrees,
     stateDoc,
+    specs,
     tabs,
     activeTabId,
     navIdx,
@@ -95,6 +97,8 @@ export function TopChrome() {
     decideRevision,
     openPromptWorkbench,
     openMachineTab,
+    switchActiveTabToMachine,
+    switchActiveTabToDoc,
     openNewTabPage,
     getActiveMachineKey,
     getDiagnosticsForMachine,
@@ -108,12 +112,39 @@ export function TopChrome() {
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{ id: string; before: boolean } | null>(null);
   const [tabCtx, setTabCtx] = useState<{ tabId: string; x: number; y: number } | null>(null);
+  const [selectedDocItemId, setSelectedDocItemId] = useState<string | null>(null);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const isStartPage = activeTab?.kind === 'new-tab';
   const isDocPage = activeTab?.kind === 'doc';
   const activeMachineKey = getActiveMachineKey();
   const activeDraft = activeMachineKey ? stateDoc?.machines[activeMachineKey] : undefined;
+  const activeCapSpec =
+    activeTab?.kind === 'doc'
+      ? specs.find((s) => s.id === activeTab.targetId)
+      : activeTab?.kind === 'machine'
+        ? specs.find(
+            (s) =>
+              s.machineKeys.includes(activeTab.targetId) ||
+              (activeDraft?.current?.capability !== undefined &&
+                s.id === activeDraft.current.capability),
+          )
+        : undefined;
+  const activeNonDocItems = (activeCapSpec?.graphItems ?? []).filter((it) => it.kind !== 'doc');
+  const activeDocItem =
+    (activeCapSpec?.graphItems ?? []).find((it) => it.kind === 'doc') ??
+    (activeCapSpec
+      ? {
+          id: `doc:${activeCapSpec.id}`,
+          kind: 'doc' as const,
+          title: '文档规则',
+          reqId: null,
+        }
+      : null);
+  const showCapSwitcher = Boolean(activeCapSpec && activeDocItem);
+  const selectedNonDocInCurrentCap =
+    selectedDocItemId !== null &&
+    activeNonDocItems.some((it) => !it.machineKey && it.id === selectedDocItemId);
   const diags = activeMachineKey ? getDiagnosticsForMachine(activeMachineKey) : [];
   const errCount = diags.filter((d) => d.severity === 'error').length;
   const warnCount = diags.filter((d) => d.severity === 'warning').length;
@@ -282,6 +313,9 @@ export function TopChrome() {
         </div>
       );
     }
+    if (showCapSwitcher) {
+      return null;
+    }
     if (!showTips || isDocPage) return null;
     return (
       <div
@@ -344,237 +378,333 @@ export function TopChrome() {
   return (
     <>
       {/* Top-Left Dock: Brand Glyph + Symmetric ‹/› Nav + Kind-Icon Tabs + Draft Diff Chip */}
-      <div className="fixed top-3 left-3 z-30 flex items-center gap-1.5 max-w-[56vw]">
-        <div className="studio-island flex items-center gap-0.5 p-[3px] overflow-x-auto">
-          <div className="inline-flex items-center gap-1.5 pl-1 pr-2 h-7 font-mono text-[11.5px] font-bold tracking-tight select-none shrink-0">
-            <span
-              className="w-[19px] h-[19px] rounded-[5px] inline-flex items-center justify-center"
-              style={{ background: 'var(--ink)', color: '#ffffff' }}
+      <div className="fixed top-3 left-3 z-30 flex flex-col items-start gap-1.5 max-w-[64vw]">
+        <div className="flex items-center gap-1.5 max-w-full">
+          <div className="studio-island flex items-center gap-0.5 p-[3px] overflow-x-auto">
+            <div className="inline-flex items-center gap-1.5 pl-1 pr-2 h-7 font-mono text-[11.5px] font-bold tracking-tight select-none shrink-0">
+              <span
+                className="w-[19px] h-[19px] rounded-[5px] inline-flex items-center justify-center"
+                style={{ background: 'var(--ink)', color: '#ffffff' }}
+              >
+                <Share2 size={11} />
+              </span>
+              <span>studio</span>
+            </div>
+
+            <div
+              className="inline-flex items-center border-l pl-1 shrink-0"
+              style={{ borderColor: 'var(--border)' }}
             >
-              <Share2 size={11} />
-            </span>
-            <span>studio</span>
+              <button
+                type="button"
+                title="后退视图 (Alt+←)"
+                disabled={navIdx <= 0}
+                onClick={navBack}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-md disabled:opacity-35 hover:bg-black/5 cursor-pointer"
+              >
+                <ChevronLeft size={13} />
+              </button>
+              <button
+                type="button"
+                title="前进视图 (Alt+→)"
+                disabled={navIdx >= navHistory.length - 1}
+                onClick={navForward}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-md disabled:opacity-35 hover:bg-black/5 cursor-pointer"
+              >
+                <ChevronRight size={13} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-0.5 pl-0.5">
+              {tabs.map((tab) => {
+                const active = tab.id === activeTabId;
+                const TabIcon = tab.pinned
+                  ? Pin
+                  : tab.kind === 'machine'
+                    ? Workflow
+                    : tab.kind === 'forest'
+                      ? Layers
+                      : tab.kind === 'new-tab'
+                        ? Plus
+                        : tab.title.includes('lifecycle')
+                          ? Table2
+                          : FileText;
+                const dropCls =
+                  dropIndicator?.id === tab.id
+                    ? dropIndicator.before
+                      ? ' tab-drop-before'
+                      : ' tab-drop-after'
+                    : '';
+                return (
+                  <div
+                    key={tab.id}
+                    draggable
+                    title={
+                      tab.pinned ? '已置顶（拖动换序 · 右键管理）' : '拖动换序 · 右键置顶或关闭'
+                    }
+                    onDragStart={(e) => {
+                      setDragTabId(tab.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', tab.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragTabId(null);
+                      setDropIndicator(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragTabId || dragTabId === tab.id) return;
+                      const src = tabs.find((x) => x.id === dragTabId);
+                      if (!src || Boolean(src.pinned) !== Boolean(tab.pinned)) return;
+                      e.preventDefault();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setDropIndicator({
+                        id: tab.id,
+                        before: e.clientX < rect.left + rect.width / 2,
+                      });
+                    }}
+                    onDragLeave={() => {
+                      if (dropIndicator?.id === tab.id) setDropIndicator(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const srcId = dragTabId ?? e.dataTransfer.getData('text/plain');
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const before = e.clientX < rect.left + rect.width / 2;
+                      setDragTabId(null);
+                      setDropIndicator(null);
+                      if (srcId && srcId !== tab.id) reorderTab(srcId, tab.id, before);
+                    }}
+                    onClick={() => activateTab(tab.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setTabCtx({ tabId: tab.id, x: e.clientX, y: e.clientY });
+                    }}
+                    className={`inline-flex items-center gap-1.5 h-7 rounded-md px-2.5 text-[12px] font-medium cursor-pointer select-none transition-colors shrink-0${dropCls}`}
+                    style={{
+                      background: active ? 'var(--ink)' : 'transparent',
+                      color: active ? '#ffffff' : 'var(--text-secondary)',
+                      opacity: dragTabId === tab.id ? 0.55 : 1,
+                    }}
+                  >
+                    <TabIcon size={11} />
+                    <span className="max-w-[140px] truncate">{tab.title}</span>
+                    {!tab.pinned && (
+                      <button
+                        type="button"
+                        aria-label={`关闭 ${tab.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeTab(tab.id);
+                        }}
+                        className="w-3.5 h-3.5 rounded inline-flex items-center justify-center opacity-65 hover:opacity-100 hover:bg-white/20"
+                      >
+                        <X size={10} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                title="打开新标签页（按当前工作区动态聚合规格与标签）"
+                onClick={openNewTabPage}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-md hover:bg-black/5 cursor-pointer shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Plus size={13} />
+              </button>
+            </div>
           </div>
 
-          <div
-            className="inline-flex items-center border-l pl-1 shrink-0"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <button
-              type="button"
-              title="后退视图 (Alt+←)"
-              disabled={navIdx <= 0}
-              onClick={navBack}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-md disabled:opacity-35 hover:bg-black/5 cursor-pointer"
-            >
-              <ChevronLeft size={13} />
-            </button>
-            <button
-              type="button"
-              title="前进视图 (Alt+→)"
-              disabled={navIdx >= navHistory.length - 1}
-              onClick={navForward}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-md disabled:opacity-35 hover:bg-black/5 cursor-pointer"
-            >
-              <ChevronRight size={13} />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-0.5 pl-0.5">
-            {tabs.map((tab) => {
-              const active = tab.id === activeTabId;
-              const TabIcon = tab.pinned
-                ? Pin
-                : tab.kind === 'machine'
-                  ? Workflow
-                  : tab.kind === 'forest'
-                    ? Layers
-                    : tab.kind === 'new-tab'
-                      ? Plus
-                      : tab.title.includes('lifecycle')
-                        ? Table2
-                        : FileText;
-              const dropCls =
-                dropIndicator?.id === tab.id
-                  ? dropIndicator.before
-                    ? ' tab-drop-before'
-                    : ' tab-drop-after'
-                  : '';
+          {/* Clean Browser-Grade Tab Right-Click Menu (Matching studio-demo.html) */}
+          {tabCtx &&
+            (() => {
+              const targetTab = tabs.find((x) => x.id === tabCtx.tabId);
+              if (!targetTab) return null;
               return (
-                <div
-                  key={tab.id}
-                  draggable
-                  title={tab.pinned ? '已置顶（拖动换序 · 右键管理）' : '拖动换序 · 右键置顶或关闭'}
-                  onDragStart={(e) => {
-                    setDragTabId(tab.id);
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', tab.id);
-                  }}
-                  onDragEnd={() => {
-                    setDragTabId(null);
-                    setDropIndicator(null);
-                  }}
-                  onDragOver={(e) => {
-                    if (!dragTabId || dragTabId === tab.id) return;
-                    const src = tabs.find((x) => x.id === dragTabId);
-                    if (!src || Boolean(src.pinned) !== Boolean(tab.pinned)) return;
-                    e.preventDefault();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setDropIndicator({
-                      id: tab.id,
-                      before: e.clientX < rect.left + rect.width / 2,
-                    });
-                  }}
-                  onDragLeave={() => {
-                    if (dropIndicator?.id === tab.id) setDropIndicator(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const srcId = dragTabId ?? e.dataTransfer.getData('text/plain');
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const before = e.clientX < rect.left + rect.width / 2;
-                    setDragTabId(null);
-                    setDropIndicator(null);
-                    if (srcId && srcId !== tab.id) reorderTab(srcId, tab.id, before);
-                  }}
-                  onClick={() => activateTab(tab.id)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setTabCtx({ tabId: tab.id, x: e.clientX, y: e.clientY });
-                  }}
-                  className={`inline-flex items-center gap-1.5 h-7 rounded-md px-2.5 text-[12px] font-medium cursor-pointer select-none transition-colors shrink-0${dropCls}`}
-                  style={{
-                    background: active ? 'var(--ink)' : 'transparent',
-                    color: active ? '#ffffff' : 'var(--text-secondary)',
-                    opacity: dragTabId === tab.id ? 0.55 : 1,
-                  }}
-                >
-                  <TabIcon size={11} />
-                  <span className="max-w-[140px] truncate">{tab.title}</span>
-                  {!tab.pinned && (
+                <>
+                  <div
+                    className="fixed inset-0 z-[78]"
+                    onClick={() => setTabCtx(null)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setTabCtx(null);
+                    }}
+                  />
+                  <div
+                    role="menu"
+                    aria-label="标签页管理菜单"
+                    className="fixed z-[79] studio-float w-48 p-1.5 flex flex-col gap-0.5 text-xs"
+                    style={{
+                      left: Math.min(window.innerWidth - 208, Math.max(12, tabCtx.x)),
+                      top: Math.min(window.innerHeight - 180, Math.max(48, tabCtx.y + 4)),
+                    }}
+                  >
                     <button
                       type="button"
-                      aria-label={`关闭 ${tab.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeTab(tab.id);
+                      onClick={() => {
+                        togglePinTab(targetTab.id);
+                        setTabCtx(null);
                       }}
-                      className="w-3.5 h-3.5 rounded inline-flex items-center justify-center opacity-65 hover:opacity-100 hover:bg-white/20"
+                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
                     >
-                      <X size={10} />
+                      <Pin size={12} />
+                      <span>{targetTab.pinned ? '取消置顶' : '置顶此标签页'}</span>
                     </button>
-                  )}
-                </div>
+                    <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeTab(targetTab.id, true);
+                        setTabCtx(null);
+                      }}
+                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                    >
+                      <X size={12} />
+                      <span>关闭此标签页</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeOtherUnpinnedTabs(targetTab.id);
+                        setTabCtx(null);
+                      }}
+                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                    >
+                      <Ban size={12} />
+                      <span>关闭其他未置顶标签</span>
+                    </button>
+                    <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        restoreDefaultTabs();
+                        setTabCtx(null);
+                      }}
+                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                    >
+                      <RotateCcw size={12} />
+                      <span>恢复默认工作区 Tab</span>
+                    </button>
+                  </div>
+                </>
               );
-            })}
-            <button
-              type="button"
-              title="打开新标签页（按当前工作区动态聚合规格与标签）"
-              onClick={openNewTabPage}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-md hover:bg-black/5 cursor-pointer shrink-0"
-              style={{ color: 'var(--text-secondary)' }}
+            })()}
+
+          {/* Live Draft Semantic Diff Chip */}
+          {activeDiff?.hasChanges && (
+            <div
+              className="studio-island hidden xl:inline-flex items-center gap-1.5 px-2.5 h-[34px] text-[11px] font-mono shrink-0"
+              style={{
+                color: 'var(--amber)',
+                borderColor: 'var(--amber-border)',
+                background: 'var(--amber-soft)',
+              }}
             >
-              <Plus size={13} />
-            </button>
-          </div>
+              <span>草稿</span>
+              {activeDiff.statesAdded.length > 0 && <span>+{activeDiff.statesAdded.length}态</span>}
+              {activeDiff.transitionsAdded.length > 0 && (
+                <span>+{activeDiff.transitionsAdded.length}边</span>
+              )}
+              {activeDiff.statesRenamed.length + activeDiff.transitionsModified.length > 0 && (
+                <span>
+                  ~{activeDiff.statesRenamed.length + activeDiff.transitionsModified.length}改
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Clean Browser-Grade Tab Right-Click Menu (Matching studio-demo.html) */}
-        {tabCtx &&
-          (() => {
-            const targetTab = tabs.find((x) => x.id === tabCtx.tabId);
-            if (!targetTab) return null;
-            return (
-              <>
-                <div
-                  className="fixed inset-0 z-[78]"
-                  onClick={() => setTabCtx(null)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setTabCtx(null);
-                  }}
-                />
-                <div
-                  role="menu"
-                  aria-label="标签页管理菜单"
-                  className="fixed z-[79] studio-float w-48 p-1.5 flex flex-col gap-0.5 text-xs"
-                  style={{
-                    left: Math.min(window.innerWidth - 208, Math.max(12, tabCtx.x)),
-                    top: Math.min(window.innerHeight - 180, Math.max(48, tabCtx.y + 4)),
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      togglePinTab(targetTab.id);
-                      setTabCtx(null);
-                    }}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                  >
-                    <Pin size={12} />
-                    <span>{targetTab.pinned ? '取消置顶' : '置顶此标签页'}</span>
-                  </button>
-                  <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeTab(targetTab.id, true);
-                      setTabCtx(null);
-                    }}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                  >
-                    <X size={12} />
-                    <span>关闭此标签页</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeOtherUnpinnedTabs(targetTab.id);
-                      setTabCtx(null);
-                    }}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                  >
-                    <Ban size={12} />
-                    <span>关闭其他未置顶标签</span>
-                  </button>
-                  <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      restoreDefaultTabs();
-                      setTabCtx(null);
-                    }}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                  >
-                    <RotateCcw size={12} />
-                    <span>恢复默认工作区 Tab</span>
-                  </button>
-                </div>
-              </>
-            );
-          })()}
-
-        {/* Live Draft Semantic Diff Chip */}
-        {activeDiff?.hasChanges && (
+        {/* L2 Capability Sub-Graph & Doc Switcher Bar (aligned directly beneath Top-Left Tab bar) */}
+        {showCapSwitcher && activeCapSpec && activeDocItem && (
           <div
-            className="studio-island hidden xl:inline-flex items-center gap-1.5 px-2.5 h-[34px] text-[11px] font-mono shrink-0"
-            style={{
-              color: 'var(--amber)',
-              borderColor: 'var(--amber-border)',
-              background: 'var(--amber-soft)',
-            }}
+            aria-label="同 capability 视图切换器"
+            className="studio-island inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] max-w-full overflow-x-auto"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            <span>草稿</span>
-            {activeDiff.statesAdded.length > 0 && <span>+{activeDiff.statesAdded.length}态</span>}
-            {activeDiff.transitionsAdded.length > 0 && (
-              <span>+{activeDiff.transitionsAdded.length}边</span>
+            <span
+              className="shrink-0 font-mono text-[10px] font-semibold px-1.5"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {activeCapSpec.title}
+            </span>
+            {activeNonDocItems.length > 0 && (
+              <>
+                <div className="w-px h-3.5 shrink-0" style={{ background: 'var(--border)' }} />
+                {activeNonDocItems.map((item) => {
+                  const isActive = item.machineKey
+                    ? activeTab?.kind === 'machine' && activeMachineKey === item.machineKey
+                    : activeTab?.kind === 'doc' && selectedDocItemId === item.id;
+                  const ItemIcon =
+                    item.kind === 'machine' ? Workflow : item.kind === 'flow' ? GitMerge : Table2;
+                  const isNested = (item.nestedBy?.length ?? 0) > 0;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (item.machineKey) {
+                          setSelectedDocItemId(null);
+                          switchActiveTabToMachine(item.machineKey, activeCapSpec.title);
+                        } else {
+                          setSelectedDocItemId(item.id);
+                          void switchActiveTabToDoc(activeCapSpec).then(() => {
+                            if (!item.decisionTableId) return;
+                            requestAnimationFrame(() => {
+                              const el = document.querySelector(
+                                `[data-decision-table-id="${CSS.escape(item.decisionTableId!)}"]`,
+                              );
+                              el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            });
+                          });
+                        }
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium cursor-pointer transition-colors"
+                      style={{
+                        background: isActive ? 'var(--ink)' : 'transparent',
+                        color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                      }}
+                      title={item.reqId ? `${item.title} (@req:${item.reqId})` : item.title}
+                    >
+                      <ItemIcon size={11} />
+                      <span className="max-w-[140px] truncate">{item.title}</span>
+                      {isNested && !isActive && (
+                        <span
+                          className="rounded px-1 text-[9px] font-mono"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          子图
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </>
             )}
-            {activeDiff.statesRenamed.length + activeDiff.transitionsModified.length > 0 && (
-              <span>
-                ~{activeDiff.statesRenamed.length + activeDiff.transitionsModified.length}改
-              </span>
-            )}
+            <div className="w-px h-3.5 shrink-0" style={{ background: 'var(--border)' }} />
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDocItemId(activeDocItem.id);
+                void switchActiveTabToDoc(activeCapSpec);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium cursor-pointer transition-colors"
+              style={{
+                background:
+                  activeTab?.kind === 'doc' && !selectedNonDocInCurrentCap
+                    ? 'var(--ink)'
+                    : 'transparent',
+                color:
+                  activeTab?.kind === 'doc' && !selectedNonDocInCurrentCap
+                    ? '#ffffff'
+                    : 'var(--text-secondary)',
+              }}
+              title="查看该 capability 的完整文档与规则"
+            >
+              <FileText size={11} />
+              <span>文档规则</span>
+            </button>
           </div>
         )}
       </div>

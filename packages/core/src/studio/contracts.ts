@@ -15,7 +15,8 @@ import { forestEdgeEvidenceSchema, studioViewsDocSchema } from './forest.ts';
 import { studioStateDocSchema } from './store.ts';
 
 export const studioGraphKindSchema = z.enum(['machine', 'flow']);
-export const studioSpecKindSchema = z.enum(['machine', 'flow', 'decision', 'doc']);
+export const studioGraphItemKindSchema = z.enum(['machine', 'flow', 'decision', 'doc']);
+export const studioSpecKindSchema = z.enum(['machine', 'flow', 'decision', 'doc', 'composite']);
 export const verificationHardnessSchema = z.enum(['doc', 'tested', 'drift-guarded', 'formal']);
 
 export const hubInfoSchema = z.object({
@@ -60,6 +61,29 @@ export const registerWorkspaceRequestSchema = z.object({
 });
 export type RegisterWorkspaceRequest = z.infer<typeof registerWorkspaceRequestSchema>;
 
+export const specGraphItemSchema = z.object({
+  id: z.string().min(1),
+  kind: studioGraphItemKindSchema,
+  title: z.string().min(1),
+  reqId: z.string().nullable(),
+  machineKey: z.string().optional(),
+  decisionTableId: z.string().optional(),
+  ruleCount: z.number().int().nonnegative().optional(),
+  stateCount: z.number().int().nonnegative().optional(),
+  rowCount: z.number().int().nonnegative().optional(),
+  nests: z.array(z.string()).optional(),
+  nestedBy: z.array(z.string()).optional(),
+});
+export type SpecGraphItem = z.infer<typeof specGraphItemSchema>;
+
+export const specKindCountsSchema = z.object({
+  flow: z.number().int().nonnegative(),
+  machine: z.number().int().nonnegative(),
+  decision: z.number().int().nonnegative(),
+  doc: z.number().int().nonnegative(),
+});
+export type SpecKindCounts = z.infer<typeof specKindCountsSchema>;
+
 export const specIndexItemSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -70,6 +94,8 @@ export const specIndexItemSchema = z.object({
   scenarioCount: z.number().int().nonnegative(),
   decisionTableCount: z.number().int().nonnegative(),
   machineKeys: z.array(z.string()),
+  graphItems: z.array(specGraphItemSchema).optional(),
+  kindCounts: specKindCountsSchema.optional(),
   summary: z.string(),
   reqPreview: z.array(z.string()),
   tags: z.array(z.string()),

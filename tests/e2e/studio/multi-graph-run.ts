@@ -1,0 +1,269 @@
+#!/usr/bin/env bun
+// Playwright scene: composite card L0/L1 parent-child drag, internal edge visibility, and L2 | 文档规则 switcher (studio-web r193).
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { chromium, type Browser, type Page } from 'playwright-core';
+
+import {
+  startStudioHub,
+  type RunningStudioHub,
+} from '../../../apps/cli/src/studio-server/server.ts';
+
+const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..');
+const DIST_DIR = join(REPO_ROOT, 'apps', 'studio', 'dist');
+
+const COMPOSITE_FEATURE = `# language: zh-CN
+# purpose: E2E composite multi-graph fixture
+
+功能: order-checkout
+
+  @req:r1
+  规则: 订单基础校验
+    金额必须大于零。
+
+    场景: 金额非法拒绝
+      假如 金额为 0 的订单
+      当 提交订单
+      那么 拒绝建单
+
+  @req:r2
+  规则: 订单结账主流程
+    下单后经风控进入支付或退款。
+
+    @flow
+    场景大纲: 结账主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 |
+        | 提交订单 | 放行 | 支付处理 |
+        | 支付处理 | 退款 | 退款补偿 |
+
+    @nodes
+    场景大纲: 主流程节点
+      例子:
+        | 节点 | 引用 |
+        | 支付处理 | @req:r3 |
+        | 退款补偿 | @req:r4 |
+
+  @req:r3
+  规则: 支付状态机
+    支付流转。
+
+    @state
+    场景大纲: 支付单状态流转
+      例子:
+        | 当前 | 触发 | 目标 |
+        | 待支付 | 扣款 | 已支付 |
+
+  @req:r4
+  规则: 退款补偿子流程
+    退款流转。
+
+    @flow
+    场景大纲: 退款补偿流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 |
+        | 发起退款 | 成功 | [结束:已退款] |
+
+  @req:r5
+  规则: 风控放行决策表
+    风控矩阵。
+
+    @decision_table
+    场景大纲: 风控判定矩阵
+      例子:
+        | 信用等级 | 金额 | 判定结果 |
+        | 高 | 低 | 自动放行 |
+        | 低 | 高 | 拦截拒绝 |
+
+  @req:r6
+  规则: 账单导出格式
+    导出 UTF-8 CSV。
+`;
+
+const SINGLE_MACHINE_FEATURE = `# language: zh-CN
+# purpose: E2E single state machine fixture
+
+功能: inventory-service
+
+  @req:inv1
+  规则: 库存预占与释放状态机
+    库存预占流转。
+
+    @state
+    场景大纲: 库存预占状态流转
+      例子:
+        | 当前 | 触发 | 目标 |
+        | 可售 | 锁定库存 | 已预占 |
+        | 已预占 | 超时释放 | 可售 |
+`;
+
+function git(cwd: string, args: string[]): void {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
+}
+
+function makeFixture(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-e2e-multi-graph-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'locale: zh-Hans\n');
+  writeFileSync(join(dir, 'llmanspec', 'specs', 'order-checkout.feature'), COMPOSITE_FEATURE);
+  writeFileSync(
+    join(dir, 'llmanspec', 'specs', 'inventory-service.feature'),
+    SINGLE_MACHINE_FEATURE,
+  );
+  git(dir, ['init', '-q', '-b', 'main']);
+  git(dir, ['add', '-A']);
+  git(dir, ['-c', 'user.name=e2e', '-c', 'user.email=e2e@local', 'commit', '-qm', 'fixture']);
+  return dir;
+}
+
+async function settle(page: Page, ms = 600): Promise<void> {
+  await page.waitForTimeout(ms);
+}
+
+async function main(): Promise<number> {
+  const dir = makeFixture();
+  let browser: Browser | null = null;
+  let hub: RunningStudioHub | null = null;
+  const failures: string[] = [];
+  try {
+    try {
+      browser = await chromium.launch({ headless: true });
+    } catch (err) {
+      console.error(
+        `[qa-studio-e2e multi-graph] Chromium missing: ${(err as Error).message.split('\n')[0]}`,
+      );
+      return 2;
+    }
+
+    hub = await startStudioHub({
+      initialDirectory: dir,
+      port: 0,
+      writeHubFile: false,
+      studioDistDir: DIST_DIR,
+    });
+
+    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+
+    await page.goto(wsUrl);
+    await page.waitForSelector('.react-flow__node-specCard', { timeout: 20_000 });
+    await settle(page, 800);
+
+    // 1. L0 composite badge & expand button (hover card to reveal hover-only .mini-act-row)
+    const compositeCard = page.locator('.react-flow__node-specCard', { hasText: 'order-checkout' });
+    const expandBtn = compositeCard.locator('button', { hasText: '展开 (5)' });
+    if ((await expandBtn.count()) !== 1) {
+      failures.push(`expected 1 expand button '展开 (5)', got ${String(await expandBtn.count())}`);
+    } else {
+      await compositeCard.hover();
+      await expandBtn.click();
+      await settle(page, 600);
+    }
+
+    // 2. L1 container, 5 sub-cards, translucent background, and 2 internal 引用 edges
+    const container = page.locator('.react-flow__node-capabilityContainer').first();
+    const subCards = page.locator('.react-flow__node-subGraphCard');
+    if ((await container.count()) !== 1) {
+      failures.push('expanded capabilityContainer not found');
+    }
+    if ((await subCards.count()) !== 5) {
+      failures.push(`expected 5 subGraphCard nodes, got ${String(await subCards.count())}`);
+    }
+
+    const internalEdgeCount = await page.locator('.react-flow__edge[data-id^="subref:"]').count();
+    if (internalEdgeCount !== 2) {
+      failures.push(`expected 2 internal subref edges, got ${String(internalEdgeCount)}`);
+    }
+
+    const bgAlpha = await container.evaluate((el) => {
+      const inner = el.firstElementChild as HTMLElement | null;
+      const bg = inner ? getComputedStyle(inner).backgroundColor : '';
+      const m = bg.match(/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*([0-9.]+)\s*\)/u);
+      return m ? Number(m[1]) : 1;
+    });
+    if (!(bgAlpha < 0.2)) {
+      failures.push(`capabilityContainer body should be translucent (alpha<0.2), got ${bgAlpha}`);
+    }
+
+    // 3. Parent-child drag sync: drag container header and verify sub-card moves in lockstep
+    const beforeParent = await container.boundingBox();
+    const beforeChild = await subCards.first().boundingBox();
+    if (!beforeParent || !beforeChild) {
+      failures.push('missing boundingBox before drag');
+    } else {
+      const startX = beforeParent.x + 80;
+      const startY = beforeParent.y + 18;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 120, startY + 70, { steps: 10 });
+      await page.mouse.up();
+      await settle(page, 400);
+
+      const afterParent = await container.boundingBox();
+      const afterChild = await subCards.first().boundingBox();
+      if (!afterParent || !afterChild) {
+        failures.push('missing boundingBox after drag');
+      } else {
+        const dParentX = afterParent.x - beforeParent.x;
+        const dParentY = afterParent.y - beforeParent.y;
+        const dChildX = afterChild.x - beforeChild.x;
+        const dChildY = afterChild.y - beforeChild.y;
+        if (Math.abs(dParentX) < 30 || Math.abs(dParentY) < 20) {
+          failures.push(`container did not move as expected: dx=${dParentX}, dy=${dParentY}`);
+        }
+        if (Math.abs(dChildX - dParentX) > 3 || Math.abs(dChildY - dParentY) > 3) {
+          failures.push(
+            `child did not follow parent drag: parent=(${dParentX},${dParentY}) child=(${dChildX},${dChildY})`,
+          );
+        }
+      }
+    }
+
+    // 4. Single-graph capability L2 | 文档规则 switcher + cross-tab highlight reset
+    const invCard = page.locator('.react-flow__node-specCard', { hasText: 'inventory-service' });
+    const invOpenBtn = invCard.locator('button', { hasText: '进入 Tab' });
+    await invCard.hover();
+    await invOpenBtn.click();
+    await settle(page, 500);
+
+    const switcher = page.locator('[aria-label="同 capability 视图切换器"]');
+    if ((await switcher.count()) !== 1) {
+      failures.push('L2 switcher missing on single-graph capability');
+    } else {
+      const docBtn = switcher.locator('button', { hasText: '文档规则' });
+      if ((await docBtn.count()) !== 1) {
+        failures.push('文档规则 button missing on single-graph capability switcher');
+      } else {
+        await docBtn.click();
+        await settle(page, 500);
+        const docBg = await docBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
+        if (docBg === 'rgba(0, 0, 0, 0)' || docBg === 'transparent') {
+          failures.push(`expected 文档规则 button highlighted after click, got bg=${docBg}`);
+        }
+      }
+    }
+
+    await context.close();
+  } finally {
+    if (browser) await browser.close();
+    if (hub) await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (failures.length > 0) {
+    console.error(`[qa-studio-e2e multi-graph] FAILED (${failures.length}):`);
+    for (const f of failures) console.error(`  - ${f}`);
+    return 1;
+  }
+  console.log(
+    '[qa-studio-e2e multi-graph] PASS (L0/L1 parent-child drag, internal edges, L2 doc switcher)',
+  );
+  return 0;
+}
+
+process.exit(await main());

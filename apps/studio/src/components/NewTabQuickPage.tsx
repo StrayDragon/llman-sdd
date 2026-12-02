@@ -73,13 +73,15 @@ export function filterWorkspaceSpecs(
 }
 
 const KIND_PRIORITY: Record<SpecIndexItem['kind'], number> = {
-  machine: 0,
-  flow: 1,
-  decision: 2,
-  doc: 3,
+  composite: 0,
+  machine: 1,
+  flow: 2,
+  decision: 3,
+  doc: 4,
 };
 
 const KIND_LABEL: Record<SpecIndexItem['kind'], string> = {
+  composite: '复合',
   machine: '状态机',
   flow: '流程图',
   decision: '决策表',

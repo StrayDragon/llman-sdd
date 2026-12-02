@@ -95,6 +95,11 @@ import {
   layoutMainViewWithGroups,
 } from '../../../apps/studio/src/routing/domainGroups.ts';
 import {
+  computeExpandedCapabilityLayout,
+  formatKindBreakdown,
+  specMatchesLegendFilter,
+} from '../../../apps/studio/src/routing/multiGraph.ts';
+import {
   countPolyObstacleHits,
   rectsOverlap,
   resolveLabelPosition,
@@ -1528,3 +1533,130 @@ bdd.thenStep(
     if (hit === undefined) throw new Error('search missing the theorem hit');
   },
 );
+
+bdd.given('一份包含复合能力与单状态机能力的 SpecIndexItem 列表', (ctx) => {
+  const specs: SpecIndexItem[] = [
+    {
+      id: 'order-checkout',
+      title: 'order-checkout',
+      file: 'llmanspec/specs/order-checkout.feature',
+      kind: 'composite',
+      hardness: 'drift-guarded',
+      ruleCount: 6,
+      scenarioCount: 9,
+      decisionTableCount: 1,
+      machineKeys: ['order-checkout/r2/主流程', 'order-checkout/r3/支付', 'order-checkout/r4/退款'],
+      kindCounts: { flow: 2, machine: 1, decision: 1, doc: 2 },
+      graphItems: [
+        {
+          id: 'order-checkout/r2/主流程',
+          kind: 'flow',
+          title: '订单结账主流程',
+          reqId: 'r2',
+          machineKey: 'order-checkout/r2/主流程',
+          stateCount: 8,
+          nests: ['order-checkout/r3/支付', 'order-checkout/r4/退款'],
+        },
+        {
+          id: 'order-checkout/r3/支付',
+          kind: 'machine',
+          title: '支付状态机',
+          reqId: 'r3',
+          machineKey: 'order-checkout/r3/支付',
+          stateCount: 4,
+          nestedBy: ['order-checkout/r2/主流程'],
+        },
+        {
+          id: 'order-checkout/r4/退款',
+          kind: 'flow',
+          title: '退款补偿子流程',
+          reqId: 'r4',
+          machineKey: 'order-checkout/r4/退款',
+          stateCount: 5,
+          nestedBy: ['order-checkout/r2/主流程'],
+        },
+        {
+          id: 'decision:r5',
+          kind: 'decision',
+          title: '风控判定矩阵',
+          reqId: 'r5',
+          decisionTableId: 'r5',
+          rowCount: 4,
+        },
+        {
+          id: 'doc:order-checkout',
+          kind: 'doc',
+          title: '文档规则',
+          reqId: null,
+          ruleCount: 2,
+        },
+      ],
+      summary: '订单结账复合能力',
+      reqPreview: ['@req:r1', '@req:r2'],
+      tags: [],
+      stale: false,
+    },
+    {
+      id: 'inventory-service',
+      title: 'inventory-service',
+      file: 'llmanspec/specs/inventory-service.feature',
+      kind: 'machine',
+      hardness: 'drift-guarded',
+      ruleCount: 1,
+      scenarioCount: 1,
+      decisionTableCount: 0,
+      machineKeys: ['inventory-service/inv1/库存'],
+      kindCounts: { flow: 0, machine: 1, decision: 0, doc: 0 },
+      graphItems: [
+        {
+          id: 'inventory-service/inv1/库存',
+          kind: 'machine',
+          title: '库存预占状态机',
+          reqId: 'inv1',
+          machineKey: 'inventory-service/inv1/库存',
+          stateCount: 3,
+        },
+      ],
+      summary: '库存单状态机能力',
+      reqPreview: ['@req:inv1'],
+      tags: [],
+      stale: false,
+    },
+  ];
+  ctx.fixtures['r193Specs'] = specs;
+});
+
+bdd.when('计算复合能力的展开容器布局并按复合图例过滤', (ctx) => {
+  const specs = ctx.fixtures['r193Specs'] as SpecIndexItem[];
+  const composite = specs.find((s) => s.id === 'order-checkout')!;
+  const layout = computeExpandedCapabilityLayout(composite);
+  const filtered = specs.filter((s) => specMatchesLegendFilter(s, new Set(['composite'])));
+  const breakdown = formatKindBreakdown(composite);
+  ctx.fixtures['r193Res'] = { layout, filtered, breakdown };
+});
+
+bdd.thenStep('展开布局将顶层项排在左列、被嵌套子图排在右列并生成内部引用连线', (ctx) => {
+  const { layout } = ctx.fixtures['r193Res'] as {
+    layout: ReturnType<typeof computeExpandedCapabilityLayout>;
+  };
+  const main = layout.placements.find((p) => p.item.reqId === 'r2')!;
+  const pay = layout.placements.find((p) => p.item.reqId === 'r3')!;
+  const refund = layout.placements.find((p) => p.item.reqId === 'r4')!;
+  expect(main.dx).toBeLessThan(pay.dx);
+  expect(main.dx).toBeLessThan(refund.dx);
+  expect(layout.internalEdges.length).toBe(2);
+});
+
+bdd.thenStep('仅勾选复合图例时只保留复合能力卡片且构成徽章完整列出各类计数', (ctx) => {
+  const { filtered, breakdown } = ctx.fixtures['r193Res'] as {
+    filtered: SpecIndexItem[];
+    breakdown: ReturnType<typeof formatKindBreakdown>;
+  };
+  expect(filtered.map((s) => s.id)).toEqual(['order-checkout']);
+  expect(breakdown.map((b) => `${b.kind}:${b.count}`)).toEqual([
+    'flow:2',
+    'machine:1',
+    'decision:1',
+    'doc:2',
+  ]);
+});

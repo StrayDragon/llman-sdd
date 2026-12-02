@@ -16,6 +16,7 @@ import {
   GitMerge,
   GitPullRequest,
   Keyboard,
+  Layers,
   Maximize2,
   Minus,
   Network,
@@ -68,7 +69,10 @@ export function BottomChrome() {
     simSession,
     simGuards,
     focusAdjacencyCapId,
+    expandedSpecIds,
     setTier,
+    expandAllMultiGraphSpecs,
+    collapseAllSpecs,
     setSkin,
     setEdgePreset,
     setShowMinimap,
@@ -137,13 +141,17 @@ export function BottomChrome() {
     flow: specs.filter((s) => s.kind === 'flow').length,
     decision: specs.filter((s) => s.kind === 'decision').length,
     doc: specs.filter((s) => s.kind === 'doc').length,
+    composite: specs.filter((s) => s.kind === 'composite').length,
   };
+  const expandableCount = specs.filter((s) => (s.graphItems?.length ?? 0) > 1).length;
+  const anyExpanded = expandedSpecIds.size > 0;
 
   const legendItems = [
     { kind: 'machine' as const, label: '状态机', Icon: Workflow, count: kindCounts.machine },
     { kind: 'flow' as const, label: '流程图', Icon: GitMerge, count: kindCounts.flow },
     { kind: 'decision' as const, label: '决策表', Icon: Table2, count: kindCounts.decision },
     { kind: 'doc' as const, label: '规则', Icon: FileText, count: kindCounts.doc },
+    { kind: 'composite' as const, label: '复合', Icon: Layers, count: kindCounts.composite },
   ];
 
   const outgoingSimTransitions =
@@ -276,6 +284,27 @@ export function BottomChrome() {
                 </button>
               ))}
             </div>
+          )}
+
+          {/* Global L0 <-> L1 Multi-Graph Expansion Toggle */}
+          {isForestView && expandableCount > 0 && (
+            <button
+              type="button"
+              onClick={() => (anyExpanded ? collapseAllSpecs() : expandAllMultiGraphSpecs())}
+              title={
+                anyExpanded
+                  ? '将已展开的多图 capability 全部收起回 L0 能力卡片'
+                  : '在主视图上展开所有多图 capability 为 L1 子图容器'
+              }
+              className="inline-flex items-center gap-1 h-7 rounded-md px-2 text-[11px] font-medium cursor-pointer transition-colors hover:bg-black/5"
+              style={{
+                background: anyExpanded ? 'var(--accent-soft)' : 'transparent',
+                color: anyExpanded ? 'var(--accent)' : 'var(--ink)',
+              }}
+            >
+              <Layers size={12} />
+              <span>{anyExpanded ? '收起子图' : `展开子图 (${expandableCount})`}</span>
+            </button>
           )}
 
           <div className="relative">

@@ -312,6 +312,8 @@ function buildSpecIndex(
       scenarioCount: node.scenarioCount,
       decisionTableCount: node.decisionTableCount,
       machineKeys: node.machineKeys,
+      ...(node.graphItems ? { graphItems: node.graphItems } : {}),
+      ...(node.kindCounts ? { kindCounts: node.kindCounts } : {}),
       summary: node.summary,
       reqPreview: node.reqPreview,
       tags: node.tags,

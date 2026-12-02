@@ -134,9 +134,12 @@ export function layoutMainViewWithGroups(
   collapsedGroups: Set<string>,
   savedPositions: Record<string, { x: number; y: number }>,
   tier: 'glyph' | 'map' | 'detail',
+  cardSizes?: Record<string, { w: number; h: number }>,
 ): GroupLayoutResult {
   const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
   const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+  const sizeOf = (id: string): { w: number; h: number } =>
+    cardSizes?.[id] ?? { w: cardW, h: cardH };
   const colGap = 32;
   const rowGap = 32;
   const maxCols = tier === 'detail' ? 4 : 5;
@@ -170,20 +173,28 @@ export function layoutMainViewWithGroups(
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    group.memberIds.forEach((id, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const defaultPos = {
-        x: 48 + padX + col * (cardW + colGap),
-        y: cursorY + padTop + row * (cardH + rowGap),
-      };
-      const pos = savedPositions[id] ?? defaultPos;
-      specPositions[id] = pos;
-      minX = Math.min(minX, pos.x);
-      minY = Math.min(minY, pos.y);
-      maxX = Math.max(maxX, pos.x + cardW);
-      maxY = Math.max(maxY, pos.y + cardH);
-    });
+    // Row-aware variable-size placement so expanded capability containers never collide with siblings
+    let curRowY = cursorY + padTop;
+    for (let r = 0; r < rows; r += 1) {
+      let curColX = 48 + padX;
+      let rowMaxH = cardH;
+      for (let c = 0; c < cols; c += 1) {
+        const idx = r * cols + c;
+        const id = group.memberIds[idx];
+        if (!id) break;
+        const sz = sizeOf(id);
+        const defaultPos = { x: curColX, y: curRowY };
+        const pos = savedPositions[id] ?? defaultPos;
+        specPositions[id] = pos;
+        minX = Math.min(minX, pos.x);
+        minY = Math.min(minY, pos.y);
+        maxX = Math.max(maxX, pos.x + sz.w);
+        maxY = Math.max(maxY, pos.y + sz.h);
+        curColX += sz.w + colGap;
+        rowMaxH = Math.max(rowMaxH, sz.h);
+      }
+      curRowY += rowMaxH + rowGap;
+    }
 
     const boxX = Number.isFinite(minX) ? minX - padX : 48;
     const boxY = Number.isFinite(minY) ? minY - padTop : cursorY;
@@ -200,23 +211,31 @@ export function layoutMainViewWithGroups(
       height: boxH,
       collapsed: false,
     });
-    cursorY = Math.max(cursorY + padTop + rows * (cardH + rowGap) + padBottom, boxY + boxH) + 46;
+    cursorY = Math.max(curRowY - rowGap + padBottom, boxY + boxH) + 46;
   }
 
   // Place ungrouped specs cleanly below all groups
   const specSet = new Set(specs.map((s) => s.id));
   const validUngrouped = ungroupedIds.filter((id) => specSet.has(id));
-  validUngrouped.forEach((id, idx) => {
-    const col = idx % maxCols;
-    const row = Math.floor(idx / maxCols);
-    specPositions[id] = savedPositions[id] ?? {
-      x: 48 + padX + col * (cardW + colGap),
-      y: cursorY + row * (cardH + rowGap),
-    };
-  });
+  const ungroupedRows = Math.ceil(validUngrouped.length / maxCols);
+  let ungroupedY = cursorY;
+  for (let r = 0; r < ungroupedRows; r += 1) {
+    let curColX = 48 + padX;
+    let rowMaxH = cardH;
+    for (let c = 0; c < maxCols; c += 1) {
+      const idx = r * maxCols + c;
+      const id = validUngrouped[idx];
+      if (!id) break;
+      const sz = sizeOf(id);
+      specPositions[id] = savedPositions[id] ?? { x: curColX, y: ungroupedY };
+      curColX += sz.w + colGap;
+      rowMaxH = Math.max(rowMaxH, sz.h);
+    }
+    ungroupedY += rowMaxH + rowGap;
+  }
 
   // Enforce Exclusive Space Guard (Axiom 5 / r155): guarantee NO group box ever encloses a non-member!
-  enforceExclusiveGroupSpaces(specPositions, groupBoxes, cardW, cardH);
+  enforceExclusiveGroupSpaces(specPositions, groupBoxes, cardW, cardH, 20, cardSizes);
 
   return { specPositions, groupBoxes };
 }
@@ -268,24 +287,27 @@ export function enforceExclusiveGroupSpaces(
   cardW: number,
   cardH: number,
   margin = 20,
+  cardSizes?: Record<string, { w: number; h: number }>,
 ): void {
   const expandedBoxes = groupBoxes.filter((gb) => !gb.collapsed);
   if (expandedBoxes.length === 0) return;
 
   const overlapsBox = (
     pos: { x: number; y: number },
+    size: { w: number; h: number },
     gb: GroupLayoutResult['groupBoxes'][number],
   ): boolean =>
     pos.x < gb.x + gb.width + margin &&
-    pos.x + cardW > gb.x - margin &&
+    pos.x + size.w > gb.x - margin &&
     pos.y < gb.y + gb.height + margin &&
-    pos.y + cardH > gb.y - margin;
+    pos.y + size.h > gb.y - margin;
 
   for (const [specId, pos] of Object.entries(specPositions)) {
+    const size = cardSizes?.[specId] ?? { w: cardW, h: cardH };
     let cur = { ...pos };
     for (let pass = 0; pass < 6; pass += 1) {
       const hit = expandedBoxes.find(
-        (gb) => !gb.group.memberIds.includes(specId) && overlapsBox(cur, gb),
+        (gb) => !gb.group.memberIds.includes(specId) && overlapsBox(cur, size, gb),
       );
       if (!hit) break;
       cur = { x: cur.x, y: Math.round(hit.y + hit.height + margin + 12) };

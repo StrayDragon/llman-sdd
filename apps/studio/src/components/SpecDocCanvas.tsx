@@ -506,7 +506,9 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
 
         {/* Deterministic 0-LLM Decision Tables -> Hierarchical Tree / What-If Truth Table Dual View */}
         {detail.decisionTables.map((table) => (
-          <DecisionTableSection key={table.id} table={table} />
+          <div key={table.id} data-decision-table-id={table.id} className="scroll-mt-24">
+            <DecisionTableSection table={table} />
+          </div>
         ))}
 
         {/* Searchable Accordion Rules with Hardness Filter */}

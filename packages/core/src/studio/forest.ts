@@ -144,7 +144,29 @@ export function writeStudioViews(io: StudioViewsIo, doc: StudioViewsDoc): string
   return STUDIO_VIEWS_REL;
 }
 
-export type ForestNodeKind = 'machine' | 'flow' | 'decision' | 'doc';
+export type ForestGraphItemKind = 'machine' | 'flow' | 'decision' | 'doc';
+export type ForestNodeKind = ForestGraphItemKind | 'composite';
+
+export interface ForestGraphItem {
+  id: string;
+  kind: ForestGraphItemKind;
+  title: string;
+  reqId: string | null;
+  machineKey?: string;
+  decisionTableId?: string;
+  ruleCount?: number;
+  stateCount?: number;
+  rowCount?: number;
+  nests?: string[];
+  nestedBy?: string[];
+}
+
+export interface ForestKindCounts {
+  flow: number;
+  machine: number;
+  decision: number;
+  doc: number;
+}
 
 export interface ForestNode {
   id: string;
@@ -160,6 +182,10 @@ export interface ForestNode {
   /** Distinct nested machines referenced from this capability's states. Optional so P4 UI can omit until P5. */
   nestedMachineCount?: number;
   machineKeys: string[];
+  /** Per-capability breakdown of @flow, @state, @decision_table, and aggregated plain GWT rules. */
+  graphItems?: ForestGraphItem[];
+  /** Per-kind counts inside this capability (doc = non-graph plain rules). */
+  kindCounts?: ForestKindCounts;
   weight: number;
   tags: string[];
   reqPreview: string[];
@@ -320,6 +346,92 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
     }
     const nestedMachineCount = nestedKeys.size;
 
+    // Build per-capability multi-graph items and kind breakdown
+    const capMachineKeySet = new Set(machineKeys);
+    const nestsByKey = new Map<string, string[]>();
+    const nestedByKey = new Map<string, string[]>();
+    for (const m of capMachineList) {
+      const localNests = Array.from(
+        new Set(
+          m.states
+            .map((s) => s.nestKey)
+            .filter(
+              (k): k is string =>
+                k !== undefined && k !== '' && capMachineKeySet.has(k) && k !== m.machineKey,
+            ),
+        ),
+      );
+      if (localNests.length > 0) {
+        nestsByKey.set(m.machineKey, localNests);
+        for (const targetKey of localNests) {
+          const parents = nestedByKey.get(targetKey) ?? [];
+          if (!parents.includes(m.machineKey)) parents.push(m.machineKey);
+          nestedByKey.set(targetKey, parents);
+        }
+      }
+    }
+
+    const graphItems: ForestGraphItem[] = [];
+    let flowCount = 0;
+    let machineCount = 0;
+    for (const m of capMachineList) {
+      const itemKind: ForestGraphItemKind = m.graphKind === 'flow' ? 'flow' : 'machine';
+      if (itemKind === 'flow') flowCount += 1;
+      else machineCount += 1;
+      const nests = nestsByKey.get(m.machineKey);
+      const nestedBy = nestedByKey.get(m.machineKey);
+      graphItems.push({
+        id: m.machineKey,
+        kind: itemKind,
+        title: m.ruleTitle || m.scenarioName || m.machineKey,
+        reqId: m.reqId,
+        machineKey: m.machineKey,
+        stateCount: m.states.length,
+        ...(nests && nests.length > 0 ? { nests } : {}),
+        ...(nestedBy && nestedBy.length > 0 ? { nestedBy } : {}),
+      });
+    }
+
+    for (const dt of decisionTables) {
+      graphItems.push({
+        id: `decision:${dt.id}`,
+        kind: 'decision',
+        title: dt.title || dt.id,
+        reqId: dt.reqId,
+        decisionTableId: dt.id,
+        rowCount: dt.rows.length,
+      });
+    }
+
+    const isGraphRule = (rule: (typeof entry.doc.rules)[number]): boolean =>
+      rule.scenarios.some((sc) => sc.tags.some((t) => /^@?(flow|state|decision_table)$/iu.test(t)));
+    const plainRuleCount = entry.doc.rules.filter((r) => !isGraphRule(r)).length;
+    if (plainRuleCount > 0 || graphItems.length === 0) {
+      graphItems.push({
+        id: `doc:${id}`,
+        kind: 'doc',
+        title: '文档规则',
+        reqId: null,
+        ruleCount: plainRuleCount,
+      });
+    }
+
+    const kindCounts: ForestKindCounts = {
+      flow: flowCount,
+      machine: machineCount,
+      decision: decisionTables.length,
+      doc: plainRuleCount,
+    };
+
+    const distinctKindCount =
+      (flowCount > 0 ? 1 : 0) +
+      (machineCount > 0 ? 1 : 0) +
+      (decisionTables.length > 0 ? 1 : 0) +
+      (plainRuleCount > 0 ? 1 : 0);
+    const totalGraphs = flowCount + machineCount + decisionTables.length;
+    const resolvedKind: ForestNodeKind =
+      distinctKindCount > 1 || totalGraphs > 1 ? 'composite' : kind;
+
     const weight = Number((ruleCount + scenarioCount * 0.5 + machineKeys.length * 3).toFixed(2));
     const levels = foldFeatureAst(entry.doc);
     const reqPreview = entry.doc.rules
@@ -331,7 +443,7 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       id,
       title: id,
       file: entry.fileName,
-      kind,
+      kind: resolvedKind,
       hardness,
       ruleCount,
       scenarioCount,
@@ -339,6 +451,8 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       maxNestingDepth,
       nestedMachineCount,
       machineKeys,
+      graphItems,
+      kindCounts,
       weight,
       tags: allTags,
       reqPreview,

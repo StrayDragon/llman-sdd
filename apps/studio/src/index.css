@@ -45,6 +45,9 @@ html[data-skin='linear'] {
   --t-doc: #9a5b13;
   --t-doc-bg: #fcf6ec;
   --t-doc-bd: #ebd4b0;
+  --t-composite: #0e7490;
+  --t-composite-bg: #ecfeff;
+  --t-composite-bd: #a5f3fc;
 
   --green: #0f7b55;
   --green-soft: #eefaf4;
@@ -103,6 +106,9 @@ html[data-skin='washi'] {
   --t-doc: #6e675e;
   --t-doc-bg: #f3f0e8;
   --t-doc-bd: #d4ccbc;
+  --t-composite: #7c3a50;
+  --t-composite-bg: #fdf2f5;
+  --t-composite-bd: #ebc2d0;
 
   --green: #166534;
   --green-soft: #eefaf4;
@@ -203,6 +209,11 @@ body,
   background: var(--t-doc-bg);
   color: var(--t-doc);
   border: 1px solid var(--t-doc-bd);
+}
+.type-icon-box.composite {
+  background: var(--t-composite-bg);
+  color: var(--t-composite);
+  border: 1px solid var(--t-composite-bd);
 }
 
 /* Color-Coded 4-Level Verification Hardness Pills */
@@ -633,6 +644,8 @@ body.wl-open .react-flow__minimap:hover {
 .react-flow__node-portalPill,
 .react-flow__node-stickyNote,
 .react-flow__node-specCard,
+.react-flow__node-capabilityContainer,
+.react-flow__node-subGraphCard,
 .react-flow__node-stateNode {
   background: transparent !important;
   border: none !important;

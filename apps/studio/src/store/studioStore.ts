@@ -213,6 +213,7 @@ export interface StudioStoreState {
   // Main view domain groups (strictly workspace-isolated, Axiom 5) & drafting sticky notes
   collapsedGroups: Set<string>;
   ungroupedDomains: Set<string>;
+  expandedSpecIds: Set<string>;
   stickyNotes: StickyNoteItem[];
   viewsDoc: StudioViewsDoc;
   dirtyViews: boolean;
@@ -261,7 +262,13 @@ export interface StudioStoreState {
     includeViews?: boolean;
   }) => Promise<boolean>;
   openSpecTab: (spec: SpecIndexItem) => Promise<void>;
+  openSpecDocTab: (spec: SpecIndexItem) => Promise<void>;
   openMachineTab: (machineKey: string, title?: string) => void;
+  switchActiveTabToMachine: (machineKey: string, title?: string) => void;
+  switchActiveTabToDoc: (spec: SpecIndexItem) => Promise<void>;
+  toggleExpandSpec: (specId: string) => void;
+  expandAllMultiGraphSpecs: () => void;
+  collapseAllSpecs: () => void;
   openNewTabPage: () => void;
   createForestTab: (
     title: string,
@@ -509,6 +516,7 @@ interface PersistedUiSession {
   docFoldLevel: 0 | 1 | 2 | 3 | 4;
   collapsedGroups: string[];
   ungroupedDomains: string[];
+  expandedSpecIds: string[];
   viewports: Record<string, { x: number; y: number; zoom: number }>;
 }
 
@@ -539,6 +547,7 @@ function loadPersistedUiSession(wsKey: string): PersistedUiSession | null {
           : 0,
       collapsedGroups: Array.isArray(parsed.collapsedGroups) ? parsed.collapsedGroups : [],
       ungroupedDomains: Array.isArray(parsed.ungroupedDomains) ? parsed.ungroupedDomains : [],
+      expandedSpecIds: Array.isArray(parsed.expandedSpecIds) ? parsed.expandedSpecIds : [],
       viewports: parsed.viewports && typeof parsed.viewports === 'object' ? parsed.viewports : {},
     };
   } catch {
@@ -561,6 +570,7 @@ function savePersistedUiSession(state: StudioStoreState): void {
     docFoldLevel: state.docFoldLevel,
     collapsedGroups: [...state.collapsedGroups],
     ungroupedDomains: [...state.ungroupedDomains],
+    expandedSpecIds: [...state.expandedSpecIds],
     viewports: state.viewports,
   };
   try {
@@ -685,11 +695,13 @@ function applyBootstrapToState(
           docFoldLevel: persisted.docFoldLevel,
           collapsedGroups: new Set(persisted.collapsedGroups),
           ungroupedDomains: new Set(persisted.ungroupedDomains),
+          expandedSpecIds: new Set(persisted.expandedSpecIds),
           viewports: persisted.viewports,
         }
       : {
           collapsedGroups: new Set(),
           ungroupedDomains: new Set(),
+          expandedSpecIds: new Set(),
           viewports: {},
         }),
     worldlineComparing: false,
@@ -834,6 +846,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 
     collapsedGroups: new Set(),
     ungroupedDomains: new Set(),
+    expandedSpecIds: new Set(),
     stickyNotes: [],
     viewsDoc: defaultStudioViewsDoc(),
     dirtyViews: false,
@@ -851,7 +864,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     tier: 'map',
     showMinimap: true,
     showLegend: true,
-    legendKindFilter: new Set(['machine', 'flow', 'decision', 'doc']),
+    legendKindFilter: new Set(['machine', 'flow', 'decision', 'doc', 'composite']),
     textfoldEndpoint: '',
 
     dirtyState: false,
@@ -1069,6 +1082,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           return;
         }
       }
+      await get().openSpecDocTab(spec);
+    },
+
+    openSpecDocTab: async (spec) => {
       const tabId = `doc:${spec.id}`;
       const s = get();
       const baseTabs =
@@ -1095,6 +1112,97 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           get().showToast(`加载规格 ${spec.id} 详情失败`);
         }
       }
+    },
+
+    switchActiveTabToMachine: (machineKey, title) => {
+      const s = get();
+      const curTab = s.tabs.find((t) => t.id === s.activeTabId);
+      const nextTabId = `machine:${machineKey}`;
+      if (!curTab || (curTab.kind !== 'machine' && curTab.kind !== 'doc')) {
+        get().openMachineTab(machineKey, title);
+        return;
+      }
+      if (curTab.id === nextTabId) {
+        if (s.nestStack.length > 0) set({ nestStack: [] });
+        return;
+      }
+      const label = title ?? s.stateDoc?.machines[machineKey]?.current?.capability ?? machineKey;
+      const existing = s.tabs.find((t) => t.id === nextTabId);
+      const tabs = existing
+        ? s.tabs
+        : s.tabs.map((t) =>
+            t.id === curTab.id
+              ? {
+                  ...t,
+                  id: nextTabId,
+                  kind: 'machine' as const,
+                  title: label,
+                  targetId: machineKey,
+                }
+              : t,
+          );
+      const nextNav = s.navHistory.slice(0, s.navIdx + 1);
+      nextNav.push({ tabId: nextTabId, nestStack: [] });
+      set({
+        tabs,
+        activeTabId: nextTabId,
+        nestStack: [],
+        navHistory: nextNav,
+        navIdx: nextNav.length - 1,
+      });
+    },
+
+    switchActiveTabToDoc: async (spec) => {
+      const s = get();
+      const curTab = s.tabs.find((t) => t.id === s.activeTabId);
+      const nextTabId = `doc:${spec.id}`;
+      if (!curTab || (curTab.kind !== 'machine' && curTab.kind !== 'doc')) {
+        await get().openSpecDocTab(spec);
+        return;
+      }
+      const existing = s.tabs.find((t) => t.id === nextTabId);
+      const tabs = existing
+        ? s.tabs
+        : s.tabs.map((t) =>
+            t.id === curTab.id
+              ? { ...t, id: nextTabId, kind: 'doc' as const, title: spec.title, targetId: spec.id }
+              : t,
+          );
+      const nextNav = s.navHistory.slice(0, s.navIdx + 1);
+      nextNav.push({ tabId: nextTabId, nestStack: [] });
+      set({
+        tabs,
+        activeTabId: nextTabId,
+        nestStack: [],
+        navHistory: nextNav,
+        navIdx: nextNav.length - 1,
+      });
+      if (!s.specDetails[spec.id]) {
+        try {
+          const detail = await studioApi.fetchSpecDetail(spec.id, s.activeWorkspace?.wsKey);
+          set({ specDetails: { ...get().specDetails, [spec.id]: detail } });
+        } catch {
+          get().showToast(`加载规格 ${spec.id} 详情失败`);
+        }
+      }
+    },
+
+    toggleExpandSpec: (specId) => {
+      const next = new Set(get().expandedSpecIds);
+      if (next.has(specId)) next.delete(specId);
+      else next.add(specId);
+      set({ expandedSpecIds: next });
+    },
+
+    expandAllMultiGraphSpecs: () => {
+      const ids = get()
+        .specs.filter((sp) => (sp.graphItems?.length ?? 0) > 1)
+        .map((sp) => sp.id);
+      set({ expandedSpecIds: new Set(ids) });
+    },
+
+    collapseAllSpecs: () => {
+      set({ expandedSpecIds: new Set() });
     },
 
     openMachineTab: (machineKey, title) => {
@@ -2334,6 +2442,7 @@ useStudioStore.subscribe((state, prev) => {
     state.docFoldLevel !== prev.docFoldLevel ||
     state.collapsedGroups !== prev.collapsedGroups ||
     state.ungroupedDomains !== prev.ungroupedDomains ||
+    state.expandedSpecIds !== prev.expandedSpecIds ||
     state.viewports !== prev.viewports
   ) {
     savePersistedUiSession(state);
