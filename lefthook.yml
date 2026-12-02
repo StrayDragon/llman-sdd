@@ -13,7 +13,7 @@ pre-commit:
         parallel: false
         jobs:
           - name: format
-            run: bun run format:write {staged_files}
+            run: bun run format:write {staged_files} --no-error-on-unmatched-pattern
             stage_fixed: true
           - name: file-hygiene
             run: bun run hygiene {staged_files}
