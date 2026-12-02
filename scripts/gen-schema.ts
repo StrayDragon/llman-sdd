@@ -15,6 +15,8 @@ import { basename, dirname } from 'node:path';
 import { TheoremDocumentSchema, sddConfigSchema } from '@llman-sdd/core';
 import { z } from 'zod';
 
+import { isVerbose } from './qa-verbose.ts';
+
 interface SchemaTarget {
   // Repo-relative label used in messages.
   rel: string;
@@ -96,5 +98,5 @@ for (const target of TARGETS) {
 
 if (check) {
   if (failed) process.exit(1);
-  console.log('schema artifacts up to date');
+  if (isVerbose()) console.log('schema artifacts up to date');
 }

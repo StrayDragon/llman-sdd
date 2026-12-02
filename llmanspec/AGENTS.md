@@ -53,7 +53,7 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 | 布局 | Bun workspaces | `packages/core` 纯域逻辑;`apps/cli` 命令入口 |
 | 分发 | Bun 直跑 TS + `bun build --compile` | CLI 与二进制不经过打包器 |
 | Web | `apps/studio/`(rsbuild + React + `@xyflow/react`) | 交互与设计真言以 `llmanspec/specs/studio-web.feature` 为唯一真源 |
-| 工具链 | oxlint + oxfmt、tsc --noEmit、prek、just | oxfmt 忽略 `llmanspec/` 与 `AGENTS.md`(格式归 llman 管) |
+| 工具链 | oxlint + oxfmt、tsc --noEmit、prek | oxfmt 忽略 `llmanspec/` 与 `AGENTS.md`(格式归 llman 管) |
 | 测试 | bun:test + `tests/bdd/` Gherkin runner | BDD 选型已终局 |
 
 | 包 | 用途 |
@@ -126,7 +126,7 @@ flowchart TB
 - 验收基线:行为合约 SSOT 为 `llmanspec/specs/`;skills 生成物与 `tests/golden/` 在相同 config 下归一化 diff 为空
 - BDD:带步骤的 `场景:`(含 `规则:` 内嵌套)必须可被 `bun test tests/bdd` 执行
 - specs 写法:zh-CN Gherkin 关键字(功能/场景/规则),与 `locale: zh-Hans` 一致
-- 门禁 verbosity:`just qa` 默认静默(工具原生安静开关 + 每步一行摘要);`just QA_VERBOSE=2 qa` 全量排障。禁止 grep/sed 过滤管道作门禁主路径;输出噪音先修根因。任何档位失败详情与 exit code 必须完整
+- 门禁 verbosity:`bun run qa` 默认静默(工具原生安静开关 + 每步一行摘要);`QA_VERBOSE=1 bun run qa` 全量排障。禁止 grep/sed 过滤管道作门禁主路径;输出噪音先修根因。任何档位失败详情与 exit code 必须完整
 - **tasks.md 只列实现与验证任务**:收口(`change archive`)是流水线步骤,不得列为任务——收口任务会让实施期 `validate --strict` 永红
 - 门禁证据:`validate` 缺省只做结构/状态门。全量 harness 证据须经显式 `validate --check` 或 `change archive` / `archive` 预合并验收。报告声称 harness 合格时必须已用 `--check`;harness 失败不得以「自指/固有属性」定性后绕过。临时仓库子进程须剥离嵌套守卫(`LLMAN_SDD_HARNESS_ACTIVE`)
 - 验证按成本逐级扩大,避免无需全量时每轮白跑 finalize 级验收:
@@ -145,7 +145,7 @@ flowchart LR
 
 ## 仓库组织
 
-脚本与 recipe 的用途写在各自首行注释里,本文件不枚举清单。
+脚本的用途写在各自首行注释里,本文件不枚举清单。
 
 | 目录 | 形态 |
 | --- | --- |
@@ -154,10 +154,10 @@ flowchart LR
 | `apps/cli/scripts/` | CLI 二进制构建 |
 | `tests/` | `unit/` 直接导入、`bdd/` Gherkin runner、`golden/` 快照、`integration/` 产物、`helpers/` 夹具 |
 | `scripts/` | 仓库级门禁与生成脚本,常与同目录 json 基线成对 |
-| `eval/` | 外部影响面剧本,不进 `just qa` |
+| `eval/` | 外部影响面剧本,不进 `bun run qa` |
 | `llmanspec/` | `specs/` 行为合约、`changes/` 提案、本文件为项目规则 |
 | `packages/core/templates/` | skill 模板 |
-| justfile | 门禁入口 `just qa`;单门 `qa-` 前缀须被 qa 聚合;`eval` 等非 qa-* 不进聚合;`check` / `test` 为合约钉名 |
+| 根 `package.json` | 任务入口 `bun run`;门禁入口 `bun run qa`;单门 `qa-*` 脚本须被 `scripts/qa.ts` 聚合;`check` / `test` 为合约钉名 |
 
 棘轮类基线(只许随 change 下调)落在 `scripts/` 的 json,不把数字抄进本文件。
 
@@ -181,7 +181,7 @@ flowchart LR
 
 - 收口一律 `change archive`,不用 `wt merge`(finalize 负责 specs SSOT 改名与 archive 提交)
 - 同批并行 change 的 `llmanspec/specs/` 必须两两不相交;触碰同一代码文件的改动不得并行
-- worktree 内 `just qa`;合并顺序由 main worktree 串行执行
+- worktree 内 `bun run qa`;合并顺序由 main worktree 串行执行
 - 多 agent 拉起:`wt switch sdd/<id> -x <agent-cli>`;监控 `wt list` / `wt step for-each`
 
 ## 演进路线:人类定理与轻量技能

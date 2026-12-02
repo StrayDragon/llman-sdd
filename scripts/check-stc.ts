@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { evaluate, parseStcJson, type BaselineDoc } from './check-stc-lib.ts';
+import { isVerbose } from './qa-verbose.ts';
 
 const root = join(import.meta.dirname, '..');
 const templatesDir = join(root, 'packages', 'core', 'templates', 'zh-Hans');
@@ -55,7 +56,8 @@ for (const file of files) {
   if (!verdict.ok) failures.push(verdict.message);
 }
 
-console.log(`check-stc: ${files.length} file(s), ${totalErrors} stc error(s) vs baseline`);
+if (isVerbose())
+  console.log(`check-stc: ${files.length} file(s), ${totalErrors} stc error(s) vs baseline`);
 if (failures.length > 0) {
   console.error(`check-stc FAILED:\n${failures.map((f) => `  - ${f}`).join('\n')}`);
   process.exit(1);

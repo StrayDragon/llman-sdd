@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { isVerbose } from './qa-verbose.ts';
+
 const root = join(import.meta.dirname, '..');
 const run = spawnSync(
   'bun',
@@ -30,7 +32,8 @@ const { maxPending } = JSON.parse(
 ) as {
   maxPending: number;
 };
-console.log(`pending-gate: ${pending} unbound requirement(s), baseline max ${maxPending}`);
+if (isVerbose())
+  console.log(`pending-gate: ${pending} unbound requirement(s), baseline max ${maxPending}`);
 if (pending > maxPending) {
   console.error(
     `pending-gate FAILED: ${pending} > ${maxPending} — ` +

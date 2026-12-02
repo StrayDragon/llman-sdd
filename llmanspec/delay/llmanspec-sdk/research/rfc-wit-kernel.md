@@ -230,7 +230,7 @@ world kernel {
 - Bun **1.4.5**（`.bun-version`）。CI `oven-sh/setup-bun@v2` + `bun-version-file`（`.github/workflows/ci.yml` L20–22）。
 - CLI：`Bun.build({ compile, define })`（`apps/cli/scripts/build-binary.ts` L104–121）。**已有 WASM 内联先例**：`7zz.wasm` → `LLMAN_SDD_DEV_BUILD_EMBEDDED_7ZZ_WASM_B64`（L11–15, L70–72）。注释写明 `with { type: "file" }` / `type: "text"` **不能**同时满足 Bun compile 与 Node >= 24。
 - Studio：**rsbuild** + React（`apps/studio/package.json` L7–9, L26–27），产物 `apps/studio/dist/` 再打进 CLI 二进制（`build-binary.ts` L79–115）。
-- CI **无 Rust**。`just qa` / 根 `package.json` `qa` 与 CI test job 同集（monorepo-structure r2）。加 Rust/WASM 门须改该合约。
+- CI **无 Rust**。`bun run qa` / 根 `package.json` `qa` 与 CI test job 同集（monorepo-structure r2）。加 Rust/WASM 门须改该合约。
 - 发布：tag `v*` → 五平台 bun compile + npm `@llman-sdd/core`（`.github/workflows/release.yml`）。无 crates.io。
 
 ### 5.2 生成命令（拟）
@@ -270,7 +270,7 @@ Python（阶段 2）：`python -m wasmtime.bindgen` + 内嵌 wasm；pure-python 
 | 日常 TS | `wit/` 与 `crates/llmanspec-kernel/` 未改 → 不跑 Rust；用 git 内 `packages/spec/generated` |
 | Drift | 上述路径变更 → `scripts/build-kernel.ts` + `git diff --exit-code packages/spec/generated bindings/python/**/_generated` |
 | Conformance | 同一 `fixtures/conformance/**`：`cargo test -p llmanspec` 与 `bun test packages/spec`（后 pytest）比 `bundle` 规范化 JSON |
-| qa 合约 | 新增 `qa-kernel-drift` 须写入 `just qa`、根 `package.json` `qa`、CI test job 三处（r2） |
+| qa 合约 | 新增 `qa-kernel-drift` 须写入 `scripts/qa.ts`、根 `package.json` `qa`、CI test job 三处（r2） |
 | 发版 | 单 tag：先 `crates.io llmanspec-kernel`+`llmanspec`，再 npm `@llman-sdd/spec`，再现有 CLI 二进制与 `@llman-sdd/core`（core 此时只是壳） |
 
 缓存：`Swatinem/rust-cache` + bun 的 wasm-tools/jco 版本钉在 `package.json` devDependencies。Windows CI 今日只跑 TS；kernel drift 可先 linux-only，Rust SDK 仍 cross-compile 给 xylitol。

@@ -47,6 +47,10 @@ export interface TransactionContext {
   modeOf?: (file: string) => number | null;
   // Terminal check seam: production passes the real TTY probe, tests a stub.
   isTty?: () => boolean;
+  /** Diagnostic printer (tests inject a no-op); defaults to console.log. */
+  out?: (text: string) => void;
+  /** Error printer (tests inject a no-op); defaults to console.error. */
+  err?: (text: string) => void;
 }
 
 // Mutable draft state shared with the wizard and the diff renderer.
@@ -148,6 +152,8 @@ export async function runWriteTransaction(
   const plan = args.plan;
   const exists = !plan.deleteInstead && context.io.exists(plan.targetFile);
   const original = exists ? context.io.readText(plan.targetFile) : '';
+  const out = context.out ?? console.log;
+  const err = context.err ?? console.error;
 
   const actors = {
     checkTty: async () =>
@@ -166,16 +172,14 @@ export async function runWriteTransaction(
       }
     },
     confirmDiff: async () => {
-      console.log('');
-      console.log(
-        plan.deleteInstead ? renderDeleteNotice(plan.targetFile) : renderDiff(plan, original),
-      );
-      console.log('');
-      console.log(OS_LOCK_NOTICE);
-      console.log('');
-      console.log('Target: ' + plan.targetFile);
-      console.log('Action: ' + (plan.deleteInstead ? 'DELETE this theorem file' : args.summary));
-      console.log('');
+      out('');
+      out(plan.deleteInstead ? renderDeleteNotice(plan.targetFile) : renderDiff(plan, original));
+      out('');
+      out(OS_LOCK_NOTICE);
+      out('');
+      out('Target: ' + plan.targetFile);
+      out('Action: ' + (plan.deleteInstead ? 'DELETE this theorem file' : args.summary));
+      out('');
       try {
         return await context.prompt.confirm('Apply this change?');
       } catch (error) {
@@ -191,7 +195,7 @@ export async function runWriteTransaction(
       });
       // A brand-new file has nothing to unlock; only a real failure aborts.
       if (!unlock.ok && exists) {
-        console.error('unlock failed: ' + unlock.detail);
+        err('unlock failed: ' + unlock.detail);
         return false;
       }
       if (plan.deleteInstead) {
@@ -269,9 +273,10 @@ export async function editInTempCopy(
       const candidate = context.io.readText(copy);
       const issues = validate(candidate);
       if (issues.length === 0) return candidate;
-      console.error('The edited copy is not valid:');
-      for (const issue of issues) console.error('  - ' + issue);
-      console.error('The original file is still locked and unchanged.');
+      const err = context.err ?? console.error;
+      err('The edited copy is not valid:');
+      for (const issue of issues) err('  - ' + issue);
+      err('The original file is still locked and unchanged.');
       let next: string;
       try {
         next = await context.prompt.select(

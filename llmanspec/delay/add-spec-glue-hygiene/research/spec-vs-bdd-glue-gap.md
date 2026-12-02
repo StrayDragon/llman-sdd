@@ -53,4 +53,4 @@ BDD runner 不以场景标题为绑定键。下列字符串不出现在当前 `�
 
 ## 方法边界
 
-Step 提取靠正则抓 `bdd.given` / `when` / `thenStep` 首参；unused 以 `pattern.test(text)` 计「用过」，不模拟注册顺序。`@skip` / `@experimental` 未进分母。未跑 `just qa`。
+Step 提取靠正则抓 `bdd.given` / `when` / `thenStep` 首参；unused 以 `pattern.test(text)` 计「用过」，不模拟注册顺序。`@skip` / `@experimental` 未进分母。未跑 `bun run qa`。

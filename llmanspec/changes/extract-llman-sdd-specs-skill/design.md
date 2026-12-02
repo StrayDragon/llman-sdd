@@ -82,4 +82,4 @@ flowchart TB
 
 - 上游 `llman-sdd-propose` 预期缩减 ~30–40 行静态规格细则，日常不需要改 specs 的会话零额外负载；
 - 涉及规格建模的会话一次加载 `llman-sdd-specs` 即可覆盖「选型 → 写/改/删 → Studio 门禁 → 代码/XState 对账」全链路；
-- 最终落地须通过 `bun run check:stc`、`bun run check:skills-template-render`、`tests/unit/templates.test.ts` 与 `just qa`。
+- 最终落地须通过 `bun run check:stc`、`bun run check:skills-template-render`、`tests/unit/templates.test.ts` 与 `bun run qa`。

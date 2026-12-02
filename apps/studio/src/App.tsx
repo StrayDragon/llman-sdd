@@ -4,6 +4,7 @@
  * pagehide keepalive flush, and global keyboard shortcuts (⌘K, ⌘Z/⌘⇧Z, Alt+←/→/↑, Esc).
  */
 import { parseStudioDeepLink } from '@llman-sdd/core/studio';
+import { Copy } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { studioApi } from './api/client.ts';
@@ -276,7 +277,31 @@ export function App() {
             <div className="font-semibold text-sm" style={{ color: 'var(--red)' }}>
               加载工作区失败
             </div>
-            <div style={{ color: 'var(--text-secondary)' }}>{error}</div>
+            <div
+              className="select-text whitespace-pre-wrap break-words max-h-64 overflow-auto"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {error}
+            </div>
+            <button
+              type="button"
+              title="复制错误详情，便于排查"
+              onClick={() => {
+                void (async () => {
+                  try {
+                    await navigator.clipboard.writeText(error);
+                    showToast('已复制错误详情');
+                  } catch {
+                    showToast('复制失败，请手动选择错误文本');
+                  }
+                })();
+              }}
+              className="self-start inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium cursor-pointer"
+              style={{ background: 'var(--ink)', color: '#ffffff' }}
+            >
+              <Copy size={11} />
+              <span>复制错误详情</span>
+            </button>
           </div>
         </div>
       ) : activeTab?.kind === 'new-tab' ? (

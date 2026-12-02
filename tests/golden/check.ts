@@ -7,6 +7,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { isVerbose } from '../../scripts/qa-verbose.ts';
 import {
   BASELINE_DIR,
   assertRepoConfigMatchesGolden,
@@ -45,6 +46,8 @@ if (repoDiffs.length > 0) {
 counts.push('.agents/skills: fresh');
 
 if (!ok) process.exit(1);
-console.log(
-  `golden check passed: fresh render matches baseline (${counts.join(', ')}, versions normalized)`,
-);
+if (isVerbose()) {
+  console.log(
+    `golden check passed: fresh render matches baseline (${counts.join(', ')}, versions normalized)`,
+  );
+}

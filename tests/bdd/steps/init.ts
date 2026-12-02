@@ -511,14 +511,15 @@ bdd.thenStep(
 // ---------------------------------------------------------------------------
 
 bdd.thenStep('模板文风门随 qa 聚合运行', (ctx) => {
-  const just = readFileSync(join(REPO_ROOT, 'justfile'), 'utf8');
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
     scripts?: Record<string, string>;
   };
   const problems: string[] = [];
-  if (!/check:stc/u.test(just)) problems.push('justfile qa 缺 check:stc');
-  if (pkg.scripts?.['qa'] && !pkg.scripts['qa'].includes('check:stc'))
-    problems.push('package.json qa 缺 check:stc');
+  if (pkg.scripts?.['qa'] !== 'bun scripts/qa.ts') {
+    problems.push('package.json qa 未走 scripts/qa.ts');
+  }
+  const qaRunner = readFileSync(join(REPO_ROOT, 'scripts', 'qa.ts'), 'utf8');
+  if (!qaRunner.includes('check:stc')) problems.push('scripts/qa.ts qa 缺 check:stc');
   const ci = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   if (!ci.includes('bun run check:stc')) problems.push('ci.yml 缺 check:stc run 步');
   if (problems.length > 0) throw new Error(problems.join('; '));

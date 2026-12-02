@@ -276,6 +276,8 @@ describe('editor temp-copy loop (C1)', () => {
         io,
         prompt,
         isTty: () => true,
+        out: () => {},
+        err: () => {},
       };
       try {
         const accepted = await editInTempCopy(
@@ -323,6 +325,8 @@ describe('editor temp-copy loop (C1)', () => {
             io,
             prompt,
             isTty: () => true,
+            out: () => {},
+            err: () => {},
           },
           'llmanspec/theorems/guard.yaml',
           theoremBody('Old'),
@@ -396,6 +400,8 @@ describe('transaction driver (C1)', () => {
         io,
         prompt: scriptedPrompt({ confirms: [true] }),
         isTty: () => true,
+        out: () => {},
+        err: () => {},
       },
     };
   }
@@ -561,6 +567,7 @@ describe('change archive theorem gate (W2)', () => {
     let asked = false;
     const failure = enforceArchiveTheoremGate(['llmanspec/theorems/guard.yaml'], {
       interactive: false,
+      warn: () => {},
       confirm: async () => {
         asked = true;
         return true;
@@ -576,6 +583,7 @@ describe('change archive theorem gate (W2)', () => {
     const asked: string[] = [];
     await enforceArchiveTheoremGate(['llmanspec/theorems/guard.yaml'], {
       interactive: true,
+      warn: () => {},
       confirm: async (message) => {
         asked.push(message);
         return true;
@@ -588,6 +596,7 @@ describe('change archive theorem gate (W2)', () => {
     await expect(
       enforceArchiveTheoremGate(['llmanspec/theorems/guard.yaml'], {
         interactive: true,
+        warn: () => {},
         confirm: async () => false,
       }),
     ).rejects.toThrow('archive cancelled');
@@ -597,6 +606,7 @@ describe('change archive theorem gate (W2)', () => {
     let asked = false;
     await enforceArchiveTheoremGate([], {
       interactive: false,
+      warn: () => {},
       confirm: async () => {
         asked = true;
         return true;

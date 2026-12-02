@@ -6,7 +6,7 @@
   @req:r82
   规则: Harbor 剧本不进入 qa 与 golden
     外部影响面剧本评测 MUST 以 Harbor 为唯一调度(Docker 隔离、无头 agent、Reward Kit 机械准则);MUST NOT 把 `harbor run`、真 Pi
-    或剧本基线纳入 `just qa` / `bun test tests/` / golden;缺 Docker、Harbor、Pi 或模型端点时 MUST 非零退出,MUST NOT skip 成绿。
+    或剧本基线纳入 `bun run qa` / `bun test tests/` / golden;缺 Docker、Harbor、Pi 或模型端点时 MUST 非零退出,MUST NOT skip 成绿。
 
     场景: qa 套件不启动 harbor
       假如 工作目录是仓库根

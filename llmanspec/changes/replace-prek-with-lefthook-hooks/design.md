@@ -12,7 +12,7 @@
 | **`prek` 去留** | **彻底移除 `prek`**（删除 `.pre-commit-config.yaml`、同步移除 CLI `--format prek`，仅留 `git \| lefthook`） | 消灭双轨维护负担，工具链彻底统一 |
 | **文件卫生检查模式** | **自动修复模式**：`scripts/check-file-hygiene.ts` 自动清理尾随空格与补尾换行，由 `lefthook` `stage_fixed: true` 自动重暂存 | 行为完全对齐原 `pre-commit-hooks`，开发提交最无感 |
 | **本仓 `theorem-guard` 触发范围** | **仅当暂存区触及 `llmanspec/theorems/**`（含增/改/删）时触发** | 日常提交零额外耗时，同时确保 `git rm` 与未锁改动绝不漏网 |
-| **Hook 命令复用原则** | **`lefthook.yml` 统一委托给 `justfile` 配方**（`just lint`、`just format`、`just qa-schema`、`just hygiene`、`just theorem-guard`） | 后续在 `justfile` 中叠加任何门禁/格式化逻辑自动透传至预提交钩子，避免多处重复写命令（若未来经独立草案 `retire-justfile-and-consolidate-all-task-orchestration-into` 退役 `justfile`，再统一切回 `bun run` 单源） |
+| **Hook 命令复用原则** | **`lefthook.yml` 统一委托给 `bun run` 脚本**（`bun run lint`、`bun run format:write`、`bun run check:schema`、`bun run hygiene`、`bun run theorem-guard`） | 后续在 `package.json` 中叠加任何门禁/格式化逻辑自动透传至预提交钩子，避免多处重复写命令 |
 | **实施顺序** | **先删后建（Clean Slate）** | 先清理 `.pre-commit-config.yaml` 与全部 `prek` 残留，再重建 `lefthook` 与自研门禁 |
 
 ---
@@ -33,7 +33,7 @@
 | 8 | `llmanspec/specs/validation.feature` | 绑定特性分支后更新 `@req:r161`（`prek` → `lefthook` + `core.hooksPath` 感知） |
 
 > **清理复查命令**（最终验收必跑）：
-> `grep -rn "prek\|\.pre-commit-config" llmanspec/AGENTS.md llmanspec/specs/ packages/ apps/ tests/ scripts/ justfile package.json .github/` → **必须 0 命中**。
+> `grep -rn "prek\|\.pre-commit-config" llmanspec/AGENTS.md llmanspec/specs/ packages/ apps/ tests/ scripts/ package.json .github/` → **必须 0 命中**。
 
 ---
 
@@ -59,57 +59,51 @@
   4. 调用本地 `lefthook install --force`（使用 `--force` 自动接管旧 `prek` 或旧 `theorem hook install` 留下的 `.git/hooks/pre-commit`，彻底免除协作者手动删旧 hook！）。
   5. 若命令失败，输出完整 stderr 并以**非零退出码**失败（绝不静默吞错）。
 
-### 3.3 `justfile` 配方复用与 `lefthook.yml` 定稿配置
+### 3.3 `bun run` 脚本复用与 `lefthook.yml` 定稿配置
 
-为避免在 `lefthook.yml` 中重复拼写底层命令，`lefthook.yml` **统一调用 `justfile` 配方**；在 `justfile` 中复用既有配方（`format`、`qa-schema`），并补充 3 个非 `qa-*` 配方（遵守 `monorepo-structure @req:r2`：非 `qa-*` 配方不进入 `qa` 聚合，不破坏 `qa-*` 覆盖断言）：
+为避免在 `lefthook.yml` 中重复拼写底层命令，`lefthook.yml` **统一调用 `bun run` 脚本**；复用既有 `lint`、`format:write`、`check:schema`，并补充 `hygiene` 与 `theorem-guard` 两个非门禁脚本（遵守 `monorepo-structure @req:r2`：非门禁脚本不进入 `qa` 聚合，不破坏 `qa` 覆盖断言）：
 
-```just
-# 代码静态检查（供 lefthook 复用）
-lint:
-    @{{BUN_RUN}} lint {{OXLINT_FLAGS}}
-
-# 文件卫生检查与自动修复（尾空格/尾换行/严格单文档 YAML/大文件；供 lefthook 与人工复用）
-hygiene *files:
-    bun scripts/check-file-hygiene.ts {{files}}
-
-# 人类定理提交守卫（拦截删定理与未锁定理提交；供 lefthook 复用）
-theorem-guard:
-    bun scripts/check-theorem-hook.ts
+```json
+"lint": "oxlint --quiet",
+"format:write": "oxfmt --write",
+"check:schema": "bun scripts/gen-schema.ts --check",
+"hygiene": "bun scripts/check-file-hygiene.ts",
+"theorem-guard": "bun scripts/check-theorem-hook.ts"
 ```
 
 对应 `lefthook.yml` 定稿形态（采用 `group` 串行写盘子组消除 `oxfmt` 与 `hygiene` 并发写竞态，只读门禁与该组并发）：
 
 ```yaml
 # lefthook 驱动的 git hooks（随 `bun install` 经 `prepare` 自动激活）。
-# 所有命令统一复用 justfile 配方，避免多处维护；手动全量演练：bunx lefthook run pre-commit --all-files。
+# 所有命令统一复用 bun run 脚本，避免多处维护；手动全量演练：bunx lefthook run pre-commit --all-files。
 pre-commit:
   parallel: true
   jobs:
     - name: lint
-      run: just lint
+      run: bun run lint
     - name: check-schema
-      run: just qa-schema
+      run: bun run check:schema
     - name: theorem-guard
       # 关键：lefthook 默认 {staged_files} 过滤了已删除文件(D)，必须用自定义 files 列表
       # 才能同时捕获新增(A)、修改(M)与删除(D)暂存；日常不碰定理时返回空列表直接跳过（~5ms）。
       files: git diff --cached --name-only -- llmanspec/theorems/
-      run: just theorem-guard
+      run: bun run theorem-guard
     - name: format-and-hygiene
       group:
         parallel: false
         jobs:
           - name: oxfmt
-            run: just format
+            run: bun run format:write
             stage_fixed: true
           - name: file-hygiene
-            run: just hygiene {staged_files}
+            run: bun run hygiene {staged_files}
             stage_fixed: true
 ```
 
 > **实施自检**：
 > 1. 实施前跑一次 `bunx lefthook validate` 确认 `lefthook@2.2.4` 对 `jobs` / `group` 与 `files` 字段 100% 通过；
-> 2. 确认 `just hygiene` 不带参数时默认校验空集（安全无操作），带 `--all --check` 时扫描全仓；
-> 3. `scripts/setup-hooks.ts` 在本地安装完成时可顺带探测 `just` 是否在 PATH（缺 `just` 时给出清晰告警提示，不阻塞 CI）。
+> 2. 确认 `bun run hygiene` 不带参数时默认校验空集（安全无操作），带 `--all --check` 时扫描全仓；
+> 3. `scripts/setup-hooks.ts` 在本地安装完成时可顺带探测 `bun` 是否在 PATH（缺 `bun` 时给出清晰告警提示，不阻塞 CI）。
 
 ---
 
@@ -178,8 +172,8 @@ pre-commit:
 
 1. **`tests/bdd/assert/quality-gates.ts`**（锁定 r2 质量门禁对账）：
    - 断言 `.pre-commit-config.yaml` **不再存在**（防回流）；
-   - 断言根 `lefthook.yml` 存在，且通过 `just` 配方接入 `lint`（`just lint`）、`oxfmt`（`just format` + `stage_fixed: true`）、`check-schema`（`just qa-schema`）、`file-hygiene`（`just hygiene {staged_files}` + `stage_fixed: true`）与 `theorem-guard`（`just theorem-guard`）；
-   - 断言 `justfile` 含上述复用配方（且非 `qa-*` 配方未破坏 `qa-*` 聚合约束）；
+   - 断言根 `lefthook.yml` 存在，且通过 `bun run` 脚本接入 `lint`（`bun run lint`）、`oxfmt`（`bun run format:write` + `stage_fixed: true`）、`check-schema`（`bun run check:schema`）、`file-hygiene`（`bun run hygiene {staged_files}` + `stage_fixed: true`）与 `theorem-guard`（`bun run theorem-guard`）；
+   - 断言 `package.json` 含上述复用脚本（且非门禁脚本未破坏 `qa` 聚合约束）；
    - 断言根 `package.json` 的 `devDependencies` 含 `lefthook` 且 `scripts.prepare` 为 `bun scripts/setup-hooks.ts`；
    - 断言 `scripts/check-file-hygiene.ts` 存在且**不含**多文档放宽或归档路径豁免。
 2. **`.feature` 规格修订（仅在绑定分支提交）**：
@@ -194,5 +188,5 @@ pre-commit:
 | --- | --- |
 | **L1 单元测试** | - `bun test tests/unit/check-file-hygiene.test.ts`（覆盖：尾空格自动清理、`.md` 双空格硬换行保留、缺尾换行补全、空文件不动、二进制跳过文本改写但大文件拦截、`>1000KB` 阻断、多文档 YAML 与坏 YAML 阻断、归档冻结卡不豁免、`.agents/skills/` 排除、`--check` 模式不写盘）<br>- `bun test tests/unit/setup-hooks.test.ts`（覆盖：`CI=true` 跳过、`LEFTHOOK=0` 跳过、无 `.git` 跳过、有 `.git` 正常触发）<br>- `bun test tests/unit/theorem-write.test.ts`（覆盖：`lefthookSnippet` 合法性、`--format prek` 退出码 2、`core.hooksPath` 与 `lefthook.yml` 感知拒绝盲写） |
 | **L2 对账与真机 Hook 演练** | - `bunx lefthook validate`（退出码 0，确认 `lefthook.yml` 语法合法）<br>- `bun tests/bdd/assert/quality-gates.ts`（退出码 0）<br>- `bun scripts/check-file-hygiene.ts --all --check`（退出码 0，全仓现存文件无违例）<br>- **独立临时 git 仓库实测**：模拟 `bun scripts/setup-hooks.ts` 安装 → 暂存带尾空格文件自动修并重暂存通过 → 暂存多文档 YAML 被拒 → 暂存未锁定理被 `theorem-guard` 拒 → 暂存 `git rm` 定理被 `theorem-guard` 拒 → 普通改动跳过 `theorem-guard` 放行 |
-| **L3 残留与全仓门禁** | - `grep -rn "prek\|\.pre-commit-config" llmanspec/AGENTS.md llmanspec/specs/ packages/ apps/ tests/ scripts/ justfile package.json .github/` → **0 命中**<br>- `just qa`（含 `bun run check` / `bun test` / `check:stc` / `check:skills-template-render` / `pending-gate` / `check:schema` / `check:theorems` / `qa-studio-e2e`）全绿<br>- `bun run build`（验证单二进制与双运行时正常）<br>- `llman-sdd validate --check` 与 `llman-sdd validate replace-prek-with-lefthook-hooks --strict` 全绿 |
+| **L3 残留与全仓门禁** | - `grep -rn "prek\|\.pre-commit-config" llmanspec/AGENTS.md llmanspec/specs/ packages/ apps/ tests/ scripts/ package.json .github/` → **0 命中**<br>- `bun run qa`（含 `bun run check` / `bun test` / `check:stc` / `check:skills-template-render` / `pending-gate` / `check:schema` / `check:theorems` / `qa-studio-e2e`）全绿<br>- `bun run build`（验证单二进制与双运行时正常）<br>- `llman-sdd validate --check` 与 `llman-sdd validate replace-prek-with-lefthook-hooks --strict` 全绿 |
 | **L4 跨平台 CI 护栏** | 推送后由 GitHub Actions `check`、`test` 与 `windows-check` 三个 job 验证 `bun install --frozen-lockfile`（触发 `prepare` → CI 下静默跳过退出 0）在 Linux 与 Windows 均正常通过 |

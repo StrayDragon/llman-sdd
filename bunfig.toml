@@ -1,2 +1,3 @@
 [test]
 preload = ["./tests/setup/tmp-sandbox.ts"]
+onlyFailures = true

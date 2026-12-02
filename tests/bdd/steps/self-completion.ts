@@ -237,6 +237,7 @@ bdd.when('运行 self completion --shell bash --install', async (ctx) => {
         home: fixture.home,
         isInteractive: () => true,
         prompt: async () => 'y',
+        out: () => {},
       });
       ctx.fixtures['install结果'] = { code: 0, out: '' };
     } catch (error) {

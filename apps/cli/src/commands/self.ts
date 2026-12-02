@@ -106,6 +106,8 @@ export interface InstallDeps {
   home?: string;
   isInteractive?: () => boolean;
   prompt?: (text: string) => Promise<string>;
+  /** Diagnostic printer (tests inject a no-op); defaults to console.log. */
+  out?: (text: string) => void;
 }
 
 export async function runInstall(
@@ -127,7 +129,7 @@ export async function runInstall(
   const { content } = upsertCompletionBlock(existing, snippet);
   mkdirSync(dirname(rcPath), { recursive: true });
   writeFileSync(rcPath, content);
-  console.log(completionBlock(snippet));
+  (deps.out ?? console.log)(completionBlock(snippet));
 }
 
 export function registerSelf(program: Command, _ctx: CliContext): void {

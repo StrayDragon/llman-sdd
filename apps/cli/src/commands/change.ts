@@ -227,6 +227,8 @@ export async function enforceArchiveTheoremGate(
   options: {
     interactive?: boolean;
     confirm?: (message: string) => Promise<boolean>;
+    /** Warning printer (tests inject a no-op); defaults to console.error. */
+    warn?: (line: string) => void;
   } = {},
 ): Promise<void> {
   if (changed.length === 0) return;
@@ -238,12 +240,11 @@ export async function enforceArchiveTheoremGate(
       `changes under \`${THEOREMS_DIR_REL}/\` detected relative to merge-base: ${list}. Agent workflows must not modify Human Theorems. Ask a human to review and commit theorem updates separately, or resolve the conflict before archiving.`,
     );
   }
-  console.error(
+  const warn = options.warn ?? console.error;
+  warn(
     `[WARNING] this archive carries \`${THEOREMS_DIR_REL}/\` changes relative to the merge base: ${list}`,
   );
-  console.error(
-    'Human Theorems are human-owned. Confirm only if you personally reviewed these changes.',
-  );
+  warn('Human Theorems are human-owned. Confirm only if you personally reviewed these changes.');
   let confirmed: boolean;
   try {
     const confirm =

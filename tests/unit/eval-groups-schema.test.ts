@@ -177,9 +177,8 @@ test('committed example matches renderer SSOT', () => {
   expect(readFileSync(path, 'utf8')).toBe(renderGroupsExampleYaml());
 });
 
-test('just qa recipe does not invoke harbor or Pi eval', () => {
-  const justfile = readFileSync(join(import.meta.dir, '../../justfile'), 'utf8');
-  const qa = justfile.split(/^qa:/m)[1]?.split(/^[a-z].*:/m)[0] ?? '';
+test('qa aggregator does not invoke harbor or Pi eval', () => {
+  const qa = readFileSync(join(import.meta.dir, '../../scripts/qa.ts'), 'utf8');
   expect(qa.includes('harbor')).toBe(false);
   expect(qa.includes('eval/run')).toBe(false);
 });

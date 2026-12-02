@@ -754,16 +754,14 @@ bdd.thenStep('违规快照逐条命中 6 类违规且干净快照零违规', (ct
   expect(res.clean).toEqual([]);
 });
 
-bdd.thenStep('justfile 提供 qa-studio-e2e 单门且 just qa 聚合该门', () => {
+bdd.thenStep('package.json 提供 qa-studio-e2e 单门且 qa 聚合该门', () => {
   const root = join(import.meta.dirname, '..', '..', '..');
-  const justfile = readFileSync(join(root, 'justfile'), 'utf8');
-  expect(justfile).toMatch(/^qa-studio-e2e:/mu);
-  const qaRecipe = /^qa:[^\n]*\n((?:[ \t]+[^\n]*\n)*)/mu.exec(justfile)?.[0] ?? '';
-  expect(qaRecipe).toContain('qa-studio-e2e');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts['qa']).toContain('qa-studio-e2e');
+  expect(pkg.scripts['qa-studio-e2e']).toBeDefined();
+  const qaRunner = readFileSync(join(root, 'scripts', 'qa.ts'), 'utf8');
+  expect(qaRunner).toContain('qa-studio-e2e');
 });
 
 // ── r157: onboarding, shortcut registry, multi-select tidy & zoom-out contrast ──
