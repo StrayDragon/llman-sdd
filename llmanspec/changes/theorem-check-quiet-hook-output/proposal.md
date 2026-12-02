@@ -1,5 +1,6 @@
 ---
-depends_on: []
+depends_on:
+  - replace-prek-with-lefthook-hooks
 title: "theorem check 支持静默门禁模式并消除 git commit hook 噪音输出"
 needs_specs_change: true
 ---

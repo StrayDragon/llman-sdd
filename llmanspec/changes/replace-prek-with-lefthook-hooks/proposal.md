@@ -1,5 +1,6 @@
 ---
-depends_on: []
+depends_on:
+  - retire-justfile-and-reduce-run-cmds-tokens
 title: "以 lefthook 全面替代 prek，实现 Bun 零记忆自动安装与自研文件卫生门禁"
 needs_specs_change: true
 ---

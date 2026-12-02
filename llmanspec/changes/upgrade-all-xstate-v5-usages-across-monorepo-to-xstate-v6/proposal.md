@@ -1,5 +1,6 @@
 ---
-depends_on: []
+depends_on:
+  - rewrite-human-theorems
 title: "全仓统一将 XState v5 迁移升级至 XState v6"
 needs_specs_change: false
 ---

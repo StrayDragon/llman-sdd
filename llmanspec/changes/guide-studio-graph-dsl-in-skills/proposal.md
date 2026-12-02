@@ -1,5 +1,6 @@
 ---
-depends_on: []
+depends_on:
+  - extract-llman-sdd-specs-skill
 title: "优化技能路由与 Studio 图方言最佳实践，提升 Agent 主动落图率与 token 效率"
 needs_specs_change: true
 ---
