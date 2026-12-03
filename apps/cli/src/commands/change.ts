@@ -48,8 +48,6 @@ import { isPromptAborted, makeInquirerPromptPort } from '../theorems/prompts.ts'
 import { changedTheoremFiles } from './theorem.ts';
 
 function runValidateSweep(ctx: CliContext): boolean {
-  // r118: the sweep validates the resolved instance root's registry, not the
-  // launch directory's (`ctx` here is already the re-rooted context).
   const report = validateAllSpecs(loadRootSpecEntries(ctx.root, ctx.io));
   return report.verdicts.some((v) => !v.ok);
 }
@@ -88,8 +86,6 @@ function warnBaseBranchDeviation(
 
 /** r81: run or refuse the spec verification command before any merge or rename. */
 function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): void {
-  // r118: the proposal is read and the harness runs at the resolved instance
-  // root (root-relative io), never at the launch directory.
   const proposalPath = `llmanspec/changes/${id}/proposal.md`;
   const proposal = ctx.io.exists(proposalPath) ? ctx.io.readText(proposalPath) : '';
   const needsSpecsChange = readNeedsSpecsChange(extractFrontmatter(proposal));
@@ -151,12 +147,6 @@ function harvestIo(top: string): {
   isDirectory: (p: string) => boolean;
 } {
   const at = (p: string): string => (isAbsolute(p) ? p : join(top, p));
-  // r109/r35: a linked worktree without the instance directory is "absent",
-  // not an error — an unguarded lstat/readdir would leak a bare `ENOENT:
-  // ... lstat '<worktree>/llmanspec'` and abort the whole harvest. Only
-  // absence stays silent: this adapter also serves the primary tree, and the
-  // core layer's warning channel (`cannot list <dir>`, r35) exists precisely
-  // for real read errors (EACCES, ELOOP), so those MUST propagate.
   const isAbsent = (error: unknown): boolean => {
     const code = (error as NodeJS.ErrnoException | null)?.code;
     return code === 'ENOENT' || code === 'ENOTDIR';
@@ -205,8 +195,6 @@ function deriveNewId(ctx: CliContext, description: string, verb: string | undefi
   const template = cliConfig?.change_id?.template;
   if (template) {
     const { verb: v, subject } = splitVerb(slug, verb);
-    // unify-numeric-id-allocation: the template variable consumes the same
-    // worktree-union collector as `change next-id` — one survey, one max+1.
     return renderChangeIdTemplate(template, {
       llman_sdd_unique_id: harvestForRoot(ctx).nextNumber,
       verb: v,
@@ -221,10 +209,6 @@ function deriveNewId(ctx: CliContext, description: string, verb: string | undefi
   return slug;
 }
 
-// The archive theorem gate. A non-interactive caller is refused outright; an
-// interactive human sees the changed theorems and must confirm them explicitly.
-// Kept separate from the command so the decision is unit-testable without a
-// whole change fixture.
 export async function enforceArchiveTheoremGate(
   changed: readonly string[],
   options: {
@@ -288,8 +272,6 @@ export function registerChange(program: Command, ctx: CliContext): void {
       if ((id === undefined) === (options.from === undefined)) {
         throw new CliError('<CHANGE> and --from are mutually exclusive; pass one or the other');
       }
-      // r118: the draft is created inside the nearest instance root, never in
-      // a cwd-literal `llmanspec/` (and an instance-less path is a domain error).
       const rctx = reRootContext(ctx, options.directory);
       if (options.dryRun) {
         console.log(id ?? deriveNewId(rctx, options.from as string, options.verb));
@@ -367,14 +349,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
   addSpecDirOption(nextId);
   nextId.action(
     (options: { json?: boolean; output?: string; compactJson?: boolean; directory?: string }) => {
-      // r35/r118: the scan covers the resolved instance tree plus every linked
-      // git worktree's own copy of it (degrades to the current tree when
-      // worktree list fails).
       const rctx = reRootContext(ctx, options.directory);
       const harvest = harvestForRoot(rctx);
-      // r35: the human face is exactly the two legacy lines (bare default and
-      // explicit `--output human`); machine modes render the harvest IR through
-      // the shared pipeline.
       const human = (): string => {
         const lines: string[] = [];
         if (harvest.maxNumber === null) lines.push('no numbered change dirs found in tree');
@@ -446,7 +422,6 @@ export function registerChange(program: Command, ctx: CliContext): void {
         if (failed) {
           throw new CliError('archive aborted: validation sweep failed (use --no-check to skip)');
         }
-        // r161: an agent workflow must not smuggle theorem edits into an archive.
         await enforceArchiveTheoremGate(changedTheoremFiles(rctx, undefined));
       }
       if (!isCleanTree(ctx.git)) {
@@ -505,10 +480,6 @@ export function registerChange(program: Command, ctx: CliContext): void {
       const git = ctx.git;
       const diff = changeDiff(git, rctx.io, id);
       if (options.exportPatch !== undefined) {
-        // writeText creates parent dirs — exporting into a fresh path like
-        // out/change.patch must not ENOENT. Export wins over any output mode.
-        // r116 exemption: the export path is a user-supplied argument and keeps
-        // its cwd-literal meaning.
         ctx.io.writeText(options.exportPatch, diff);
         console.log(`wrote ${options.exportPatch}`);
         return;
@@ -517,7 +488,6 @@ export function registerChange(program: Command, ctx: CliContext): void {
         emitReport(changeDiffInfo(git, rctx.io, id), options);
         return;
       }
-      // T37: an empty diff says so instead of printing nothing.
       if (diff.trim() === '') console.log('no differences against the base (empty diff)');
       else console.log(diff);
     },

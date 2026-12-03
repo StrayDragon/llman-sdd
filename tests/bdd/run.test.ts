@@ -1,9 +1,11 @@
-// BDD entry point — auto-scans all .feature files and runs them.
-//
-// Importing this module (via `bun test tests/bdd`) registers the step
-// definitions (side effect), then walks the features/ directory and turns
-// every feature into a bun:test describe block. Domain step modules are
-// registered here as they land (one import line each).
+/**
+ * BDD entry point — auto-scans all .feature files and runs them.
+ *
+ * Importing this module (via `bun test tests/bdd`) registers the step
+ * definitions (side effect), then walks the features/ directory and turns
+ * every feature into a bun:test describe block. Domain step modules are
+ * registered here as they land (one import line each).
+ */
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -35,7 +37,6 @@ import './steps/studio-worldline-noise.ts';
 import './steps/capability-naming.ts';
 
 const FEATURES_DIR = join(import.meta.dirname, 'features');
-// Capability specs (nested 场景: scenarios drive the real core APIs).
 const SPECS_DIR = join(import.meta.dirname, '..', '..', 'llmanspec', 'specs');
 
 function collectFeatures(dir: string): string[] {

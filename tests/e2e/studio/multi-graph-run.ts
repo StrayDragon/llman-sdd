@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// Playwright scene: composite card L0/L1 parent-child drag, internal edge visibility, and L2 | 文档规则 switcher (studio-workbench r193).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -165,7 +164,6 @@ async function main(): Promise<number> {
     await page.waitForSelector('.react-flow__node-specCard', { timeout: 20_000 });
     await settle(page, 800);
 
-    // 1. L0 composite badge & expand button (hover card to reveal hover-only .mini-act-row)
     const compositeCard = page.locator('.react-flow__node-specCard', { hasText: 'order-checkout' });
     const expandBtn = compositeCard.locator('button', { hasText: '展开 (5)' });
     if ((await expandBtn.count()) !== 1) {
@@ -176,7 +174,6 @@ async function main(): Promise<number> {
       await settle(page, 600);
     }
 
-    // 2. L1 container, 5 sub-cards, translucent background, domainGroup containment, and 2 internal 引用 edges
     const domainGroup = page.locator('.react-flow__node-domainGroup').first();
     const container = page.locator('.react-flow__node-capabilityContainer').first();
     const subCards = page.locator('.react-flow__node-subGraphCard');
@@ -226,7 +223,6 @@ async function main(): Promise<number> {
       failures.push(`capabilityContainer body should be translucent (alpha<0.2), got ${bgAlpha}`);
     }
 
-    // 3. Parent-child drag sync: drag container header and verify sub-card moves in lockstep
     const beforeParent = await container.boundingBox();
     const beforeChild = await subCards.first().boundingBox();
     if (!beforeParent || !beforeChild) {
@@ -261,7 +257,6 @@ async function main(): Promise<number> {
       }
     }
 
-    // 4. Single-graph capability L2 | 文档规则 switcher + cross-tab highlight reset
     const invCard = page.locator('.react-flow__node-specCard', { hasText: 'inventory-service' });
     const invOpenBtn = invCard.locator('button', { hasText: '进入 Tab' });
     await invCard.hover();

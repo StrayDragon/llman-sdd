@@ -1,8 +1,4 @@
 #!/usr/bin/env bun
-// Real-browser E2E gate for Studio Web visual invariants (studio-workbench r156). Aggregated by `just qa`.
-// Starts an in-process Studio Hub (port 0, no hub file) over a temp git fixture that copies
-// this repo's llmanspec/, drives headless Chromium via playwright-core, collects DOM/SVG
-// geometry and hands it to the pure judge in ./invariants.ts.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -227,7 +223,6 @@ async function runViewport(
   };
 
   try {
-    // ── Main view ──
     await page.goto(wsUrl);
     await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
     await settle(page, 1200);
@@ -252,7 +247,6 @@ async function runViewport(
     await page.keyboard.press('Escape');
     await settle(page, 150);
 
-    // ── ? shortcut cheat sheet modal opens cleanly and closes on Escape (r157) ──
     await page.keyboard.press('Shift+/');
     await settle(page, 250);
     const shortcutDialogCount = await page
@@ -267,7 +261,6 @@ async function runViewport(
       fail('shortcuts', 'Escape did not close shortcut cheat sheet modal');
     }
 
-    // ── Ctrl+F in-panel find bar opens cleanly, matches cards, and does not violate top-slot exclusivity (r159) ──
     await page.keyboard.press('Control+f');
     await settle(page, 250);
     const findBar = page.locator('div[role="search"][aria-label="面板内搜索"]');
@@ -281,7 +274,6 @@ async function runViewport(
       await settle(page, 150);
     }
 
-    // ── Read-only Human Theorems drawer opens right-side cleanly without overlapping minimap (r162) ──
     const theoremBtn = page.locator('button[title*="人类定理"]').first();
     if ((await theoremBtn.count()) > 0) {
       await theoremBtn.click();
@@ -293,7 +285,6 @@ async function runViewport(
       await settle(page, 200);
     }
 
-    // ── Drag a node right (React #185 regression) + persistence across refresh ──
     const card = page.locator('.react-flow__node:not(.react-flow__node-domainGroup)').last();
     const cardId = await card.getAttribute('data-id');
     const box = await card.boundingBox();
@@ -307,8 +298,6 @@ async function runViewport(
       if (pageErrors.length > 0) fail('drag-node', `page errors: ${pageErrors.join(' | ')}`);
       if ((await page.locator('.react-flow__node').count()) === 0)
         fail('drag-node', 'canvas went blank');
-      // Workspace switch → back, then hard refresh: forest cards remain (main-view
-      // drag is session-only and must not blank the canvas or throw).
       await page.goto(`${hub.url}/p/${encodeURIComponent(secondWsKey)}`);
       await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
       await page.goto(wsUrl);
@@ -323,7 +312,6 @@ async function runViewport(
       fail('drag-node', 'no draggable spec card found');
     }
 
-    // ── studio-web state machine tab ──
     const boot = (await (
       await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`)
     ).json()) as {
@@ -397,7 +385,6 @@ async function runViewport(
           await settle(page, 200);
         }
       }
-      // Axiom 4: drag an edge label and verify its adjusted position stays shifted
       const edgeLbl = page.locator('[data-edge-label]').first();
       const lblBoxBefore = await edgeLbl.boundingBox();
       if (lblBoxBefore) {
@@ -435,7 +422,6 @@ async function runViewport(
       fail('state-machine', 'studio-workbench machineKey missing from bootstrap');
     }
 
-    // ── New tab start page: click `+` button and assert no floating top-slot bars ──
     const newTabBtn = page.locator('button[title*="打开新标签页"]').first();
     if ((await newTabBtn.count()) > 0) {
       await newTabBtn.click();

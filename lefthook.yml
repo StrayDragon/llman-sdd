@@ -1,4 +1,3 @@
-# lefthook 驱动的 git hooks（lefthook postinstall 与根 prepare 在 bun install 时自动激活）。
 pre-commit:
   parallel: true
   jobs:
@@ -6,6 +5,8 @@ pre-commit:
       run: bun run lint
     - name: check-schema
       run: bun run check:schema
+    - name: uncomment-check
+      run: bunx --no-install uncomment --check --staged --changed-lines {staged_files}
     - name: theorem-guard
       files: git diff --cached --name-only -- llmanspec/theorems/
       run: bun run theorem-guard

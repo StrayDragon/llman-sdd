@@ -81,7 +81,6 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
       branchRef: 'sdd/test',
     });
 
-    // Switch back to BASE (index 0) and create parallel Agent branch B — MUST NOT truncate branch A!
     doc = switchWorldlineHead(doc, key, 0, '2026-11-27T00:02:00Z');
     const branchB = cloneMachineIR(doc.machines[key]!.current!);
     branchB.states.push({ uid: 's100', name: 'Agent反提案B' });
@@ -106,7 +105,6 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
     expect(overlay.addedStateUids).toEqual(['s100']);
     expect(overlay.removedStates.map((s) => s.uid)).toEqual(['s99']);
 
-    // Schema roundtrip preserves parentId, actor, revision, docDrafts, edgeBends
     const enriched: StudioStateDoc = {
       ...doc,
       baseHashes: { 'llmanspec/specs/studio-web.feature': 'abc123' },

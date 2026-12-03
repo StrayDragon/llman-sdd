@@ -346,7 +346,6 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
     }
     const nestedMachineCount = nestedKeys.size;
 
-    // Build per-capability multi-graph items and kind breakdown
     const capMachineKeySet = new Set(machineKeys);
     const nestsByKey = new Map<string, string[]>();
     const nestedByKey = new Map<string, string[]>();
@@ -459,7 +458,6 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       summary: levels[3],
     });
 
-    // Scan cross-capability @req:<id> clauses with upstream/downstream awareness
     for (const rule of entry.doc.rules) {
       const bodyText = `${rule.title}\n${rule.description}`;
       for (const rawClause of bodyText.split(/[。；;\n]/u)) {

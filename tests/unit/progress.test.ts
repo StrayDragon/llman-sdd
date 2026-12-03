@@ -1,6 +1,3 @@
-// B1 guard tests: localized progress notes resolve correctly and locale
-// detection honors the project config (zh-* → zh, else en). Pure + temp-dir
-// cases only; stderr emission itself needs no assertion here.
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

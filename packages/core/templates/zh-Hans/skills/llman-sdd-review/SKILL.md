@@ -33,13 +33,20 @@ metadata:
 
 ## 第二阶段：通用多侧面独立审查
 
-根据本次变更的复杂度与影响面，按需派发 1 到 3 个独立的只读子代理进行交叉核验：
+根据本次变更的复杂度与影响面，按需派发 1 到 4 个独立的只读子代理进行交叉核验：
 
 | 审查侧面 | 适用时机 | 重点核对项 |
 | --- | --- | --- |
 | 1. 合约与人类定理 | 始终执行 | diff 是否忠实满足 `llmanspec/specs/` 合约与 `llmanspec/theorems/` 硬不变量；有无隐性破坏或绕过定理 |
 | 2. 工程与真实门禁 | 中/高复杂度或涉及核心代码 | 亲自复跑 `llman-sdd validate <id> --check --strict`（或 `--specs --check --strict`）与 `llman-sdd theorem check`；核对前后对比判据是否在 change 分支相对 merge-base 测量；**绝不采信选手报告**，不符即判 CRITICAL |
 | 3. 边界与回归风险 | 高复杂度、重构或并发/IO 改动 | 异常分支、空值/竞态、向后兼容性、重构后测试用例数是否缩水、有无隐藏回归 |
+| 4. 注释卫生与根因审查 | 变更含源码注释变动、新增 `~keep`/lint 抑制，或项目启用 `.uncomment.toml` | 优先假设 pre-commit 已做确定性去噪，聚焦审计 diff 中**被保留/纳入的注释**：(1) 新增 `~keep` 是否确为无法改变的外部平台/协议/供应商怪癖，而非掩盖自有代码坏味道的借口；(2) lint/类型抑制（`oxlint-disable`、`eslint-disable`、`@ts-ignore`/`@ts-expect-error` 等）是否压制真实正确性/安全缺陷；(3) 约束型注释（`IMPORTANT`、`do not remove`、`注意不得修改` 等）是否应编码为类型、运行时断言、测试或人类定理后删除；(4) `@llmanspec:` 锚点是否仍指向真实有效的 `@req:rN`/场景；(5) 环境已装 `uncomment` 且启用配置时，只读复跑 `uncomment --check --changed-lines --base <merge-base> .` 核验无漏网注释 |
+
+第 4 侧面判定分级：
+
+- **CRITICAL**：启用配置的项目上 `uncomment --check` 复跑失败；压制真实正确性/安全缺陷的 lint/类型抑制；指向已失效或错误需求的伪造 `@llmanspec:` 锚点。
+- **WARNING**：无外部根因证明的 `~keep` 或自有代码 workaround 注释（须重构消除）；本可编码为类型/测试/人类定理的约束型注释；过时的文档注释。
+- **SUGGESTION**：可进一步精简或以更好命名替代的边界解释。
 
 ### 派发铁律（文件指针模式，防信息污染）
 

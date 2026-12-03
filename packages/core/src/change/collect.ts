@@ -68,8 +68,6 @@ export function stageFor(
   hasTasks: boolean,
   hasBinding: boolean,
 ): ChangeSummary['stage'] {
-  // Monotonic predecessor parity (r34): design.md gates designed, tasks.md only
-  // upgrades on top of design, binding only upgrades the complete set.
   if (hasDesign && hasTasks && hasBinding) return 'full';
   if (hasDesign && hasTasks) return 'planned';
   if (hasDesign) return 'designed';
@@ -116,7 +114,6 @@ export function collectChanges(
       ? countTasks(io.readText(`${dir}/tasks.md`))
       : { completed: 0, total: 0 };
 
-    // lastModified = newest mtime across the change dir
     let latest = io.mtimeMs(proposal);
     for (const f of [hasDesign ? `${dir}/design.md` : null, hasTasks ? `${dir}/tasks.md` : null]) {
       if (f) latest = Math.max(latest, io.mtimeMs(f));
@@ -136,8 +133,6 @@ export function collectChanges(
       idleDays,
     });
   };
-  // r58: recursive, depth-limited proposal discovery (predecessor --max-scan-depth parity)
   walkActiveChangeDirs(io, changesDir, readChangeDir, { maxScanDepth: opts.maxScanDepth });
-  // predecessor lists newest-first
   return out.toSorted((a, b) => b.lastModified.getTime() - a.lastModified.getTime());
 }

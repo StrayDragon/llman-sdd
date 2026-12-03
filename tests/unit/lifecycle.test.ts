@@ -187,9 +187,6 @@ describe('harvestUniqueNumbers (r35, predecessor c-token parity)', () => {
   });
 
   test('symlinked and dot directories are not counted (r35 no-follow)', () => {
-    // The CLI injects an lstat-backed isDirectory (no-follow). When a name is
-    // reported as a non-directory (symlink or dotfile), the harvest neither
-    // counts it nor recurses into it.
     const io = (
       isDir: (name: string) => boolean,
     ): { listDir: (p: string) => string[]; isDirectory: (p: string) => boolean } => ({
@@ -200,8 +197,6 @@ describe('harvestUniqueNumbers (r35, predecessor c-token parity)', () => {
       },
       isDirectory: (p) => isDir(p),
     });
-    // symlink `link-to-dir` (lstat → not a directory) and `.hidden` are
-    // skipped; only c10-active is walked and counted.
     const skipLinks = io((p) => p === '.' || p === './c10-active' || p === './c10-active/nested');
     expect(harvestUniqueNumbers(skipLinks, '.')).toEqual({
       maxNumber: 10,
@@ -263,7 +258,7 @@ describe('r44/r45/r46 — change family flags', () => {
     const io = makeNodeIo(root);
     startChange(git, io, 'fam');
     mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
-    writeFileSync(join(root, 'llmanspec', 'specs', 'fam.feature'), 'x\n'); // T34: land specs
+    writeFileSync(join(root, 'llmanspec', 'specs', 'fam.feature'), 'x\n');
     run(['add', '-A']);
     run(['commit', '-qm', 'work']);
     const result = finalizeChange(git, io, 'fam', { today: '2026-09-24', noCommit: true });
@@ -282,7 +277,6 @@ describe('r44/r45/r46 — change family flags', () => {
     run(['add', '-A']);
     run(['commit', '-qm', 'work']);
     const info = changeDiffInfo(git, io, 'fam');
-    // predecessor parity: `base` is the recorded base_sha (merge-base), not the branch name.
     expect(info).toMatchObject({ change: 'fam', branch: 'sdd/fam', commitCount: 1 });
     expect(info.base).toMatch(/^[0-9a-f]{40}$/u);
   });

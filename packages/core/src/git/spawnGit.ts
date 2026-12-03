@@ -66,8 +66,6 @@ export function localBranchExists(git: GitLike, name: string): boolean {
  * (r16 resolution order, not a tie-breaker) — because the user explicitly
  * configured it; anything else falls through to the chain untouched.
  */
-// Local-only default-branch probe (no origin consultation) lives in callers that
-// need it; this resolver honors explicit user config first (r16 order).
 export function defaultBranch(git: GitLike): string {
   const preferred = git.runOpt(['config', '--get', 'init.defaultBranch']);
   if (preferred !== null && preferred !== '' && localBranchExists(git, preferred)) {
@@ -163,7 +161,6 @@ export function worktreeList(git: GitLike): WorktreeEntry[] {
     } else if (line.startsWith('prunable')) {
       current.prunable = true;
     }
-    // `detached` / `bare` marker lines leave branch null on purpose.
   }
   if (current !== null) entries.push(current);
   return entries;

@@ -1,6 +1,3 @@
-// On-demand 6-step interactive guided tour definition (r157).
-// Never auto-blocks regular users; triggered explicitly from Canvas Settings or demo-mode banner.
-
 export interface GuidedTourStep {
   id: string;
   title: string;
@@ -77,7 +74,5 @@ export function markTourCompleted(): void {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(GUIDED_TOUR_STORAGE_KEY, '1');
     }
-  } catch {
-    // Ignore storage quota errors
-  }
+  } catch {}
 }

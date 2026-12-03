@@ -1,6 +1,3 @@
-// Domain step definitions: spec 编写辅助能力 — 覆盖 r41-r43(native v2:
-// spec add-req 追加 `规则:` 块 / add-scenario 插入嵌套 `场景:` / resolve-req /
-// project dedupe-req-ids)。
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,10 +7,6 @@ import { parseCapability } from '@llman-sdd/core';
 
 import { bdd } from '../runner.ts';
 import { CLI, runCli } from './shared.ts';
-
-// ---------------------------------------------------------------------------
-// r41-r43 — spec authoring helpers (acceptance, native v2)
-// ---------------------------------------------------------------------------
 
 const AUTHORING_HEAD = `# language: zh-CN
 # capability: auth
@@ -118,7 +111,6 @@ bdd.thenStep('后一个文件的 rN 被重映射为 max+1 序列号', (ctx) => {
   if (code !== 0) throw new Error(`dedupe failed: ${out}`);
   const billing = readFileSync(join(root, 'llmanspec', 'specs', 'billing.feature'), 'utf8');
   const ids = [...billing.matchAll(/@req:(r\d+)/gu)].map((m) => m[1] ?? '');
-  // 勘察范围已用 {r1} → 分配器 max+1 序列首项必为 r2
   if (ids.length !== 1 || ids[0] !== 'r2') {
     throw new Error(
       `max+1 remap expected [r2] over used {r1}, got [${ids.join(', ')}]:\n${billing}`,
@@ -126,7 +118,6 @@ bdd.thenStep('后一个文件的 rN 被重映射为 max+1 序列号', (ctx) => {
   }
 });
 
-// r43 — 同文件冲突重映射 + 标签边界精确替换(issue #4)
 bdd.given('一个同文件内两条规则挂相同 rN 的临时 specs 目录', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-dedupe-same-'));
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
@@ -144,7 +135,6 @@ bdd.thenStep('文件内首处 rN 保留且后一处被重映射为 max+1 序列�
   if (code !== 0) throw new Error(`dedupe failed: ${out}`);
   const auth = readFileSync(join(root, 'llmanspec', 'specs', 'auth.feature'), 'utf8');
   const ids = [...auth.matchAll(/@req:(r\d+)/gu)].map((m) => m[1] ?? '');
-  // 首现保留 r1,后一处分配器续发 r2(已用集合 {r1} 的 max+1)
   if (ids.length !== 2 || ids[0] !== 'r1' || ids[1] !== 'r2') {
     throw new Error(
       `first r1 must be kept and the second remapped to max+1, got [${ids.join(', ')}]:\n${auth}`,
@@ -164,13 +154,11 @@ bdd.given('一个两个 spec 含相同 r1 且注册表已用 r5 的临时 specs 
       ),
     );
   }
-  // 抬高勘察范围已用号:max = r5
   const pricingPath = join(root, 'llmanspec', 'specs', 'pricing.feature');
   writeFileSync(pricingPath, readFileSync(pricingPath, 'utf8').replace('@req:r1', '@req:r5'));
   ctx.fixtures['authoring工作区'] = { root };
 });
 
-// unify-numeric-id-allocation — 重映射取已用号 max+1 序列,不取最小空闲号
 bdd.thenStep('冲突 r1 被重映射为 r6 而非最小空闲号', (ctx) => {
   const { code, out, root } = ctx.fixtures['dedupe结果'] as {
     code: number;
@@ -182,7 +170,6 @@ bdd.thenStep('冲突 r1 被重映射为 r6 而非最小空闲号', (ctx) => {
   if (!billing.includes('@req:r6')) {
     throw new Error(`max+1 remap must take r6 (used max r5 + 1):\n${billing}`);
   }
-  // 最小空闲号段 r2/r3/r4 保持空缺(退役号不复用,issue #5 继承)
   if (/@req:r[234](?!\d)/u.test(billing)) {
     throw new Error(`smallest-free ids must stay vacant (max+1 contract):\n${billing}`);
   }
@@ -227,10 +214,6 @@ bdd.given('一个目录式布局的临时 specs 目录', (ctx) => {
   writeFileSync(join(root, 'llmanspec', 'specs', 'auth', 'auth.feature'), AUTHORING_HEAD);
   ctx.fixtures['authoring工作区'] = { root };
 });
-
-// ---------------------------------------------------------------------------
-// r41 — add-req appends a native 规则: block (+@req handle), free-text statement
-// ---------------------------------------------------------------------------
 
 interface AddReqNativeResult {
   code: number;
@@ -296,10 +279,6 @@ bdd.thenStep('重复 req 报错且 spec 文件零副作用', (ctx) => {
     throw new Error('failed duplicate add-req must not touch the spec file');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r42 — spec add-scenario append success + missing-req zero side effect
-// ---------------------------------------------------------------------------
 
 interface AddScenarioResult {
   okCode: number;
@@ -373,10 +352,6 @@ bdd.thenStep('不存在的 req 报错且文件零副作用', (ctx) => {
     throw new Error('failed add-scenario must not touch the spec file');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r41/r42 — directory-style layout auto-discovery (write-target caliber)
-// ---------------------------------------------------------------------------
 
 interface DirLayoutResult {
   okCode: number;
@@ -473,10 +448,6 @@ bdd.thenStep('验收场景追加进目录式主文件且无扁平文件被创建
     throw new Error('flat spec file must not be created');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r43 — resolve-req statement output + dedupe --dry-run zero side effect
-// ---------------------------------------------------------------------------
 
 interface ResolveResult {
   addCode: number;

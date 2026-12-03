@@ -436,14 +436,12 @@ export function planStudioApply(
   for (const id of diskReqIds) push(id);
 
   const drafts = Object.entries(doc.machines);
-  // Pass 1: same-batch create drafts that already carry a valid explicit id.
   for (const [, draft] of drafts) {
     const machine = draft.current ?? draft.baseline;
     if (draft.mode !== 'create' || machine === null) continue;
     push(machine.reqId ?? '');
   }
 
-  // Pass 2: allocate for the remaining create drafts.
   const allocations: AllocatedReqId[] = [];
   for (const [machineKey, draft] of drafts) {
     const machine = draft.current ?? draft.baseline;

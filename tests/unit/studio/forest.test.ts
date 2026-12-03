@@ -113,7 +113,6 @@ describe('studio/forest pure projection, bridges, W3 linter, and views.json (r15
     expect(byId.get('order')?.weight).toBe(4.5);
     expect(byId.get('help-doc')?.weight).toBe(1);
 
-    // Upstream-aware: risk -> order via @req:r20; downstream: billing -> order via @req:r10
     const riskToOrder = graph.edges.find((e) => e.from === 'risk' && e.to === 'order');
     const billingToOrder = graph.edges.find((e) => e.from === 'billing' && e.to === 'order');
     expect(riskToOrder).toBeDefined();
@@ -121,7 +120,6 @@ describe('studio/forest pure projection, bridges, W3 linter, and views.json (r15
     expect(billingToOrder).toBeDefined();
     expect(billingToOrder!.evidence[0]!.targetReqId).toBe('r10');
 
-    // Cross-Forest Bridges
     const bridges = computeCrossForestBridges(graph, [
       { id: 'g-commerce', capabilities: ['order', 'billing'] },
       { id: 'g-risk', capabilities: ['risk'] },
@@ -135,7 +133,6 @@ describe('studio/forest pure projection, bridges, W3 linter, and views.json (r15
     });
     expect(bridges.bridgeNodeIds.sort()).toEqual(['order', 'risk']);
 
-    // W3 isolated spec diagnostic
     const diags = validateForestIsolation(graph);
     expect(diags.length).toBe(1);
     expect(diags[0]).toMatchObject({ code: 'W3', severity: 'warning', capability: 'help-doc' });

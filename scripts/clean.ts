@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Remove build artifacts.
+/** Remove build artifacts. */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 

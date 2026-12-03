@@ -1,8 +1,5 @@
 import { parse as parseYaml } from 'yaml';
 
-// Pure theorem discovery, validation and scope recall (validation r161).
-// Zero I/O: file contents arrive through TheoremSourceFile[] and the directory
-// listing arrives through the injected DirectoryIo port.
 import {
   THEOREM_LEGACY_LOCK_FILE,
   TheoremDocumentSchema,
@@ -12,7 +9,6 @@ import {
   type TheoremValidationResult,
 } from './schema.ts';
 
-// Minimal directory port: the same shape core uses elsewhere (exists/isDirectory/listDir).
 export interface TheoremDiscoverIo {
   exists(path: string): boolean;
   isDirectory(path: string): boolean;

@@ -1,15 +1,5 @@
 import { expect, test } from 'bun:test';
-// Template guidance-semantic parity gate (init-generators r70).
-//
-// The command-parity gate (template-command-parity.test.ts, r67) proves that
-// referenced command paths exist and flags are registered. It cannot catch
 // semantic drift: a flag whose VALUE DOMAIN is wrong (`review --capability`
-// takes a spec id, not a change id), a recommended flag that is a no-op
-// (`--skip-specs`), dead JSON fields (`tasks[].test`), or behavior claims
-// that contradict the implementation (`change archive` also auto-commits).
-// This gate pins the corrected guidance as forbidden patterns + required
-// markers over the template SOURCES (both locales); rendered products and
-// golden baselines are downstream — the source being clean implies they are.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -38,7 +28,6 @@ const FORBIDDEN_EVERYWHERE: readonly { pattern: RegExp; reason: string }[] = [
     pattern: /--skip-specs/u,
     reason: '`--skip-specs` was removed (D1): templates must not mention the deleted flag at all',
   },
-  // D2 残留对账:已移除命令/旗标/修饰符在模板中零提及(不留「已移除」陈述)
   {
     pattern:
       /\bcheckpoint\b|change delta|feature_delta|solidify|\.delta\.toon|project import|\bdeltaCount\b|\bno-interactive\b/u,
@@ -49,10 +38,6 @@ const FORBIDDEN_EVERYWHERE: readonly { pattern: RegExp; reason: string }[] = [
     pattern: /tasks\[\]\.test/u,
     reason: 'no JSON surface exposes `tasks[].test`; guidance must read the task text instead',
   },
-  // readyToImplement semantics: it aggregates ALL gateChecks (incl. tasks-done),
-  // so it is a completion signal gating verify/finalize — never the apply ENTRY
-  // gate (that is stage=full ∧ specs-landed gate green). Wording that makes it
-  // an entry precondition describes an unreachable state.
   {
     pattern:
       /Enter apply only when|进入 apply 前须 `readyToImplement|apply 前须 `readyToImplement=true`|仅当 `readyToImplement=true` 时用|仅当 `readyToImplement=true` 才进入 apply/u,
@@ -187,7 +172,6 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
       const lower = readFileSync(templatePath(locale, rel), 'utf8').toLowerCase();
       checked.add(`${locale}/${rel}`);
       for (const marker of markers) {
-        // "a|b" = any-of alternates (locale-specific terms, same semantics)
         const alts = marker.split('|');
         if (!alts.some((alt) => lower.includes(alt.toLowerCase())))
           violations.push(`[${locale}/${rel}] missing marker "${marker}"`);
@@ -195,7 +179,6 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
     }
   }
 
-  // everyFile: walk all template markdown for the global forbidden patterns
   const collectMarkdown = (dir: string): string[] => {
     const out: string[] = [];
     for (const entry of readdirSync(dir)) {
@@ -219,14 +202,6 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
   expect(violations).toEqual([]);
 });
 
-// ---------------------------------------------------------------------------
-// Template source hygiene (init-generators r70): bold markers must pair, every
-// `# language:` example block must parse with this repo's parser, and every
-// UNIT_FILES entry must be reachable through a `unit("<id>")` reference.
-// All three read the built-in `zh-Hans` template source; rendered products and
-// golden baselines are downstream.
-// ---------------------------------------------------------------------------
-
 /** Fenced code blocks (``` … ```) with 1-based start/end lines and body text. */
 function fencedBlocks(text: string): { startLine: number; endLine: number; body: string }[] {
   const lines = text.split('\n');
@@ -246,7 +221,7 @@ function fencedBlocks(text: string): { startLine: number; endLine: number; body:
     }
     const endLine = index < lines.length ? index + 1 : lines.length;
     blocks.push({ startLine, endLine, body: body.join('\n') });
-    index += 1; // skip the closing fence
+    index += 1;
   }
   return blocks;
 }

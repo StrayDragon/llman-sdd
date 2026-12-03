@@ -1,6 +1,9 @@
 ---
 depends_on: []
 title: 集成 uncomment AST 注释门禁与 comment-sicko 审查侧面
+branch: sdd/integrate-uncomment-and-comment-hygiene
+base_branch: main
+base_sha: 9cec9020f1dc3f9cdd790a11d452cf2778414339
 ---
 
 # 集成 uncomment AST 注释门禁与 comment-sicko 审查侧面

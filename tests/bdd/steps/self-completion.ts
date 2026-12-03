@@ -1,5 +1,3 @@
-// Domain step definitions: completion capability — 覆盖 r110(生成路径:五
-// shell 动态推导、值域拒绝、补全与 commander 树同源)。安装路径场景在
 // review 仓库安装行为时经 HOME 注入走真实 CLI 子进程。
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +31,6 @@ bdd.thenStep('各 shell 输出非空脚本且含 change 与 validate 子命令�
     if (!out.includes('change') || !out.includes('validate')) {
       throw new Error(`${shell} script must cover change/validate commands:\n${out.slice(0, 400)}`);
     }
-    // fish 的长旗标惯用法是 -l directory(去 -- 前缀),语义等价
     const needle = shell === 'fish' ? '-l directory' : '--directory';
     if (!out.includes(needle)) throw new Error(`${shell} script must cover ${needle}`);
   }
@@ -65,7 +62,6 @@ bdd.when('运行 self completion --shell bash', (ctx) => {
 bdd.thenStep('输出覆盖 commander 树全部顶级命令与各自长旗标', (ctx) => {
   const r = ctx.fixtures['bash脚本'] as { code: number; out: string };
   if (r.code !== 0) throw new Error(`generation failed:\n${r.out}`);
-  // 与真实命令树同源比对:树上的每个顶级命令与其长旗标都必须出现在补全里
   const program = createProgram(makeCliContext(REPO_ROOT));
   for (const cmd of program.commands) {
     if ((cmd as unknown as { hidden?: boolean }).hidden === true) continue;
@@ -79,10 +75,6 @@ bdd.thenStep('输出覆盖 commander 树全部顶级命令与各自长旗标', (
     }
   }
 });
-
-// ---------------------------------------------------------------------------
-// r111/r112 — install path (HOME injected via runCli env; interactive DI)
-// ---------------------------------------------------------------------------
 
 import {
   COMPLETION_MARKER_END,
@@ -218,8 +210,6 @@ bdd.given('一个非交互且 rc 已存在的 HOME', (ctx) => {
   ctx.fixtures['安装HOME'] = { home } satisfies InstallEnvFixture;
 });
 
-// 交互应答 y 无法经管道伪造 TTY——该场景在进程内以 DI 注入驱动 runInstall,
-// 精确复现「交互 + 应答 y」分支;非交互分支走真实 CLI 子进程(无 TTY)。
 bdd.given('一个对确认提示应答 y 的交互运行环境', (ctx) => {
   const home = mkdtempSync(join(tmpdir(), 'llman-home6-'));
   writeFileSync(join(home, '.bashrc'), '# original rc\n');
@@ -230,7 +220,7 @@ bdd.given('一个对确认提示应答 y 的交互运行环境', (ctx) => {
 bdd.when('运行 self completion --shell bash --install', async (ctx) => {
   const fixture = ctx.fixtures['安装HOME'] as InstallEnvFixture;
   if (ctx.fixtures['交互应答y'] === true) {
-    // 进程内 DI:注入 home 与「交互 + 应答 y」——Bun 的 homedir() 不读
+    // 进程内 DI:注入 home 与「交互 + 应答 y」——Bun 的 homedir() 不读 ~keep
     // 进程内 process.env.HOME 改写,注入是唯一不误写真实 rc 的路径。
     try {
       await runInstall('bash' as CompletionShell, false, {

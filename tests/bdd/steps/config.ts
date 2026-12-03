@@ -1,7 +1,3 @@
-// Domain step definitions: config 能力 — 覆盖 r5/r6(顶层字段域与未知键宽容,
-// 含 extra_skills 内联加载步骤;schema artifact 漂移门可执行验收)、
-// r37/r38(config 概览与 skills 管理)、r59/r60(change_id pattern 校验与
-// template 渲染)。
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -57,10 +53,6 @@ bdd.thenStep('报错条数至多 {count:d}', (ctx, count) => {
   if (lines.length > count)
     throw new Error(`expected at most ${count} issue lines, got ${lines.length}`);
 });
-
-// ---------------------------------------------------------------------------
-// r37/r38 — config overview & extra_skills management (acceptance)
-// ---------------------------------------------------------------------------
 
 interface ConfigFixture {
   root: string;
@@ -118,10 +110,7 @@ bdd.thenStep('退出码为 2 且 config 文件未被修改', (ctx) => {
   if (!r.unchanged) throw new Error('config skills wrote config.yaml');
 });
 
-// ---------------------------------------------------------------------------
-// r76 (cli) — legacy `bdd:` section elevation triggers a one-time migration
 // WARNING on the CLI config-loading boundary.
-// ---------------------------------------------------------------------------
 
 bdd.given('一个含 legacy bdd 配置的临时仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -158,10 +147,6 @@ bdd.thenStep('迁移 WARNING 恰好出现一次', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// r59/r60 — change_id pattern & template (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个配置了纯数字前缀 pattern 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   writeFileSync(
@@ -174,7 +159,6 @@ bdd.given('一个配置了纯数字前缀 pattern 的临时仓库', (ctx) => {
 
 bdd.when('创建不匹配的 change 并运行 validate', (ctx) => {
   const { repo } = ctx.fixtures['pattern仓库'] as { repo: TempRepo };
-  // 审计:非 harness 测试对象,缺省(夹具无 bdd 配置,harness 不会执行)
   const result = repo.run('bun', [CLI, 'validate', 'bad-id']);
   ctx.fixtures['pattern结果'] = { code: result.code, stdout: result.stdout, stderr: result.stderr };
 });
@@ -230,10 +214,6 @@ bdd.thenStep('派生 id 由模板渲染生成', (ctx) => {
     throw new Error('rendered change dir missing');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r5 — config top-level field domain + unknown-key tolerance (acceptance)
-// ---------------------------------------------------------------------------
 
 const FULL_CONFIG = `schema: spec-driven
 locale: zh-Hans
@@ -327,12 +307,7 @@ bdd.thenStep('schema 非法值报错', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// r5 — removed bdd fields: dead keys tolerated & stripped
-// ---------------------------------------------------------------------------
-
 bdd.given('一个 config 内容 bdd 段含已删除的旧键', (ctx) => {
-  // 已删除的 bdd 旧键;拼接避免字面 token(re子 rg 零命中)
   const legacyKey = ['bind', 'ings'].join('');
   ctx.fixtures['config'] = {
     源文本: `schema: spec-driven\nbdd:\n  run_command: "bun test tests/bdd"\n  ${legacyKey}:\n    - kind: tags\n      tags: [executable]\n`,
@@ -347,7 +322,6 @@ bdd.thenStep('加载成功且解析结果的 bdd 段不含未经声明的键', (
     throw new Error(`legacy key must be tolerated & stripped, got:\n${result.error}`);
   }
   const source = String(field(ctx.fixtures['config'], '源文本') ?? '');
-  // legacy bdd inputs are elevated onto specs; only declared fields survive.
   const specs = loadConfig(source).specs as Record<string, unknown> | undefined;
   if (specs !== undefined) {
     for (const key of Object.keys(specs)) {
@@ -386,10 +360,6 @@ bdd.thenStep('加载成功且解析结果的 bdd 段不含 default_language 与 
     throw new Error(`parsed specs must not carry removed keys: ${JSON.stringify(specs)}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r6 — schema artifact drift gate against an external copy (acceptance)
-// ---------------------------------------------------------------------------
 
 interface SchemaCopyFixture {
   copy: string;
@@ -465,9 +435,7 @@ bdd.thenStep('仓库内 schema artifact 未被修改', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // r102 — legacy specs.check_transitions strip + WARNING (tag-scoped r104)
-// ---------------------------------------------------------------------------
 
 interface CheckTransitionsSample {
   label: string;
@@ -549,10 +517,6 @@ bdd.thenStep(
     }
   },
 );
-
-// ---------------------------------------------------------------------------
-// r188: theorem schema artifact 漂移门(独立步骤名，不与 r6 config 场景共用)
-// ---------------------------------------------------------------------------
 
 interface TheoremSchemaFixture {
   dir: string;

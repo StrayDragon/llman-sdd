@@ -1,8 +1,7 @@
-// Domain step definitions: validation 能力 — 覆盖 r11/r12(种子缺陷目录的
-// 进程内校验聚合)、r47/r48(validate 旗标矩阵)、r32(INFO 级 issue 缺省
-// 过滤)、r11/r13/r63/r64/r65(executable 化 HIGH 批:报告聚合、--check
-// no-op、completeness/脏 specs WARNING、frontmatter 合法字段门、孤儿验收
-// WARNING,全部走 CLI 子进程)。
+/**
+ * 验证域步骤：no-op、completeness/脏 specs WARNING、frontmatter 合法字段门、
+ * 孤儿验收 WARNING，全部走 CLI 子进程。
+ */
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -21,10 +20,6 @@ import { discoverSpecs, validateAllSpecs, type DiscoveryIo } from '@llman-sdd/co
 
 import { bdd } from '../runner.ts';
 import { CLI, type TempRepo, makeTempRepo, runCli } from './shared.ts';
-
-// ---------------------------------------------------------------------------
-// validation capability — seeded-defect specs directory
-// ---------------------------------------------------------------------------
 
 interface SpecsDirFixture {
   io: DiscoveryIo;
@@ -76,7 +71,6 @@ bdd.thenStep('FAIL 集合恰为缺 @req 与重复 req_id 涉事的 capability', 
   }
 });
 
-// r12 — 同一文件内两条规则挂同一 @req 也判 ERROR(issue #4)
 bdd.given('一个单 capability 文件内两条规则挂同一 @req 的 specs 目录', (ctx) => {
   const files: Record<string, string> = {
     'llmanspec/specs/dupsame.feature': `# language: zh-CN\n# capability: dupsame\n# purpose: p\n# scope: llmanspec/\n\n功能: dupsame\n\n  @req:r21\n  规则: 甲\n    系统 MUST x\n\n  @req:r21\n  规则: 乙\n    系统 MUST y\n`,
@@ -106,8 +100,6 @@ bdd.thenStep('FAIL 集合恰为该 capability', (ctx) => {
 });
 
 bdd.thenStep('退出码非零', (ctx) => {
-  // CLI-subprocess runs report {code}; the in-process validation fixture
-  // reports {failed} — the same Then serves both shapes.
   const cli = ctx.fixtures['validate结果'] as { code: number } | undefined;
   if (cli !== undefined) {
     if (cli.code === 0) throw new Error('expected a non-zero exit code');
@@ -116,10 +108,6 @@ bdd.thenStep('退出码非零', (ctx) => {
   const result = ctx.fixtures['校验结果'] as ValidateResult | undefined;
   if (!result?.failed) throw new Error('expected validation to fail');
 });
-
-// ---------------------------------------------------------------------------
-// r47/r48 — validate flag matrix (acceptance)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个含 specs 与已绑定 change 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -138,7 +126,6 @@ bdd.when('运行 validate --stage full 指向 draft 阶段 change', (ctx) => {
     repo: TempRepo;
     id: string;
   };
-  // 审计:非 harness 测试对象,缺省(夹具无 bdd 配置,harness 不会执行)
   const result = repo.run('bun', [CLI, 'validate', id, '--stage', 'full']);
   ctx.fixtures['validate结果'] = {
     code: result.code,
@@ -155,15 +142,11 @@ bdd.thenStep('退出码非零且按产物报阶段强制缺失(前代语义)', (
   }
 });
 
-// r48/r13 — harness execution acceptance (marker-file assertions, no
-// exit-code proxies). The check_command fixtures write deterministic marker
-// files instead of running a real test suite.
 const harnessSpec = (cap: string, req: string): string =>
   `# language: zh-CN\n# capability: ${cap}\n# purpose: p\n# scope: llmanspec/\n\n功能: ${cap}\n\n  @req:${req}\n  规则: 规则\n    系统 MUST x\n`;
 
 function harnessRepo(opts: { check?: string; dangling?: string }): TempRepo {
   const repo = makeTempRepo();
-  // exactly two capabilities: drop the factory's sample spec
   rmSync(join(repo.root, 'llmanspec', 'specs', 'sample.feature'));
   writeFileSync(join(repo.root, 'llmanspec', 'specs', 'alpha.feature'), harnessSpec('alpha', 'r7'));
   writeFileSync(join(repo.root, 'llmanspec', 'specs', 'beta.feature'), harnessSpec('beta', 'r8'));
@@ -230,7 +213,6 @@ bdd.given(
   },
 );
 
-// harness-objective call: 观察缺省(--check/--json 变体见下)
 bdd.when('运行 validate --specs', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   const result = repo.run('bun', [CLI, 'validate', '--specs']);
@@ -242,7 +224,6 @@ bdd.when('运行 validate --specs', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 审计:harness 测试对象(本场景观察显式 --check 执行/缓存/守卫本身)
 bdd.when('运行 validate --specs --check', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   const result = repo.run('bun', [CLI, 'validate', '--specs', '--check']);
@@ -254,7 +235,6 @@ bdd.when('运行 validate --specs --check', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 结构门(缺省不跑 harness):种子缺陷逐类判定等结构场景使用
 bdd.when('运行 validate --specs --json', (ctx) => {
   const five = ctx.fixtures['transitions四类仓库'] as { repo: TempRepo } | undefined;
   const { repo } = five ?? (ctx.fixtures['validate仓库'] as { repo: TempRepo });
@@ -267,7 +247,6 @@ bdd.when('运行 validate --specs --json', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 审计:harness 测试对象(本场景观察执行/缓存/守卫本身),缺省不执行 harness
 bdd.when('运行 validate --specs --check --json', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   const result = repo.run('bun', [CLI, 'validate', '--specs', '--check', '--json']);
@@ -279,7 +258,6 @@ bdd.when('运行 validate --specs --check --json', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 审计:harness 测试对象(本场景观察嵌套守卫),刻意显式 --check 以触达守卫
 bdd.when(
   '在设置 LLMAN_SDD_HARNESS_ACTIVE=1 的环境下运行 validate --specs --check --json --include-info',
   (ctx) => {
@@ -300,7 +278,6 @@ bdd.when(
   },
 );
 
-// 审计:harness 测试对象(本场景观察执行/缓存/守卫本身),缺省不执行 harness
 bdd.when('运行 validate --specs --check --json --include-info', (ctx) => {
   const fixture =
     (ctx.fixtures['验证仓库'] as ValidateRepoFixture | undefined) ??
@@ -323,11 +300,8 @@ bdd.when('运行 validate --specs --check --json --include-info', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 审计:harness 测试对象(本场景观察执行/缓存/守卫本身),缺省不执行 harness
 bdd.when('运行 review 与 show 任一 capability', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
-  // review embeds a validate sweep; show runs the validate gate — neither may
-  // execute the harness (r13): the marker file proves neither did.
   const review = repo.run('bun', [CLI, 'review', '--json']);
   const show = repo.run('bun', [CLI, 'show', 'alpha', '--type', 'spec', '--output', 'json']);
   ctx.fixtures['validate结果'] = {
@@ -435,13 +409,9 @@ bdd.thenStep('help 文案说明缺省跳过 harness 且 --check 显式执行', (
   }
 });
 
-// r32 — INFO-level issue default filtering (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含 pending 规则的有效 spec 工作区', (ctx) => {
   const repo = makeTempRepo();
   mkdirSync(join(repo.root, 'llmanspec', 'specs'), { recursive: true });
-  // 裸规则(无嵌套场景)→ 稳定产生一条 INFO 级 pending 提示,spec 仍 valid
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'auth.feature'),
     '# language: zh-CN\n# capability: auth\n# purpose: p\n# scope: llmanspec/\n\n功能: auth\n\n  @req:r2\n  规则: 规则\n    系统 MUST x\n',
@@ -453,7 +423,6 @@ bdd.given('一个含 pending 规则的有效 spec 工作区', (ctx) => {
 
 bdd.when('运行 validate --all --json 与 validate --all --json --include-info', (ctx) => {
   const repo = ctx.fixtures['info仓库'] as TempRepo;
-  // 审计:非 harness 测试对象,两次调用均缺省(夹具无 bdd 配置,harness 不会执行)
   const def = repo.run('bun', [CLI, 'validate', '--all', '--json']);
   const full = repo.run('bun', [CLI, 'validate', '--all', '--json', '--include-info']);
   ctx.fixtures['info两态'] = {
@@ -506,12 +475,6 @@ bdd.thenStep('两次运行的 valid 判定与退出码一致', (ctx) => {
   }
 });
 
-// r11/r13/r63/r64/r65 — validation executable 化 HIGH 批 (acceptance).
-// 全部走 CLI 子进程;When 步骤把 {code, stdout: stdout+stderr} 写入
-// fixtures['命令结果'] 以复用 smoke 的「退出码为/stdout 符合正则」断言
-// (human 模式的 FAIL/issue 行走 stderr,故合并捕获)。
-// ---------------------------------------------------------------------------
-
 interface ValidateRepoFixture {
   repo: TempRepo;
   id: string;
@@ -531,7 +494,6 @@ const requireValidateRepo = (ctx: { fixtures: Record<string, unknown> }): Valida
   return fixture;
 };
 
-// r11 — seeded-defect report aggregation: FAIL/OK lines + Totals + exit code.
 bdd.given('一个含种子缺陷 spec 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   writeFileSync(
@@ -545,11 +507,9 @@ bdd.given('一个含种子缺陷 spec 的临时仓库', (ctx) => {
 
 bdd.when('在该仓库运行 validate --specs --output human', (ctx) => {
   const { repo } = requireValidateRepo(ctx);
-  // 审计:非 harness 测试对象,缺省(夹具无 bdd 配置)
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', '--specs', '--output', 'human']);
 });
 
-// r13 — 未配置 check_command 的仓库:--check 只产出 INFO 提示(default 配置无 bdd 段)
 bdd.given('一个含有效 specs 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   ctx.fixtures['验证仓库'] = { repo, id: 'sample' } satisfies ValidateRepoFixture;
@@ -566,7 +526,6 @@ bdd.when('运行 validate --help', (ctx) => {
 // r63 — completeness WARNING (full-not-landed, skill guidance) + workspace-level
 // dirty live specs WARNING on the default branch. JSON mode is the observation
 // seam: single-item human output stays silent for valid items, so the WARNING
-// surface is read from items[].issues.
 bdd.given('一个 stage=full 已绑定但 specs 未 landed 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const id = 'demo-landed';
@@ -581,7 +540,6 @@ bdd.given('一个 stage=full 已绑定但 specs 未 landed 的临时仓库', (ct
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('对该 change 运行 validate --json', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id, '--json']);
@@ -607,9 +565,6 @@ const requireIssues = (ctx: {
   fixtures: Record<string, unknown>;
 }): { level: string; path: string; message: string }[] => {
   const r = ctx.fixtures['命令结果'] as { stdout: string };
-  // runCliCombined concatenates stdout+stderr; the CLI prints a trailing
-  // `Error: validation failed` on stderr for failing runs. Prefer parsing the
-  // JSON head when the tail carries that human trailer.
   let text = r.stdout;
   const trimmed = text.replace(/\nError: validation failed\s*$/u, '');
   if (trimmed.trim() !== '') text = trimmed;
@@ -637,7 +592,6 @@ bdd.thenStep('不建议重跑 change start', (ctx) => {
   }
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('切回默认分支并弄脏 llmanspec/specs 后再次运行 validate', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   repo.run('git', ['switch', 'main']);
@@ -653,7 +607,6 @@ bdd.thenStep('输出含工作区级脏 specs WARNING', (ctx) => {
   }
 });
 
-// r64 — proposal frontmatter legal-field gate.
 bdd.given('一个 proposal frontmatter 含未知字段 "{field}" 的临时仓库', (ctx, field) => {
   const repo = makeTempRepo();
   const id = 'demo-fm';
@@ -668,7 +621,6 @@ bdd.given('一个 proposal frontmatter 含未知字段 "{field}" 的临时仓库
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('对该 change 运行 validate --output human', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id, '--output', 'human']);
@@ -686,7 +638,6 @@ bdd.thenStep('输出含未知字段 "{field}" 与合法字段集提示', (ctx, f
   }
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('把 frontmatter 改写为七个合法字段后再次运行 validate', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   writeFileSync(
@@ -696,8 +647,6 @@ bdd.when('把 frontmatter 改写为七个合法字段后再次运行 validate', 
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id, '--output', 'human']);
 });
 
-// r99 — proposal title 必填门 (acceptance):缺字段/空串 → ERROR;change new
-// 骨架自带非空占位直接过门。夹具与 r64 同构(验证仓库 + id)。
 bdd.given('一个活跃 change 的 proposal frontmatter 无 title 字段的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const id = 'demo-title';
@@ -727,13 +676,11 @@ bdd.given('一个经 change new 刚生成骨架的临时仓库', (ctx) => {
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('对该 change 运行 validate', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id]);
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('对该骨架 change 运行 validate', (ctx) => {
   const { repo, id } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id]);
@@ -761,7 +708,6 @@ bdd.thenStep('骨架自带的非空 title 占位通过本门（无 title 相关 
   }
 });
 
-// r63 — apply 入门以 specs-landed 门表述(不再以 readyToImplement 作为入门条件)
 bdd.thenStep('引导以 specs-landed 门为 apply 入门且不含 "{text}"', (ctx, text) => {
   const hit = requireIssues(ctx).find((x) => x.message.includes('specs not landed'));
   if (!hit?.message.includes('specs-landed gate')) {
@@ -772,7 +718,6 @@ bdd.thenStep('引导以 specs-landed 门为 apply 入门且不含 "{text}"', (ct
   }
 });
 
-// r74 — 四条失败路径的输出卫生:无内部需求编号,git 门文案族稳定子串
 bdd.when(
   '依次触发非法 change_id.pattern、不存在的 attach --base、detached HEAD 与非绑定分支 finalize 四条失败路径',
   (ctx) => {
@@ -780,23 +725,19 @@ bdd.when(
     const id = (ctx.fixtures['change'] as { id: string }).id;
     const outputs: string[] = [];
 
-    // 1. non-matching change_id.pattern → validate ERROR
     const configPath = join(repo.root, 'llmanspec', 'config.yaml');
     writeFileSync(configPath, "schema: spec-driven\nchange_id:\n  pattern: '^zzz$'\n");
     const v = repo.run('bun', [CLI, 'validate', id, '--json']);
     outputs.push(`${v.stdout}${v.stderr}`);
     writeFileSync(configPath, 'schema: spec-driven\n');
 
-    // 2. attach --base pointing at a missing branch
     const a = repo.run('bun', [CLI, 'change', 'start', id, '--force', '--base', 'no-such-branch']);
     outputs.push(`${a.stdout}${a.stderr}`);
 
-    // 3. detached HEAD → attach refuses
     repo.run('git', ['checkout', '-q', '--detach']);
     const d = repo.run('bun', [CLI, 'change', 'start', id, '--force']);
     outputs.push(`${d.stdout}${d.stderr}`);
 
-    // 4. finalize on a non-bound branch
     repo.run('git', ['switch', '-qC', 'other-branch']);
     const f = repo.run('bun', [CLI, 'change', 'archive', id]);
     outputs.push(`${f.stdout}${f.stderr}`);
@@ -833,10 +774,6 @@ bdd.thenStep(
   },
 );
 
-// r73 — dependency reference resolution + body-text immunity for
-// needs_specs_change (acceptance). Archive dirs, frozen cards and both dep
-// consumers are seeded in one repo; the When targets the change seeded for
-// the named dep.
 bdd.given('一个含归档目录 "{entry}" 与平铺冻结卡 "{card}" 的临时仓库', (ctx, entry, card) => {
   const repo = makeTempRepo();
   const writeProposal = (id: string, frontmatter: string): void => {
@@ -845,7 +782,6 @@ bdd.given('一个含归档目录 "{entry}" 与平铺冻结卡 "{card}" 的临时
     writeFileSync(join(dir, 'proposal.md'), frontmatter);
   };
   writeProposal(`archive/${entry}`, '---\ndepends_on: []\n---\nx\n');
-  // 平铺冻结卡:目录内 proposal.md 已随 freeze 入冷备,磁盘仅存 <date>-<id>.yaml
   writeFileSync(
     join(repo.root, 'llmanspec', 'changes', 'archive', card),
     '---\ndepends_on: []\n---\n',
@@ -869,7 +805,6 @@ bdd.when('对 depends_on 为 "{dep}" 的 change 运行 validate --json', (ctx, d
   const id = changes[dep];
   if (id === undefined) throw new Error(`no seeded change for dep '${dep}'`);
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;
-  // 审计:change 域单目标,harness 不触发;夹具亦无 bdd 配置
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', id, '--json']);
 });
 
@@ -903,7 +838,6 @@ bdd.given('一个 stage=full 已绑定但 specs 未 landed 且正文含 "{text}"
   const id = 'demo-landed';
   const dir = join(repo.root, 'llmanspec', 'changes', id);
   mkdirSync(dir, { recursive: true });
-  // body text mirroring the frontmatter key must not flip needs_specs_change
   writeFileSync(join(dir, 'proposal.md'), `---\ndepends_on: []\n---\n\n## Why\nx\n\n${text}\n`);
   writeFileSync(join(dir, 'design.md'), '# design\n');
   writeFileSync(join(dir, 'tasks.md'), '# Tasks\n- [x] done\n');
@@ -913,17 +847,7 @@ bdd.given('一个 stage=full 已绑定但 specs 未 landed 且正文含 "{text}"
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;
 });
 
-// ---------------------------------------------------------------------------
-// T11 — validation 验收补强:r12(逐类判定/逐 capability FAIL 集合)、r47
-// (输出模式与 strict 升级、--type 消歧)、r64(归档免检)、r65(悬空 req 链接)。
-// 全部走 CLI 子进程,夹具无 bdd 配置 → 缺省(harness 不会执行)。
-// ---------------------------------------------------------------------------
-
-// r12 — per-defect verdicts (native v2): each defect type owns a capability.
-// 保留缺陷:nocheader(缺头注释)、noreq(规则块缺 @req)、dupca/dupcb(重复
 // req_id)、norule(零规则);WARNING 面:noscope(缺 scope 路径)、orphan
-// (顶层孤儿场景)。已删除门(@human/@executable 互斥、@manual、缺 MUST 词、
-// automatable guard @rule、dangling @req)不再出现在夹具中。
 const mixedDefectSpecs: Record<string, string> = {
   'noheader.feature':
     '# language: zh-CN\n功能: noheader\n\n  @req:r101\n  规则: ok\n    系统 MUST x\n',
@@ -953,7 +877,6 @@ bdd.given('一个每类种子缺陷各占一个 capability 的临时仓库', (ct
   ctx.fixtures['validate仓库'] = { repo, id: 'noscope' } satisfies ValidateRepoFixture;
 });
 
-// 逐类判定 Then 的观察 seam:--json 的 items[].{id,valid,issues[]}。
 interface DefectJsonItem {
   id: string;
   valid: boolean;
@@ -961,8 +884,6 @@ interface DefectJsonItem {
 }
 
 const requireDefectItems = (ctx: { fixtures: Record<string, unknown> }): DefectJsonItem[] => {
-  // Bulk `--json` runs are JSON on stdout; 'Error: validation failed' lands on
-  // stderr, so parse the pure stdout, never the combined capture.
   const r = ctx.fixtures['validate结果'] as { code: number; stdout: string };
   const parsed = JSON.parse(r.stdout) as { items?: DefectJsonItem[] };
   return parsed.items ?? [];
@@ -993,7 +914,6 @@ bdd.thenStep(
   },
 );
 
-// r47 — 输出模式分流(TOON 缺省 / human Totals / json 结构)
 bdd.given('一个全部 specs 结构合格的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   writeFileSync(
@@ -1005,7 +925,6 @@ bdd.given('一个全部 specs 结构合格的临时仓库', (ctx) => {
   ctx.fixtures['validate仓库'] = { repo, id: 'noscope' } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('运行 validate --specs --output human', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   const result = repo.run('bun', [CLI, 'validate', '--specs', '--strict', '--output', 'human']);
@@ -1017,7 +936,6 @@ bdd.when('运行 validate --specs --output human', (ctx) => {
   ctx.fixtures['命令结果'] = { code: result.code, stdout: `${result.stdout}${result.stderr}` };
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('运行 validate --specs --output json', (ctx) => {
   const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
   const result = repo.run('bun', [CLI, 'validate', '--specs', '--strict', '--output', 'json']);
@@ -1063,7 +981,6 @@ bdd.thenStep('stdout 为含 items、summary 与 version 的 JSON 且不含 "Next
   }
 });
 
-// r47 — 同名 spec 与 change 以 --type 消歧
 bdd.given('一个同时存在名为 "dual" 的 spec 与 change 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   writeFileSync(
@@ -1078,7 +995,6 @@ bdd.given('一个同时存在名为 "dual" 的 spec 与 change 的临时仓库',
   ctx.fixtures['验证仓库'] = { repo, id: 'dual' } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('运行 validate dual --type change --json', (ctx) => {
   const { repo } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, [
@@ -1107,7 +1023,6 @@ bdd.thenStep('items 仅含 type 为 {type} 的条目', (ctx, type: string) => {
   }
 });
 
-// r64 — changes/archive 下 proposal 免检(未知字段不报 issue)
 bdd.given('一个 changes/archive 下 proposal 含未知字段 "status" 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const dir = join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-arch');
@@ -1121,7 +1036,6 @@ bdd.given('一个 changes/archive 下 proposal 含未知字段 "status" 的临�
   ctx.fixtures['验证仓库'] = { repo, id: '2026-01-01-arch' } satisfies ValidateRepoFixture;
 });
 
-// 审计:非 harness 测试对象;夹具无 bdd 配置,validate 不会执行任何命令
 bdd.when('运行 validate --changes --json', (ctx) => {
   const { repo } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', '--changes', '--json']);
@@ -1136,8 +1050,6 @@ bdd.thenStep('输出不含 unknown field 相关 issue', (ctx) => {
   }
 });
 
-// r87 — global change-id uniqueness gate (acceptance). Active change id
-// colliding with an archived dir / frozen card id must surface as ERROR.
 bdd.given('一个含活跃 change "{id}" 与归档目录 "{entry}" 的临时仓库', (ctx, id, entry) => {
   const repo = makeTempRepo();
   const mk = (rel: string, frontmatter: string): void => {
@@ -1179,7 +1091,6 @@ bdd.thenStep('输出不含 "duplicate change id"', (ctx) => {
 });
 
 // align-report-cli-surface D9/B23: 收口伪任务 WARNING(r78)。夹具:已绑定 change
-// 且 tasks.md 含一条未勾选、以收口动词开头的任务「- [ ] T6: 收口——finalize」。
 bdd.given('一个已绑定且含未勾选任务「- [ ] T6: 收口——finalize」的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const id = 'demo-closeout';
@@ -1235,10 +1146,6 @@ bdd.thenStep('输出不含 "finalize is a pipeline step"', (ctx) => {
     throw new Error('close-out hint must not fire for a task ABOUT close-out');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r104 / r124–r178 — tag-scoped transition-table graph gates
-// ---------------------------------------------------------------------------
 
 const STATE_HDR = '| 当前 | 触发 | 目标 |';
 const STATE_HDR_COND = '| 当前 | 触发 | 条件 | 目标 |';
@@ -2145,9 +2052,7 @@ bdd.thenStep('该 capability 通过且无状态流转 ERROR', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // fix-review-sweep-path — spec id 推导路径形态无关(validation r12)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个标题与基名一致的合法 specs 目录', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-abs-specs-'));
@@ -2185,10 +2090,6 @@ bdd.thenStep('各 capability 均 valid 为 true 且无 spec id 失配 ERROR', (c
     );
   }
 });
-
-// ---------------------------------------------------------------------------
-// 人类定理结构化 YAML 校验与 scope 召回(validation r161)
-// ---------------------------------------------------------------------------
 
 function theoremFileBody(marker: string): string {
   return (
@@ -2290,10 +2191,6 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// 旧版 Markdown 迁移冲突诊断(validation r161 S7)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个包含旧版 architecture.md 与 .theorems.lock.json 的临时仓库', (ctx) => {
   const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-legacy-'));
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
@@ -2340,10 +2237,6 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// 非交互终端写命令被 TTY 门禁拒绝与 --deny-changes 阻断(validation r190/r191)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含人类定理且在特性分支修改了定理文件的临时仓库', (ctx) => {
   const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-tty-'));
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
@@ -2369,7 +2262,6 @@ bdd.when(
   (ctx) => {
     const { dir } = ctx.fixtures['r190Repo'] as { dir: string };
     try {
-      // No TTY is attached to a spawned subprocess, so the guard must refuse.
       const addRes = runCli(['theorem', 'add', '--directory', dir], dir);
       const denyRes = runCli(['theorem', 'check', '--deny-changes', '--directory', dir], dir);
       ctx.fixtures['r190Res'] = { addRes, denyRes };
@@ -2379,8 +2271,6 @@ bdd.when(
   },
 );
 
-// C4 回归: 特性分支改定理后再追加一次普通提交,HEAD~1 会落在定理提交之后,
-// 因此范围必须由 merge-base 决定,否则 --deny-changes 会静默放过定理改动。
 bdd.given('一个含人类定理且在特性分支修改定理后又追加一次普通提交的临时仓库', (ctx) => {
   const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-multicommit-'));
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
@@ -2400,7 +2290,6 @@ bdd.given('一个含人类定理且在特性分支修改定理后又追加一次
   writeFileSync(file, theoremFileBody('v2'), 'utf8');
   git(['add', '-A']);
   git(['commit', '-qm', 'theorem edit']);
-  // The second, ordinary commit moves HEAD~1 past the theorem change.
   writeFileSync(join(dir, 'README.md'), 'ordinary change\n', 'utf8');
   git(['add', '-A']);
   git(['commit', '-qm', 'ordinary change']);
@@ -2448,9 +2337,6 @@ bdd.thenStep(
     }
   },
 );
-// ---------------------------------------------------------------------------
-// theorem check 静默门禁模式(validation r161 quiet)
-// ---------------------------------------------------------------------------
 
 interface QuietResult {
   status: number | null;

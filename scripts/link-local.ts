@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
-// Local CLI registration: `bun link` plus source symlinks in ~/.bun/bin and
-// ~/.local/bin. POSIX only; Windows is reported as unsupported.
+/**
+ * Local CLI registration: `bun link` plus source symlinks in ~/.bun/bin and
+ * ~/.local/bin. POSIX only; Windows is reported as unsupported.
+ */
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,

@@ -112,7 +112,7 @@ export function PromptWorkbenchModal() {
           </div>
         </div>
 
-        {/* Quick-Insert Constraint Chips */}
+        {}
         <div
           className="px-4 py-2 border-b flex items-center gap-1.5 flex-wrap text-[11px]"
           style={{ borderColor: 'var(--border)', background: 'var(--paper-warm)' }}

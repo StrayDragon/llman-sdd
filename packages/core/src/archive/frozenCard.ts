@@ -70,7 +70,6 @@ export function extractDependsOn(frontmatter: string): string {
   const lines = frontmatter.split('\n');
   const flowIdx = lines.findIndex((l) => /^depends_on\s*:\s*\[/u.test(l));
   if (flowIdx !== -1) {
-    // Single-line flow `depends_on: [a, b]` (may span lines).
     let acc = (lines[flowIdx] ?? '').replace(/^depends_on\s*:/u, '').trim();
     let j = flowIdx;
     while (!/\]\s*$/u.test(acc) && j < lines.length - 1) {
@@ -82,17 +81,14 @@ export function extractDependsOn(frontmatter: string): string {
   }
   const blockIdx = lines.findIndex((l) => /^depends_on\s*:\s*$/u.test(l));
   if (blockIdx !== -1) {
-    // Block list `- a` lines.
     const items: string[] = [];
     for (const l of lines.slice(blockIdx + 1)) {
       const m = l.match(/^\s*-\s+(\S+)/u);
       if (m?.[1]) items.push(m[1].replaceAll(/['"]/gu, ''));
-      // multi-line flow handled below
       else if (/^\s*\[/u.test(l)) break;
       else if (l.trim() !== '') break;
     }
     if (items.length > 0) return toFlow(items);
-    // Multi-line flow `[\n a,\n b\n ]`.
     let acc = lines
       .slice(blockIdx + 1)
       .join(' ')
@@ -126,14 +122,12 @@ export function composeFrozenCard(title: string, frontmatter: string): string {
  */
 export function unfenceFrozenCard(source: string): string | null {
   const lines = source.split('\n');
-  // Trailing newline yields a final '' element; strip it so line indexes point
-  // at real content.
   while (lines.length > 0 && (lines[lines.length - 1] ?? '').trim() === '') lines.pop();
   if (lines.length < 3) return null;
   const isFence = (line: string | undefined): boolean =>
     (line ?? '').replace(/\s+$/u, '') === '---';
   if (!isFence(lines[0]) || !isFence(lines[lines.length - 1])) return null;
-  // Normalize to LF while stripping: a lone trailing \r is not a YAML line
+  // Normalize to LF while stripping: a lone trailing \r is not a YAML line ~keep
   // break, so a CRLF card would otherwise fail the single-document parse.
   const body = lines
     .slice(1, -1)
@@ -154,9 +148,6 @@ export function unfenceFrozenCard(source: string): string | null {
   if (keys.length === 0) return null;
   const allowed = new Set(['title', 'depends_on']);
   if (keys.some((k) => !allowed.has(k))) return null;
-  // Shape check, not just key names: r121 keeps `depends_on` participating in
-  // dependency-edge parsing, so a scalar/object here is a card we do not
-  // understand — leave it for a human rather than normalizing a broken one.
   const title = record['title'];
   if (title !== undefined && typeof title !== 'string') return null;
   const deps = record['depends_on'];

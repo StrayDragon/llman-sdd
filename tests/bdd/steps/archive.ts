@@ -1,6 +1,3 @@
-// Domain step definitions: change archive 能力 — 覆盖 r39/r40(change
-// archive 门禁:未勾任务拦截与 seal-off close-out 提交)与 r24 扩展(freeze
-// 非主检出 WARNING:不阻断且冷备仍产出)。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,11 +5,14 @@ import { FREEZE_ARCHIVE_NAME, parseDeps } from '@llman-sdd/core';
 import { parse as parseYaml } from 'yaml';
 
 import { bdd } from '../runner.ts';
-import { CLI, type TempRepo, makeTempRepo, seedChange, runCli } from './shared.ts';
-
-// ---------------------------------------------------------------------------
-// r39/r40 — change archive gates & seal-off (acceptance)
-// ---------------------------------------------------------------------------
+import {
+  CLI,
+  assertBundledSevenZip,
+  type TempRepo,
+  makeTempRepo,
+  seedChange,
+  runCli,
+} from './shared.ts';
 
 interface ArchiveResult {
   code: number;
@@ -25,7 +25,6 @@ bdd.given('一个已 start 且任务全勾的临时仓库', (ctx) => {
   const id = 'demo-arch';
   seedChange(repo, id, { files: { 'tasks.md': '# Tasks\n- [x] done\n' }, commit: 'draft' });
   repo.run('bun', [CLI, 'change', 'start', id]);
-  // T34: archive shares the close-out gate — land a spec edit on the branch.
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'demo.feature'),
     '# language: zh-CN\n# capability: demo\n# purpose: p\n# scope: llmanspec/\n\n功能: demo\n\n  @req:r9\n  规则: r9\n    系统 MUST x\n',
@@ -85,13 +84,8 @@ bdd.thenStep('报错列出未勾任务且不产生归档', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // r24 扩展 — freeze 非主检出 WARNING(acceptance):次级 worktree(持有非
 // 默认分支)跑 freeze 必须输出 WARNING(非主检出/冷备可能不完整/建议回主
-// 检出)且不阻断——退出码 0、冷备产物照常生成。fixture 复用 makeTempRepo
-// 工厂 + `git worktree add -b` 兄弟目录(design D3);7z 环境守卫同
-// steps/meta-foundation.ts。
-// ---------------------------------------------------------------------------
 
 interface SideWorktreeFreeze {
   repo: TempRepo;
@@ -104,27 +98,11 @@ interface SideFreezeResult {
   stderr: string;
 }
 
-// 7z 能力来自打包依赖 7z-wasm;缺失属环境损坏,快失败而非静默跳过
-// (与 meta-foundation 的 r24 executable 场景同基线)。
-let sevenZipBundled = false;
-try {
-  import.meta.resolve('7z-wasm');
-  sevenZipBundled = true;
-} catch {
-  sevenZipBundled = false;
-}
-
 bdd.given('一个次级 worktree 持有非默认分支且含带日期归档目录的临时仓库', (ctx) => {
-  if (!sevenZipBundled) {
-    throw new Error(
-      '[7z 环境守卫] bundled 7z-wasm 依赖不可用——freeze 非主检出警告场景无法执行,请先 bun install',
-    );
-  }
+  assertBundledSevenZip('freeze 非主检出警告场景');
   const repo = makeTempRepo();
   const sidePath = `${repo.root}-side`;
   repo.run('git', ['worktree', 'add', '-b', 'feature/side', sidePath]);
-  // Dated candidate lives in the SIDE worktree only (uncommitted is enough:
-  // freeze reads the working tree, no git object writes involved).
   const dated = join(sidePath, 'llmanspec', 'changes', 'archive', '2026-01-01-ancient');
   mkdirSync(dated, { recursive: true });
   writeFileSync(join(dated, 'proposal.md'), '# ancient\n');
@@ -167,11 +145,9 @@ bdd.thenStep('冷备仍产出且候选目录被冻结移除', (ctx) => {
   }
 });
 
-// align-report-cli-surface:change archive 遗留兼容旗标已删除(B1)
 bdd.when('运行 change archive 并附加遗留兼容旗标', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
-  // 拼接避免字面 token(removed 面零提及)
   const legacy = ['--skip-', 'specs'].join('');
   const result = repo.run('bun', [CLI, 'change', 'archive', id, legacy]);
   ctx.fixtures['archive结果'] = {
@@ -189,18 +165,12 @@ bdd.thenStep('报 unknown option 且归档未产生', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const root = repo.root;
   if (existsSync(join(root, 'llmanspec', 'changes', 'archive', 'demo-arch'))) {
-    // 归档应因 unknown option 而根本没执行(目录未产生)
     throw new Error('archive ran despite the legacy flag being unknown');
   }
 });
 
-// ---------------------------------------------------------------------------
-// r121 — legacy fenced card normalization (generic single-document YAML)
-// ---------------------------------------------------------------------------
-
 const FENCED_CARD = '---\ntitle: "legacy"\ndepends_on: [old-a]\n---\n';
 const PLAIN_CARD = 'title: "plain"\ndepends_on: []\n';
-// 正文含 `---` 但首行不是裸围栏:归一不得改动它。
 const ODD_CARD = 'title: "a --- b"\ndepends_on: []\n';
 
 interface UnfenceProbe {

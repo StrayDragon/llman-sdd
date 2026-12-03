@@ -1,5 +1,3 @@
-// Read-only HD SVG / PNG visual snapshot exporter for Studio canvases (r157).
-// Strictly visual export only (zero .canvas / Excalidraw bidirectional format burden).
 import { toPng, toSvg } from 'html-to-image';
 
 import { STUDIO_CONTRAST_PALETTES } from './contrast.ts';

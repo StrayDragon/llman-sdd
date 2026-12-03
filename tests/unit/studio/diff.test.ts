@@ -60,7 +60,6 @@ describe('studio/diff (r130)', () => {
 
   test('tracks state rename by uid without creating false transition deletions or additions', () => {
     const draft = baseModifyDraft();
-    // Rename s2 ("待审批" -> "主管审核") and update e2 condition only
     draft.current!.states[1]!.name = '主管审核';
     draft.current!.transitions[1]!.condition = '金额<=10000';
 

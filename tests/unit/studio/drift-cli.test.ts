@@ -50,7 +50,6 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       spawnSync('git', ['add', '-A'], { cwd: dir });
       spawnSync('git', ['commit', '-qm', 'init'], { cwd: dir });
 
-      // Modify anchored code in working tree
       writeFileSync(
         join(dir, 'src', 'order.ts'),
         '// @llmanspec:req:r12\nexport function approve(n: number) {\n  if (n > 5000) return "finance";\n  return n <= 5000;\n}\n',
@@ -115,7 +114,6 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       expect(parsed.reconcile.uncoveredTransitions.length).toBe(1);
       expect(parsed.writtenState.addedProposalIds.length).toBe(1);
 
-      // Verify atomic state persisted with source: 'drift-trace' & pending status
       const io = makeNodeStudioStateIo(dir);
       const states = listStudioStates(io);
       expect(states.length).toBe(1);
@@ -124,7 +122,6 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       expect(doc.revisions[0]!.source).toBe('drift-trace');
       expect(doc.revisions[0]!.status).toBe('pending');
 
-      // Verify llmanspec/specs/ untouched byte-for-byte
       expect(readFileSync(specPath, 'utf8')).toBe(SAMPLE_SPEC);
     } finally {
       rmSync(dir, { recursive: true, force: true });

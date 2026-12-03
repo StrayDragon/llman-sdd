@@ -97,7 +97,6 @@ function extractHeader(source: string): CapabilityHeader {
 }
 
 interface RawTags {
-  // Tag names are stored here without the leading '@'.
   names: string[];
   reqId: string;
 }

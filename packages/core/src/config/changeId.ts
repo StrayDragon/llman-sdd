@@ -37,8 +37,6 @@ export interface ChangeIdVars {
  * autoescape:false — this file no longer imports the adapter directly.
  */
 export function renderChangeIdTemplate(template: string, vars: ChangeIdVars): string {
-  // Named pre-check (predecessor parity): referencing an unprovided variable errors with
-  // the variable name and the preset list, instead of a generic render error.
   const provided = new Set(
     Object.keys(vars).filter((k) => vars[k as keyof ChangeIdVars] !== undefined),
   );

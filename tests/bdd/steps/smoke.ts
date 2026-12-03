@@ -1,5 +1,3 @@
-// Smoke step definitions — prove the seam class this runner drives: shell
-// commands, filesystem fixtures, and the {param}/{param:d} placeholder forms.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

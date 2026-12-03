@@ -71,7 +71,6 @@ describe('loadConfig', () => {
     expect(detail.legacyBddElevated).toBe(true);
     expect(detail.config.specs?.verify_prompt).toBe('extra');
     expect(detail.config.specs?.check_command).toBeUndefined();
-    // legacy-only + undeclared subkeys are dropped from the parsed result
     expect(
       (detail.config.specs as Record<string, unknown> | undefined)?.['bindings'],
     ).toBeUndefined();
@@ -126,7 +125,6 @@ change_id:
       expect(err).toBeInstanceOf(ConfigValidationError);
       const e = err as ConfigValidationError;
       expect(e.issues.length).toBeGreaterThan(5);
-      // error message shows at most 5 issue lines
       const lines = e.message.split('\n').filter((l) => l.startsWith('- '));
       expect(lines.length).toBeLessThanOrEqual(5);
     }
@@ -154,7 +152,6 @@ change_id:
   });
 
   test('legacy removed bdd subkeys are dropped during elevation (B14)', () => {
-    // 旧配置残留键由 zod 按未知键剥离;键名拼接避免字面命中 T6 rg。
     const legacyKey = ['bind', 'ings'].join('');
     const cfg = loadConfig(
       `schema: spec-driven\nbdd:\n  run_command: "bun test tests/bdd"\n  ${legacyKey}:\n    - kind: tags\n      tags: [executable]\n`,

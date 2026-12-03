@@ -53,7 +53,6 @@ export function showChangeJson(
     ? countTasks(io.readText(`${dir}/tasks.md`))
     : { completed: 0, total: 0 };
 
-  // predecessor parity: show works (gracefully degraded gates) outside a git repo.
   let cleanTree = false;
   let current = null;
   try {
@@ -64,8 +63,6 @@ export function showChangeJson(
   }
   const onBoundBranch = binding !== null && current === binding.branch;
 
-  // specs landing: bound changes must have touched llmanspec/specs/ since base
-  // (r119: judged under THIS instance's prefix, not the repo-root literal)
   const specsPrefix = deps.specsPrefix ?? DEFAULT_SPECS_PREFIX;
   let landedOnBranch = false;
   if (binding !== null) {
@@ -77,8 +74,6 @@ export function showChangeJson(
   const specReport = validateAllSpecs(discoverSpecs(deps.specsDir, io));
   const validateOk = !specReport.failed && tasksDone;
 
-  // Outcome-oriented gates: design.md and tasks.md are optional.
-  // Absent = exempt (pass); present tasks.md with unchecked items = fail.
   const tasksHint = tasksDone ? '' : `${total - completed} unchecked tasks`;
 
   const gateChecks = [

@@ -186,7 +186,6 @@ export function TopChrome() {
   );
   const wlCount = activeTimeline ? Math.max(0, activeTimeline.entries.length - 1) : 0;
 
-  // Compute live +N / -M counts for Worldline Compare Banner
   const compareStats = (() => {
     if (!worldlineComparing || !worldlineCompareAId || !activeMachineKey || !stateDoc) return null;
     const tl = stateDoc.timelines[activeMachineKey];
@@ -222,9 +221,6 @@ export function TopChrome() {
     };
   })();
 
-  // Single-Slot Top-Center HUD Exclusivity (Axiom 2): CompareBanner > DriftCalibrationBanner > SimulateBanner > Tips Capsule
-  // File-sync lives in SyncConflictDock above the bottom operation bar, not this slot.
-  // Context-Aware Chrome (matching studio-demo.html): hide Tips & graph banners on + New Tab & Doc pages to prevent overlap!
   const renderTopCenterHud = () => {
     if (isStartPage) return null;
     if (branchComparing && branchBaseMachine) {
@@ -449,7 +445,7 @@ export function TopChrome() {
 
   return (
     <>
-      {/* Top-Left Dock: Brand Glyph + Symmetric ‹/› Nav + Kind-Icon Tabs + Draft Diff Chip */}
+      {}
       <div className="fixed top-3 left-3 z-30 flex flex-col items-start gap-1.5 max-w-[64vw]">
         <div className="flex items-center gap-1.5 max-w-full">
           <div className="studio-island flex items-center gap-0.5 p-[3px] overflow-x-auto">
@@ -589,7 +585,7 @@ export function TopChrome() {
             </div>
           </div>
 
-          {/* Clean Browser-Grade Tab Right-Click Menu (Matching studio-demo.html) */}
+          {}
           {tabCtx &&
             (() => {
               const targetTab = tabs.find((x) => x.id === tabCtx.tabId);
@@ -664,7 +660,7 @@ export function TopChrome() {
               );
             })()}
 
-          {/* Live Draft Semantic Diff Chip */}
+          {}
           {activeDiff?.hasChanges && (
             <div
               className="studio-island hidden xl:inline-flex items-center gap-1.5 px-2.5 h-[34px] text-[11px] font-mono shrink-0"
@@ -688,7 +684,7 @@ export function TopChrome() {
           )}
         </div>
 
-        {/* Main View Change Scope Capsule (aligned directly beneath Top-Left Tab bar, r200) */}
+        {}
         {showMainChangeScopeBar && (
           <div className="relative">
             {changeScope.touchedSpecs.length === 0 ? (
@@ -988,7 +984,7 @@ export function TopChrome() {
           </div>
         )}
 
-        {/* L2 Capability Sub-Graph & Doc Switcher Bar (aligned directly beneath Top-Left Tab bar) */}
+        {}
         {showCapSwitcher && activeCapSpec && activeDocItem && (
           <div
             aria-label="同 capability 视图切换器"
@@ -1122,7 +1118,7 @@ export function TopChrome() {
         )}
       </div>
 
-      {/* Top-Right Dock: Custom Workspace Pill + Clickable Linter Pill + Worldline + Undo/Redo + ⌘K */}
+      {}
       <div className="fixed top-3 right-3 z-30 flex items-center gap-1.5">
         {activityItems.length > 0 && (
           <div className="relative">
@@ -1146,7 +1142,7 @@ export function TopChrome() {
           </div>
         )}
         <div className="studio-island relative flex items-center gap-1 p-[3px] text-xs">
-          {/* Custom Workspace Pill */}
+          {}
           <button
             type="button"
             onClick={() => {
@@ -1168,7 +1164,7 @@ export function TopChrome() {
             <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
           </button>
 
-          {/* Grouped Workspace Popover */}
+          {}
           {wsOpen && (
             <div className="studio-float absolute right-0 top-10 w-80 p-2 z-50 text-xs">
               <div
@@ -1227,7 +1223,7 @@ export function TopChrome() {
             </div>
           )}
 
-          {/* Save Status Indicator (hidden on + Start Page) */}
+          {}
           {!isStartPage && saveStatus !== 'idle' && (
             <span
               className="text-[10px] font-mono px-1.5 py-0.5 rounded"
@@ -1252,7 +1248,7 @@ export function TopChrome() {
             </span>
           )}
 
-          {/* Clickable Linter Pill + Interactive Diagnostic Popover */}
+          {}
           {activeMachineKey && (
             <button
               type="button"
@@ -1404,7 +1400,7 @@ export function TopChrome() {
           )}
         </div>
 
-        {/* Theorem and Worldline Triggers (Axiom 1 Right-Anchor) + Undo/Redo + ⌘K */}
+        {}
         {!isStartPage && (
           <div className="studio-island flex items-center gap-0.5 p-[3px] text-xs">
             {theorems.length > 0 && (

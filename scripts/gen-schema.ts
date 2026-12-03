@@ -1,14 +1,16 @@
-// Generate schema artifacts from the zod SSOT and gate drift.
-//
-// Targets:
-//   artifacts/schema/configs/en/llmanspec-config.schema.json  (SddConfig, config-schema r6)
-//   artifacts/schema/theorems/llmanspec-theorem.schema.json   (TheoremDocument, r188)
-//
-// `--check [artifactPath]` exits non-zero on drift instead of writing (lefthook/CI
-// gate); an explicit artifact path compares against that copy only — the repo
-// file is never touched (r6/r188 executable acceptance: copy -> check 0 ->
-// tamper -> check != 0).
-// Run: bun run gen:schema [-- --check [artifactPath]]
+/**
+ * Generate schema artifacts from the zod SSOT and gate drift.
+ *
+ * Targets:
+ *   artifacts/schema/configs/en/llmanspec-config.schema.json  (SddConfig, config-schema r6)
+ *   artifacts/schema/theorems/llmanspec-theorem.schema.json   (TheoremDocument, r188)
+ *
+ * `--check [artifactPath]` exits non-zero on drift instead of writing (lefthook/CI
+ * gate); an explicit artifact path compares against that copy only — the repo
+ * file is never touched (r6/r188 executable acceptance: copy -> check 0 ->
+ * tamper -> check != 0).
+ * Run: bun run gen:schema [-- --check [artifactPath]]
+ */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
@@ -18,13 +20,11 @@ import { z } from 'zod';
 import { isVerbose } from './qa-verbose.ts';
 
 interface SchemaTarget {
-  // Repo-relative label used in messages.
   rel: string;
   fileUrl: URL;
   title: string;
   description: string;
   schema: z.ZodType;
-  // Input mode validates authored input; output mode describes parsed values.
   io: 'input' | 'output';
 }
 
@@ -77,9 +77,6 @@ for (const target of TARGETS) {
   const serialized = render(target);
   const path = target.fileUrl.pathname;
   if (check) {
-    // An explicit override path replaces exactly the target whose artifact file
-    // name it carries (r6: config copy, r188: theorem copy); every other target
-    // still compares its own repo artifact.
     const sameFile = artifactPath !== undefined && basename(artifactPath) === basename(path);
     const comparePath = sameFile ? (artifactPath as string) : path;
     const existing = readFileSync(comparePath, 'utf8');

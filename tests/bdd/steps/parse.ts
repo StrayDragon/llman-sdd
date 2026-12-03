@@ -1,6 +1,3 @@
-// Domain step definitions: spec 解析能力 — 覆盖 r7(语言兜底链与 locale 映射 +
-// skeleton 语言头)、r8(capability 头注释逐项缺失报告)、r9(原生 功能→规则→场景
-// 分层解析 IR + 历史标签惰性)、r10(req 全局注册表重复对)。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -168,9 +165,6 @@ bdd.when('构建全局注册表', (ctx) => {
   } satisfies RegistryResult;
 });
 
-// r10 — 同文件内多条规则共用同一 id 同样构成重复(issue #4)。
-// 注意:本 then 必须注册在通用 '报告包含重复对 {reqId}' 之前——matchStep
-// 取首个匹配模式,通用模式的字符串参数会贪婪吞掉本步骤的后缀文本。
 bdd.given('一个 spec 文件的两条规则都挂 @req:{reqId} 标签', (ctx, reqId) => {
   const src = `# language: zh-CN
 # capability: 单文件重复
@@ -210,10 +204,6 @@ bdd.thenStep('报告包含重复对 {reqId}', (ctx, reqId) => {
     throw new Error(`expected duplicate pair for ${reqId}, got ${JSON.stringify(reg?.duplicates)}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r7 — parse language fallback chain + locale mapping (acceptance)
-// ---------------------------------------------------------------------------
 
 interface LangParseResult {
   zhLang: string;
@@ -300,10 +290,6 @@ bdd.thenStep('locale 归一为 zh-Hans 后映射为 zh-CN', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// r8 — capability header comments reported item by item (acceptance)
-// ---------------------------------------------------------------------------
-
 const NO_HEADER_FEATURE = `功能: 裸能力
 
   @req:r8
@@ -352,10 +338,6 @@ bdd.thenStep('不产生任何 issue', (ctx) => {
     throw new Error(`expected no issues; got [${codes.join(', ')}]`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r7 — skeleton `# language:` header derives from the locale mapping
-// ---------------------------------------------------------------------------
 
 interface SkeletonResult {
   code: number;
@@ -408,10 +390,6 @@ bdd.thenStep('生成的 spec 首行为 "# language: zh-CN"（未知 locale 归�
     throw new Error(`unknown locale must normalize to zh-Hans skeleton:\n${content}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r65 — migration keeps a rule scenario's own inline steps (acceptance)
-// ---------------------------------------------------------------------------
 
 type MigrateOutcome = ReturnType<typeof migrateNativeSource>;
 
@@ -489,17 +467,12 @@ bdd.thenStep('自动嵌套场景带 @skip 标签', (ctx) => {
   if (!res?.ok) throw new Error(`migration failed: ${res?.message}`);
   const doc = parseCapability(res.content, '同体迁移.feature');
   const nested = doc.rules[0]?.scenarios[0];
-  // IR 消费规则:@skip 不留在 tags,折叠为 runnable=false
   if (!nested || nested.runnable) {
     throw new Error(
       `auto-nested scenario must inherit @skip (runnable=false), got ${JSON.stringify(nested)}`,
     );
   }
 });
-
-// ---------------------------------------------------------------------------
-// r88 — migration output dialect consistency + parse self-check (acceptance)
-// ---------------------------------------------------------------------------
 
 const EN_SAME_BODY_LEGACY = `# language: en
 # capability: demo
@@ -582,10 +555,6 @@ bdd.thenStep('迁移产物仍使用中文关键字且解析无错误', (ctx) => 
   }
 });
 
-// ---------------------------------------------------------------------------
-// r7/r88 — official dialect vocabulary for skeleton + migration (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.when('在 locale 为 fr 的已初始化临时仓库运行 spec new demo-cap', (ctx) => {
   const repo = makeTempRepo();
   writeFileSync(join(repo.root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: fr\n');
@@ -638,10 +607,6 @@ bdd.thenStep('迁移产物使用官方 fr 词表关键字且解析无错误', (c
     throw new Error(`fr output must parse cleanly, got: ${JSON.stringify(doc.errors)}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r101 — spec id assignment (acceptance)
-// ---------------------------------------------------------------------------
 
 const SPECS_ROOT = 'llmanspec/specs';
 const noopIo = { exists: () => true };
@@ -711,10 +676,6 @@ bdd.thenStep('涉事 capability 被判 FAIL 且含功能标题不一致 ERROR', 
     throw new Error(`expected feature title ERROR:\n${joined}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r103 — Scenario Outline / Examples IR
-// ---------------------------------------------------------------------------
 
 const OUTLINE_FEATURE = `# language: zh-CN
 # purpose: outline parse

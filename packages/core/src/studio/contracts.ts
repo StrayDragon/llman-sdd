@@ -124,8 +124,6 @@ export const viewsResponseSchema = z.object({
 });
 export type ViewsResponse = z.infer<typeof viewsResponseSchema>;
 
-// Read-only Human Theorem DTO shown in the Studio right-anchor drawer (r162).
-// Every field mirrors the single-file YAML contract; no writer endpoint exists.
 export const studioTheoremSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -136,14 +134,11 @@ export const studioTheoremSchema = z.object({
   scope: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
   verify: TheoremVerifySchema.optional(),
-  // Instance-relative path of the .yaml file.
   filePath: z.string().min(1),
-  // Native OS lock strength currently observed on this machine.
   lockStrength: z.enum(THEOREM_LOCK_STRENGTHS),
 });
 export type StudioTheoremDto = z.infer<typeof studioTheoremSchema>;
 
-// Workspace-wide protection summary: the r189 state code plus per-lock counts.
 export const theoremProtectionSummarySchema = z.object({
   stateCode: z.enum([
     'S0_ABSENT',

@@ -1,6 +1,3 @@
-// Human-only theorem write layer (r190 fixes): wizard, diff, editor loop,
-// transaction driver and reference scanning. Every interactive
-// path is driven by a scripted fake prompt port; no test needs a terminal.
 import { describe, expect, test } from 'bun:test';
 import type { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,8 +35,6 @@ import {
   type TransactionContext,
 } from '../../apps/cli/src/theorems/transaction.ts';
 
-// A scripted prompt: answers are consumed in call order, so a wizard run is a
-// plain list of strings and a mis-ordered prompt fails loudly.
 interface ScriptedPrompt extends TheoremPromptPort {
   readonly calls: string[];
 }
@@ -81,7 +76,6 @@ function scriptedPrompt(script: {
 
 const ok = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
 
-// A read-only runner that answers every probe as a healthy locked filesystem.
 const healthyRun = (command: string): CommandResult => {
   if (command === 'lsattr') return ok('----i---------e---- llmanspec/theorems');
   if (command === 'stat') return ok('schg');
@@ -125,8 +119,6 @@ describe('interactive draft wizard (C1)', () => {
       editors: ['The invariant holds.', 'Because it must.'],
     });
     const draft = await promptNewTheorem(prompt, { existingIds: [], groups: [] });
-    // The old flow validated the whole YAML under a placeholder file name, whose
-    // base name can never equal any id, so every draft failed by construction.
     expect(draft.filePath).toBe('llmanspec/theorems/guard.yaml');
     const validation = validateTheoremSet([{ filePath: draft.filePath, content: draft.yaml }]);
     expect(validation.ok).toBe(true);
@@ -244,7 +236,6 @@ describe('editor temp-copy loop (C1)', () => {
       const io = makeIo(root);
       const counter = join(root, 'counter');
       const editor = join(root, 'fake-editor.sh');
-      // First run writes garbage, second run writes a valid document.
       writeFileSync(
         editor,
         [
@@ -290,7 +281,6 @@ describe('editor temp-copy loop (C1)', () => {
           },
         );
         expect(accepted).toContain('title: Guard');
-        // The retry prompt must have been offered exactly once.
         expect(prompt.calls.filter((call) => call.startsWith('select:'))).toHaveLength(1);
       } finally {
         process.env.EDITOR = previousEditor;
@@ -464,7 +454,6 @@ describe('write guard surface (C1/W1)', () => {
       io.writeText('llmanspec/theorems/a.yaml', theoremBody('A'));
       io.writeText('llmanspec/theorems/ba.yaml', 'id: ba\n');
       const context = writeContextOf(root);
-      // A suffix match would also hit ba.yaml for id "a".
       expect(pickTheoremFile(context, 'a').map((file) => file.split('/').pop())).toEqual([
         'a.yaml',
       ]);
@@ -490,8 +479,6 @@ describe('write guard surface (C1/W1)', () => {
 });
 
 describe('command runner modes (C2)', () => {
-  // Record the options handed to spawn so the two modes are asserted directly,
-  // not inferred from output that a real terminal would swallow.
   function recordingSpawn(result: {
     status: number | null;
     stdout?: string | null;
@@ -556,7 +543,6 @@ describe('change archive theorem gate (W2)', () => {
     });
     await expect(failure).rejects.toThrow('detected relative to merge-base');
     await expect(failure).rejects.toThrow('guard.yaml');
-    // No prompt may be reached without a terminal.
     expect(asked).toBe(false);
   });
 

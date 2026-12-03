@@ -1,12 +1,3 @@
-// Interactive write transaction driver for Human Theorems (validation r190).
-//
-// The pure r190 machine owns the topology (TTY gate, capability probe, draft
-// validation loop, diff confirmation, millisecond unlock/write/relock, rollback).
-// This module supplies the real actors. Two properties matter more than anything
-// else here:
-// - the original file is only unlocked after the human confirms the diff;
-// - the wait for the terminal state is event driven, so a human who spends five
-//   minutes in the editor is never cut off by a polling deadline.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,23 +20,18 @@ import {
   type CommandRunner,
   type TheoremPlatform,
 } from './os-lock.ts';
+import { toInstanceRelativePosixPath } from './paths.ts';
 import { PromptAborted, type TheoremPromptPort } from './prompts.ts';
 
-// Everything an interactive write needs from the outside world.
 export interface TransactionContext {
   root: string;
-  // Absolute path of llmanspec/theorems/.
   directory: string;
-  // Read-only runner (probes, inspection).
   run: CommandRunner;
-  // Terminal-attached runner (sudo password entry, chflags, icacls writes).
   interactiveRun: CommandRunner;
   platform: TheoremPlatform;
   io: CliContext['io'];
   prompt: TheoremPromptPort;
-  // File mode reader, so the read-only fallback reports as weak.
   modeOf?: (file: string) => number | null;
-  // Terminal check seam: production passes the real TTY probe, tests a stub.
   isTty?: () => boolean;
   /** Diagnostic printer (tests inject a no-op); defaults to console.log. */
   out?: (text: string) => void;
@@ -53,49 +39,32 @@ export interface TransactionContext {
   err?: (text: string) => void;
 }
 
-// Mutable draft state shared with the wizard and the diff renderer.
 export interface TransactionPlan {
-  // Instance-relative path of the target file. The add wizard sets it once the
-  // id is known, so validation always sees the real file name.
   targetFile: string;
-  // Draft YAML body under edit (ignored when deleteInstead is true).
   yaml: string;
   deleteInstead: boolean;
 }
 
-// One editing round: returns the pure-domain issues found (empty when valid).
 export type CollectDraftFn = (plan: TransactionPlan) => Promise<string[]>;
 
 export interface TransactionArgs {
   plan: TransactionPlan;
   collectDraft: CollectDraftFn;
-  // One-line description printed above the diff.
   summary: string;
 }
 
-// Instance-relative POSIX path for an absolute path inside the instance.
-function relPath(root: string, absolute: string): string {
-  const normalizedRoot = root.replace(/\\/gu, '/').replace(/\/+$/u, '');
-  const normalized = absolute.replace(/\\/gu, '/');
-  return normalized.startsWith(normalizedRoot + '/')
-    ? normalized.slice(normalizedRoot.length + 1)
-    : normalized;
-}
-
-// Validate the draft as part of the whole workspace: id vs file name, duplicate
-// ids and schema errors are all pure-domain checks, and pre-existing breakage is
-// surfaced instead of being silently overwritten.
 export function validateDraft(context: TransactionContext, plan: TransactionPlan): string[] {
   const targetAbs = join(context.root, plan.targetFile);
   const sources = discoverTheoremFiles(context.directory, context.io)
     .filter((file) => file !== targetAbs)
-    .map((file) => ({ filePath: relPath(context.root, file), content: context.io.readText(file) }));
+    .map((file) => ({
+      filePath: toInstanceRelativePosixPath(context.root, file),
+      content: context.io.readText(file),
+    }));
   sources.push({ filePath: plan.targetFile, content: plan.yaml });
   return validateTheoremSet(sources).issues.map((issue) => issue.filePath + ': ' + issue.message);
 }
 
-// Wait for a terminal state without polling: the subscription resolves the
-// promise exactly when the machine stops being active.
 export function waitForFinal(actor: {
   getSnapshot(): { status: string; value: unknown };
   subscribe(listener: (snapshot: { status: string; value: unknown }) => void): {
@@ -115,7 +84,6 @@ export function waitForFinal(actor: {
   });
 }
 
-// The OS lock disclaimer, kept beside the confirmation it explains.
 export const OS_LOCK_NOTICE = [
   '[OS Immutable Lock Notice]',
   '- Locking applies native OS file immutability/ACL to .yaml files only (directory remains unlocked).',
@@ -125,7 +93,6 @@ export const OS_LOCK_NOTICE = [
   '- Security boundary: OS locks stop non-privileged writes; if an agent runs as root/Admin or has passwordless sudo, rely on least-privilege execution plus Git hook and CI gates.',
 ].join('\n');
 
-// The unified diff of the pending change (empty when nothing changed).
 export function renderDiff(plan: TransactionPlan, original: string): string {
   const diff = renderTheoremUnifiedDiff({
     filePath: plan.targetFile,
@@ -135,15 +102,12 @@ export function renderDiff(plan: TransactionPlan, original: string): string {
   return diff === '' ? '(no textual change)' : diff;
 }
 
-// A deleted file has no textual diff; the notice states the real effect.
 export function renderDeleteNotice(filePath: string): string {
   return ['--- a/' + filePath, '+++ /dev/null', '@@ delete this theorem @@', '-' + filePath].join(
     '\n',
   );
 }
 
-// Drive the pure machine with real actors. The only disk mutation happens inside
-// unlockAndWrite, after validation and explicit human confirmation.
 export async function runWriteTransaction(
   context: TransactionContext,
   args: TransactionArgs,
@@ -166,7 +130,6 @@ export async function runWriteTransaction(
       try {
         return await args.collectDraft(plan);
       } catch (error) {
-        // A human interrupt is not a bug: it abandons the draft safely.
         if (error instanceof PromptAborted) return ['aborted by human'];
         throw error;
       }
@@ -193,7 +156,6 @@ export async function runWriteTransaction(
         platform: context.platform,
         run: context.interactiveRun,
       });
-      // A brand-new file has nothing to unlock; only a real failure aborts.
       if (!unlock.ok && exists) {
         err('unlock failed: ' + unlock.detail);
         return false;
@@ -213,7 +175,6 @@ export async function runWriteTransaction(
       return true;
     },
     relockAndInspect: async () => {
-      // A deleted file must not be re-locked (and cannot be).
       if (plan.deleteInstead) return true;
       const target = join(context.root, plan.targetFile);
       const locked = applyStrongLock([target], {
@@ -255,9 +216,6 @@ export async function runWriteTransaction(
   throw new Error('transaction ended in an unexpected state: ' + (finalState || '<unknown>'));
 }
 
-// Copy the theorem into a temp directory, hand it to the configured editor, and
-// validate what comes back. Returns the accepted YAML, or null when the human
-// abandons. The original file is never unlocked during this loop.
 export async function editInTempCopy(
   context: TransactionContext,
   filePath: string,
@@ -298,13 +256,12 @@ export async function editInTempCopy(
   }
 }
 
-// Resolve the editor binary the way every POSIX tool does.
+/** Resolve the editor binary the way every POSIX tool does. */
 export function resolveEditor(): string {
   const configured = process.env.EDITOR ?? process.env.VISUAL ?? '';
   return configured.trim() === '' ? 'vi' : configured.trim();
 }
 
-// Hand the terminal to the editor; nothing is captured or timed out.
 function openEditor(file: string): void {
   const result = spawnSync(resolveEditor(), [file], { stdio: 'inherit' });
   if (result.status !== 0) {

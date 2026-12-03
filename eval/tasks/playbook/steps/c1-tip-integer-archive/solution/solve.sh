@@ -10,7 +10,6 @@ else
   exit 1
 fi
 unset LLMAN_SDD_HARNESS_ACTIVE || true
-# Implement the tip CLI first so bun test (bdd.run_command) can pass.
 cat > src/main.ts <<'TS'
 const bill = Number(process.argv[2]);
 const pct = Number(process.argv[3]);

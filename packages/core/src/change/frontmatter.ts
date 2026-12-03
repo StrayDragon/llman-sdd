@@ -85,9 +85,6 @@ export const DEFAULT_SPECS_PREFIX = 'llmanspec/specs/';
  * disagree about which `llmanspec/` tree a change belongs to.
  */
 export function instanceDirRelOf(specsPrefix: string): string {
-  // `\/?` eats the separator too, so the round-trip
-  // instanceDirRelOf(specsPrefixOfInstance(rel)) === rel holds exactly
-  // ('a/b/llmanspec/specs/' → 'a/b', not 'a/b/').
   return specsPrefix.replace(/\/?llmanspec\/specs\/$/u, '');
 }
 

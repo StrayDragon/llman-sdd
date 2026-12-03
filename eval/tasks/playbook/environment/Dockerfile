@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
   && /root/.local/bin/uv tool install 'harbor-rewardkit==0.2.*'
 ENV PATH="/root/.local/bin:${PATH}"
 ENV LITELLM_LOCAL_MODEL_COST_MAP=True
-# Pi is preinstalled so trials do not nvm+npm (allowlist would fail).
+# Pi is preinstalled so trials do not nvm+npm (allowlist would fail). ~keep
 # bun --global may not link ~/.bun/bin/pi; wrap dist/bundle/cli.js instead.
 RUN bun add --global --trust @earendil-works/pi-coding-agent@0.85.1 \
   && git config --global user.email "eval@llman-sdd.local" \

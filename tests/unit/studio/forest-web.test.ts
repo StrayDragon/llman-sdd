@@ -72,7 +72,6 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
         const req = (p: string, init?: RequestInit) =>
           hub.app.request(`http://127.0.0.1:4710${p}`, init);
 
-        // Default single pinned Main View tab
         const get1 = await req('/api/views');
         expect(get1.status).toBe(200);
         const parsed1 = viewsResponseSchema.parse(await get1.json());
@@ -80,7 +79,6 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
         expect(parsed1.viewsDoc.views[0]!.id).toBe('main');
         expect(parsed1.viewsDoc.views[0]!.pinned).toBe(true);
 
-        // Invalid payload -> 400
         const badPut = await req('/api/views', {
           method: 'PUT',
           headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
@@ -88,7 +86,6 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
         });
         expect(badPut.status).toBe(400);
 
-        // Valid custom Forest Tab + manual dashed link
         const nextDoc = defaultStudioViewsDoc('2026-11-27T02:00:00Z');
         nextDoc.views.push({
           id: 'view-commerce',
@@ -112,13 +109,11 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
         expect(parsed2.viewsDoc.views.length).toBe(2);
         expect(parsed2.viewsDoc.views[1]!.manualLinks[0]!.label).toBe('参考虚线');
 
-        // Bootstrap edges carry real ForestEdge evidence
         const bootRes = await req('/api/bootstrap');
         const boot = (await bootRes.json()) as { edges: SpecIndexEdge[] };
         expect(boot.edges.length).toBe(1);
         expect(boot.edges[0]!.evidence?.[0]?.targetReqId).toBe('r20');
 
-        // Zero modification to llmanspec/specs/
         expect(readFileSync(orderPath, 'utf8')).toBe(SAMPLE_SPEC);
       } finally {
         hub.cleanup();
@@ -185,7 +180,6 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
     expect(groups.length).toBe(1);
     expect(ungroupedIds).toEqual(['intruder']);
 
-    // Adversarially place 'intruder' right inside the group box!
     const layout = layoutMainViewWithGroups(
       specs,
       groups,
@@ -205,12 +199,10 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
       intrPos.y + cardH > gb.y;
     expect(stillOverlaps).toBe(false);
 
-    // Direct call check
     const pos2 = { intruder: { x: gb.x + 10, y: gb.y + 10 } };
     enforceExclusiveGroupSpaces(pos2, layout.groupBoxes, cardW, cardH);
     expect(pos2.intruder.y).toBeGreaterThanOrEqual(gb.y + gb.height);
 
-    // 1-hop external & focus adjacency & portal evidence
     const edges: SpecIndexEdge[] = [
       {
         id: 'ref_1',
@@ -230,7 +222,6 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
     expect(ev.length).toBe(1);
     expect(ev[0]!.targetReqId).toBe('r99');
 
-    // Workspace dynamic tags & 0-hit filter
     const tags = aggregateWorkspaceTags(specs, { intruder: ['#custom'] });
     expect(tags.map((t) => `${t.tag}:${t.count}`)).toEqual(['#commerce:2', '#custom:1', '#ops:1']);
     expect(filterWorkspaceSpecs(specs, 'no-such-capability', null)).toEqual([]);

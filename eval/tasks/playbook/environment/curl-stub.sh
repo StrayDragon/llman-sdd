@@ -1,5 +1,4 @@
 #!/bin/sh
-# Harbor Pi install curls the nvm installer. Emit a no-op installer instead.
 for arg in "$@"; do
   case "$arg" in
     *nvm-sh/nvm*)

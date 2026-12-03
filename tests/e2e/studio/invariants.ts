@@ -1,7 +1,3 @@
-// Pure geometry judge for Studio Web real-browser E2E invariants (r156).
-// Browser-agnostic: the Playwright collector (run.ts) feeds DOM/SVG snapshots in,
-// BDD and unit tests feed synthetic snapshots in. Zero I/O.
-
 export interface Rect {
   x: number;
   y: number;
@@ -136,8 +132,6 @@ export function checkEdgeNoCardCross(s: StudioGeometrySnapshot): StudioInvariant
 
 export function checkLabelNoOverlap(s: StudioGeometrySnapshot): StudioInvariantViolation[] {
   const out: StudioInvariantViolation[] = [];
-  // A label the user dragged (manual bend) follows the pointer by design; it is
-  // user intent, not automatic placement, so it is exempt from this axiom.
   const labels = s.edgeLabels.filter((l) => !l.manual);
   for (let i = 0; i < labels.length; i += 1) {
     for (let j = i + 1; j < labels.length; j += 1) {

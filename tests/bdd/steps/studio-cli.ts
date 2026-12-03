@@ -1,4 +1,3 @@
-// BDD acceptance steps for llmanspec/specs/studio-negotiation.feature (r134-r137).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -117,7 +116,6 @@ function seedDraft(
   return doc;
 }
 
-// --- r134 ---
 bdd.given('一个包含多份 Studio 本地草稿的临时仓库', (ctx) => {
   const root = makeTempStudioRepo();
   seedDraft(root, 'state-alpha');
@@ -215,7 +213,6 @@ bdd.thenStep('state prune 按 --id 与 --all 正确清理本地草稿', (ctx) =>
   }
 });
 
-// --- r135 ---
 bdd.given('一个包含状态机修改草稿与评论的临时仓库', (ctx) => {
   const root = makeTempStudioRepo();
   seedDraft(root, 'review-1', { withComment: true, brokenE3: true });
@@ -285,7 +282,6 @@ bdd.thenStep('studio prompt 输出含草稿 ID 与 CLI 回调指引的结构化�
   }
 });
 
-// --- r136 ---
 bdd.given('一个包含人类状态机草稿与待回复评论的临时仓库', (ctx) => {
   const root = makeTempStudioRepo();
   const doc = seedDraft(root, 'reply-1', { withComment: true });
@@ -355,7 +351,6 @@ bdd.thenStep('非法 JSON 载荷报用法错误退出码 2', (ctx) => {
   }
 });
 
-// --- r137 ---
 bdd.given('一个含状态机草稿与新建草稿的临时 git 仓库', (ctx) => {
   const root = makeTempStudioRepo();
   seedDraft(root, 'apply-1', { withCreate: true });
@@ -463,7 +458,6 @@ bdd.thenStep(
   },
 );
 
-// --- r150 ---
 bdd.given('一个含状态机规格、@llmanspec: 代码改动提交与 JSONL Trace 文件的临时 git 仓库', (ctx) => {
   const root = makeTempStudioRepo();
   mkdirSync(join(root, 'src'), { recursive: true });
@@ -546,8 +540,6 @@ bdd.thenStep(
     }
   },
 );
-
-// --- r167 ---
 
 bdd.given('一个含状态机草稿且磁盘规格哈希已前进的临时仓库', (ctx) => {
   const root = makeTempStudioRepo();
@@ -764,7 +756,6 @@ bdd.thenStep('studio diff 人读含「文件和画布对不上」、JSON 含 syn
   }
 });
 
-// --- r170 ---
 bdd.given('一个仅含一份带转移表规格且无 Studio 草稿的临时仓库', (ctx) => {
   ctx.fixtures['studioEmptyRoot'] = makeTempStudioRepo();
 });

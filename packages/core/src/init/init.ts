@@ -26,6 +26,11 @@ import {
 } from '../templates/skills.ts';
 import { type FsPort } from '../util/fsPort.ts';
 import { DEFAULT_CONFIGS, LLMANSPEC_SCHEMA_URL, prependSchemaHeader } from './defaultConfig.ts';
+import {
+  findUncommentConfig,
+  patchUncommentConfig,
+  type UncommentPatchResult,
+} from './uncommentConfig.ts';
 
 const MARKER_START = '<!-- LLMANSPEC:START -->';
 const MARKER_END = '<!-- LLMANSPEC:END -->';
@@ -147,6 +152,16 @@ export interface InitResult {
   /** llman-sdd-* directories removed by --update namespace cleanup. */
   removed: string[];
   configPath: string;
+  /** Outcome of the idempotent uncomment-config patch (absent when no config file exists). */
+  uncomment?: UncommentConfigOutcome;
+}
+
+export interface UncommentConfigOutcome {
+  path: string;
+  changed: boolean;
+  addedPreserve: string[];
+  addedExclude: string[];
+  warning?: string;
 }
 
 const SKILLS_BASE = '.agents/skills';
@@ -186,12 +201,12 @@ export function runInit(
     locale?: string;
     version: string;
     skills: boolean;
+    uncomment?: boolean;
     onWarning?: (message: string) => void;
   },
 ): InitResult {
   io.mkdirp('llmanspec');
 
-  // 1) config: create with defaults if missing, then always load.
   const configPath = 'llmanspec/config.yaml';
   const configExisted = io.exists(configPath);
   if (!configExisted) writeDefaultConfig(io, opts.locale ?? DEFAULT_LOCALE);
@@ -202,11 +217,11 @@ export function runInit(
     opts.onWarning,
   );
 
-  // 1b) scaffold-state stamp: record the rendering version for drift notices
-  // (version-awareness). Corrupt/missing state on later reads is silent-OK.
   writeSddState(io, opts.version);
 
-  // 2) scaffold directories.
+  const uncomment =
+    opts.uncomment === false ? undefined : patchExistingUncommentConfig(io, opts.onWarning);
+
   io.mkdirp(SPECS_DIR);
   io.mkdirp(`${CHANGES_DIR}/archive`);
   if (!io.exists('llmanspec/specs/.gitkeep')) io.writeText('llmanspec/specs/.gitkeep', '');
@@ -214,14 +229,11 @@ export function runInit(
     io.writeText(`${CHANGES_DIR}/archive/.gitkeep`, '');
   }
 
-  // 3) llmanspec/AGENTS.md managed block; strip a root AGENTS.md block if present.
   writeManagedBlocks(io, templates, config, opts.version);
   const vars = buildTemplateVars(config, opts.version);
   const skillTemplates = loadSkillTemplates(templates, TEMPLATES_ROOT, config, vars);
   enforceEthicsGovernance(skillTemplates);
 
-  // 4) skills namespace cleanup (--update only): remove llman-sdd-* dirs
-  // outside the candidate set; un-prefixed custom skills stay untouched.
   const removed: string[] = [];
   if (opts.skills && opts.update && io.exists(SKILLS_BASE)) {
     const candidates = new Set(skillCandidates(config));
@@ -233,17 +245,12 @@ export function runInit(
     }
   }
 
-  // 5) write candidates: rendered product trimmed + single trailing newline.
-  // Sub-root instances default to no skills injection (r93): the agent skill
-  // surface stays at the repo root and sub-root navigation lives in the
-  // managed blocks; --skills opts a sub-root in.
   if (!opts.skills) {
-    return { skills: [], removed, configPath };
+    return { skills: [], removed, configPath, ...(uncomment === undefined ? {} : { uncomment }) };
   }
   for (const t of skillTemplates) {
     const dirName = t.name;
     const skillDir = `${SKILLS_BASE}/${dirName}`;
-    // Atomic subtree sync on --update: clear stale nested playbooks/references before rewriting.
     if (opts.update && io.exists(skillDir)) {
       io.removeDir(skillDir);
     }
@@ -261,7 +268,30 @@ export function runInit(
     }
   }
 
-  return { skills: skillTemplates.map((t) => t.name), removed, configPath };
+  return {
+    skills: skillTemplates.map((t) => t.name),
+    removed,
+    configPath,
+    ...(uncomment === undefined ? {} : { uncomment }),
+  };
+}
+
+function patchExistingUncommentConfig(
+  io: InitIo,
+  onWarning: ((message: string) => void) | undefined,
+): UncommentConfigOutcome | undefined {
+  const path = findUncommentConfig((candidate) => io.exists(candidate));
+  if (path === null) return undefined;
+  const patched: UncommentPatchResult = patchUncommentConfig(io.readText(path));
+  if (patched.warning !== undefined) onWarning?.(`WARNING: ${path}: ${patched.warning}`);
+  if (patched.changed) io.writeText(path, patched.content);
+  return {
+    path,
+    changed: patched.changed,
+    addedPreserve: patched.addedPreserve,
+    addedExclude: patched.addedExclude,
+    ...(patched.warning === undefined ? {} : { warning: patched.warning }),
+  };
 }
 
 /**

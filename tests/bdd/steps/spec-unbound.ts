@@ -1,8 +1,3 @@
-// Domain step definitions: `spec unbound` (peripheral-commands r89). Covers
-// the implementation-readiness feed contract — default limit 1 + remaining
-// hint, --limit 0 = all, deterministic ordering (file order + rule order),
-// the runnable-scenario definition (@skip/@experimental-only counts as
-// unbound), and the zero-unbound case. CLI subprocess seam (S2).
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -61,8 +56,6 @@ const ONLY_BOUND = `${HEADER('gamma')}
 
 function seedSpecs(content: Record<string, string>): TempRepo {
   const repo = makeTempRepo();
-  // the factory's bare-rule sample spec would add a 4th unbound requirement;
-  // remove it so the fixture counts are exact (r2/r3/r4 only).
   rmSync(join(repo.root, 'llmanspec', 'specs', 'sample.feature'));
   for (const [name, body] of Object.entries(content)) {
     writeFileSync(join(repo.root, 'llmanspec', 'specs', name), body);

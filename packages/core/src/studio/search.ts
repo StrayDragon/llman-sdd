@@ -210,7 +210,6 @@ export function buildWorkspaceSearchDocuments(
 
     for (const comment of stateDoc.comments ?? []) {
       const anchor = comment.anchor;
-      // Capability is a structured IR field — never reverse-split out of machineKey.
       const anchoredDraft =
         'machineKey' in anchor ? stateDoc.machines[anchor.machineKey] : undefined;
       const capId =
@@ -240,7 +239,6 @@ export function buildWorkspaceSearchDocuments(
     }
   }
 
-  // Human Theorems are indexed by every field a reader can search on.
   if (theorems !== undefined) {
     for (const theorem of theorems) {
       docs.push({

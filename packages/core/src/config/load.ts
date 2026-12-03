@@ -120,16 +120,12 @@ export function loadConfigDetail(source: string): {
     });
     throw new ConfigValidationError(issues);
   }
-  // r59: compile change_id.pattern at load time so EVERY config-reading
   // command path (archive/skeleton/review included) fails fast on an invalid
-  // regex instead of silently passing it through.
   const pattern = result.data.change_id?.pattern;
   if (pattern !== undefined && pattern !== null && pattern !== '') {
     try {
       compileChangeIdPattern(pattern);
     } catch (error) {
-      // ChangeIdError message already carries the change_id.pattern path and
-      // the regex engine's original error.
       throw new ConfigValidationError([(error as Error).message]);
     }
   }

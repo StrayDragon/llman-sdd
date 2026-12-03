@@ -274,9 +274,6 @@ export function computeMachineDiff(draft: MachineDraft): MachineSemanticDiff {
     if (!curEdges.has(e.uid)) transitionsRemoved.push(e);
   }
 
-  // Semantic edge signature cancellation (studio-web r146):
-  // If an edge was deleted and recreated with the exact same (fromUid, event, condition, toUid),
-  // cancel the pair to eliminate false -1 / +1 uid churn.
   const edgeSig = (e: StudioTransitionEdge): string =>
     `${e.fromUid}\0${e.event.trim()}\0${(e.condition ?? '').trim()}\0${e.toUid}`;
   const removedBySig = new Map<string, number[]>();

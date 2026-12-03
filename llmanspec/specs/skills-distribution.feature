@@ -1,5 +1,5 @@
 # language: zh-CN
-# purpose: 定义仓库自带 skills 新鲜度、版本戳与 init --check、模板指引对齐、托管块治理与 Studio/specs/review 技能套件基线同步契约。
+# purpose: 定义仓库自带 skills 新鲜度、版本戳与 init --check、模板指引对齐、托管块治理、Studio/specs/review 技能套件基线同步契约与 review 注释卫生审查侧面。
 
 功能: skills-distribution
 
@@ -186,3 +186,21 @@
         | 按多侧面派发独立只读裁判 | 动作 | Agent | 按合约与定理/工程与测试/边界回归多侧面派发全新只读裁判（仅投喂 diff + specs + theorems） |
         | 判定是否存在 CRITICAL | 判断 | Agent | 汇总中立结论，存在 CRITICAL 必须打回 |
         | 打回选手修复并重跑门禁 | 动作 | Agent | 修复后重跑 validate --check 并派发全新裁判复审 |
+
+  @req:r207
+  规则: review 注释卫生侧面与托管块注释纪律
+    内置 zh-Hans 模板的 `llman-sdd-review` MUST 在第二阶段多侧面表中提供第 4 独立只读侧面「注释卫生与根因审查」,聚焦审计 diff 中被保留的注释:
+    新增 `~keep` 是否确为无法改变的外部平台/协议/供应商怪癖(无外部根因证明 MUST 判 WARNING 并要求重构)、lint/类型抑制是否压制真实正确性/安全缺陷(MUST 判 CRITICAL)、
+    约束型注释是否应编码为类型/运行时断言/测试/人类定理后删除、`@llmanspec:` 锚点是否仍指向有效需求与场景,以及启用配置时只读复跑 `uncomment --check`;
+    该侧面 MUST 给出 CRITICAL/WARNING/SUGGESTION 判据。内置 zh-Hans 模板的 `llmanspec-agents-stub.md` MUST 在协作原则中克制补充注释纪律提示
+    (不写叙事注释、不滥用 `~keep` 与 lint 抑制、业务约束优先编码为类型/测试/定理),且 MUST NOT 新增独立大段。
+
+    场景: review 技能渲染含注释卫生侧面与判据
+      假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
+      当 渲染全部 skills
+      那么 review 技能含注释卫生与根因审查侧面及 keep 标记与 uncomment 复跑与 CRITICAL 判据
+
+    场景: 托管块含注释纪律提示
+      假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
+      当 渲染全部 skills 与 llmanspec AGENTS 模板
+      那么 llmanspec AGENTS 托管块含注释纪律提示且未新增独立大段

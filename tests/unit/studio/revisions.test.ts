@@ -79,7 +79,6 @@ describe('studio/revisions (r131)', () => {
       ],
     });
 
-    // Human draft must remain untouched while proposal is pending
     expect(JSON.stringify(proposed.machines[key])).toBe(beforeSnapshot);
     const rev = proposed.revisions[0]!;
     expect(rev.status).toBe('pending');
@@ -94,7 +93,6 @@ describe('studio/revisions (r131)', () => {
     expect(preview.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     expect(JSON.stringify(proposed.machines[key])).toBe(beforeSnapshot);
 
-    // Explicit acceptance atomically applies ops and appends timeline checkpoint
     const accepted = acceptRevisionProposal(proposed, rev.id, '2026-11-26T10:06:00Z');
     expect(accepted.revisions[0]?.status).toBe('accepted');
     const cur = accepted.machines[key]!.current!;
@@ -105,7 +103,6 @@ describe('studio/revisions (r131)', () => {
     expect(accepted.timelines[key]?.entries).toHaveLength(2);
     expect(accepted.timelines[key]?.headIdx).toBe(1);
 
-    // Re-accepting an accepted proposal must throw
     expect(() => acceptRevisionProposal(accepted, rev.id, '2026-11-26T10:07:00Z')).toThrow(
       StudioRevisionError,
     );

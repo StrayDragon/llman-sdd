@@ -90,9 +90,7 @@ function readInitialFocusContext(): {
         if (fromJson) focus = fromJson;
       }
     }
-  } catch {
-    // Ignore malformed inline focus context
-  }
+  } catch {}
   return { wsKey, targetKind, targetId, nest, focus };
 }
 
@@ -128,7 +126,6 @@ export function App() {
     showToast,
   } = useStudioStore();
 
-  // 1. Bootstrap + Deep-Link Focus Restore + SSE live refresh (NEVER re-runs on nestStack changes)
   useEffect(() => {
     const focusCtx = readInitialFocusContext();
     const initialWs = readInitialWsKeyFromLocation() ?? focusCtx.wsKey;
@@ -168,7 +165,6 @@ export function App() {
     const onPageHide = (): void => {
       void flushPendingSaves({ keepalive: true });
     };
-    // Global Native ContextMenu Takeover (matching studio-demo.html:9629 — zero browser menu leak!)
     const onGlobalContextMenu = (ev: MouseEvent): void => {
       const target = ev.target instanceof HTMLElement ? ev.target : null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
@@ -184,7 +180,6 @@ export function App() {
     };
   }, [init, refreshInPlace, flushPendingSaves, showToast]);
 
-  // 2. Global keyboard shortcuts (reads live store state cleanly without tearing down SSE)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {

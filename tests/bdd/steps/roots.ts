@@ -1,6 +1,3 @@
-// Multi-root acceptance steps (subproject-llmanspec-discovery r91-r94):
-// aggregate validate, single-ownership non-regression (scope-boundaries r117),
-// sub-root init skills policy, per-root req registry.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,7 +40,6 @@ bdd.when('运行 validate --specs --all-roots', (ctx) => {
   ctx.fixtures['聚合结果'] = { code: r.code, out: `${r.stdout}${r.stderr}` } satisfies RunResult;
 });
 
-// Opt-in harness (r13): aggregate only runs the per-root check_command with --check.
 bdd.when('运行 validate --specs --all-roots --check', (ctx) => {
   const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
   const r = repo.run('bun', [CLI, 'validate', '--specs', '--all-roots', '--check']);
@@ -53,8 +49,6 @@ bdd.when('运行 validate --specs --all-roots --check', (ctx) => {
 bdd.thenStep('聚合输出按根分组且两根各执行一次', (ctx) => {
   const r = ctx.fixtures['聚合结果'] as RunResult;
   if (r.code !== 0) throw new Error(`aggregate validate failed: ${r.out}`);
-  // The sub-root label only appears in grouped output; the aggregate summary
-  // totals both roots' single specs.
   if (!r.out.includes('packages/tui')) throw new Error(`sub-root missing from output:\n${r.out}`);
   if (!r.out.includes('items: 2')) throw new Error(`aggregate totals not 2:\n${r.out}`);
 });
@@ -82,13 +76,10 @@ bdd.when('在双根仓库运行 validate --specs', (ctx) => {
 
 bdd.thenStep('越界 scope 只作报告制观察且 validate --specs 仍绿', (ctx) => {
   const r = ctx.fixtures['聚合结果'] as RunResult;
-  // r117:路径单一归属自 0.8.0 起为报告制观察面而非错误门——命中另一个已存在的
-  // 实例目录 MUST NOT 报 ERROR、MUST NOT 使 validate 失败。
   if (r.out.includes('single-ownership')) {
     throw new Error(`single-ownership gate must not be revived:\n${r.out}`);
   }
   if (r.code !== 0) throw new Error(`crossing scope must stay green:\n${r.out}`);
-  // 非空断言:该 spec 确实被校验过,否则本场景会因空跑而恒绿。
   if (!r.out.includes('violator')) throw new Error(`spec was not validated at all:\n${r.out}`);
 });
 
@@ -129,10 +120,6 @@ bdd.thenStep('子根 llmanspec 托管块写入且缺省无 .agents/skills 且 --
   if (r.secondCode !== 0) throw new Error('sub-root init --skills failed');
   if (!r.skillsAfterFlag) throw new Error('--skills did not inject');
 });
-
-// ---------------------------------------------------------------------------
-// r93 per-workspace sweep — sub-root --update refreshes every discovered root
-// ---------------------------------------------------------------------------
 
 const tamperManagedBlock = (path: string): void => {
   const s = readFileSync(path, 'utf8');
@@ -187,9 +174,7 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
 // r106 — 新建实例告警(祖先存在实例时 init 输出 WARNING)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个根实例已初始化的 git 仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -393,20 +378,11 @@ bdd.when('运行 spec next-req-id 于子根', (ctx) => {
 bdd.thenStep('输出 r6 而非根部空缺号', (ctx) => {
   const r = ctx.fixtures['子根取号'] as RunResult;
   if (r.code !== 0) throw new Error(`next-req-id failed: ${r.out}`);
-  // sub-root max is r5 -> r6; the root registry only holds r1 (a smallest-free
-  // scan of the wrong root would alias the retired r2-r4 gap).
   if (!r.out.includes('r6')) throw new Error(`expected sub-root r6, got:\n${r.out}`);
 });
 
-// ---------------------------------------------------------------------------
-// r109 — show 的 change 面在「无有效实例但含 changes」的工作区保持单根行为:
-// 该宽容面由同条 r109 的单根逐字节一致 MUST 推出(前代 show 直接按缺省实例
-// 目录读 change),仅显式 --directory 才 MUST 报域错误。list 无此豁免。
-// ---------------------------------------------------------------------------
-
 bdd.given('一个只有 changes 目录而无有效实例判据的临时仓库', (ctx) => {
   const repo = makeTempRepo();
-  // 有效性判据 = config.yaml 或 specs/ 目录;两者都去掉 → 目录不是有效实例根
   rmSync(join(repo.root, 'llmanspec', 'config.yaml'), { force: true });
   rmSync(join(repo.root, 'llmanspec', 'specs'), { recursive: true, force: true });
   mkdirSync(join(repo.root, 'llmanspec', 'changes', 'only'), { recursive: true });

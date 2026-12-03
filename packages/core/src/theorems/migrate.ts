@@ -1,17 +1,10 @@
-// Pure legacy .md -> single-file YAML migration converter (validation r161).
-// Accepts the retired Markdown body shape (a '## theorem:<id>' heading with an
-// optional em-dash title, then statement / rationale / gate / scope / tags
-// bullets) and yields one YAML document per theorem, ready for '<id>.yaml'.
-// Zero I/O: callers supply the text and persist the result.
 import { parse as parseYaml } from 'yaml';
 
 import { renderTheoremYaml } from './serialize.ts';
 
 export interface MigratedTheorem {
   id: string;
-  // Suggested instance-relative path: llmanspec/theorems/<id>.yaml.
   filePath: string;
-  // Serialized single-document YAML for that theorem.
   yaml: string;
 }
 
@@ -47,8 +40,6 @@ function splitList(value: string): string[] {
 }
 
 function renderTheorem(draft: Draft): string {
-  // One renderer only: the wizard, this migration path and the fixtures emit
-  // identical bytes for the same document.
   return renderTheoremYaml({
     id: draft.id,
     title: draft.title === '' ? draft.id : draft.title,
@@ -78,7 +69,6 @@ function finishDraft(draft: Draft, issues: string[], filePath: string): Migrated
   };
 }
 
-// Parse one legacy Markdown theorem body into zero or more YAML documents.
 export function migrateLegacyTheoremMarkdown(
   filePath: string,
   content: string,
@@ -133,7 +123,6 @@ export function migrateLegacyTheoremMarkdown(
   return { ok: issues.length === 0, theorems, issues };
 }
 
-// Convenience: does a raw YAML text parse into exactly one theorem object?
 export function isSingleTheoremDocument(yamlText: string): boolean {
   try {
     const parsed: unknown = parseYaml(yamlText);

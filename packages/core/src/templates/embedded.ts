@@ -23,10 +23,7 @@ export function resolveEmbeddedTable(value: unknown): Record<string, string> | u
     try {
       const table: unknown = JSON.parse(value);
       if (isTable(table)) return table;
-    } catch {
-      // A malformed define must not silently yield a half-broken binary; treat
-      // as absent so the missing file surfaces loudly on first read.
-    }
+    } catch {}
   }
   return undefined;
 }

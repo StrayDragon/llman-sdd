@@ -88,7 +88,6 @@ describe('collectChanges', () => {
     const changes = collectChanges(fakeChangeIo(), '.', NOW);
     const lines = renderChangesList(changes, NOW);
     expect(lines[0]).toBe('Active changes:');
-    // no-tasks 行才带 idle 段
     expect(lines[1]).not.toContain('(idle');
     expect(lines[2]).toContain('(idle 5d)');
   });
@@ -154,8 +153,6 @@ describe('graphMermaid', () => {
   test('frozen flat cards are archived nodes and keep dependency edges (r54)', () => {
     const io: GraphFsIo = {
       exists: () => true,
-      // Frozen card carries frontmatter (incl. depends_on) at the archive path
-      // `<date>-<id>.yaml`; active proposals read from the change dir.
       readText: (p) =>
         p.endsWith('add-alpha/proposal.md')
           ? '---\ndepends_on:\n  - add-beta\n  - add-old\n  - add-flat\n---\n\nx\n'
@@ -168,9 +165,7 @@ describe('graphMermaid', () => {
     };
     const lines = graphMermaid(io, '.');
     expect(lines[0]).toBe('flowchart TD');
-    // Frozen card node is rendered like an archived change.
     expect(lines).toContain('    add_flat["add-flat ✓ done"]:::archived');
-    // Dependency edge to the frozen card survives.
     expect(lines).toContain('    add_alpha -->|depends on| add_flat');
     expect(lines.at(-1)).toContain('classDef archived');
   });
@@ -186,16 +181,12 @@ describe('graphMermaid', () => {
           : ['add-alpha', 'add-beta', 'archive'],
       isDirectory: (p) => !p.endsWith('.yaml'),
     };
-    // scope archived renders the dir-based node with its own frontmatter; both
-    // the dir and the card resolve the same id, dir wins (latest matching).
     const lines = graphMermaid(io, '.', { scope: 'archived' });
     expect(lines.some((l) => l.includes('add_old["add-old ✓ done"]:::archived'))).toBe(true);
   });
 });
 
 describe('nextReqId', () => {
-  // max+1 semantics (align-next-req-id-max-plus-one): smallest free would alias
-  // archived references once a rule block is deleted (issue #5).
   const ioWithRules = (files: Record<string, string>): SpecHelperIo => {
     const names = Object.keys(files);
     return {
@@ -216,7 +207,6 @@ describe('nextReqId', () => {
       'llmanspec/specs/t.feature':
         '# language: zh-CN\n# capability: t\n# purpose: p\n# scope: x/\n\n功能: t\n\n  @req:r5\n  规则: ok\n    系统 MUST x\n\n    场景: acc\n      假如 一个 spec 文件都含 @req:r99 标签\n',
     });
-    // r99 sits in step text, not a rule header: max in use is r5 -> r6.
     expect(nextReqId(io, 'llmanspec/specs')).toBe('r6');
   });
 
@@ -230,14 +220,10 @@ describe('nextReqId', () => {
       'llmanspec/specs/a.feature': featureWithRule('a', 'r1'),
       'llmanspec/specs/b.feature': featureWithRule('b', 'r5'),
     });
-    // smallest free would hand out r2 (freed by the deleted r2-r4 capability);
-    // max+1 skips the retired gap entirely.
     expect(nextReqId(io, 'llmanspec/specs')).toBe('r6');
   });
 
   test('shares the nextNumber allocator source — zero output drift (r113)', () => {
-    // 同源断言:输出恒等于 nextNumber(maxUsedNumber(used)) 的结果,不存在第二处
-    // max+1 折叠;空注册表空集语义(1)与旧式 Math.max(0, ...[]) + 1 等价。
     const io = ioWithRules({
       'llmanspec/specs/a.feature': featureWithRule('a', 'r1'),
       'llmanspec/specs/b.feature': featureWithRule('b', 'r7'),
@@ -253,9 +239,7 @@ describe('stageFor monotonic rule (r34)', () => {
     expect(stageFor(true, false, false)).toBe('designed');
     expect(stageFor(true, true, false)).toBe('planned');
     expect(stageFor(true, true, true)).toBe('full');
-    // 对齐前代:无 design 时 tasks 单独存在不升级(前代对拍:tasks-only → draft)
     expect(stageFor(false, true, false)).toBe('draft');
-    // 绑定不越过文件单调门槛(前代: design/tasks 缺失时 attached 仍按文件定档)
     expect(stageFor(false, true, true)).toBe('draft');
     expect(stageFor(true, false, true)).toBe('designed');
   });
@@ -263,8 +247,6 @@ describe('stageFor monotonic rule (r34)', () => {
 
 describe('collectChanges ordering (r51 recent base)', () => {
   test('orders newest-first (mtime desc), independent of name alphabet', () => {
-    // r51 的 `--sort name` 字典序在 CLI 侧(apps/cli),由 BDD @executable 覆盖;
-    // core 层锚定缺省 recent 排序的载荷顺序:collectChanges 按 mtime 降序返回。
     const mkIo = (mtimes: Record<string, number>): ChangeFsIo => ({
       exists: (p) => p.endsWith('changes') || p.endsWith('proposal.md'),
       readText: (p) =>
@@ -326,8 +308,6 @@ describe('graph scope/depth/seed (r54)', () => {
     expect(deep.some((l) => l.includes('old_a'))).toBe(true);
   });
 
-  // 跨 active→archived 边界的依赖链:a-front(唯一活跃) → b-mid → c-tail。
-  // 用于全图 depth 语义的 0/1/2 三档断言(scope active 只有根节点)。
   const mkChainIo = (): GraphFsIo => ({
     exists: () => true,
     readText: (p) => {
@@ -364,7 +344,6 @@ describe('graph scope/depth/seed (r54)', () => {
     for (const id of ['a_front', 'b_mid', 'c_tail']) {
       expect(lines.some((l) => l.includes(id))).toBe(true);
     }
-    // 链耗尽后深度不再引入新节点
     const wide = graphMermaid(mkChainIo(), '.', { depth: 3 });
     expect(wide).toEqual(lines);
   });

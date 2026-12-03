@@ -82,16 +82,12 @@ export function validateCapability(
     );
   }
 
-  // Parser-level structural errors. Header gates are owned here (mapped below);
-  // the parser's duplicate header findings are skipped.
   const OWNED_BY_THIS_LAYER = ['missing-header:'];
   for (const err of doc.errors) {
     if (OWNED_BY_THIS_LAYER.some((prefix) => err.code.startsWith(prefix))) continue;
     push('ERROR', err.code.startsWith('file') ? 'file' : `${cap}/${err.code}`, err.message);
   }
 
-  // Native single-track gates: `规则:` blocks with `@req` handles; nested
-  // `场景:` are their executable examples; top-level scenarios are orphans.
   const rules = doc.rules;
 
   if (rules.length === 0) {
@@ -111,8 +107,6 @@ export function validateCapability(
     }
   }
 
-  // Same-rule duplicate scenario names are ERROR: `rN#<场景名>` is the Studio
-  // machine primary key, so a duplicate silently overwrites the first graph.
   for (const rule of rules) {
     const seen = new Map<string, number>();
     for (const sc of rule.scenarios) {
@@ -130,15 +124,7 @@ export function validateCapability(
     }
   }
 
-  // Top-level `场景:` outside any rule are plain feature-level examples
-  // (native Gherkin); they carry no rule handle, so no warning or signal —
-  // they simply aren't part of rule accounting.
-
-  // Unbound-requirement aggregate (r12/r90): rules without any runnable nested
-  // scenario (@skip/@experimental-only or stepless included), aggregated per
-  // capability (never one issue per rule), INFO so it never blocks anything.
   // The real accountability lives in the review `unbound` signal, the
-  // `spec unbound` feed and the specs-compact workflow.
   const unbound = rules.filter((r) => !ruleHasRunnableScenario(r)).length;
   if (unbound > 0) {
     push(
@@ -148,7 +134,6 @@ export function validateCapability(
     );
   }
 
-  // Transition-table gates (r104, r124–r127) are tag-scoped per scenario — no config switch.
   for (const rule of rules) {
     for (const item of validateTransitionsForRule(cap, rule)) {
       push(item.level, item.id, item.message);

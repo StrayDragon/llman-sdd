@@ -125,7 +125,6 @@ describe('studio search & recall (r158, r159)', () => {
         }),
       );
 
-    // 1. Tier 0 local BM25
     const r1 = await postSearch({ query: '超时退回' });
     expect(r1.status).toBe(200);
     const d1 = studioSearchResponseSchema.parse(await r1.json());
@@ -133,11 +132,9 @@ describe('studio search & recall (r158, r159)', () => {
     expect(d1.hits.length).toBeGreaterThan(0);
     expect(d1.hits[0]!.capId).toBe('payment-lock');
 
-    // 2. Non-loopback RAG URL blocked (SSRF 400)
     const r2 = await postSearch({ query: '超时退回', endpoint: 'https://evil.example.com' });
     expect(r2.status).toBe(400);
 
-    // 3. Unreachable loopback RAG URL degrades seamlessly to local-bm25
     const r3 = await postSearch({ query: '超时退回', endpoint: 'http://127.0.0.1:1' });
     expect(r3.status).toBe(200);
     const d3 = studioSearchResponseSchema.parse(await r3.json());

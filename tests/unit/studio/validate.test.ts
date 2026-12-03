@@ -67,9 +67,9 @@ describe('studio/validate (r129)', () => {
       ],
       [
         { uid: 'e1', fromUid: 's1', event: '提交', toUid: 's2' },
-        { uid: 'e2', fromUid: 's1', event: '提交', toUid: 's4' }, // E2 duplicate
+        { uid: 'e2', fromUid: 's1', event: '提交', toUid: 's4' },
         { uid: 'e3', fromUid: 's2', event: '批准', toUid: 's3' },
-        { uid: 'e4', fromUid: 's4', event: '循环', toUid: 's4' }, // E4 deadlock (cannot reach terminal s3)
+        { uid: 'e4', fromUid: 's4', event: '循环', toUid: 's4' },
       ],
       's1',
     );

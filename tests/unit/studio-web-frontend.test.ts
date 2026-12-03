@@ -125,7 +125,6 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     expect(countPolyObstacleHits(routed.samplePts, obstacles)).toBe(0);
     expect(routed.detoured).toBe(true);
 
-    // Label repulsion ensures zero overlap between colliding label positions
     const l1 = resolveLabelPosition(500, 300, 110, 22, placedLabels, []);
     const l2 = resolveLabelPosition(500, 300, 110, 22, placedLabels, []);
     expect(
@@ -136,7 +135,6 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
       ),
     ).toBe(false);
 
-    // Manual drag offset overrides auto corridor smoothly
     const manual = routeObstacleAwareEdge({
       sx: 100,
       sy: 100,
@@ -209,12 +207,10 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     expect(sim.send('打开世界线与对比').transitioned).toBe(true);
     expect(sim.currentStateUid()).toBe(uidOf('世界线与验收闭环'));
 
-    // Guard '门禁全绿' defaults to false -> transition MUST be blocked
     const blocked = sim.send('校验通过保存变更');
     expect(blocked.transitioned).toBe(false);
     expect(sim.currentStateUid()).toBe(uidOf('世界线与验收闭环'));
 
-    // Enable guard -> transition succeeds and appears in trace
     sim.setGuard('门禁全绿', true);
     const allowed = sim.send('校验通过保存变更');
     expect(allowed.transitioned).toBe(true);
@@ -293,7 +289,6 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(mockSpecs, new Set());
     expect(groups.length).toBe(7);
     expect(ungroupedIds.length).toBe(0);
-    // Exclusive membership: every spec appears in exactly one group
     const seen = new Set<string>();
     for (const g of groups) {
       for (const m of g.memberIds) {
@@ -303,7 +298,6 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     }
     expect(seen.size).toBe(mockSpecs.length);
 
-    // Non-overlapping group frames
     const layout = layoutMainViewWithGroups(mockSpecs, groups, ungroupedIds, new Set(), {}, 'map');
     for (let i = 0; i < layout.groupBoxes.length; i += 1) {
       for (let j = i + 1; j < layout.groupBoxes.length; j += 1) {

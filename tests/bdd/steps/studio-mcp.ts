@@ -1,4 +1,3 @@
-// BDD acceptance steps for llmanspec/specs/studio-mcp.feature (r139-r142).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,9 +97,7 @@ async function runStdioSession(
                 resolveAll();
               }
             }
-          } catch {
-            // Keep rawStdout intact for strict frame assertions.
-          }
+          } catch {}
         }
         nl = buf.indexOf('\n');
       }
@@ -219,7 +216,6 @@ const INIT_MESSAGES: Array<Record<string, unknown>> = [
   { jsonrpc: '2.0', method: 'notifications/initialized' },
 ];
 
-// --- r139 ---
 bdd.when(
   '依次运行 studio mcp --print-config 的 4 类合法 client、非法 client 与 --transport http',
   (ctx) => {
@@ -262,7 +258,6 @@ bdd.thenStep('--transport http 退出码为 1 且 stderr 含未实现提示', (c
   }
 });
 
-// --- r140 ---
 bdd.given('一个含 Studio 本地草稿并可扩展第二链接 worktree 的临时 git 仓库', (ctx) => {
   const root = makeTempMcpRepo();
   seedMcpDraft(root, 'main-draft');
@@ -371,7 +366,6 @@ bdd.thenStep('显式传入目标 worktree directory 后精准命中目标仓草�
   }
 });
 
-// --- r141 ---
 bdd.given('一个含状态机修改草稿与待回复评论的临时 git 仓库', (ctx) => {
   const root = makeTempMcpRepo();
   const doc = seedMcpDraft(root, 'flow-1', { withComment: true, brokenE3: true });
@@ -529,7 +523,6 @@ bdd.thenStep(
   },
 );
 
-// --- r142 ---
 bdd.given('一个含 legacy bdd 配置与 Studio 草稿的临时 git 仓库', (ctx) => {
   const root = makeTempMcpRepo({ legacyBdd: true });
   seedMcpDraft(root, 'legacy-1');

@@ -1,4 +1,3 @@
-// Repo-local capability DDD naming gate (monorepo-architecture @req:r204).
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 

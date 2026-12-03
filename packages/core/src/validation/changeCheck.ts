@@ -26,12 +26,8 @@ import { datedCardIdOf, datedIdOf } from '../util/datedId.ts';
  * `.yaml` stripping in three places).
  */
 function archivedEntryId(name: string): string | null {
-  // Card form first: `2026-02-02-card.yaml` must yield `card`, not `card.yaml`.
   const card = datedCardIdOf(name, '.yaml');
   if (card !== null) return card;
-  // Then the directory grammar on the card suffix stripped, so a card name
-  // without an id (`2026-02-02-.yaml`) stays unparsed instead of yielding
-  // `.yaml` (the predecessor form produced '' there and skipped it).
   return datedIdOf(name.endsWith('.yaml') ? name.slice(0, -'.yaml'.length) : name);
 }
 
@@ -116,7 +112,6 @@ function resolveChangeRef(
   if (active) return 'active';
   const archive = `${changesRoot}/archive`;
   const entries = io.exists(archive) && io.isDirectory(archive) ? io.listDir(archive) : [];
-  // `YYYY-MM-DD-` is 11 chars; the remainder must equal the id exactly.
   const archived = entries.some((name) => archivedEntryId(name) === id);
   return archived ? 'archived' : 'unknown';
 }
@@ -240,8 +235,6 @@ export function validateChange(
   const dir = `${root}/${CHANGES_DIR}/${id}/`;
   const baseDir = `${root}/${CHANGES_DIR}`;
   const proposal = `${dir}proposal.md`;
-  // Probed once here: shared by the stage inference below and the --stage
-  // artifact gate at the end (predecessor issue order preserved).
   const hasDesign = io.exists(`${dir}design.md`);
   const hasTasks = io.exists(`${dir}tasks.md`);
   if (!io.exists(proposal)) {
@@ -251,9 +244,6 @@ export function validateChange(
     const fm = extractFrontmatter(text) ?? '';
     const fmLines = fm.split('\n').map((l) => l.trim());
 
-    // T22: depends_on rides the single reader (strict policy) — quoting, block
-    // /flow styles and numeric entries collapse into one parse. `blocks` keeps
-    // the structural line scan (no shared reader; list-of-strings only).
     const deps = readDepsStrict(text);
     if (deps.kind === 'malformed') {
       push(
@@ -325,7 +315,6 @@ export function validateChange(
       }
     }
 
-    // Unknown frontmatter field gate (predecessor).
     for (const l of fmLines) {
       if (l === '' || l.startsWith('-') || l.startsWith('#')) continue;
       const m = l.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*:/u);
@@ -338,8 +327,6 @@ export function validateChange(
       }
     }
 
-    // r99 title gate: active changes require a non-empty frontmatter title
-    // (archived proposals never reach validateChange — archive is exempt).
     if (readFrontmatterTitle(fm) === '') {
       push(
         'ERROR',
@@ -349,7 +336,6 @@ export function validateChange(
     }
 
     const binding = readBinding(text);
-    // stageFor (change/collect) is the monotonic stage SSOT (r34).
     const stage = stageFor(hasDesign, hasTasks, binding !== null);
 
     if (hasTasks && !hasDesign) {
@@ -370,11 +356,6 @@ export function validateChange(
           `${n} unchecked task(s) in tasks.md`,
         );
       }
-      // D9/B23 (active changes only — validate domain): an unchecked task whose
-      // title starts with a close-out verb is a pipeline-step pseudo-task; the
-      // task gate requires every task checked, so it can never legitimately
-      // stay as a task. Match on the leading verb only, so "fix finalize task
-      // gate" (a task ABOUT close-out) is not flagged.
       for (const line of closeOutTaskLines(pendingLines)) {
         const title = line.replace(/^-\s+\[ \]\s*/u, '').trim();
         push(
@@ -385,13 +366,11 @@ export function validateChange(
       }
     }
 
-    // completeness INFO (predecessor surface).
     push('INFO', 'completeness', COMPLETENESS[stage] ?? '');
 
     // r63: Full-but-not-ready WARNING with skill guidance (predecessor r1 surface).
     if (opts.git !== undefined && binding !== null && stage === 'full') {
       const needs = readNeedsSpecsChange(fm);
-      // r119: judged under the change's own instance prefix.
       const specsPrefix = opts.specsPrefix ?? DEFAULT_SPECS_PREFIX;
       const landed = specsLanded(opts.git, binding, specsPrefix);
       if (!landed && needs) {
@@ -404,12 +383,9 @@ export function validateChange(
     }
   }
 
-  // pattern gate (predecessor change-id path). loadConfig compiles the pattern
-  // first on the CLI path; this defends direct core callers that bypass it.
   for (const issue of patternGate(id, config.change_id_pattern))
     push(issue.level, issue.path, issue.message);
 
-  // stage gate (predecessor --stage: artifact presence per gate).
   if (opts.stage !== undefined) {
     if (opts.stage === 'designed' && !hasDesign) {
       push('ERROR', 'design.md', `Stage forced to 'designed' but design.md is missing`);

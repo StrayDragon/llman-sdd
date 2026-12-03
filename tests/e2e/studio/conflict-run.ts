@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-// Real-browser E2E for studio-collaboration r165/r166 user paths (file-sync dock, picks, activity, 409).
-// Invoked after visual invariants by `just qa-studio-e2e` (aggregated by `just qa`).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -536,7 +534,6 @@ async function scenarioTabRevision409(browser: Browser): Promise<Failure[]> {
 async function scenarioGuardClash(browser: Browser): Promise<Failure[]> {
   return runWithHub(browser, 'clean', async (page, hub, root) => {
     await openMachine(page, hub);
-    // Property panel opens from the right-click radial menu (查看属性), not a plain click.
     const edgeLabel = page.locator('[data-edge-label]').filter({ hasText: '通过' }).first();
     if ((await edgeLabel.count()) > 0) {
       await edgeLabel.click({ button: 'right' });

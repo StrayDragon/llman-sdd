@@ -1,16 +1,5 @@
-// Human interactive write transaction state machine (validation r190).
-// Pure topology only: zero I/O, zero clock, zero randomness. Every async step is
-// an abstract actor slot injected later through `machine.provide({ actors })` by
-// the CLI runtime, so this module stays inside the core purity theorem.
-//
-// Written in XState v6 style: contracts live under `schemas`, transitions are
-// single object/function values with explicit target literals, and the branch
-// node is a `choice` state. Every state carries `meta.specState` naming its r190
-// row so the spec topology can be diffed against this machine in tests.
 import { createAsyncLogic, setup, types } from 'xstate';
 
-// Every state name in this machine, in declaration order. The r190 spec table is
-// the source of truth; tests diff these two sets both ways.
 export const THEOREM_TRANSACTION_SPEC_STATES = [
   'TTY交互门禁检查',
   '拒绝并输出升级提示',
@@ -30,30 +19,21 @@ export const THEOREM_TRANSACTION_SPEC_STATES = [
 
 export type TheoremTransactionSpecState = (typeof THEOREM_TRANSACTION_SPEC_STATES)[number];
 
-// The two r190 terminal states.
 export const THEOREM_TRANSACTION_FINAL_STATES = [
   '[结束:已安全重锁]',
   '[结束:取消或待人工恢复]',
 ] as const;
 
-// The gate that MUST sit between human confirmation and any disk unlock.
 export const THEOREM_CONFIRM_STATE = 'Diff与免责声明确认';
 
-// Upper bound on draft-edit rounds; a draft that never validates abandons safely.
 export const MAX_EDIT_ROUNDS = 5;
 
-// Transaction context: the draft under edit and the human's answers.
 export interface TheoremTransactionContext {
-  // Why the transaction stopped; consumed by the CLI exit renderer.
   reason: string;
-  // Non-empty when the draft failed pure validation.
   validationIssues: string[];
-  // Number of edit rounds so far (informational only, never a loop bound).
   editRounds: number;
 }
 
-// Event payload map. The public union below is derived from it so the two stay
-// in sync; v6 event schemas are keyed by event type.
 interface TheoremTransactionEventMap {
   START: {};
   TTY_OK: {};
@@ -77,39 +57,26 @@ export type TheoremTransactionEvent = {
   [K in keyof TheoremTransactionEventMap]: { type: K } & TheoremTransactionEventMap[K];
 }[keyof TheoremTransactionEventMap];
 
-// Abstract actor slots. The CLI runtime provides the real implementations; the
-// tests provide 0ms mocks. Each returns data only (no side effect on context).
 export interface TheoremTransactionActors {
-  // stdin.isTTY && stdout.isTTY.
   checkTty: () => Promise<boolean>;
-  // Native OS lock capability probe (S8 detection).
   probeLockCapability: () => Promise<boolean>;
-  // Interactive wizard or temp-copy $EDITOR round-trip. Resolves the issues found.
   collectDraft: () => Promise<string[]>;
-  // Unified diff + disclaimer confirmation; false means the human cancelled.
   confirmDiff: () => Promise<boolean>;
-  // Milliseconds-long privilege unlock + atomic overwrite; false means cancelled.
   unlockAndWrite: () => Promise<boolean>;
-  // Roll the original file back and re-lock it.
   rollbackAndRelock: () => Promise<boolean>;
-  // Re-apply the OS lock and inspect() the result.
   relockAndInspect: () => Promise<boolean>;
 }
 
-// The resolved value of an invoked actor's done event (undefined for user events).
 function doneOutput(event: unknown): unknown {
   if (typeof event !== 'object' || event === null) return undefined;
   return 'output' in event ? (event as { output: unknown }).output : undefined;
 }
 
-// The issue list a draft round delivered, whatever shape carried it.
 function issuesFrom(event: unknown): string[] {
   const output = doneOutput(event);
   return Array.isArray(output) ? (output as string[]) : [];
 }
 
-// The pure topology. Transitions are single functions; guards are inline boolean
-// checks so the machine carries no side effects.
 export const theoremTransactionMachine = setup({
   schemas: {
     context: types<TheoremTransactionContext>(),
@@ -209,13 +176,9 @@ export const theoremTransactionMachine = setup({
     },
     纯域YAML与ID校验: {
       meta: { specState: '纯域YAML与ID校验' },
-      // Pure decision node: the draft arrived with its issue list already
-      // attached by the collectDraft actor, so no I/O happens here.
       type: 'choice',
       choice: ({ context }) => {
         if (context.validationIssues.length === 0) return { target: 'Diff与免责声明确认' };
-        // Safety bound: a draft that never validates must be abandonable,
-        // never an unbounded retry loop.
         if (context.editRounds >= MAX_EDIT_ROUNDS) return { target: '放弃草稿原锁未动' };
         return { target: '副本编辑与向导录入' };
       },
@@ -226,7 +189,6 @@ export const theoremTransactionMachine = setup({
     },
     Diff与免责声明确认: {
       meta: { specState: 'Diff与免责声明确认' },
-      // The validated draft is clean by the time this state is entered.
       entry: () => ({ context: { validationIssues: [] } }),
       invoke: {
         src: 'confirmDiff',

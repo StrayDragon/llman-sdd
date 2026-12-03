@@ -1,4 +1,3 @@
-// BDD acceptance steps for monorepo-architecture r204 (repo-local capability DDD naming gate).
 import { expect } from 'bun:test';
 import { join } from 'node:path';
 

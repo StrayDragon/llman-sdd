@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-// r120 freeze content filter — pure-layered gitignore evaluation matrix for
 // archive/ignoreChain.ts (review-freeze capability). Fixtures are throwaway
-// temp trees driven through the injected io (core purity preserved).
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,7 +60,7 @@ describe('collectFilteredEntries', () => {
     put(root, `${c}/node_modules/pkg/index.js`, 'j\n');
     const { files, excluded } = collect(root, c);
     expect(files).toEqual(['proposal.md', 'research/poc/.gitignore', 'research/poc/keep.md']);
-    expect(excluded).toBe(2); // a.so + node_modules/pkg/index.js
+    expect(excluded).toBe(2);
   });
 
   test('! re-inclusion within one file (last match wins)', () => {
@@ -82,7 +80,7 @@ describe('collectFilteredEntries', () => {
     put(root, '.gitignore', 'build/\n');
     const c = 'llmanspec/changes/archive/2026-03-01-demo';
     put(root, `${c}/build/out.o`);
-    put(root, `${c}/sub/build`); // plain file named build — dir-only rule misses it
+    put(root, `${c}/sub/build`);
     const { files } = collect(root, c);
     expect(files).toContain('sub/build');
     expect(files).not.toContain('build/out.o');
@@ -93,7 +91,7 @@ describe('collectFilteredEntries', () => {
     put(root, '.gitignore', '**/logs\n');
     const c = 'llmanspec/changes/archive/2026-04-01-demo';
     put(root, `${c}/a/logs/l.txt`);
-    put(root, `${c}/b/logs.txt`); // `**/logs` does not match logs.txt
+    put(root, `${c}/b/logs.txt`);
     put(root, `${c}/keep.md`);
     put(root, `${c}/nested/.git/config`);
     const { files } = collect(root, c);
@@ -102,7 +100,7 @@ describe('collectFilteredEntries', () => {
 
   test('user ignore file outranks .gitignore re-inclusion', () => {
     const { root } = setup('userfile');
-    put(root, '.gitignore', '*.bin\n!*.bin\n'); // decisive un-ignore
+    put(root, '.gitignore', '*.bin\n!*.bin\n');
     const extras = put(root, 'extras.gitignore', '*.bin\n');
     const c = 'llmanspec/changes/archive/2026-05-01-demo';
     put(root, `${c}/a.bin`);
@@ -110,7 +108,6 @@ describe('collectFilteredEntries', () => {
     const { files, excluded } = collect(root, c, [extras]);
     expect(files).toEqual(['b.md']);
     expect(excluded).toBe(1);
-    // without the extras file the re-inclusion keeps a.bin packable
     const plain = collect(root, c);
     expect(plain.files).toContain('a.bin');
   });

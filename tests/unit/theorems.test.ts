@@ -20,11 +20,6 @@ import {
   type TheoremTransactionActors,
 } from '@llman-sdd/core';
 import { parseCapability } from '@llman-sdd/core';
-// Human Theorems pure domain tests (theorem-guard r161/r189/r190/r191).
-// Covers: single-file YAML contract, filename/id agreement, recursive discovery,
-// legacy .md migration, scope recall, the r190 spec <-> XState topology diff,
-// the unreachable-unlock safety invariant, every transaction path with 0ms mock
-// actors, and all six rows of the r191 decision table.
 import { createActor, createAsyncLogic } from 'xstate';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
@@ -57,7 +52,6 @@ function entryOf(overrides: Partial<TheoremEntry> = {}): TheoremEntry {
   };
 }
 
-// The r190 table: [from, to] pairs plus the set of states it declares.
 interface SpecTopology {
   states: Set<string>;
   edges: Array<{ from: string; to: string }>;
@@ -180,8 +174,6 @@ describe('recursive discovery and legacy leftovers (r161)', () => {
       'llmanspec/theorems/.git': ['ignored.yaml'],
     });
     const found = discoverTheoremFiles('llmanspec/theorems', io);
-    // Depth-first with sorted entries: directories recurse in place, so the
-    // nested file precedes the sibling flat file. Hidden dirs stay out.
     expect(found).toEqual([
       'llmanspec/theorems/architecture/core-zero-io.yaml',
       'llmanspec/theorems/flat.yaml',
@@ -285,8 +277,6 @@ describe('legacy markdown migration (r161)', () => {
 describe('r190 spec <-> XState topology parity', () => {
   test('every spec state maps to a machine state meta.specState and back', () => {
     const spec = readSpecTopology('r190');
-    // The spec's `[开始]` row is the synthetic entry, not a runtime state: it maps
-    // onto the machine's initial state (the TTY gate) rather than to a meta anchor.
     spec.states.delete('[开始]');
     const machineStates = theoremTransactionMachine.config.states ?? {};
     const machineSpecStates = new Set(
@@ -298,7 +288,6 @@ describe('r190 spec <-> XState topology parity', () => {
     expect([...machineSpecStates].toSorted()).toEqual(
       [...THEOREM_TRANSACTION_SPEC_STATES].toSorted(),
     );
-    // No extra machine-only state either: the two sets are the same size.
     expect<number>(THEOREM_TRANSACTION_SPEC_STATES.length).toBe(spec.states.size);
   });
 
@@ -323,9 +312,6 @@ describe('r190 spec <-> XState topology parity', () => {
   });
 });
 
-// Mock actors as plain async functions; runTransaction wraps each in a promise
-// actor that records its invocation. Every step resolves immediately, so the
-// whole transaction runs in 0ms and never touches a real TTY, OS lock or disk.
 type ActorFns = { [K in keyof TheoremTransactionActors]: TheoremTransactionActors[K] };
 
 function actorSet(overrides: Partial<ActorFns> = {}): ActorFns {
@@ -343,9 +329,7 @@ function actorSet(overrides: Partial<ActorFns> = {}): ActorFns {
 
 interface RunResult {
   final: string;
-  // Ordered list of actor slots actually invoked (the real execution trace).
   invoked: string[];
-  // Every state meta.specState that was entered.
   entered: string[];
 }
 
@@ -397,7 +381,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
       'unlockAndWrite',
       'relockAndInspect',
     ]);
-    // The confirm gate is entered and precedes the unlock step.
     expect(entered).toContain(THEOREM_CONFIRM_STATE);
     expect(entered.indexOf(THEOREM_CONFIRM_STATE)).toBeLessThan(
       entered.indexOf('提权解锁并原子覆写'),
@@ -408,7 +391,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
     const { final, invoked, entered } = await runTransaction({ checkTty: async () => false });
     expect(final).toBe('[结束:取消或待人工恢复]');
     expect(invoked).toEqual(['checkTty']);
-    // The rejection branch is reachable straight from the gate (see reachability test).
     expect(entered).not.toContain('提权解锁并原子覆写');
   });
 
@@ -418,7 +400,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
     });
     expect(final).toBe('[结束:取消或待人工恢复]');
     expect(invoked).toEqual(['checkTty', 'probeLockCapability']);
-    // The S8 branch is reachable straight from the probe (see reachability test).
     expect(entered).not.toContain('提权解锁并原子覆写');
   });
 
@@ -439,7 +420,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
       collectDraft: async () => ['still broken'],
     });
     expect(final).toBe('[结束:取消或待人工恢复]');
-    // Abandon must leave the disk untouched: no write actor ran.
     expect(entered).not.toContain('提权解锁并原子覆写');
   });
 
@@ -447,7 +427,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
     const { final, invoked, entered } = await runTransaction({ confirmDiff: async () => false });
     expect(final).toBe('[结束:取消或待人工恢复]');
     expect(invoked).not.toContain('unlockAndWrite');
-    // Abandon must leave the disk untouched: no write actor ran.
   });
 
   test('a cancelled privilege escalation leaves the original file locked', async () => {
@@ -455,7 +434,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
     expect(final).toBe('[结束:取消或待人工恢复]');
     expect(invoked).toContain('unlockAndWrite');
     expect(invoked).not.toContain('relockAndInspect');
-    // Abandon must leave the disk untouched: no write actor ran.
   });
 
   test('a write IO failure rolls back and relocks', async () => {
@@ -466,13 +444,11 @@ describe('r190 transaction paths (0ms mock actors)', () => {
     });
     expect(final).toBe('[结束:取消或待人工恢复]');
     expect(invoked).toContain('rollbackAndRelock');
-    // Rollback ran (invoked trace above) and never relocked cleanly.
   });
 
   test('a relock failure raises the high-risk warning once the content landed', async () => {
     const { final, entered } = await runTransaction({ relockAndInspect: async () => false });
     expect(final).toBe('[结束:取消或待人工恢复]');
-    // The relock-failure warning is reachable from the relock step (see reachability test).
   });
 
   test('no path reaches the unlock step without passing the confirm gate', async () => {
@@ -494,11 +470,6 @@ describe('r190 transaction paths (0ms mock actors)', () => {
   });
 });
 
-// Transient states complete inside one macrostep, so a subscription never
-// observes them. Their presence is asserted from the machine topology and the
-// r190 spec edge table. v6 function-form transitions keep target literals inside
-// functions, so the spec table is the static edge source; the path tests below
-// prove the machine actually wires each branch.
 describe('r190 terminal branches are statically reachable', () => {
   test('every non-initial machine state is a spec transition target', () => {
     const spec = readSpecTopology('r190');
@@ -526,7 +497,6 @@ describe('r190 terminal branches are statically reachable', () => {
   });
 });
 
-// Guard the verify timeout contract: schema bounds and the CLI hard timeout.
 describe('verify execution contract (r161)', () => {
   test('verify.timeout_sec is bounded to 1..600 with a 60s default', () => {
     const ok = validateTheoremSet([

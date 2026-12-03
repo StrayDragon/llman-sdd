@@ -279,7 +279,6 @@ export class StudioApiClient {
       try {
         const parsed = studioSseEventSchema.safeParse(JSON.parse(ev.data));
         if (!parsed.success) return;
-        // Self-echo suppression: ignore our own state/views write echo
         if (
           (parsed.data.type === 'state-updated' || parsed.data.type === 'views-updated') &&
           parsed.data.originClientId === STUDIO_CLIENT_ID
@@ -287,9 +286,7 @@ export class StudioApiClient {
           return;
         }
         onEvent(parsed.data);
-      } catch {
-        // Ignore malformed SSE payload
-      }
+      } catch {}
     };
     es.addEventListener('state-updated', handle as EventListener);
     es.addEventListener('views-updated', handle as EventListener);

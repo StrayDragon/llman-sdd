@@ -34,8 +34,6 @@ describe('stripLegacyHeaderLines (r100 migrate-scope core)', () => {
 
   test('indented variants and mid-file comment lines are out of scope', () => {
     const result = stripLegacyHeaderLines('a\n  # scope: indent? no\nb\n#scope: tight\n');
-    // `#scope:` (no space) still matches the bare `#` + name shape; indented
-    // comment lines are ordinary comments and stay.
     expect(result.removed).toBe(1);
     expect(result.content).toBe('a\n  # scope: indent? no\nb\n');
   });

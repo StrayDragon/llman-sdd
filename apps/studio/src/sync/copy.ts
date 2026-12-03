@@ -78,7 +78,6 @@ export function pickTopHudSlot(input: {
   simulating: boolean;
   showTips: boolean;
 }): HudSlot {
-  // File-sync occupies the bottom conflict dock, not the top-center slot.
   if (input.worldlineComparing) return 'worldline-compare';
   if (input.hasDrift) return 'drift';
   if (input.simulating) return 'simulate';

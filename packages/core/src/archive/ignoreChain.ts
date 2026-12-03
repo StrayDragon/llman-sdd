@@ -89,8 +89,6 @@ function decide(
   layers.push(...ancestors);
   for (const layer of layers) {
     let rel = relPosix(layer.base, pathAbs);
-    // A .gitignore governs only its own subtree (git semantics); layers the
-    // path lies outside of cannot decide and must not be consulted.
     if (rel === '' || rel === '..' || rel.startsWith('../')) continue;
     if (isDir) rel = `${rel}/`;
     const verdict = layer.ig.test(rel);
@@ -131,8 +129,6 @@ export function collectFilteredEntries(
     user.push({ base: opts.candidateAbs, ig: createIgnore().add(io.readText(file)) });
   }
 
-  // Ancestor chain: candidate dir first (highest of the fixed layers), then
-  // each parent up to the discovered ignore root (outermost, last).
   const outer = discoverIgnoreRoot(io, opts.rootAbs);
   const ancestors: Layer[] = [];
   for (let cur = opts.candidateAbs; ; cur = dirname(cur)) {
@@ -140,7 +136,7 @@ export function collectFilteredEntries(
     if (layer) ancestors.push(layer);
     if (cur === outer) break;
     const parent = dirname(cur);
-    if (parent === cur) break; // defensive: ignore root not an ancestor
+    if (parent === cur) break;
   }
 
   const walk: Layer[] = [];
@@ -150,7 +146,7 @@ export function collectFilteredEntries(
     const layer = loadLayer(io, dirAbs);
     if (layer) walk.push(layer);
     for (const name of io.listDir(dirAbs).toSorted()) {
-      if (name === '.git') continue; // git never packs .git metadata (r120)
+      if (name === '.git') continue;
       const abs = join(dirAbs, name);
       const isDir = io.isDirectory(abs);
       if (decide(user, walk, ancestors, abs, isDir)) {

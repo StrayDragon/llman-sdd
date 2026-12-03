@@ -167,7 +167,6 @@ function DecisionTableSection({ table }: { table: StudioDecisionTableDto }) {
   const [dtMode, setDtMode] = useState<'tree' | 'table'>('tree');
   const [selectedConds, setSelectedConds] = useState<Record<number, string>>({});
 
-  // All columns except the final outcome column become interactive What-If condition pills
   const condColCount = Math.max(1, table.headers.length - 1);
   const uniqueByCol = useMemo(() => {
     const res: Array<{ colIdx: number; header: string; values: string[] }> = [];
@@ -230,7 +229,7 @@ function DecisionTableSection({ table }: { table: StudioDecisionTableDto }) {
         <DecisionTreeFlowView table={table} />
       ) : (
         <div className="flex flex-col gap-2.5">
-          {/* Interactive Clickable Column-Value What-If Toggle Bar */}
+          {}
           <div className="studio-card-warm p-2.5 flex flex-col gap-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[11.5px]" style={{ color: 'var(--ink)' }}>
@@ -414,7 +413,7 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
   return (
     <div className="w-full h-full overflow-y-auto pt-[92px] pb-24 px-6 flex justify-center">
       <div className="w-full max-w-4xl studio-card p-6 flex flex-col gap-5 h-fit">
-        {/* Header */}
+        {}
         <div
           className="flex items-start justify-between gap-4 border-b pb-4"
           style={{ borderColor: 'var(--border)' }}
@@ -481,7 +480,7 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
           </div>
         </div>
 
-        {/* 5-Level Warm-Paper TextFold Summary Card (Synced with Bottom-Center Capsule!) */}
+        {}
         {docFoldLevel > 0 && (
           <div className="studio-card-warm p-3.5 flex flex-col gap-1.5 text-xs">
             <div className="flex items-center justify-between">
@@ -501,7 +500,7 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
           </div>
         )}
 
-        {/* Optional Scheme C Wording Draft Editor */}
+        {}
         {editingWording && (
           <div
             className="rounded-lg border p-3 flex flex-col gap-2"
@@ -520,14 +519,14 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
           </div>
         )}
 
-        {/* Deterministic 0-LLM Decision Tables -> Hierarchical Tree / What-If Truth Table Dual View */}
+        {}
         {detail.decisionTables.map((table) => (
           <div key={table.id} data-decision-table-id={table.id} className="scroll-mt-24">
             <DecisionTableSection table={table} />
           </div>
         ))}
 
-        {/* Searchable Accordion Rules with Hardness Filter */}
+        {}
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
@@ -765,7 +764,7 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
           )}
         </section>
 
-        {/* Deterministic Convertible Structure Hint */}
+        {}
         {detail.convertibleHint && (
           <div
             className="rounded-xl border p-3.5 flex items-center justify-between gap-3 text-xs"

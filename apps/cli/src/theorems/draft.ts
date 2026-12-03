@@ -1,10 +1,3 @@
-// Interactive field-by-field theorem wizard (validation r190).
-//
-// The wizard produces a complete TheoremDocument plus its final instance-relative
-// path in one pass, so the transaction never validates a placeholder name: the
-// old flow asked for a whole YAML blob under the fake path `draft.yaml`, whose
-// base name can never equal any id, so every draft failed id-mismatch by
-// construction. Fields are collected here and rendered by the core serializer.
 import {
   THEOREMS_DIR_REL,
   THEOREM_ID_RE,
@@ -16,20 +9,17 @@ import {
 
 import { PromptAborted, type TheoremPromptPort } from './prompts.ts';
 
-// One wizard result: the document, its canonical YAML body, and its target path.
 export interface TheoremDraft {
   doc: TheoremDocument;
   yaml: string;
   filePath: string;
 }
 
-// Existing ids and subdirectory groups discovered before the wizard starts.
 export interface DraftScope {
   existingIds: readonly string[];
   groups: readonly string[];
 }
 
-// Split a comma-separated (or newline-separated) field into trimmed entries.
 export function splitList(value: string): string[] {
   return value
     .split(/[,\n]/u)
@@ -37,7 +27,6 @@ export function splitList(value: string): string[] {
     .filter((item) => item !== '');
 }
 
-// Validate a theorem id the way the pure schema will: kebab-case plus uniqueness.
 export function idValidator(existingIds: readonly string[]): (value: string) => true | string {
   return (value) => {
     const id = value.trim();
@@ -49,7 +38,6 @@ export function idValidator(existingIds: readonly string[]): (value: string) => 
   };
 }
 
-// Validate a timeout entry against the schema bound (1..600).
 export function timeoutValidator(value: string): true | string {
   const trimmed = value.trim();
   if (trimmed === '') return true;
@@ -60,7 +48,6 @@ export function timeoutValidator(value: string): true | string {
   return true;
 }
 
-// Non-empty text field with a default the human may keep by pressing Enter.
 async function askText(
   prompt: TheoremPromptPort,
   message: string,
@@ -69,7 +56,6 @@ async function askText(
   return (await prompt.input(message, { default: current })).trim();
 }
 
-// Multi-line prose field; empty input keeps the current body.
 async function askBlock(
   prompt: TheoremPromptPort,
   message: string,
@@ -80,7 +66,6 @@ async function askBlock(
   return trimmed === '' ? current : trimmed;
 }
 
-// Compose the instance-relative path: an optional one-level group directory.
 export function theoremPathOf(id: string, group: string): string {
   const clean = group.trim().replace(/^\/+|\/+$/gu, '');
   return clean === ''
@@ -88,7 +73,6 @@ export function theoremPathOf(id: string, group: string): string {
     : THEOREMS_DIR_REL + '/' + clean + '/' + id + '.yaml';
 }
 
-// Collect a brand-new theorem from nothing.
 export async function promptNewTheorem(
   prompt: TheoremPromptPort,
   scope: DraftScope,
@@ -99,7 +83,6 @@ export async function promptNewTheorem(
     })
   ).trim();
 
-  // A group is optional; an empty choice keeps the file at the root.
   const choices = [
     { name: '(no group)', value: '' },
     ...scope.groups.map((group) => ({ name: group, value: group })),
@@ -176,7 +159,6 @@ export async function promptNewTheorem(
   return { doc, yaml: renderTheoremYaml(doc), filePath: theoremPathOf(id, group) };
 }
 
-// The editable fields of an existing theorem, in wizard order.
 const EDITABLE_FIELDS = [
   { name: 'title', value: 'title' },
   { name: 'statement', value: 'statement' },
@@ -190,8 +172,6 @@ const EDITABLE_FIELDS = [
 
 type EditableField = (typeof EDITABLE_FIELDS)[number]['value'];
 
-// Field-by-field edit of one existing theorem. The human may keep every value by
-// pressing Enter, so an edit that changes nothing produces an empty diff.
 export async function promptEditTheorem(
   prompt: TheoremPromptPort,
   current: TheoremDocument,
@@ -263,12 +243,10 @@ export async function promptEditTheorem(
       }
     }
   }
-  // The path is never re-derived from the id: a grouped theorem must keep its
-  // subdirectory, so an edit cannot silently move the file.
   return { doc, yaml: renderTheoremYaml(doc), filePath: currentPath };
 }
 
-// Re-throw only prompt interruptions: every other failure is a real bug.
+/** Re-throw only prompt interruptions: every other failure is a real bug. */
 export function isAborted(error: unknown): boolean {
   return error instanceof PromptAborted;
 }

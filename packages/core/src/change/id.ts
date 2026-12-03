@@ -33,8 +33,6 @@ export function deriveChangeId(description: string): string {
         prevDash = true;
       }
     } else {
-      // Punctuation / CJK etc.: drop (CJK intentionally dropped to keep ids
-      // ASCII-friendly); a dropped char at a word boundary yields a `-`.
       if (!prevDash) {
         id += '-';
         prevDash = true;

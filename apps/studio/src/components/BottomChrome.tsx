@@ -127,7 +127,6 @@ export function BottomChrome() {
   };
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
-  // Context-Aware Chrome (matching studio-demo.html): hide all bottom canvas controls on + New Tab page!
   if (activeTab?.kind === 'new-tab') return null;
 
   const isForestView = activeTab?.kind === 'macro' || activeTab?.kind === 'forest';
@@ -159,7 +158,7 @@ export function BottomChrome() {
 
   return (
     <>
-      {/* Bottom-Left Stack: Tinted Legend + Integrated Zoom/Fit + Tier + Settings SSOT */}
+      {}
       <div className="fixed bottom-3 left-3 z-30 flex flex-col items-start gap-2">
         {showLegend && isForestView && (
           <div className="studio-island flex items-center gap-1 px-2 py-1 text-[11px]">
@@ -215,7 +214,7 @@ export function BottomChrome() {
         )}
 
         <div className="relative flex items-center gap-1 studio-island p-[3px] text-xs">
-          {/* Integrated Zoom & Fit (replaces raw bottom-right React Flow Controls!) */}
+          {}
           {activeTab?.kind !== 'doc' && (
             <>
               <button
@@ -255,7 +254,7 @@ export function BottomChrome() {
             </>
           )}
 
-          {/* 3-Tier Visual Density Switcher */}
+          {}
           {activeTab?.kind !== 'doc' && (
             <div
               className="inline-flex items-center rounded-md p-0.5"
@@ -286,7 +285,7 @@ export function BottomChrome() {
             </div>
           )}
 
-          {/* Global L0 <-> L1 Multi-Graph Expansion Toggle */}
+          {}
           {isForestView && expandableCount > 0 && (
             <button
               type="button"
@@ -321,7 +320,7 @@ export function BottomChrome() {
               <span>画布</span>
             </button>
 
-            {/* 4-Group Simplified Settings SSOT Popover (Proximity Anchor: right-aligned directly above 「画布」 trigger!) */}
+            {}
             {settingsOpen && (
               <div className="studio-float absolute bottom-10 right-0 w-76 p-3.5 flex flex-col gap-3.5 text-xs z-50">
                 <div className="font-semibold text-[12px]">画布设置</div>
@@ -581,7 +580,7 @@ export function BottomChrome() {
         </div>
       </div>
 
-      {/* Bottom-Center Contextual Action Dock (Context-Pure!) */}
+      {}
       <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 studio-island flex items-center gap-1.5 px-2 py-1 text-xs">
         {mode === 'simulate' ? (
           <>
@@ -638,7 +637,7 @@ export function BottomChrome() {
           </>
         ) : activeTab?.kind === 'doc' ? (
           <>
-            {/* Signature Warm-Cream 5-Level TextFold Capsule */}
+            {}
             <div
               className="inline-flex items-center rounded-md p-0.5"
               style={{ background: 'var(--paper-warm)', border: '1px solid var(--paper-border)' }}
@@ -751,7 +750,6 @@ export function BottomChrome() {
             </button>
           </>
         ) : (
-          /* Clean Main / Custom Forest View Dock */
           <>
             {activeTab?.kind === 'forest' && (
               <>

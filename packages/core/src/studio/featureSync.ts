@@ -213,7 +213,6 @@ function locateScenarioSpan(
   for (let i = 0; i < lines.length; i += 1) {
     const m = RULE_HEADER_RE.exec(lines[i] ?? '');
     if (!m) continue;
-    // Look up contiguous tag lines immediately above `规则:`
     let startIdx = i;
     let reqId: string | null = null;
     for (let j = i - 1; j >= 0; j -= 1) {
@@ -237,7 +236,6 @@ function locateScenarioSpan(
       rr.title === target.ruleTitle.trim();
     if (!ruleMatches) continue;
 
-    // Collect scenario boundaries inside this rule range
     const scStarts: Array<{ startIdx: number; headerIdx: number; name: string }> = [];
     for (let i = rr.startIdx; i < rr.endIdx; i += 1) {
       const sm = SCENARIO_HEADER_RE.exec(lines[i] ?? '');

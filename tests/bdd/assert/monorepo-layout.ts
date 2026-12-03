@@ -1,7 +1,9 @@
-// r1 工作区布局合约对账(只读断言,退出码即判定;失败逐条报原因)。
-// 由 monorepo-structure.feature r1 executable 场景经 smoke 全局步骤
-// 「执行命令」驱动。Bun workspaces 布局、core 依赖方向、.bun-version /
-// bun.lock 入库与 CI 钉版合同在此锁定(防静默删除)。
+/**
+ * r1 工作区布局合约对账(只读断言,退出码即判定;失败逐条报原因)。
+ * 由 monorepo-structure.feature r1 executable 场景经 smoke 全局步骤
+ * 「执行命令」驱动。Bun workspaces 布局、core 依赖方向、.bun-version /
+ * bun.lock 入库与 CI 钉版合同在此锁定(防静默删除)。
+ */
 import { existsSync, readFileSync } from 'node:fs';
 
 const fail = (message: string): never => {

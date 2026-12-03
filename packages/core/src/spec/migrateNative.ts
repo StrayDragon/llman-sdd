@@ -71,7 +71,6 @@ export function analyzeLegacy(source: string): MigrateAnalysis | { ok: false; me
   const blocks: MigrateBlock[] = [];
   for (const child of doc.feature?.children ?? []) {
     if (child.rule) {
-      // native source — nothing to migrate here; caller should skip
       continue;
     }
     const sc = child.scenario;
@@ -104,6 +103,10 @@ function stripBullet(line: string): string {
  * orphans. Non-scenario lines (headers/feature/comments) are NOT touched —
  * the native output only emits tag/rule/scenario lines, so the preamble is
  * reconstructed by the caller from the original file.
+ *
+ * Emitted keywords come from the official dialect table, so the result re-parses
+ * in one language; unbound acceptance examples are emitted last at top level,
+ * where official Gherkin absorbs them into the preceding rule.
  */
 export function migrateNativeSource(source: string): MigrateResult {
   const analysis = analyzeLegacy(source);
@@ -114,17 +117,9 @@ export function migrateNativeSource(source: string): MigrateResult {
     return { ok: false, message: 'no legacy scenarios found (already native?)' };
   }
 
-  // Keywords come from the official gherkin dialect table so the output
-  // stays parseable in one language — the preamble (`# language:` header,
-  // `Feature:`/`功能:` line) is kept verbatim and already matches it. The
-  // trailing parse self-check guards the rest.
   const kw = officialKeywordsOrEn(language);
-  // The auto-nested acceptance title is a synthesized name, not a keyword —
-  // no official source exists, so it keeps its localized map.
   const autoAcceptance = language === 'zh-CN' ? '验收示例' : 'Acceptance example';
 
-  // preamble: everything before the first top-level tag line (headers,
-  // feature line, comments) — cut textually, preserved verbatim.
   const lines = source.split('\n');
   let preEnd = 0;
   for (let i = 0; i < lines.length; i++) {
@@ -146,9 +141,6 @@ export function migrateNativeSource(source: string): MigrateResult {
       const text = stripBullet(line);
       if (text !== '') out.push(`    ${text}`);
     }
-    // A legacy rule scenario may carry its own acceptance steps inline
-    // (description + steps in one block). They become the rule's first
-    // nested scenario — file-order semantics, never dropped.
     if (b.steps.length > 0) {
       out.push('');
       if (b.skip) out.push('    @skip');
@@ -167,10 +159,6 @@ export function migrateNativeSource(source: string): MigrateResult {
       for (const s of a.steps) out.push(`      ${s.keyword} ${s.text}`);
     }
   }
-  // Unbound acceptance scenarios (no matching rule) are emitted last at
-  // top level — native feature-level examples with no requirement handle.
-  // Under official Gherkin parsing they are absorbed into the preceding rule,
-  // which is their natural functional home; no special signal exists for them.
   for (const [ai, a] of blocks.entries()) {
     if (a.isRule || consumed.has(ai)) continue;
     consumed.add(ai);
@@ -186,8 +174,6 @@ export function migrateNativeSource(source: string): MigrateResult {
   }
 
   const content = `${out.join('\n')}\n`;
-  // Fail closed: never hand back content the official parser rejects — a
-  // dialect mismatch would otherwise land on disk as silent corruption.
   try {
     parseFeatureSource(content);
   } catch (error) {

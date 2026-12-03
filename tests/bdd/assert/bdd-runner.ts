@@ -1,6 +1,8 @@
-// r4 BDD runner 就绪合约对账(只读断言,退出码即判定)。
-// runner 存在且支持 zh-CN 关键字与 {param:d} 占位符;config.yaml 的
-// specs.check_command 指向 bun test tests/bdd(场景发现由 runner 承担)。
+/**
+ * r4 BDD runner 就绪合约对账(只读断言,退出码即判定)。
+ * runner 存在且支持 zh-CN 关键字与 {param:d} 占位符;config.yaml 的
+ * specs.check_command 指向 bun test tests/bdd(场景发现由 runner 承担)。
+ */
 import { existsSync, readFileSync } from 'node:fs';
 
 const fail = (message: string): never => {

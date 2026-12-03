@@ -97,7 +97,6 @@ export function WorldlineDrawer() {
   const actorLabelOf = (entry: (typeof entries)[number]): string =>
     entry.isBase ? '原规格' : entry.actor === 'agent' ? 'Agent' : '你';
 
-  // Compute branch lane indentation cleanly from parentId
   const laneOf = new Map<string, number>([['BASE', 0]]);
   const firstChildUsed = new Set<string>();
   entries.forEach((e, idx) => {
@@ -140,7 +139,7 @@ export function WorldlineDrawer() {
         </button>
       </div>
 
-      {/* Git Worktree Strip (Monochrome GitBranch SVG, zero emojis) */}
+      {}
       <div
         className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] border-b"
         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
@@ -171,7 +170,7 @@ export function WorldlineDrawer() {
         )}
       </div>
 
-      {/* Branching Snapshot Tree */}
+      {}
       <div className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-1.5">
         {pendingDrift.length > 0 && (
           <div className="flex flex-col gap-2 mb-1">

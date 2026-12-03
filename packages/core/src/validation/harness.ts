@@ -30,7 +30,7 @@ export interface HarnessRunner {
 export interface HarnessTarget {
   /** Capability id ({feature_name}). */
   capability: string;
-  /** Repo-root-relative path of the capability's main .feature file. */
+  /** Repo-root-relative POSIX path of the capability's main .feature file. */
   featurePath: string;
 }
 
@@ -65,8 +65,6 @@ export interface HarnessRunOutcome {
 
 /** Plain-text placeholder expansion — capability ids are kebab-constrained. */
 export function expandRunCommand(command: string, target: HarnessTarget): string {
-  // featurePath is a repo-relative spec path (llmanspec/specs/x.feature), POSIX by
-  // contract on every host — keep '/'-splitting, do not switch to node:path here.
   const dirEnd = target.featurePath.lastIndexOf('/');
   const featureDir = dirEnd === -1 ? target.featurePath : target.featurePath.slice(0, dirEnd);
   return command

@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 /**
  * Performance smoke baseline for the CLI (acceptance design, T5).
  *
@@ -18,6 +17,7 @@ import { spawnSync } from 'node:child_process';
  *   bun scripts/perf-baseline.ts [caps=60] [runs=3]          # reference timings
  *   bun scripts/perf-baseline.ts [caps=60] [runs=3] --check  # gate: any mean > ceiling → exit 1
  */
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -79,7 +79,6 @@ const OPS: { name: string; args: string[] }[] = [
   { name: 'index check', args: ['index', 'check'] },
   { name: 'list --specs --json', args: ['list', '--specs', '--json'] },
   {
-    // context 的免 LLM 路径:未设 model 时走 unavailable 守卫(r27)
     name: 'context (model-unset guard)',
     args: ['context', '--task', '性能基线探针'],
   },

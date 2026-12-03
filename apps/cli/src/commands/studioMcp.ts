@@ -193,7 +193,6 @@ export function resolveMcpInstanceRoot(
     try {
       validWorktrees = worktreeList(git).filter((entry) => !entry.prunable);
     } catch {
-      // Non-git directory or git worktree probe failure -> treat as single repository.
       validWorktrees = [];
     }
 
@@ -280,9 +279,7 @@ async function resolveUniqueClientRoot(server: McpServer): Promise<string | unde
       if (root.uri.startsWith('file://')) {
         try {
           filePaths.push(fileURLToPath(root.uri));
-        } catch {
-          // Ignore malformed file:// URIs.
-        }
+        } catch {}
       }
     }
     return filePaths.length === 1 ? filePaths[0] : undefined;
@@ -380,7 +377,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
     });
   };
 
-  // 1. studio_list_states
   mcpServer.registerTool(
     'studio_list_states',
     {
@@ -416,7 +412,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
     },
   );
 
-  // 2. studio_get_diff
   mcpServer.registerTool(
     'studio_get_diff',
     {
@@ -520,7 +515,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
     },
   );
 
-  // 3. studio_validate_draft
   mcpServer.registerTool(
     'studio_validate_draft',
     {
@@ -657,7 +651,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
     },
   );
 
-  // 4. studio_reply_comment
   mcpServer.registerTool(
     'studio_reply_comment',
     {
@@ -709,7 +702,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
     },
   );
 
-  // 5. studio_propose_revision
   mcpServer.registerTool(
     'studio_propose_revision',
     {
@@ -756,7 +748,6 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
           source: 'agent',
         });
         const revision = nextDoc.revisions.at(-1)!;
-        // Validate & preview ops before persisting so invalid proposals fail cleanly with zero writes.
         const preview = previewRevisionProposal(draft, revision);
         writeStudioState(resolved.studioIo, nextDoc);
 
@@ -820,7 +811,6 @@ export function registerStudioMcp(studioCmd: Command, ctx: CliContext): void {
         throw new CliError(`invalid --transport '${transportMode}' (expected: stdio | http)`, 2);
       }
 
-      // Best-effort startup config warning check strictly on stderr so legacy configs surface early.
       const startupDir =
         options.directory !== undefined ? resolve(ctx.cwd, options.directory) : ctx.cwd;
       const startupRoot = resolveInstanceRoot(startupDir, makeIo(startupDir));

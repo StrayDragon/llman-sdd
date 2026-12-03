@@ -1,25 +1,23 @@
+/**
+ * BDD runner — Gherkin (.feature) → bun:test bridge.
+ *
+ * Ported from ../crystalith/apps/server/tests/bdd/runner.ts (predecessor pytest-bdd
+ * semantics, ~200 lines, self-contained):
+ *   - Parses `# language: zh-CN` features via @cucumber/gherkin (parser only).
+ *   - Maps 假如/当/那么/而且 keywords to Given/When/Then/And step kinds.
+ *   - Step patterns support "{name}" (string) and "{name:d}" (integer)
+ *     placeholders, compiled to capture-group regexes; param/fixture names may
+ *     be CJK.
+ *   - A per-scenario TestContext carries a fixture store (Given-produced
+ *     entities referenced by later steps); domain-neutral — no HTTP baked in.
+ *   - DocStrings are passed as the final string argument.
+ *   - Background steps run before each scenario; @skip/@experimental tags skip.
+ */
 import { describe, test } from 'bun:test';
-// BDD runner — Gherkin (.feature) → bun:test bridge.
-//
-// Ported from ../crystalith/apps/server/tests/bdd/runner.ts (predecessor pytest-bdd
-// semantics, ~200 lines, self-contained):
-//   - Parses `# language: zh-CN` features via @cucumber/gherkin (parser only).
-//   - Maps 假如/当/那么/而且 keywords to Given/When/Then/And step kinds.
-//   - Step patterns support "{name}" (string) and "{name:d}" (integer)
-//     placeholders, compiled to capture-group regexes; param/fixture names may
-//     be CJK.
-//   - A per-scenario TestContext carries a fixture store (Given-produced
-//     entities referenced by later steps); domain-neutral — no HTTP baked in.
-//   - DocStrings are passed as the final string argument.
-//   - Background steps run before each scenario; @skip/@experimental tags skip.
 import { readFileSync } from 'node:fs';
 
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { STEP_KIND_BY_KEYWORD } from '@llman-sdd/core';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 export type StepKind = 'given' | 'when' | 'then';
 
@@ -46,10 +44,6 @@ interface StepDef {
   target?: string;
 }
 
-// ---------------------------------------------------------------------------
-// Pattern compilation — "{name}" / "{name:d}" → capture regex
-// ---------------------------------------------------------------------------
-
 interface CompiledPattern {
   regex: RegExp;
   paramNames: string[];
@@ -57,9 +51,6 @@ interface CompiledPattern {
 
 export function compilePattern(pattern: string): CompiledPattern {
   const paramNames: string[] = [];
-  // Escape regex specials, then translate our two placeholder forms.
-  // "{name}"  → non-greedy string capture (excludes the closing quote)
-  // "{name:d}" → integer capture
   let regexSrc = '';
   let i = 0;
   while (i < pattern.length) {
@@ -72,17 +63,14 @@ export function compilePattern(pattern: string): CompiledPattern {
         continue;
       }
       const inner = pattern.slice(i + 1, end);
-      // Param names use CJK + word chars (前代 used Chinese names like 名称).
       const dMatch = inner.match(/^([\w\u4E00-\u9FFF]+):d$/);
       if (dMatch?.[1]) {
         paramNames.push(dMatch[1]);
         regexSrc += '(\\d+)';
       } else if (/^[\w\u4E00-\u9FFF]+$/.test(inner)) {
         paramNames.push(inner);
-        // Match content up to the next quote or end-of-line, non-greedy.
         regexSrc += '([^"]*)';
       } else {
-        // Unknown form — escape literally.
         regexSrc += pattern.slice(i, end + 1).replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
       }
       i = end + 1;
@@ -93,13 +81,6 @@ export function compilePattern(pattern: string): CompiledPattern {
   }
   return { regex: new RegExp(`^${regexSrc}$`), paramNames };
 }
-
-// ---------------------------------------------------------------------------
-// Path template resolution — {fixture[key]} → ctx.fixtures[fixture][key]
-//
-// Fixture + key names may be CJK (e.g. {当前仓库[id]}), so the character
-// class mirrors compilePattern's param support (\w + CJK Unified Ideographs).
-// ---------------------------------------------------------------------------
 
 const PATH_TEMPLATE_RE = /\{([\w\u4E00-\u9FFF]+)\[([\w\u4E00-\u9FFF]+)\]\}/g;
 
@@ -113,10 +94,6 @@ export function resolvePath(path: string, ctx: TestContext): string {
     return match;
   });
 }
-
-// ---------------------------------------------------------------------------
-// Registry + runner
-// ---------------------------------------------------------------------------
 
 const registry: StepDef[] = [];
 
@@ -139,23 +116,17 @@ export const bdd = {
   when(pattern: string, fn: StepFn) {
     register('when', pattern, fn);
   },
-  // Named `thenStep` (not `then`) so the registry object isn't mistaken for
-  // a Promise thenable — unicorn's no-thenable rules would otherwise flag
-  // every step callback's first param as a catch error.
   thenStep(pattern: string, fn: StepFn) {
     register('then', pattern, fn);
   },
 };
 
 function matchStep(kind: StepKind, text: string): StepDef | null {
-  // And (*) inherits the preceding step's kind — we match any kind since
-  // Gherkin's "*" / "And" / "But" keyword is descriptive, not structural.
   for (const def of registry) {
     if (def.kind !== kind) continue;
     const m = def.pattern.exec(text);
     if (m) return def;
   }
-  // Fallback: match across all kinds (handles "And" which has no fixed kind).
   for (const def of registry) {
     const m = def.pattern.exec(text);
     if (m) return def;
@@ -168,7 +139,6 @@ async function runStep(def: StepDef, text: string, docString: string | null, ctx
   if (!m) throw new Error(`step pattern failed to rematch: ${def.raw}`);
   const args: (string | number)[] = def.paramNames.map((name, idx) => {
     const raw = m[idx + 1] as string;
-    // Integer params were declared with the {name:d} form in the pattern.
     return def.raw.includes(`{${name}:d}`) ? Number(raw) : raw;
   });
   if (docString !== null) args.push(docString);
@@ -179,8 +149,10 @@ async function runStep(def: StepDef, text: string, docString: string | null, ctx
   }
 }
 
-// Gherkin keyword (trimmed) → step kind, from the official dialect tables.
-// And/But/* inherit from the most recent concrete kind.
+/**
+ * Gherkin keyword (trimmed) → step kind, from the official dialect tables.
+ * And/But/* inherit from the most recent concrete kind.
+ */
 function keywordToKind(keyword: string, prevKind: StepKind): StepKind {
   return STEP_KIND_BY_KEYWORD.get(keyword.trim()) ?? prevKind;
 }
@@ -296,7 +268,6 @@ export function runFeature(
   if (!feature) return;
 
   describe(feature.name, () => {
-    // Collect every scenario: top-level and those nested under `规则:` rules.
     const scenarios: {
       scenario: {
         name: string;
@@ -348,7 +319,6 @@ export function runFeature(
         const ctx = makeContext();
         let prevKind: StepKind = 'given';
 
-        // Feature-level Background steps (if any) run before each scenario.
         for (const step of featureBackgrounds) {
           prevKind = keywordToKind(step.keyword, prevKind);
           const def = matchStep(prevKind, step.text);

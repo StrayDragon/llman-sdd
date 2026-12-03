@@ -27,7 +27,7 @@ export function renderWithUnits(
   if (depth > MAX_UNIT_NESTING_DEPTH) {
     throw new Error(`unit nesting exceeded ${MAX_UNIT_NESTING_DEPTH}`);
   }
-  // minijinja keep_trailing_newline=false: a single trailing newline of the
+  // minijinja keep_trailing_newline=false: a single trailing newline of the ~keep
   // template SOURCE is stripped before rendering (predecessor parity). \r? first —
   // stripping \n alone would strand a trailing \r for CRLF sources.
   const source = raw.replace(/\r?\n$/u, '');

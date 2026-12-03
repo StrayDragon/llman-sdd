@@ -1,4 +1,6 @@
-// Block staged theorem deletions, then run the locked theorem check when theorem files are staged.
+/**
+ * Block staged theorem deletions, then run the locked theorem check when theorem files are staged.
+ */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 

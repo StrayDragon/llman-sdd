@@ -49,10 +49,6 @@ export function registerProject(program: Command, ctx: CliContext): void {
     .description('Remap globally duplicated req ids (report with --dry-run)')
     .option('--dry-run', 'report the remap plan without writing')
     .action((options: { dryRun?: boolean; directory?: string }) => {
-      // dedupe registry covers requirement handles (`@req` on 规则: headers) only;
-      // duplicates follow the occurrence model (同文件内共用或跨文件均算)
-      // r115: the instance root (--directory, else the nearest at or above cwd)
-      // scopes the registry AND the write plan — never the launch dir alone.
       const entries = loadRootSpecEntries(options.directory, ctx.io);
       const { duplicates } = buildReqRegistry(entries);
       if (duplicates.length === 0) {
@@ -60,7 +56,6 @@ export function registerProject(program: Command, ctx: CliContext): void {
         return;
       }
       const io = ctx.io;
-      // r43: --dry-run is zero-side-effect — plan only, never write.
       const plan = planDedupe(
         entries,
         io,
@@ -70,7 +65,6 @@ export function registerProject(program: Command, ctx: CliContext): void {
           apply: !options.dryRun,
         },
       );
-      // predecessor output: `{cap}: {from} → {to}` per remap (prefix in dry-run) + count line.
       for (const item of plan) {
         const cap = item.remapFile.replace(/^.*specs\//u, '').replace(/\.feature$/u, '');
         const prefix = options.dryRun ? '[dry-run] ' : '';

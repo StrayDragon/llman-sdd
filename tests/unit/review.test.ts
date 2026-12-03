@@ -46,7 +46,6 @@ describe('buildReview', () => {
     expect(result.summary.criticalCount).toBe(0);
     const pendingA = result.signals.find((s) => s.kind === 'unbound' && s.capability === 'a');
     expect(pendingA?.count).toBe(0);
-    // locked 信号:count 恒 0(前代的锁定确认概念已移除),detail 带绑定数
     const locked = result.signals.find((s) => s.kind === 'locked');
     expect(locked?.count).toBe(0);
     expect(locked?.detail).toInclude('2 bound change(s)');
@@ -56,11 +55,10 @@ describe('buildReview', () => {
     const entries = [
       { fileName: 'loose.feature', doc: parseCapability(UNBOUND_SPEC, 'loose.feature') },
     ];
-    // 顶层功能级示例(无规则句柄)不产生任何信号(unbound 信号已移除,孤儿场景不参与规则计量);无可运行场景的裸规则计 unbound。
     const result = buildReview({ entries, boundChangeCount: 0 });
     const unbound = result.signals.find((s) => s.kind === 'unbound' && s.capability === 'loose');
     expect(unbound?.count).toBe(1);
-    expect(result.summary.warningCount).toBe(1); // unbound 1
+    expect(result.summary.warningCount).toBe(1);
   });
 
   test('validate sweep failure is critical and drives exit code', () => {
@@ -91,7 +89,6 @@ describe('buildReview', () => {
       boundChangeCount: 0,
       activeChanges: [{ name: 'c1-do-stuff', completedTasks: 2, totalTasks: 5 }],
     });
-    // T35: unchecked tasks degrade to warningCount — critical stays 0 and the
     // review exit code stays 0 (work-in-progress noise, not contract breakage).
     expect(result.summary.criticalCount).toBe(0);
     expect(result.summary.warningCount).toBe(1);
@@ -113,11 +110,9 @@ describe('buildReview', () => {
       activeChanges: [{ name: 'c2-half-done', completedTasks: 0, totalTasks: 4 }],
     });
     const validate = result.signals.find((s) => s.kind === 'validate');
-    // T35: the sweep failure is critical; the unchecked tasks degrade to a
-    // warning while the detail still names both sources.
     expect(validate?.count).toBe(1);
     expect(result.summary.criticalCount).toBe(1);
-    expect(result.summary.warningCount).toBe(2); // 1 unbound + 1 task-degraded
+    expect(result.summary.warningCount).toBe(2);
     expect(validate?.detail).toInclude('validate --all failed');
     expect(validate?.detail).toInclude('c2-half-done (4 unchecked)');
   });
@@ -155,7 +150,6 @@ describe('buildReview --capability filter (r33)', () => {
     const perCap = result.signals.filter((s) => s.kind !== 'locked' && s.kind !== 'validate');
     expect(perCap.length).toBeGreaterThan(0);
     expect(perCap.every((s) => s.capability === 'a')).toBe(true);
-    // locked / validate 保持全局口径
     expect(result.signals.some((s) => s.kind === 'locked')).toBe(true);
     expect(result.signals.some((s) => s.kind === 'validate')).toBe(true);
   });

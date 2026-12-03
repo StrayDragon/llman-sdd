@@ -101,9 +101,6 @@ function specV1Items(
     ];
     target.valid = target.issues.every((i) => i.level !== 'ERROR');
   }
-  // r13/r48: harness issues attach to their spec item after the structural
-  // verdict (execution runs only for the entries actually being validated —
-  // a single-item validate scopes the harness to that one spec).
   if (opts.harness !== undefined) {
     const scoped =
       opts.harnessOnlyIds === undefined
@@ -148,7 +145,6 @@ function changeV1Items(
         stage: opts.stage as never,
         strict: opts.strict === true,
         git,
-        // r119: specs-landing judged under this instance's prefix.
         specsPrefix: specsPrefixFor(ctx),
       },
     );
@@ -161,10 +157,6 @@ function changeV1Items(
       matchedViaPrefix: false,
     });
   }
-  // r87: global change-id uniqueness gate. Duplicate ids attach to their
-  // active change item when the active change is being validated; archive↔
-  // archive / frozen-only collisions surface as synthetic items (no active
-  // counterpart to carry the ERROR).
   const duplicates = checkGlobalChangeIdUniqueness(io, `${root}/llmanspec/changes`);
   const byId = new Map(items.map((i) => [i.id, i]));
   for (const dup of duplicates) {
@@ -310,10 +302,6 @@ function makeHarnessGate(ctx: CliContext, options: { check?: boolean }): Harness
   const configured = commands.length > 0;
   return {
     nested: process.env.LLMAN_SDD_HARNESS_ACTIVE === '1',
-    // Opt-in harness (2026-10 decision): absent → 'off' — structure/state gate
-    // only; --check → 'on' (explicit full harness). The CLI never sends
-    // 'default'; core still treats a received 'default' as
-    // run-if-configured (its own contract).
     check: options.check === true ? 'on' : 'off',
     runner: configured ? makeCliHarnessRunner() : undefined,
     commands,
@@ -367,8 +355,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
     ) => {
       assertCompactJsonPairing(options);
       const outMode = resolveOutMode(options.output, options.json, options.compactJson);
-      // r32: INFO issues are presentation noise — dropped unless opted in.
-      // Filtering never touches `valid`, summaries, or exit codes.
       const keepInfo = options.includeInfo === true;
       const stripInfo = <T extends { issues: { level: string }[] }>(it: T): T =>
         keepInfo ? it : { ...it, issues: it.issues.filter((x) => x.level !== 'INFO') };
@@ -384,7 +370,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       }
       const maxDepth = cliMaxScanDepth(program);
 
-      // ---- aggregate over every discovered root (r91) ----
       if (options.allRoots === true) {
         if (item !== undefined) {
           throw new CliError('--all-roots validates every root; drop the <item> argument');
@@ -392,19 +377,12 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         const start = resolve(options.directory ?? gitToplevelOrCwd(ctx));
         const roots = discoverRoots(start, ctx.io, { maxDepth });
         if (roots.length === 0) {
-          // r91 aggregate anchor: discovery covers the start itself and
-          // everything below it — the r109 walk-up family message form, with
-          // the direction the aggregate operator actually searches.
           throw new CliError(`no llmanspec root at or under: ${start}`);
         }
         const reports: RootReport[] = [];
         const namespaceValues: RootNamespaceValues[] = [];
         let anyFail = false;
         for (const root of roots) {
-          // r91/r115: the discovered rootDir follows the start's form, and a
-          // relative one would make makeIo(rootDir) anchor twice (queries
-          // landing in <dir>/<dir>/llmanspec) so every root failed to resolve.
-          // Absolutize once, then label relative to the (absolute) start.
           const rootDir = resolve(root.rootDir);
           const rootCtx: CliContext = {
             ...ctx,
@@ -426,9 +404,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             items: visible,
             summary: summarizeItems(visible),
           });
-          // r91: the aggregate covers change-id granularity too — one set of
-          // ids per root for the cross-root observation (spec/capability ids,
-          // @req handles, change ids incl. archived dated entries).
           namespaceValues.push({
             root: label,
             specIds: entries.map((entry) => specIdOf(entry)),
@@ -440,8 +415,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             }),
           });
         }
-        // r91/r114: undefined for a lone root — the field MUST NOT be emitted
-        // at all there (no empty array, byte-identical single-root output).
         const collisions = computeCrossRootCollisions(namespaceValues);
         if (outMode === 'human') {
           for (const report of reports) {
@@ -458,8 +431,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             }),
             { items: 0, passed: 0, failed: 0 },
           );
-          // Observation is data-only in machine form (r114: no hint line);
-          // collisions never feed the exit code.
           const payload =
             collisions === undefined
               ? { roots: reports, summary: { totals }, version: '1.0' }
@@ -476,16 +447,10 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         return;
       }
 
-      // ---- instance root resolution (T21, cli r108/r109/r115): the shared
-      // re-root operator, same as every other command — io, git and root are
-      // all anchored at the resolved instance, so downstream discovery reads
-      // THAT root (a root swap alone would still discover from the launch
-      // cwd). Byte-identical when cwd already sits at the instance root. ----
       const eff: CliContext = reRootContext(ctx, options.directory);
 
       const harness = makeHarnessGate(eff, options);
 
-      // r161: `validate --check` also runs the Human Theorems gate.
       if (options.check === true) {
         const theoremResult = runTheoremCheck(eff, { directory: undefined });
         if (!theoremResult.ok) {
@@ -498,7 +463,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         }
       }
 
-      // ---- single item (auto-disambiguate: spec first, then change) ----
       if (item !== undefined) {
         const entries = loadRootSpecEntries(undefined, eff.io);
         const specEntry =
@@ -555,7 +519,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           exitWith(shown.valid ? 0 : 1);
           return;
         }
-        // change single (r61: predecessor r112 prefix resolution on the change id)
         const { io, root } = eff;
         const resolved = resolveChangeIdOrExit(eff, program, item, {
           suppressHint: options.json === true,
@@ -573,7 +536,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             stage: options.stage as never,
             strict: options.strict === true,
             git: eff.git,
-            // r119: specs-landing judged under this instance's prefix.
             specsPrefix: specsPrefixFor(eff),
           },
         );
@@ -633,7 +595,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         return;
       }
 
-      // ---- bulk ----
       const specScope = options.all || !options.changes || options.specs === true;
       const changeScope = options.all || options.changes === true;
       const defaultSpecsOnly = !options.all && !options.changes;
@@ -684,8 +645,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       renderValidateText(items);
       const anyFailed = items.some((i) => !i.valid);
       if (anyFailed) {
-        // r47: human mode carries the Next steps guidance for every failing
-        // item kind (bulk path; the single-item path emits per-kind steps).
         const kinds = new Set(items.filter((i) => !i.valid).map((i) => i.type));
         console.error('Next steps:');
         for (const kind of kinds) {

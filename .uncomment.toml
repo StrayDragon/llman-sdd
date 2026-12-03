@@ -1,0 +1,20 @@
+#:schema https://raw.githubusercontent.com/polylint/uncomment/main/schema/uncomment.schema.json
+
+[global]
+remove_todos = false
+remove_fixme = false
+remove_docs = false
+use_default_ignores = true
+respect_gitignore = true
+preserve_patterns = ["@llmanspec:", "LLMANSPEC:", "oxlint-disable", "#:schema"]
+exclude = [
+  "llmanspec/**",
+  ".llman-sdd/**",
+  ".agents/skills/llman-sdd-*/**",
+  ".agents/skills/model-based-testing/**",
+  ".agents/skills/react-flow/**",
+  ".agents/skills/stately/**",
+  ".agents/skills/xstate-v6/**",
+  "packages/core/templates/**",
+  "tests/golden/**",
+]

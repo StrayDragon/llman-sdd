@@ -7,9 +7,6 @@ import { decode } from '@toon-format/toon';
 
 import { runCli as spawnCli } from '../helpers/spawn.ts';
 
-// P1 (fix-show-dirstyle-specs): show 的 spec 判定/路径解析必须与
-// collectSpecs/discoverSpecs 同口径——目录式 `specs/<cap>/<cap>.feature`
-// 与扁平 `specs/<cap>.feature` 行为一致;未命中维持单行 `spec not found`。
 const TMP_ROOTS: string[] = [];
 
 const SPEC_BODY = (cap: string): string => `# language: zh-CN
@@ -89,7 +86,6 @@ describe('show resolves specs in both layouts', () => {
     const root = mkRepo('dirstyle', 'agent-hooks');
     const res = runCli(root, ['show', 'no-such-cap', '--type', 'spec']);
     expect(res.status).toBe(1);
-    // D5: 统一错误出口——域错误以单一 `Error: ` 前缀渲染
     expect(res.stderr.trim()).toStartWith('Error: spec not found: no-such-cap');
     expect(res.stderr).toInclude('Available:');
   });
@@ -107,7 +103,6 @@ describe('show resolves specs in both layouts', () => {
   });
 });
 
-// 防回归:目录式 spec 存在时,同 id 不应被 change 解析劫持(r25 spec 精确匹配优先)。
 describe('show does not misroute dir-style specs to change lookup', () => {
   test('no "change not found" for an existing dir-style spec id', () => {
     const root = mkRepo('dirstyle', 'agent-hooks');

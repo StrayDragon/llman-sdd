@@ -125,6 +125,19 @@ export interface AddScenarioOpts {
 }
 
 /**
+ * End of the rule block that owns the @req tag: the first 2-space top-level tag
+ * or official block keyword line after the rule header. The scan starts below the
+ * header so the header itself cannot be mistaken for the boundary.
+ */
+function findRuleBlockEnd(lines: readonly string[], tagIdx: number): number {
+  for (let i = tagIdx + 2; i < lines.length; i++) {
+    const l = lines[i] ?? '';
+    if (l.startsWith('  @') || BLOCK_KEYWORD_LINE_RE.test(l)) return i;
+  }
+  return lines.length;
+}
+
+/**
  * Insert a nested `场景:` under the target rule's block (r42). Finds the
  * rule block boundary in the raw text (next 2-space top-level element) and
  * inserts the scenario before it, keeping existing formatting untouched.
@@ -143,32 +156,15 @@ export function addScenario(
   const lines = content.split('\n');
   const tagIdx = lines.findIndex((l) => l.trim() === `@req:${opts.reqId}`);
   if (tagIdx === -1) throw new AuthoringError(`req id not found in file: ${opts.reqId}`);
-  // block end = first line after the tag's own rule header at 2-space top-level
-  // indent that is a tag line or an official block keyword line (2-space +
-  // keyword immediately, any official dialect). The rule header directly
-  // following the tag opens the block, so the scan starts after it — otherwise
-  // the header itself is mistaken for the boundary and the scenario is
-  // inserted before the rule line (broken output).
-  let end = lines.length;
-  for (let i = tagIdx + 2; i < lines.length; i++) {
-    const l = lines[i] ?? '';
-    if (l.startsWith('  @') || BLOCK_KEYWORD_LINE_RE.test(l)) {
-      end = i;
-      break;
-    }
-  }
+  const end = findRuleBlockEnd(lines, tagIdx);
   const kw = keywordsOf(content);
   const givenLine =
     opts.given !== undefined && opts.given !== '' ? `      ${kw.given} ${opts.given}\n` : '';
   const scenarioBlock =
     `    ${kw.scenario}: ${opts.scenarioId}\n` +
     `${givenLine}      ${kw.when} ${opts.when}\n      ${kw.thenText} ${opts.thenText}\n`;
-  // insert with a leading blank separator so the file stays readable
   lines.splice(end, 0, '', scenarioBlock.trimEnd());
   const joined = lines.join('\n');
-  // 末尾换行保真:插入落在文件尾时,split 产生的结尾空串不再是最后一项,
-  // join 会把原文件的尾换行吃掉;中段插入无此问题。缺行尾换行会让
-  // end-of-file-fixer 之类的钩子反复改写文件。
   io.writeText(path, content.endsWith('\n') && !joined.endsWith('\n') ? `${joined}\n` : joined);
   return path;
 }
@@ -239,19 +235,12 @@ export function planDedupe(
   opts: { apply?: boolean } = {},
 ): DedupePlanItem[] {
   const used = ruleReqIds(entries);
-  // Allocator primitive (unify-numeric-id-allocation): the remap sequence
-  // starts at max(used)+1 over the in-memory registry set (no second
-  // filesystem pass) and advances by one per allocation — never a
-  // smallest-free probing loop. Zero persisted state.
   let next = nextNumber(
     [...used].map((id) => Number(id.slice(1))).filter((n) => Number.isFinite(n)),
   );
   const fresh = (): string => `r${String(next++)}`;
   const plan: DedupePlanItem[] = [];
   for (const dup of duplicates) {
-    // occurrences are in scan order (sorted files, in-file rule order); the
-    // per-file ordinal counts every occurrence so kept ones hold their slot
-    // in the text and remapped ones target the exact `@req:` tag to rewrite.
     const perFileOrdinal = new Map<string, number>();
     let keepFile: string | null = null;
     for (const occ of dup.occurrences) {
@@ -272,7 +261,6 @@ export function planDedupe(
   }
   if (opts.apply === false) return plan;
   for (const item of plan) {
-    // registry duplicates carry bare file names; accept already-rooted paths too
     const path = item.remapFile.startsWith(`${specsRoot}/`)
       ? item.remapFile
       : `${specsRoot}/${item.remapFile}`;

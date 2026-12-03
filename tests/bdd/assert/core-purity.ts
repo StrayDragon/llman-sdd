@@ -1,8 +1,3 @@
-// r3 core 纯域纪律合约对账(只读断言,退出码即判定)。
-// oxlint ignorePatterns 忽略生成物与 .agents/skills/;node:fs /
-// node:child_process 直连仅限白名单适配器文件;process.* 读取与无参墙钟
-// (Date.now / new Date())同属副作用,剥离注释后逐文件检出(白名单已清零,
-// 全部 core 源码须经参数/接口注入)。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,7 +7,6 @@ const fail = (message: string): never => {
 };
 
 const oxlint = JSON.parse(
-  // .oxlintrc.json 为 JSONC:剥除整行 // 注释后解析
   readFileSync('.oxlintrc.json', 'utf8')
     .split('\n')
     .filter((line) => !line.trim().startsWith('//'))
@@ -26,12 +20,7 @@ for (const need of ['.agents/skills/', 'packages/core/templates/', 'dist/']) {
 }
 
 const SIDE_EFFECT_MODULES = ['node:fs', 'node:child_process'] as const;
-const ADAPTER_ALLOWLIST = new Set([
-  'packages/core/src/git/spawnGit.ts', // git 子进程适配器
-]);
-
-// 过渡白名单已由 align-report-cli-surface 清零:core 全部源码不再豁免
-// process.* / 墙钟检查(新增直连会直接 FAIL)。
+const ADAPTER_ALLOWLIST = new Set(['packages/core/src/git/spawnGit.ts']);
 
 /** 剥离 // 行注释与块注释后的源码(注释里的 process./Date 不计违规)。 */
 function stripComments(source: string): string {
@@ -69,9 +58,6 @@ for (const file of files) {
     fail(`${fullPath} 使用无参墙钟 Date(MUST 经参数/接口注入)`);
   }
 }
-// 双运行时面(monorepo-structure r3):apps/cli/src 与 packages/*/src 同属一面,
-// 只准 `node:` 与 Web 标准 API。Bun 专属 API 与 `import.meta.dir`(目录须归一为
-// `import.meta.dirname`)逐文件检出,违例报出来源文件与命中片段。
 const dualRuntimeFiles: string[] = [];
 const collectDualRuntime = (root: string): void => {
   const walkRoot = (rel: string): void => {

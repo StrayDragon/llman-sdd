@@ -1,5 +1,3 @@
-// Repo-local capability naming gate (monorepo-architecture @req:r204):
-// flat <domain>-<subject> ids with a registered domain prefix and no catch-all words.
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

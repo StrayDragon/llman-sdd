@@ -43,8 +43,6 @@ export function registerList(program: Command, ctx: CliContext): void {
       if (options.sort !== undefined && options.sort !== 'recent' && options.sort !== 'name') {
         throw new CliError(`invalid --sort: ${options.sort}`, 2);
       }
-      // T18/T30: shared pipeline; compact is the single-point minified
-      // JSON.stringify (r76) — no per-command newline stripping.
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
       const emit = (text: string): void => {
         console.log(text);

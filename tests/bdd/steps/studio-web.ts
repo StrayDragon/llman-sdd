@@ -1,4 +1,3 @@
-// BDD acceptance steps for Studio web specs: studio-workbench r143/r147/r148, studio-hub r144/r145, studio-worldline r146.
 import { expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -160,7 +159,6 @@ function createTempStudioApp(): { dir: string; hub: CreatedStudioHubApp } {
   return { dir, hub };
 }
 
-// --- r144 ---
 bdd.given('一个包含真实规格与本地草稿的临时仓库并启动随机端口 Studio 服务', (ctx) => {
   const { dir, hub } = createTempStudioApp();
   ctx.fixtures['r144Dir'] = dir;
@@ -238,7 +236,6 @@ bdd.thenStep(
   },
 );
 
-// --- r145 ---
 bdd.given('一个已启动的随机端口 Studio 本地服务', (ctx) => {
   const { dir, hub } = createTempStudioApp();
   ctx.fixtures['r145Dir'] = dir;
@@ -300,7 +297,6 @@ bdd.thenStep('未配置外部服务时 TextFold 返回本地 AST 5 级折展并�
   rmSync(dir, { recursive: true, force: true });
 });
 
-// --- r146 ---
 bdd.given('一份包含状态机、规则文档与决策表的 Studio 会话数据', (ctx) => {
   const [l1] = buildDemoStudioWebDrafts();
   ctx.fixtures['r146Draft'] = l1;
@@ -380,7 +376,6 @@ bdd.thenStep('评论 CRUD 与 0-LLM 决策树节点结构全部准确无误', (c
   expect(r.tree.edges.length).toBe(2);
 });
 
-// --- r147 ---
 bdd.given('Studio 前端避障互斥路由器、设计洁癖检查与构建产出目录', (ctx) => {
   ctx.fixtures['r147Obs'] = [{ x1: 40, y1: 280, x2: 300, y2: 440 }];
 });
@@ -398,7 +393,6 @@ bdd.when('对多行跨列与双向边执行路由计算并校验静态构建产�
   const labels: RectBox[] = [];
   const a = resolveLabelPosition(200, 200, 100, 20, labels, []);
   const b = resolveLabelPosition(200, 200, 100, 20, labels, []);
-  // Verify BOTH compiled object-literal parser AND runtime JSON-env embedded path AND disk fallback
   const objParsed = parseEmbeddedStudioAssets({
     'index.html': { encoding: 'utf8', content: '<!doctype html><html><body>ok</body></html>' },
   });
@@ -461,7 +455,6 @@ bdd.thenStep('所有默认路由零穿卡零标签重叠且构建产物可被本
   expect(r.assetOk).toBe(true);
 });
 
-// --- r148 ---
 bdd.given('自举 Studio Web 状态机 IR 与条件开关映射', (ctx) => {
   const [l1] = buildDemoStudioWebDrafts();
   ctx.fixtures['r148Machine'] = l1!.current!;
@@ -491,7 +484,6 @@ bdd.thenStep('条件为假时转移被拦截且条件为真时正确流转并记
   expect(r.traceLen).toBe(4);
 });
 
-// --- r151 ---
 bdd.given('一份包含 drift-trace 待审建议的 Studio 会话文档', (ctx) => {
   const [l1] = buildDemoStudioWebDrafts();
   const machineKey = l1!.current!.machineKey;
@@ -563,7 +555,6 @@ bdd.thenStep('追认新意图原子写入草稿与 agent 世界线节点且标�
   ).toBe(true);
 });
 
-// --- r154 ---
 bdd.when(
   '先读取默认视图配置再经 PUT /api/views 写入自定义领域 Tab 与人工虚线并重读',
   async (ctx) => {
@@ -616,7 +607,6 @@ bdd.thenStep('默认视图仅含主视图且自定义视图原子落盘、非法
   rmSync(dir, { recursive: true, force: true });
 });
 
-// --- r155 ---
 bdd.given('包含领域分组、跨组契约边与非成员节点的宏观森林布局', (ctx) => {
   const specs: SpecIndexItem[] = [
     {
@@ -731,8 +721,6 @@ bdd.thenStep('任意分组包围盒零误包非成员节点且交叉桥与外部
   expect(portalEv[0]!.targetReqId).toBe('r20');
 });
 
-// ── r156: real-browser E2E visual invariants (pure geometry judge) ──
-
 bdd.given('一组同时违反 6 条设计真言的浏览器几何快照与一组干净快照', (ctx) => {
   ctx.fixtures['r156Snapshots'] = {
     violating: buildViolatingSnapshot(),
@@ -770,8 +758,6 @@ bdd.thenStep('package.json 提供 qa-studio-e2e 单门且 qa 聚合该门', () =
   const qaRunner = readFileSync(join(root, 'scripts', 'qa.ts'), 'utf8');
   expect(qaRunner).toContain('qa-studio-e2e');
 });
-
-// ── r157: onboarding, shortcut registry, multi-select tidy & zoom-out contrast ──
 
 bdd.given('Studio 快捷键注册表、多选节点坐标集合与双皮肤颜色令牌', (ctx) => {
   const boxes: NodeBoxInput[] = [
@@ -823,8 +809,6 @@ bdd.thenStep(
     }
   },
 );
-
-// ── r159: /api/search workspace-isolated BM25, SSRF guard & RAG fallback ──
 
 bdd.when('先以中文关键词请求 /api/search，再传入非回环与不可达回环 RAG 地址', async (ctx) => {
   const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
@@ -880,8 +864,6 @@ bdd.thenStep(
     expect(Boolean(res.fallbackJson.degradedReason)).toBe(true);
   },
 );
-
-// ── r165 / r166: file-sync HUD copy, worldline snapshot, activity, prompt subset ──
 
 bdd.given('一份含画布草稿与已前进磁盘哈希的 Studio 会话', (ctx) => {
   const created = buildDemoStudioWebDrafts()[0]!;
@@ -1464,10 +1446,6 @@ bdd.thenStep('八日前进入更早分组、近七日展开', (ctx) => {
   expect(groups.older.map((e) => e.id)).toEqual(['older']);
 });
 
-// ---------------------------------------------------------------------------
-// r162: Studio 只读人类定理 bootstrap 与 BM25 召回
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含结构化 YAML 人类定理的随机端口 Studio 本地服务', (ctx) => {
   const { dir, hub } = createTempStudioApp();
   mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
@@ -1668,8 +1646,6 @@ bdd.thenStep('仅勾选复合图例时只保留复合能力卡片且构成徽章
     'doc:2',
   ]);
 });
-
-// ── r199 & r200: Studio change-scoped spec view ──
 
 bdd.given(
   '一份基准版本与当前版本的 .feature 规格文本，包含新增规则、修改状态机规则与删除规则',

@@ -57,16 +57,14 @@ export function parseEmbeddedStudioAssets(raw: unknown): Record<string, Embedded
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
         return parsed as Record<string, EmbeddedAssetEntry>;
       }
-    } catch {
-      // Ignore malformed JSON and fall back to disk
-    }
+    } catch {}
   }
   return null;
 }
 
 export function resolveEmbeddedStudioAssets(): Record<string, EmbeddedAssetEntry> | null {
   if (cachedEmbeddedAssets !== undefined) return cachedEmbeddedAssets;
-  // Bun.build --define injects an object literal directly; runtime env vars are JSON strings.
+  // Bun.build --define injects an object literal directly; runtime env vars are JSON strings. ~keep
   const raw = process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS as unknown;
   cachedEmbeddedAssets = parseEmbeddedStudioAssets(raw);
   return cachedEmbeddedAssets;

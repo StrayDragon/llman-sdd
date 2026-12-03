@@ -156,7 +156,6 @@ export function officialPathHitSamples(input: {
     ];
   }
   const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
-  // Hit-test the drawn cubic only; appending the straight chord made near-clear edges detour.
   return sampleCubicBezier([sx, sy], c1, c2, [tx, ty]);
 }
 
@@ -232,7 +231,6 @@ export function resolveLabelPosition(
   obstacles: readonly RectBox[],
 ): { lx: number; ly: number } {
   const offsets: Point2D[] = [[0, 0]];
-  // Ring search wide enough to clear a full spec card (254x158) in either axis.
   const step = 24;
   for (let ring = 1; ring <= 10; ring += 1) {
     const d = ring * step;
@@ -361,7 +359,6 @@ export function routeObstacleAwareEdge(input: {
     targetPos = 'left',
   } = input;
 
-  // User manual drag override takes precedence
   if (manualOffset && (Math.abs(manualOffset.dx) > 1 || Math.abs(manualOffset.dy) > 1)) {
     const cx = (sx + tx) / 2 + bendX + manualOffset.dx * 2;
     const cy = (sy + ty) / 2 + bendY + manualOffset.dy * 2;
@@ -440,8 +437,6 @@ export function routeObstacleAwareEdge(input: {
   const hhA = endpoints ? endpoints.hhA : 0;
   const hwB = endpoints ? endpoints.hwB : 0;
   const hhB = endpoints ? endpoints.hhB : 0;
-  // Endpoint cards inset by 6px: the port anchor itself sits on the border and must not
-  // count as a hit, but a reverse edge slicing through its own cards must.
   const endpointInserts: RectBox[] =
     endpoints && hwA > 0 && hwB > 0
       ? [
@@ -458,17 +453,12 @@ export function routeObstacleAwareEdge(input: {
   const baseCross = countEdgeCrossings(probe, placedSegments);
   if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: false };
 
-  // Curved avoidance: bend the drawn cubic away from the chord before falling back to
-  // orthogonal corridors, so idle edges stay smooth (demo-style) instead of staircasing.
-  // Endpoint cards are inset 6px so the port anchor itself is not counted as a hit; this
-  // also keeps reverse edges from slicing through their own source/target cards.
   if (preset === 'bezier') {
     const dx = tx - sx;
     const dy = ty - sy;
     const dist = Math.hypot(dx, dy) || 1;
     const { c1, c2 } = cubicHandleControls(sx, sy, sourcePos, tx, ty, targetPos);
     const bendObstacles = [...obstacles, ...endpointInserts];
-    // Keep bends gentle; huge arcs read worse than the orthogonal corridor fallback.
     for (const mag of [26, 52, 78]) {
       for (const sign of [1, -1]) {
         const bx2 = (-dy / dist) * mag * sign;

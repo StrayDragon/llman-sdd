@@ -59,7 +59,6 @@ export function registerReview(program: Command, ctx: CliContext): void {
             maxScanDepth: cliMaxScanDepth(program),
           },
         );
-        // B17: 墙钟由 CLI 注入,core 不直读 new Date()
         const now = new Date();
         const result = buildReview({
           entries,

@@ -163,7 +163,7 @@ export function NewTabQuickPage() {
   return (
     <div className="w-full h-full overflow-y-auto px-6 pt-24 pb-16 flex justify-center">
       <div className="w-full max-w-[740px] flex flex-col gap-6">
-        {/* Clean Demo-Aligned Hero */}
+        {}
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2.5 flex-wrap">
             <span
@@ -191,7 +191,7 @@ export function NewTabQuickPage() {
           </p>
         </div>
 
-        {/* Integrated Search Input (Live Filter + ⌘K Shortcut) */}
+        {}
         <div
           className="studio-island flex items-center gap-2.5 px-3.5 py-2.5 text-xs transition-colors focus-within:border-[var(--ink)]"
           style={{ background: 'var(--surface)' }}
@@ -234,7 +234,7 @@ export function NewTabQuickPage() {
           )}
         </div>
 
-        {/* Change-Scoped Pinned Section (r200) */}
+        {}
         {!isFiltering && changeScope.active && changeScope.touchedSpecs.length > 0 && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -307,7 +307,7 @@ export function NewTabQuickPage() {
           </div>
         )}
 
-        {/* Deep Full-Text / RAG Recall Hits */}
+        {}
         {deepHits.length > 0 && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -353,7 +353,7 @@ export function NewTabQuickPage() {
           </div>
         )}
 
-        {/* Section 1: QUICK OPEN (Compact 2-Column Grid matching studio-demo.html) */}
+        {}
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span
@@ -419,7 +419,7 @@ export function NewTabQuickPage() {
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Overview Card (shown in default non-filtered Start view) */}
+                {}
                 {!isFiltering && (
                   <button
                     type="button"
@@ -516,7 +516,7 @@ export function NewTabQuickPage() {
           )}
         </div>
 
-        {/* Section 2: TAGS & WORKSPACE (Clean Action Chips matching studio-demo.html) */}
+        {}
         <div className="flex flex-col gap-2.5">
           <div
             className="font-mono text-[10.5px] font-semibold uppercase tracking-wider"

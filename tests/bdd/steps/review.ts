@@ -1,6 +1,7 @@
-// Domain step definitions: review-freeze 能力 — 覆盖 r23/r25(review
-// 五类信号与 criticalCount 退出码一致、freeze → thaw 回置)与 r33
-// (review --capability 过滤:locked/validate 保持全局)。
+/**
+ * review-freeze 能力步骤：覆盖 r23/r25。
+ * review --capability 过滤；locked/validate 保持全局。
+ */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +9,7 @@ import { join } from 'node:path';
 import { bdd } from '../runner.ts';
 import { CLI, type CliResult, type TempRepo, makeTempRepo, runCli } from './shared.ts';
 
-// ---------------------------------------------------------------------------
 // review-freeze capability — live CLI review + freeze → thaw
-// ---------------------------------------------------------------------------
 
 bdd.when('运行 review', (ctx) => {
   const proc = runCli(['review', '--json']);
@@ -102,9 +101,7 @@ bdd.thenStep('退出码与 criticalCount 一致', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // r33 — review --capability filter (acceptance)
-// ---------------------------------------------------------------------------
 
 interface ReviewFilterResult {
   signals: { kind: string; capability: string }[];
@@ -112,7 +109,6 @@ interface ReviewFilterResult {
 }
 
 bdd.when('运行 review --json 并限定单一 capability', (ctx) => {
-  // Pick the probe capability from the live tree so the step survives renames.
   const full = runCli(['review', '--json']);
   let capability = '';
   let signals: { kind: string; capability: string }[] = [];
@@ -123,9 +119,7 @@ bdd.when('运行 review --json 并限定单一 capability', (ctx) => {
       const proc = runCli(['review', '--json', '--capability', capability]);
       signals = (JSON.parse(proc.stdout ?? '{}') as ReviewFilterResult).signals ?? [];
     }
-  } catch {
-    // leave empty — the then-step will fail with a clear message
-  }
+  } catch {}
   ctx.fixtures['review过滤'] = { signals, capability };
 });
 
@@ -142,14 +136,9 @@ bdd.thenStep('unbound 信号仅含该 capability 且 locked 与 validate 保持�
   if (!signals.some((s) => s.kind === 'validate')) throw new Error('validate signal missing');
 });
 
-// ---------------------------------------------------------------------------
 // r23/r25 补强 — review --export-html 自包含报告(acceptance);thaw 未知名
-// 报错并列出可用条目(acceptance)。独立 fixture 与命名。
-// ---------------------------------------------------------------------------
 
 bdd.when('运行 review --export-html 到 {path}', (ctx, relPath: string) => {
-  // 输出到 TMPDIR,避免在仓库工作树留下待清理产物(oxfmt/卫生面)。
-  // 每次用独立临时目录,并发运行不互相覆盖同名文件。
   const outPath = join(mkdtempSync(join(tmpdir(), 'llman-review-export-')), 'report.html');
   const proc = runCli(['review', '--export-html', outPath]);
   ctx.fixtures['导出HTML'] = { status: proc.status ?? 1, path: outPath };
@@ -157,7 +146,6 @@ bdd.when('运行 review --export-html 到 {path}', (ctx, relPath: string) => {
 
 bdd.thenStep('导出 HTML 报告存在且自包含', (ctx) => {
   const { path } = ctx.fixtures['导出HTML'] as { status: number; path: string };
-  // 文件必须产出;退出码仍随 criticalCount 语义(与本步骤无关)。
   if (!existsSync(path)) throw new Error(`exported HTML missing: ${path}`);
   const html = readFileSync(path, 'utf8');
   if (!html.includes('<!DOCTYPE html') && !html.includes('<html')) {
@@ -202,9 +190,7 @@ bdd.thenStep('thaw 未知名报错并列出可用条目', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // fix-review-sweep-path — review sweep 与 validate --all 同判定(r23)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个已初始化且 specs 合法的临时仓库', (ctx) => {
   const repo = makeTempRepo();

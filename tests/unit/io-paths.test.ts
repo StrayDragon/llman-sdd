@@ -1,8 +1,10 @@
-// A2 platform-compat guards: parent resolution MUST go through node:path.
-// Hand-rolled lastIndexOf('/') breaks win32 nested writes (parent resolves to
-// '.', mkdir never happens, writeFileSync → ENOENT). These tests (a) pin the
-// platform-neutral behavior everywhere, and (b) run a win32-separator case on
-// the CI windows job where the real separators are in force.
+/**
+ * A2 platform-compat guards: parent resolution MUST go through node:path.
+ * Hand-rolled lastIndexOf('/') breaks win32 nested writes (parent resolves to
+ * '.', mkdir never happens, writeFileSync → ENOENT). These tests (a) pin the
+ * platform-neutral behavior everywhere, and (b) run a win32-separator case on
+ * the CI windows job where the real separators are in force.
+ */
 import { expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,7 +33,6 @@ test('makeIo writeText creates parent directories for nested relative paths', ()
   }
 });
 
-// Windows-only: real win32 paths and separators (executed on the CI windows job).
 test.skipIf(process.platform !== 'win32')(
   'makeIo writeText succeeds for win32-separator nested paths',
   () => {

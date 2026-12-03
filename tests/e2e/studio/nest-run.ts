@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// Playwright scene: nest=3 deep link, parent portal, macro-edge focus (studio-workbench r172/r174).
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

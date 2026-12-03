@@ -187,7 +187,6 @@ describe('studio/store & demos (r132)', () => {
       drafts: [modifyDraft],
     });
 
-    // Commit #1: rename state s1
     const step1 = cloneMachineIR(doc.machines[key]!.current!);
     step1.states[0]!.name = '填写中';
     doc = recordTimelineCommit(doc, key, step1, {
@@ -195,7 +194,6 @@ describe('studio/store & demos (r132)', () => {
       createdAt: '2026-11-26T12:01:00Z',
     });
 
-    // Commit #2: rename state s2
     const step2 = cloneMachineIR(doc.machines[key]!.current!);
     step2.states[1]!.name = '主管审批';
     doc = recordTimelineCommit(doc, key, step2, {
@@ -212,7 +210,6 @@ describe('studio/store & demos (r132)', () => {
     expect(preview1.current?.states[1]?.name).toBe('待审批');
     expect(doc.timelines[key]?.headIdx).toBe(2);
 
-    // Undo -> #1, then Redo -> #2
     doc = undoTimeline(doc, key, '2026-11-26T12:03:00Z');
     expect(doc.timelines[key]?.headIdx).toBe(1);
     expect(doc.machines[key]?.current?.states[1]?.name).toBe('待审批');
@@ -221,12 +218,10 @@ describe('studio/store & demos (r132)', () => {
     expect(doc.timelines[key]?.headIdx).toBe(2);
     expect(doc.machines[key]?.current?.states[1]?.name).toBe('主管审批');
 
-    // Rollback to checkpoint #1 appends an auditable rollback commit
     const rolled1 = rollbackTimeline(doc, key, 1, '2026-11-26T12:05:00Z');
     expect(rolled1.timelines[key]?.entries).toHaveLength(4);
     expect(rolled1.machines[key]?.current?.states[1]?.name).toBe('待审批');
 
-    // Rollback to BASE (index 0) restores exact baseline with zero net diff
     const rolledBase = rollbackTimeline(rolled1, key, 0, '2026-11-26T12:06:00Z');
     expect(rolledBase.timelines[key]?.headIdx).toBe(0);
     expect(computeMachineDiff(rolledBase.machines[key]!).hasChanges).toBe(false);
@@ -287,7 +282,6 @@ describe('studio/store & demos (r132)', () => {
     });
     expect(doc.machines['r20#审批流']!.current!.states[0]!.nestKey).toBe(childKey);
 
-    // A second worldline entry captures the draft identity in its snapshot.
     const timeline = doc.timelines[childKey]!;
     timeline.entries.push({
       seq: 2,
@@ -346,7 +340,6 @@ describe('studio/store & demos (r132)', () => {
     expect(plan.usedReqIds).toEqual(['r1', 'r5', 'r6', 'r7']);
     expect(plan.doc.machines['r6#订单主流程']!.current!.states[0]!.nestKey).toBe('r7#退款子流程');
 
-    // Rendering the parent no longer throws on the sibling's draft key.
     const rendered = renderUpdatedFeatureSource(null, plan.doc.machines['r6#订单主流程']!, {
       existingReqIds: plan.usedReqIds,
     });

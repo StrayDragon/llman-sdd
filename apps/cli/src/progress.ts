@@ -49,9 +49,7 @@ export function detectLocale(cwd: string): Locale {
     const m = cfg.match(/^locale:\s*([A-Za-z-]+)/mu);
     const normalized = m?.[1] === undefined ? DEFAULT_LOCALE : normalizeLocale(m[1]);
     return normalized === DEFAULT_LOCALE ? 'zh' : 'en';
-  } catch {
-    // No config at cwd — the built-in default locale.
-  }
+  } catch {}
   return 'zh';
 }
 

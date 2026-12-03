@@ -11,7 +11,6 @@ describe('unfenceFrozenCard (r121)', () => {
     const out = unfenceFrozenCard(FENCED);
     expect(out).toBe(PLAIN);
     expect(parseDeps(out as string)).toEqual(parseDeps(FENCED));
-    // the whole point: generic single-document validators accept the result
     expect(() => parseYaml(out as string)).not.toThrow();
   });
 
@@ -29,7 +28,6 @@ describe('unfenceFrozenCard (r121)', () => {
   });
 
   test('a scalar containing --- is never rewritten', () => {
-    // first line is not a bare fence -> untouched
     const card = 'title: "a --- b"\ndepends_on: []\n';
     expect(unfenceFrozenCard(card)).toBeNull();
   });

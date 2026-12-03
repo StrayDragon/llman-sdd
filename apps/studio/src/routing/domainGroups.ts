@@ -98,7 +98,6 @@ export function buildExclusiveDomainGroups(
     }
   }
 
-  // Group remaining unassigned specs by prefix if >= 2 share a prefix
   const remaining = specs.filter((s) => !assigned.has(s.id));
   const byPrefix = new Map<string, string[]>();
   for (const s of remaining) {
@@ -191,7 +190,6 @@ export function layoutMainViewWithGroups(
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    // Row-aware variable-size placement so expanded capability containers never collide with siblings
     let curRowY = cursorY + padTop;
     for (let r = 0; r < rows; r += 1) {
       let curColX = 48 + padX;
@@ -232,7 +230,6 @@ export function layoutMainViewWithGroups(
     cursorY = Math.max(curRowY - rowGap + padBottom, boxY + boxH) + 46;
   }
 
-  // Place ungrouped specs cleanly below all groups
   const specSet = new Set(specs.map((s) => s.id));
   const validUngrouped = ungroupedIds.filter((id) => specSet.has(id));
   const ungroupedRows = Math.ceil(validUngrouped.length / maxCols);
@@ -252,7 +249,6 @@ export function layoutMainViewWithGroups(
     ungroupedY += rowMaxH + rowGap;
   }
 
-  // Enforce Exclusive Space Guard (Axiom 5 / r155): guarantee NO group box ever encloses a non-member!
   enforceExclusiveGroupSpaces(specPositions, groupBoxes, cardW, cardH, 20, cardSizes);
 
   return { specPositions, groupBoxes };

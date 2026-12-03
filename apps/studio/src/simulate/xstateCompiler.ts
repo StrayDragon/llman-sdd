@@ -35,7 +35,6 @@ export interface CompiledSimulationSession {
   stop: () => void;
 }
 
-// JSON machine definition shapes accepted by `machineFromJSON`.
 interface CompiledEdge {
   target: string;
   guard?: { type: string };
@@ -55,8 +54,6 @@ export function createMachineSimulationSession(
 ): CompiledSimulationSession {
   const initialUid =
     machine.initialStateUid ?? machine.transitions[0]?.fromUid ?? machine.states[0]?.uid ?? 's1';
-  // `@xstate.` names are built-in guard types in the JSON vocabulary; a condition
-  // with that prefix would be resolved as a built-in and silently ignore its toggle.
   const RESERVED_GUARD_PREFIX = '@xstate.';
   for (const t of machine.transitions) {
     const guardName = t.condition?.trim();
@@ -89,8 +86,6 @@ export function createMachineSimulationSession(
     stateBucket.on = { ...stateBucket.on, [t.event]: evList };
   }
 
-  // Named guards resolve against the mutable toggle map, so `setGuard` keeps
-  // working without rebuilding the machine.
   const guardSources: Record<string, () => boolean> = {};
   for (const name of Object.keys(guardMap)) {
     guardSources[name] = () => guardMap[name] === true;

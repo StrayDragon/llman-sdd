@@ -2,8 +2,6 @@ import { describe, expect, test } from 'bun:test';
 
 import { maxUsedNumber, nextNumber } from '@llman-sdd/core';
 
-// unify-numeric-id-allocation: 分配器原语契约——处处 max+1,空集 1,
-// 单趟折叠(禁 spread),非规范化输入不致命,零持久化(纯函数)。
 describe('nextNumber allocator primitive', () => {
   test('empty set yields 1', () => {
     expect(nextNumber([])).toBe(1);

@@ -1,6 +1,3 @@
-// Pure `scope` glob recall for Human Theorems (validation r161).
-// A theorem without `scope` is global: it matches every queried path.
-// Glob subset: `**` crosses separators, `*`/`?` stay inside one segment.
 import type { TheoremEntry } from './schema.ts';
 
 /** Normalize a candidate path to POSIX, no leading ./ and no trailing slash. */
@@ -13,10 +10,6 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
-// Compile one scope glob into an anchored RegExp. Double-star crosses separators
-// (and absorbs a following slash, so a nested double-star segment also matches
-// the collapsed form); single star matches a run without slash; ? matches one
-// non-slash character.
 export function compileScopeGlob(glob: string): RegExp {
   const norm = normalizeTheoremPath(glob);
   let out = '';

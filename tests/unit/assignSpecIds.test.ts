@@ -69,7 +69,6 @@ describe('assignSpecIds', () => {
   });
 
   test('nested host directories anchor on the last occurrence of specsDir', () => {
-    // 双重宿主取最深:…/specs/nested/specs/x.feature → x.feature
     expect(featureRelPath(`/tmp/repo/${ROOT}/nested/${ROOT}/x.feature`, ROOT)).toBe('x.feature');
     expect(featureRelPath(`/tmp/repo/${ROOT}/cap/extra.feature`, ROOT)).toBe('cap/extra.feature');
   });

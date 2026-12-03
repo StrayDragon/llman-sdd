@@ -137,7 +137,6 @@ export function buildDemoStudioWebDrafts(): MachineDraft[] {
     ],
   });
 
-  // Wire L1 -> L2 -> L3 nested nestKey links cleanly
   if (l1.current) {
     const editNode = l1.current.states.find((s) => s.name === '画布直编与草稿态');
     if (editNode && l2Edit.current) editNode.nestKey = l2Edit.current.machineKey;

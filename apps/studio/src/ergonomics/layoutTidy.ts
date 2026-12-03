@@ -1,6 +1,3 @@
-// Pure multi-select alignment, distribution & local grid tidy helpers (r157).
-// Returns updated cold-table coordinates only; never mutates semantic MachineIR or specs.
-
 export interface NodeBoxInput {
   id: string;
   x: number;

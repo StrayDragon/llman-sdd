@@ -1,6 +1,3 @@
-// Shared fixtures/helpers for the domain step modules (no step registrations
-// here): repo-root/CLI constants, the temp-repo factory, and the change
-// seeding helper used by the lifecycle/archive/config batches.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,9 +23,6 @@ export interface TempRepo {
 export function makeTempRepo(opts: { branch?: string; prefix?: string } = {}): TempRepo {
   const root = mkdtempSync(join(tmpdir(), opts.prefix ?? 'llman-sdd-bdd-'));
   const run: TempRepo['run'] = (cmd, args) => {
-    // A temp repo is a fresh top-level context: when this suite itself runs
-    // as a validate harness, the inherited nested-invocation guard would make
-    // every harness scenario skip execution.
     const { LLMAN_SDD_HARNESS_ACTIVE: _guard, ...env } = process.env;
     const proc = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', env });
     return { code: proc.status ?? 1, stdout: proc.stdout ?? '', stderr: proc.stderr ?? '' };
@@ -107,5 +101,25 @@ export function seedChange(
   if (opts.commit !== undefined) {
     repo.run('git', ['add', '-A']);
     repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', opts.commit]);
+  }
+}
+
+let sevenZipAvailable: boolean | undefined;
+
+/**
+ * Freeze/thaw capability comes from the bundled 7z-wasm dependency; a missing one
+ * is a broken environment, so scenarios fail fast instead of skipping silently.
+ */
+export function assertBundledSevenZip(scene: string): void {
+  sevenZipAvailable ??= (() => {
+    try {
+      import.meta.resolve('7z-wasm');
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!sevenZipAvailable) {
+    throw new Error(`[7z 环境守卫] bundled 7z-wasm 依赖不可用——${scene} 无法执行,请先 bun install`);
   }
 }

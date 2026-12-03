@@ -1,5 +1,4 @@
-// Domain step definitions: init-generators 能力 — 覆盖 r19/r66(渲染 vs
-// golden 基线(单内置 zh-Hans)、伦理门)与 r49/r50(init 子目录落点与 --lang 别名)。
+import { expect } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -29,10 +28,6 @@ import {
 import { makeNodeIo } from '../../helpers/nodeIo.ts';
 import { bdd } from '../runner.ts';
 import { REPO_ROOT, runCli } from './shared.ts';
-
-// ---------------------------------------------------------------------------
-// init-generators capability — fresh render vs golden baseline (normalized)
-// ---------------------------------------------------------------------------
 
 bdd.given('本仓库的等价 config(zh-Hans 与 bdd 配置)', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-init-'));
@@ -70,8 +65,6 @@ bdd.thenStep('zh-Hans 产物含该判据', (ctx) => {
   }
 });
 
-// r71: authoring helpers guidance must reach the rendered specs skill
-// (structured-adds-first, hand-edit as escape hatch).
 bdd.thenStep('zh-Hans 产物含 authoring helpers 引导标识', (ctx) => {
   const r = ctx.fixtures['配对判据产物'] as { zh: string };
   if (!r.zh.includes('结构化助手优先') || !r.zh.includes('spec next-req-id')) {
@@ -88,7 +81,6 @@ bdd.when('渲染全部 skills', (ctx) => {
   );
 });
 
-// r19: rendered skills tree vs committed golden baseline, version-normalized.
 const assertMatchesGoldenBaseline = (producedSkillsDir: string): void => {
   const diffs = diffTrees(
     normalizeTree(join(BASELINE_DIR, 'skills')),
@@ -275,10 +267,6 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// r80 — repo's own committed skills stay fresh against the golden baseline
-// ---------------------------------------------------------------------------
-
 bdd.when('比对仓库自带 skills 与 golden 基线', (ctx) => {
   assertRepoConfigMatchesGolden();
   ctx.fixtures['自带skills差异'] = diffRepoSkills();
@@ -318,10 +306,6 @@ bdd.thenStep('仓库工作区未被改动', (ctx) => {
 function gitStatus(): string {
   return spawnSync('git', ['status', '--porcelain'], { cwd: REPO_ROOT, encoding: 'utf8' }).stdout;
 }
-
-// ---------------------------------------------------------------------------
-// r49/r50 — init path & --lang alias (acceptance)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个空的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-initcli-'));
@@ -368,10 +352,6 @@ bdd.thenStep('config locale 为 zh-Hans 且同给两个别名报错', (ctx) => {
   const config = readFileSync(join(root, 'llmanspec', 'config.yaml'), 'utf8');
   if (!config.includes('zh-Hans')) throw new Error(`locale not zh-Hans:\n${config}`);
 });
-
-// ---------------------------------------------------------------------------
-// r50 — 生效 locale 优先级链(config 显式键 > CLI 选项 > 内置默认)与缺键告警
-// ---------------------------------------------------------------------------
 
 bdd.given('一个 locale 为 zh-Hans 的已初始化工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-loc-zh-'));
@@ -453,10 +433,6 @@ bdd.thenStep('llmanspec/AGENTS.md 托管块为 zh-Hans 渲染且 stderr 含缺�
   }
 });
 
-// ---------------------------------------------------------------------------
-// r93 — 托管块 marker 更新契约(双齐替换 / 逆序报错 / 缺失前置插入)
-// ---------------------------------------------------------------------------
-
 bdd.given('含双标记的 AGENTS.md 内容样例集(块体可替换、END 先于 START、标记缺失)', (ctx) => {
   ctx.fixtures['marker样例'] = {
     ordered: '<!-- LLMANSPEC:START -->\nold body\n<!-- LLMANSPEC:END -->\n\n# Project\n',
@@ -507,10 +483,6 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// r97 — 模板门禁不再依赖 check:stc
-// ---------------------------------------------------------------------------
-
 bdd.when('检查 qa 门禁聚合配置', (ctx) => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
     scripts?: Record<string, string>;
@@ -539,10 +511,6 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// eval-playbook r86 — auth 注入链随库凭据三层不入库(gitignore 断言)
-// ---------------------------------------------------------------------------
-
 bdd.thenStep('gitignore 含 eval-local-results 与 groups-yaml 两行', (ctx) => {
   const gi = readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8');
   const problems: string[] = [];
@@ -551,8 +519,6 @@ bdd.thenStep('gitignore 含 eval-local-results 与 groups-yaml 两行', (ctx) =>
     problems.push('.gitignore 缺 eval/groups.yaml(明文密钥合法落点)');
   if (problems.length > 0) throw new Error(problems.join('; '));
 });
-
-// ── r163: Human Theorems read-only & CLI output attention in managed block + 5 lean domain skills ──
 
 bdd.when('渲染全部 skills 与 llmanspec AGENTS 模板', (ctx) => {
   const cfg =
@@ -594,3 +560,245 @@ bdd.thenStep(
     }
   },
 );
+const COMPLETE_UNCOMMENT_CONFIG = [
+  '#:schema https://example.test/uncomment.schema.json',
+  '',
+  '[global]',
+  'remove_todos = false',
+  'preserve_patterns = [',
+  '  "@llmanspec:",',
+  '  "LLMANSPEC:",',
+  ']',
+  'exclude = [',
+  '  "llmanspec/**",',
+  '  ".llman-sdd/**",',
+  '  ".agents/skills/llman-sdd-*/**",',
+  ']',
+  '',
+].join('\n');
+
+const UNCOMMENT_CONFIG_SEEDS: Record<string, Record<string, string>> = {
+  无文件: {},
+  三份文件: {
+    '.uncomment.toml': '[global]\npreserve_patterns = ["@llmanspec:"]\n',
+    '.uncommentrc.toml':
+      '# rc marker\n[global]\npreserve_patterns = ["@llmanspec:", "LLMANSPEC:"]\n',
+    'uncomment.toml':
+      '# legacy marker\n[global]\npreserve_patterns = ["@llmanspec:", "LLMANSPEC:"]\n',
+  },
+  '缺 global 表': { '.uncomment.toml': '[lint]\nrequire_issue_key = true\n' },
+  部分条目: {
+    '.uncomment.toml': [
+      '#:schema https://example.test/uncomment.schema.json',
+      '# keep this comment',
+      '',
+      '[global]',
+      'remove_todos = false',
+      'preserve_patterns = ["@llmanspec:"]',
+      '',
+      '[lint]',
+      'require_issue_key = true',
+      '',
+    ].join('\n'),
+  },
+  全部条目: { '.uncomment.toml': COMPLETE_UNCOMMENT_CONFIG },
+  '损坏 TOML': { '.uncomment.toml': '[global\npreserve_patterns = [\n' },
+  非法类型: { '.uncomment.toml': '[global]\npreserve_patterns = "@llmanspec:"\n' },
+};
+
+const UNCOMMENT_REQUIRED_ENTRIES = [
+  '@llmanspec:',
+  'LLMANSPEC:',
+  'llmanspec/**',
+  '.llman-sdd/**',
+  '.agents/skills/llman-sdd-*/**',
+];
+
+function uncommentWorkspace(ctx: { fixtures: Record<string, unknown> }): {
+  root: string;
+  before: Record<string, string>;
+} {
+  const fixture = ctx.fixtures['uncomment配置'] as {
+    root: string;
+    before: Record<string, string>;
+  };
+  return { root: fixture.root, before: fixture.before };
+}
+
+function uncommentRun(ctx: { fixtures: Record<string, unknown> }): {
+  code: number;
+  stdout: string;
+  stderr: string;
+} {
+  return ctx.fixtures['uncomment结果'] as { code: number; stdout: string; stderr: string };
+}
+
+bdd.given('一个 uncomment 配置为 {variant} 的临时工作区', (ctx, variant) => {
+  const root = mkdtempSync(join(tmpdir(), 'llman-uncomment-'));
+  mkdirSync(join(root, 'llmanspec'), { recursive: true });
+  writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: zh-Hans\n');
+  const files = UNCOMMENT_CONFIG_SEEDS[variant] ?? {};
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content);
+  ctx.fixtures['init工作区'] = { root };
+  ctx.fixtures['uncomment配置'] = { root, variant, before: files };
+});
+
+bdd.when('在临时工作区运行 init 与 init --update', (ctx) => {
+  const { root } = ctx.fixtures['init工作区'] as { root: string };
+  const init = runCli(['init'], root);
+  const update = runCli(['init', '--update'], root);
+  ctx.fixtures['uncomment结果'] = {
+    code: update.status ?? 1,
+    stdout: `${init.stdout ?? ''}${update.stdout ?? ''}`,
+    stderr: `${init.stderr ?? ''}${update.stderr ?? ''}`,
+    root,
+  };
+});
+
+bdd.when('在临时工作区运行 init --update', (ctx) => {
+  const { root } = ctx.fixtures['init工作区'] as { root: string };
+  const proc = runCli(['init', '--update'], root);
+  ctx.fixtures['uncomment结果'] = {
+    code: proc.status ?? 1,
+    stdout: proc.stdout ?? '',
+    stderr: proc.stderr ?? '',
+    root,
+  };
+});
+
+bdd.when('在临时工作区连续两次运行 init --update', (ctx) => {
+  const { root } = ctx.fixtures['init工作区'] as { root: string };
+  const first = runCli(['init', '--update'], root);
+  const second = runCli(['init', '--update'], root);
+  ctx.fixtures['uncomment结果'] = {
+    code: second.status ?? 1,
+    stdout: `${first.stdout ?? ''}${second.stdout ?? ''}`,
+    stderr: `${first.stderr ?? ''}${second.stderr ?? ''}`,
+    root,
+  };
+});
+
+bdd.thenStep('不新建任何 uncomment 配置文件且无 uncomment 相关提示', (ctx) => {
+  const { root } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  if (run.code !== 0) throw new Error(`init failed:\n${run.stderr}`);
+  for (const name of ['.uncomment.toml', '.uncommentrc.toml', 'uncomment.toml']) {
+    if (existsSync(join(root, name))) throw new Error(`unexpected ${name} created`);
+  }
+  if (`${run.stdout}${run.stderr}`.toLowerCase().includes('uncomment')) {
+    throw new Error(`unexpected uncomment notice:\n${run.stdout}${run.stderr}`);
+  }
+});
+
+bdd.thenStep('仅最高优先级文件被补齐保护条目且低优先级文件逐字节不变', (ctx) => {
+  const { root, before } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  if (run.code !== 0) throw new Error(`init failed:\n${run.stderr}`);
+  const top = readFileSync(join(root, '.uncomment.toml'), 'utf8');
+  for (const entry of UNCOMMENT_REQUIRED_ENTRIES) {
+    if (!top.includes(entry)) throw new Error(`top-priority config missing ${entry}`);
+  }
+  for (const name of ['.uncommentrc.toml', 'uncomment.toml']) {
+    if (readFileSync(join(root, name), 'utf8') !== before[name]) {
+      throw new Error(`lower-priority ${name} was modified`);
+    }
+  }
+});
+
+bdd.thenStep('追加 global 表且含全部必选保护条目', (ctx) => {
+  const { root } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  if (run.code !== 0) throw new Error(`init failed:\n${run.stderr}`);
+  const content = readFileSync(join(root, '.uncomment.toml'), 'utf8');
+  if (!content.includes('[global]')) throw new Error('missing [global] table');
+  if (!content.includes('[lint]')) throw new Error('user table was dropped');
+  for (const entry of UNCOMMENT_REQUIRED_ENTRIES) {
+    if (!content.includes(entry)) throw new Error(`missing required entry ${entry}`);
+  }
+});
+
+bdd.thenStep('补齐缺失保护条目且保留 schema 头与用户注释与其他表', (ctx) => {
+  const { root } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  if (run.code !== 0) throw new Error(`init failed:\n${run.stderr}`);
+  const content = readFileSync(join(root, '.uncomment.toml'), 'utf8');
+  for (const marker of [
+    '#:schema https://example.test/uncomment.schema.json',
+    '# keep this comment',
+    '[lint]',
+    '"LLMANSPEC:"',
+    '".agents/skills/llman-sdd-*/**"',
+  ]) {
+    if (!content.includes(marker)) throw new Error(`missing preserved marker ${marker}`);
+  }
+});
+
+bdd.thenStep('配置文件内容逐字节不变且无变更提示', (ctx) => {
+  const { root, before } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  if (run.code !== 0) throw new Error(`init failed:\n${run.stderr}`);
+  if (readFileSync(join(root, '.uncomment.toml'), 'utf8') !== before['.uncomment.toml']) {
+    throw new Error('config content changed on a satisfied file');
+  }
+  if (`${run.stdout}${run.stderr}`.includes('patched')) {
+    throw new Error(`unexpected patch notice:\n${run.stdout}`);
+  }
+});
+
+bdd.thenStep('配置文件逐字节保持原样且 stderr 含 WARNING', (ctx) => {
+  const { root, before } = uncommentWorkspace(ctx);
+  const run = uncommentRun(ctx);
+  expect(run.code).toBe(0);
+  if (readFileSync(join(root, '.uncomment.toml'), 'utf8') !== before['.uncomment.toml']) {
+    throw new Error('unpatchable config was overwritten');
+  }
+  if (!run.stderr.includes('WARNING')) throw new Error(`missing WARNING:\n${run.stderr}`);
+});
+
+bdd.thenStep(
+  'review 技能含注释卫生与根因审查侧面及 keep 标记与 uncomment 复跑与 CRITICAL 判据',
+  (ctx) => {
+    const root = (ctx.fixtures['init'] as { root: string }).root;
+    const skill = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-review', 'SKILL.md'),
+      'utf8',
+    );
+    for (const marker of [
+      '注释卫生与根因审查',
+      '~keep',
+      'uncomment --check',
+      'lint/类型抑制',
+      '@llmanspec:',
+      'CRITICAL',
+      'WARNING',
+      'SUGGESTION',
+    ]) {
+      if (!skill.includes(marker)) {
+        throw new Error(`llman-sdd-review/SKILL.md missing marker: ${marker}`);
+      }
+    }
+  },
+);
+
+bdd.thenStep('llmanspec AGENTS 托管块含注释纪律提示且未新增独立大段', (ctx) => {
+  const root = ctx.fixtures['r163Root'] as string;
+  try {
+    const agents = readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8');
+    for (const marker of ['注释保持克制', '~keep', 'lint 抑制', '人类定理']) {
+      if (!agents.includes(marker)) {
+        throw new Error(`llmanspec/AGENTS.md missing comment-discipline marker: ${marker}`);
+      }
+    }
+    const headings = [...agents.matchAll(/^## .+$/gmu)].map((match) => match[0]);
+    if (headings.length !== 2) {
+      throw new Error(`unexpected section count: ${headings.join(' | ')}`);
+    }
+    for (const heading of headings) {
+      if (heading.includes('注释')) {
+        throw new Error(`comment discipline must not become its own section: ${heading}`);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

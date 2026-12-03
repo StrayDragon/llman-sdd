@@ -76,7 +76,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const repoDir = makeTempRepo();
     const hubFile = join(repoDir, '.tmp-hub.json');
 
-    // Zombie lock self-healing check
     writeHubInfoFile(hubFile, {
       pid: 999999,
       port: 65431,
@@ -100,13 +99,11 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const req = (path: string, init?: RequestInit) =>
       hub.app.request(`http://127.0.0.1:4710${path}`, init);
 
-    // 1) Health check
     const healthRes = await req('/api/health');
     expect(healthRes.status).toBe(200);
     const health = healthResponseSchema.parse(await healthRes.json());
     expect(health.ok).toBe(true);
 
-    // 2) Bootstrap lightweight index + lazy spec detail
     const bootRes = await req('/api/bootstrap');
     expect(bootRes.status).toBe(200);
     const boot = bootstrapResponseSchema.parse(await bootRes.json());
@@ -139,7 +136,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     });
     expect(badOriginRes.status).toBe(403);
 
-    // 4) Invalid Zod payload returns 400
     const badZodRes = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
@@ -147,7 +143,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     });
     expect(badZodRes.status).toBe(400);
 
-    // 5) Optimistic revision lock: first write succeeds (rev=1), stale expectedRevision=0 returns 409
     const put1 = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
       headers: {
@@ -168,7 +163,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     });
     expect(putStale.status).toBe(409);
 
-    // 6) Cold layouts & edgeBends persistence + reload via GET /api/layouts and /api/bootstrap
     const layRes = await req(`/api/layouts/${encodeURIComponent('r1#订单主流程')}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
@@ -199,7 +193,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       dy: -16,
     });
 
-    // 6b) wsKey never ends with trailing '.' & malformed If-Match returns 400
     expect(boot.workspace.wsKey.endsWith('.')).toBe(false);
     const badIfMatch = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
@@ -212,7 +205,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     });
     expect(badIfMatch.status).toBe(400);
 
-    // 6c) Non-loopback bind throws & TextFold SSRF endpoint rejected with 400
     expect(() =>
       createStudioHubApp({ initialDirectory: repoDir, host: '0.0.0.0', writeHubFile: false }),
     ).toThrow(/loopback/u);
@@ -226,7 +218,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     });
     expect(ssrfRes.status).toBe(400);
 
-    // 6d) Compiled binary embedded object-literal & JSON-string static assets work cleanly
     expect(
       parseEmbeddedStudioAssets({
         'index.html': { encoding: 'utf8', content: '<html>obj-ok</html>' },
@@ -250,7 +241,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       resetEmbeddedStudioAssetsCache();
     }
 
-    // 7) Transparent HTTP GET Content Negotiation on /p/:wsKey
     const wsPath = `/p/${encodeURIComponent(boot.workspace.wsKey)}`;
     const mdRes = await req(wsPath, { headers: { accept: '*/*' } });
     expect(mdRes.status).toBe(200);
@@ -269,7 +259,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const htmlText = await htmlRes.text();
     expect(htmlText).toContain('id="studio-focus-context"');
 
-    // 8) TextFold Tier 0 offline fallback + cache hit on 2nd call
     const tf1 = await req('/api/textfold/fold', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
@@ -288,7 +277,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const tf2Data = textfoldResponseSchema.parse(await tf2.json());
     expect(tf2Data.cached).toBe(true);
 
-    // 9) Export proposal creates proposal.md and NEVER modifies llmanspec/specs/
     const expRes = await req(`/api/states/${boot.activeStateId}/export-proposal`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },

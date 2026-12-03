@@ -1,6 +1,3 @@
-// WCAG 2.1 non-text contrast tokens & verification helpers for both light skins (r157).
-// Ensures default edges and crisp borders stay >= 3.0:1 against canvas background at 50%-75% zoom.
-
 export interface SkinContrastPalette {
   skin: 'linear' | 'washi';
   canvasBg: string;

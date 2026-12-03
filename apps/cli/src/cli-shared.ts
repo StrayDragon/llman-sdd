@@ -31,8 +31,6 @@ import type { Command } from 'commander';
 import pkg from '../package.json' with { type: 'json' };
 import { makeCliGit, makeIo } from './io.ts';
 
-// Re-exported so leaf consumers (e.g. regression gates under tests/) can type
-// against the commander surface without resolving 'commander' themselves.
 export type { Command } from 'commander';
 
 /**
@@ -53,13 +51,6 @@ export function makeCliContext(cwd: string = process.cwd()): CliContext {
   return { io: makeIo(cwd), git: makeCliGit(cwd), root: cwd, cwd };
 }
 
-// Version SSOT is this package's package.json (inlined at compile time — a
-// single-file binary has no on-disk package.json to read); binary builds
-// additionally override it through the LLMAN_SDD_DEV_BUILD_VERSION define injected by
-// scripts/build-binary.ts (git tag > package version).
-
-// Injected at binary build time by scripts/build-binary.ts; falls back to the
-// package version when running from source.
 const baseVersion = process.env.LLMAN_SDD_DEV_BUILD_VERSION ?? pkg.version;
 
 /**
@@ -71,7 +62,7 @@ const baseVersion = process.env.LLMAN_SDD_DEV_BUILD_VERSION ?? pkg.version;
 let dirtySuffix: string | null | undefined;
 
 function computeDirtySuffix(): string {
-  // Dual-runtime surface: `node:child_process.spawnSync` (not `Bun.spawnSync`).
+  // Dual-runtime surface: `node:child_process.spawnSync` (not `Bun.spawnSync`). ~keep
   // It reports a missing git binary through `error` and a non-zero exit through
   // `status` instead of throwing, so the degradation is explicit — a wide catch
   // around this block would also swallow ReferenceError from the parsing below.
@@ -95,7 +86,7 @@ export function versionDisplay(): string {
 /** Package version without the dirty suffix (drift comparison baseline). */
 export const version: string = baseVersion;
 
-// Compiled single-file binaries have no on-disk templates and Bun <= 1.4.x has
+// Compiled single-file binaries have no on-disk templates and Bun <= 1.4.x has ~keep
 // no embedding mechanism, so scripts/build-binary.ts injects the template
 // table through the literal define `process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_TEMPLATES`
 // (define only rewrites literal member access — the read must stay here, not
@@ -190,21 +181,11 @@ export function resolveRootSpecsDir(
   directory?: string,
   io: ReturnType<typeof makeIo> = newIo(),
 ): string {
-  // r115: the default start is the io's own anchor, NOT the ambient cwd — a
-  // re-rooted io (reRootContext) must discover its own instance, otherwise
-  // every re-rooted read silently falls back to the launch directory.
   const start = directory ?? io.root;
   const root = resolveInstanceRoot(start, io);
   if (root === null) {
     throw new CliError(`no llmanspec root at or above: ${start}`);
   }
-  // r115: the legacy relative identity is only valid when the resolved
-  // instance IS this io's own anchor (the single-root default) — there the
-  // returned path means `llmanspec/specs` relative to that very anchor, never
-  // to the ambient cwd. Every other instance is addressed absolutely, so a
-  // caller consuming the result with its own io cannot re-join a
-  // launch-relative path into a non-existent directory (which would silently
-  // empty the registry and turn a red gate green).
   const absolute = isAbsolute(root) ? root : resolve(io.root, root);
   return sameDir(absolute, io.root) ? 'llmanspec/specs' : join(absolute, 'llmanspec', 'specs');
 }
@@ -378,9 +359,6 @@ export function assertCompactJsonPairing(options: {
   json?: boolean;
   output?: string;
 }): void {
-  // r76: `--compact-json` is a pairing modifier of `--json`. Standalone use is
-  // rejected; combining with an explicit `--output toon|human` is ambiguous
-  // (two modes requested) and equally a usage error.
   if (options.compactJson === true && options.json !== true) {
     if (options.output === undefined || options.output === 'toon' || options.output === 'human') {
       throw new CliError('--compact-json requires --json', 2);
@@ -451,12 +429,6 @@ export function reRootContext(ctx: CliContext, directory?: string): CliContext {
  * Throws the shared domain error when no instance exists at or above start.
  */
 export function resolveCommandRoot(ctx: CliContext, directory?: string): string {
-  // r109/r115: the start is absolutized at this CLI boundary — a relative
-  // `--directory` (`packages`, `..`, `.`) is relative to the process cwd, and
-  // the core walk-up cannot climb above a single-segment relative name (its
-  // parent is the empty string, which terminates the walk). The returned root
-  // is therefore always absolute, so every downstream path/io join stays
-  // single-anchored. The error keeps the user's own spelling of the start.
   const given = directory ?? ctx.root;
   const root = resolveInstanceRoot(resolve(given), ctx.io);
   if (root === null) throw new CliError(`no llmanspec root at or above: ${given}`);

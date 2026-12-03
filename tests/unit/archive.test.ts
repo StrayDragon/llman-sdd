@@ -66,23 +66,18 @@ describe('freeze card flow against the real adapter', () => {
     const freeze = await runFreeze(io(), sz, DIR, {});
     expect(freeze.candidates).toEqual(['2026-01-01-demo']);
 
-    // Dir replaced by card; bodies inside the 7z.
     const archiveDir = join(DIR, 'llmanspec', 'changes', 'archive');
     expect(existsSync(join(archiveDir, '2026-01-01-demo'))).toBe(false);
     expect(isFrozenCard('2026-01-01-demo.yaml')).toBe(true);
     const cardText = readFileSync(join(archiveDir, '2026-01-01-demo.yaml'), 'utf8');
-    // r24: single-document plain YAML (no fences); title from the proposal H1
-    // (no frontmatter title); depends_on preserved in flow form.
     const parsed = parseYaml(cardText) as Record<string, unknown>;
     expect(parsed).toEqual({ title: 'Demo Change', depends_on: ['other'] });
     expect(cardText.startsWith('title:')).toBe(true);
-    // No frozen section, no frontmatter transcription beyond depends_on.
     expect(cardText).not.toContain('---');
     expect(cardText).not.toContain('frozen:');
     expect(cardText).not.toContain('branch:');
     expect(cardText).not.toContain('design.md');
 
-    // --list derives entries from cards without parsing the 7z.
     const lines = await runList(io(), sz, DIR);
     expect(lines.join('\n')).toContain('2026-01-01-demo');
   });
@@ -135,7 +130,6 @@ describe('freeze card flow against the real adapter', () => {
       extractAll: async (): Promise<void> => {},
     };
     await expect(runFreeze(io(), failing, DIR, {})).rejects.toThrow('7z add failed');
-    // 已写平铺卡必须回滚,原目录必须保留。
     expect(existsSync(src)).toBe(true);
     expect(existsSync(join(DIR, 'llmanspec', 'changes', 'archive', '2026-01-01-demo.yaml'))).toBe(
       false,

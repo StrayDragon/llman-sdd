@@ -40,7 +40,6 @@ export function reqIdFromTag(tagName: string): string | null {
 }
 
 function parseScenarioName(raw: string): string | null {
-  // No leading whitespace after `#`: `# foo` is malformed, not `foo`.
   if (/^\s/u.test(raw)) return null;
   const text = raw.trim();
   if (text === '') return null;
@@ -50,7 +49,6 @@ function parseScenarioName(raw: string): string | null {
     if (inner.trim() === '' || inner.includes('"') || /[\r\n]/u.test(inner)) return null;
     return inner;
   }
-  // Bare scenario names never carry whitespace; spaces require double quotes.
   if (text.includes('"')) return null;
   if (/\s/u.test(text)) return null;
   return text;

@@ -1,14 +1,10 @@
 #!/usr/bin/env bun
-// Execution entry only (cli r107): assemble the command tree via the factory,
-// parse argv and render the unified error exits. Safe to import — nothing runs
-// unless this module is the main module (guard at the bottom).
 import { realpathSync } from 'node:fs';
 
 import { CliError, makeCliContext } from './cli-shared.ts';
 import { createProgram } from './program.ts';
 
 function commandChain(argv: string[]): string {
-  // Re-parse argv against a fresh tree for the unknown-command/option usage line.
   const program = createProgram(makeCliContext());
   let node = program;
   let chain = '';
@@ -30,8 +26,6 @@ function commandChain(argv: string[]): string {
 }
 
 async function main(): Promise<void> {
-  // r108: run context resolved ONCE at assembly time — command bodies take
-  // io/git/root/cwd from here instead of reading process state ad hoc.
   const program = createProgram(makeCliContext());
   try {
     await program.parseAsync(process.argv);
@@ -43,22 +37,13 @@ async function main(): Promise<void> {
       comErr?.code === 'commander.helpDisplayed' ||
       comErr?.exitCode === 0
     ) {
-      // version/help already rendered to stdout; exit code stays 0.
       return;
     }
 
-    // commander strips its own `error: ` short prefix — single `Error: ` + rc=2.
     const commanderMsg = String(comErr?.message ?? '');
     const stripCommanderPrefix = (text: string): string => text.replace(/^error:\s*/u, '');
 
-    // cli r75: every remaining commander parse failure is a usage error —
-    // missingArgument / excessArguments / invalidArgument / invalidOption …
-    // — rendered through the shared single-prefix exit with rc 2. Handler
-    // level enum validation throws CliError(…, 2) itself (intentional
-    // divergence from the predecessor's rc 1).
     if (typeof comErr?.code === 'string' && comErr.code.startsWith('commander.')) {
-      // r75: an unknown token at root level surfaces as excessArguments (the
-      // root action owns the bare call) — render the unknown-command shape.
       const rootExcess =
         comErr.code === 'commander.excessArguments' &&
         process.argv.length > 2 &&
@@ -95,8 +80,6 @@ async function main(): Promise<void> {
     }
     if (comErr instanceof CliError) {
       const message = stripCommanderPrefix(comErr.message);
-      // Pure-parent groups already printed Usage; an empty CliError must not
-      // emit a blank `Error:` line (cli r171 / studio-cli r134).
       if (message !== '') {
         console.error(message.startsWith('Error: ') ? message : `Error: ${message}`);
       }
@@ -104,8 +87,6 @@ async function main(): Promise<void> {
       return;
     }
 
-    // predecessor parity: expected domain errors surface as a single `Error: <message>`
-    // line on stderr with exit code 1 (no Bun stack trace).
     const message = stripCommanderPrefix(error instanceof Error ? error.message : String(error));
     console.error(message.startsWith('Error: ') ? message : `Error: ${message}`);
     process.exitCode = 1;

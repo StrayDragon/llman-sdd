@@ -87,8 +87,6 @@ export function officialKeywords(language: string): GherkinKeywords | null {
   if (!table) return null;
   const locked = LOCKED_KEYWORDS[language];
   if (locked === undefined) return keywordsFromTable(table);
-  // A locked byte that left the official table would silently drift the
-  // dialect — fall through to the table instead of emitting it.
   const fromTable = keywordsFromTable(table);
   if (fromTable === null) return null;
   return TABLE_KEY_PAIRS.every(([tableKey, kwKey]) =>

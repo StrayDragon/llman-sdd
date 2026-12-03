@@ -1,6 +1,3 @@
-// Model-based reachability gate for the r190 theorem transaction machine.
-// Generated paths must witness every stable state; transient states (always and
-// choice nodes) never rest, so the hand-written r190 path tests cover them.
 import { describe, expect, test } from 'bun:test';
 
 import { theoremTransactionMachine } from '@llman-sdd/core';
@@ -32,7 +29,6 @@ const events = {
   RELOCK_FAILED: empty,
 };
 
-// Actor outcomes steer both branches of every boolean gate.
 const outcomes = {
   checkTty: boolOutcome,
   probeLockCapability: boolOutcome,

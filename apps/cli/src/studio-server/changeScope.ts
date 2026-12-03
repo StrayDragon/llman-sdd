@@ -78,9 +78,7 @@ function findBoundChangeForBranch(instanceRoot: string, branch: string): BoundCh
               baseBranch: binding.baseBranch,
             };
           }
-        } catch {
-          // ignore malformed proposal
-        }
+        } catch {}
         continue;
       }
       const nested = walk(full, depth + 1);
@@ -131,7 +129,6 @@ function capIdFromSpecsRelPath(relUnderSpecs: string): string | null {
   if (parts.length === 2 && parts[1] === `${parts[0]}.feature`) {
     return parts[0]!;
   }
-  // Subdirectory feature file: use top directory name if matching, else file basename
   return parts[0] || basename(norm, '.feature');
 }
 
@@ -180,7 +177,6 @@ export function computeWorkspaceChangeScope(instanceRoot: string): StudioChangeS
     };
   }
 
-  // 1) Committed branch diff (merge-base ... HEAD)
   let mergeBaseSha: string | null = null;
   const committedByGitPath = new Map<string, StudioChangeItemStatus>();
   if (curBranch && baseBranch && curBranch !== baseBranch) {
@@ -210,7 +206,6 @@ export function computeWorkspaceChangeScope(instanceRoot: string): StudioChangeS
     }
   }
 
-  // 2) Working tree uncommitted diff (staged + unstaged + untracked)
   const uncommittedByGitPath = new Map<string, StudioChangeItemStatus>();
   const statusOut = git.runOpt(['status', '--porcelain=v1', '-uall', '--', specsGitPrefix]) ?? '';
   for (const rawLine of statusOut.split(/\r?\n/u)) {

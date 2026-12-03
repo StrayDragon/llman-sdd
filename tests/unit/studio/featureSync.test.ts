@@ -76,11 +76,9 @@ describe('studio/featureSync (r133)', () => {
     expect(extracted).toHaveLength(1);
     const draft = extracted[0]!.draft;
 
-    // Modify draft: rename "待审批" -> "主管审核" and tighten guard
     draft.current!.states[1]!.name = '主管审核';
     draft.current!.transitions[1]!.condition = '金额<=3000';
 
-    // Apply onto DRIFTED_FEATURE (which inserted an extra rule above!)
     const rendered = renderUpdatedFeatureSource(DRIFTED_FEATURE, draft);
     expect(rendered).toContain('# 额外插入了多行内容，造成下方状态机场景行号整体漂移');
     expect(rendered).toContain('# 保留这段业务注释');
@@ -97,7 +95,6 @@ describe('studio/featureSync (r133)', () => {
     expect(patch).toContain('+++ b/llmanspec/specs/expense.feature');
     expect(patch).toContain('主管审核');
 
-    // Round-trip: parseCapability + validateCapability must pass cleanly
     const reparsed = parseCapability(rendered, 'llmanspec/specs/expense.feature');
     const verdict = validateCapability(
       { fileName: 'llmanspec/specs/expense.feature', specId: 'expense', doc: reparsed },

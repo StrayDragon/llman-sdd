@@ -67,7 +67,6 @@ function edgeMatchesTouchedReqs(edge: SpecIndexEdge, touchedReqSet: ReadonlySet<
         (ev.targetReqId !== undefined && touchedReqSet.has(ev.targetReqId)),
     );
   }
-  // Fallback for minimal edges without evidence array: check @req:<id> tokens in label
   for (const m of edge.label.matchAll(/@req:([a-zA-Z0-9_-]+)/gu)) {
     if (m[1] && touchedReqSet.has(m[1])) return true;
   }

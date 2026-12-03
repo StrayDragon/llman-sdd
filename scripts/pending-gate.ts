@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
+/**
+ * unbound 计量门(阶段性 QA):未绑定需求(无 runnable 嵌套场景的规则,
+ * @skip/@experimental-only 或 stepless 亦计入)数不得高于基线。
+ * 绑定化批次(finalize 时)只许下调 scripts/pending-baseline.json;
+ * 新增 MUST 规则必须按 init-generators r66 分流判据配对可运行场景或书面记录不可执行理由。
+ */
 import { spawnSync } from 'node:child_process';
-// unbound 计量门(阶段性 QA):未绑定需求(无 runnable 嵌套场景的规则,
-// @skip/@experimental-only 或 stepless 亦计入)数不得高于基线。
-// 绑定化批次(finalize 时)只许下调 scripts/pending-baseline.json;
-// 新增 MUST 规则必须按 init-generators r66 分流判据配对可运行场景或书面记录不可执行理由。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

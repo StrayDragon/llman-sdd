@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
+/**
+ * 本仓 BDD 死胶水门：已注册 step pattern 对当前 specs + tests/bdd/features
+ * 展开后的步骤文本无一命中则失败。pattern 编译与 runner 共用 compilePattern。
+ */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-// 本仓 BDD 死胶水门：已注册 step pattern 对当前 specs + tests/bdd/features
-// 展开后的步骤文本无一命中则失败。pattern 编译与 runner 共用 compilePattern。
 import { collectFeatureStepTexts, compilePattern } from '../tests/bdd/runner.ts';
 
 const root = join(import.meta.dirname, '..');

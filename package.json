@@ -40,7 +40,9 @@
     "check:dangling-bdd": "bun scripts/check-dangling-bdd.ts",
     "gen:schema": "bun scripts/gen-schema.ts",
     "check:schema": "bun scripts/gen-schema.ts --check",
-    "check:theorems": "bun apps/cli/src/main.ts theorem check --strict --quiet"
+    "check:theorems": "bun apps/cli/src/main.ts theorem check --strict --quiet",
+    "check:comments": "uncomment --check --quiet .",
+    "check:comments:full": "uncomment --check ."
   },
   "dependencies": {
     "nunjucks": "^3.2.4"
@@ -51,6 +53,7 @@
     "@cucumber/messages": "^35.0.0",
     "@daimonia/stc": "^0.6.0",
     "@llman-sdd/core": "workspace:*",
+    "@polylint/uncomment": "^3.12.1",
     "@toon-format/toon": "^4.4.0",
     "@types/bun": "^1.4.5",
     "@types/nunjucks": "^3.2.6",

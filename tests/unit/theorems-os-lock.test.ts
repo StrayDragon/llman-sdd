@@ -1,6 +1,3 @@
-// Cross-platform OS lock driver, 9-state diagnosis and runtime assembly (r161/r189).
-// Every native command goes through a mock CommandRunner: no test here calls real
-// sudo, chattr, chflags or icacls.
 import { describe, expect, test } from 'bun:test';
 
 import {
@@ -29,7 +26,6 @@ import {
   type CommandRunner,
 } from '../../apps/cli/src/theorems/os-lock.ts';
 
-// Record every command and answer with a scripted result.
 function mockRunner(answers: (command: string, args: readonly string[]) => CommandResult) {
   const calls: Array<{ command: string; args: readonly string[] }> = [];
   const run: CommandRunner = (command, args) => {
@@ -103,23 +99,19 @@ describe('platform evidence parsing (r161)', () => {
 
   test('windows ACL is read from structured Get-Acl output, not localized text', () => {
     const sid = 'S-1-5-21-111-222-333-1001';
-    // Get-Acl output after SID translation: identity is a SID, owner is a name.
     const structured = [
       'OWNER=NT AUTHORITY\\SYSTEM',
       'ACE=Deny|' + sid + '|Write, Delete',
       'ACE=Allow|S-1-5-32-544|FullControl',
     ].join('\n');
     expect(parseWindowsAcl(structured, sid)).toBe(true);
-    // A localized icacls table carries no OWNER=/ACE= lines and must not match.
     expect(parseWindowsAcl('a.yaml DESKTOP\\alice:(DENY)(W,D)', sid)).toBe(false);
-    // SYSTEM ownership is part of the lock: a user-owned deny alone is not strong.
     expect(
       parseWindowsAcl(
         ['OWNER=DESKTOP-1\\alice', 'ACE=Deny|' + sid + '|Write, Delete'].join('\n'),
         sid,
       ),
     ).toBe(false);
-    // A deny that does not cover Delete is not our lock either.
     expect(
       parseWindowsAcl(['OWNER=NT AUTHORITY\\SYSTEM', 'ACE=Deny|' + sid + '|Write'].join('\n'), sid),
     ).toBe(false);
@@ -164,7 +156,6 @@ describe('lock capability probe (r189 S8)', () => {
     const capability = probeLockCapability('linux', run, '/tmp/theorems');
     expect(capability.supported).toBe(false);
     expect(capability.reason).toContain('filesystem does not support immutable flags');
-    // The probe must actually ask lsattr about the target directory.
     const lsattr = calls.find((call) => call.command === 'lsattr');
     expect(lsattr?.args).toEqual(['-d', '--', '/tmp/theorems']);
   });
@@ -216,16 +207,13 @@ describe('lock application and inspection', () => {
   });
 
   test('the read-only fallback is recognized as weak on linux and darwin', () => {
-    // No immutable flag, but every write bit is gone: the explicit fallback.
     const linux = mockRunner(() => ok('--------------e---- a.yaml'));
     expect(
       inspectLock('a.yaml', { platform: 'linux', run: linux.run, modeOf: () => 0o100444 }),
     ).toBe('weak');
-    // Still writable by the owner: genuinely unlocked.
     expect(
       inspectLock('a.yaml', { platform: 'linux', run: linux.run, modeOf: () => 0o100644 }),
     ).toBe('none');
-    // Without a mode reader only strong evidence counts.
     expect(inspectLock('a.yaml', { platform: 'linux', run: linux.run })).toBe('none');
     const darwin = mockRunner(() => ok(''));
     expect(
@@ -265,7 +253,6 @@ describe('command tokenizer (no shell)', () => {
   });
 });
 
-// Diagnosis fixture: a healthy single strong-locked theorem.
 const healthyTheorem = {
   id: 'a',
   title: 'A',

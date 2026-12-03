@@ -1,4 +1,3 @@
-// BDD acceptance steps for llmanspec/specs/studio-worldline.feature r194/r195 and llmanspec/specs/studio-workbench.feature r196/r197/r198.
 import { expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,7 +79,6 @@ function docWithTimeline(timeline: MachineTimeline): StudioStateDoc {
   };
 }
 
-// --- r194 ---
 bdd.given('一份含状态机草稿的 Studio 会话文档与一个连续输入窗口', (ctx) => {
   ctx.fixtures['r194Doc'] = makeDocWithDraft('bdd-r194-continuous');
 });
@@ -189,7 +187,6 @@ bdd.thenStep('nodeKind/nestKey/event/condition/edgeKind/verify 判为非注释',
   expect(result.edgeMixed).toBe(false);
 });
 
-// --- r195 ---
 bdd.given('一份当前 IR 与 head 同步快照语义等价且无打开快照的 Studio 会话文档', (ctx) => {
   const fixture = makeDocWithDraft('bdd-r195-equivalent');
   const changed = cloneMachineIR(fixture.doc.machines[fixture.key]!.current!);
@@ -305,7 +302,6 @@ bdd.thenStep('syncOpen 被清空且再次进入同步态会重新评估', (ctx) 
   expect(hasOpenSyncSnapshot(reopened, key)).toBe(true);
 });
 
-// --- r196 ---
 bdd.given('一个属性面板节点备注字段的连续输入序列', (ctx) => {
   ctx.fixtures['r196Continuous'] = makeDocWithDraft('bdd-r196-continuous');
 });
@@ -420,7 +416,6 @@ bdd.thenStep('立即提交一格且 annotation 为 false', (ctx) => {
   expect(doc.timelines[key]!.entries.at(-1)?.annotation).not.toBe(true);
 });
 
-// --- r197 ---
 bdd.given('一份含非 head 世界线条目的 Studio 会话', (ctx) => {
   const fixture = makeDocWithDraft('bdd-r197-card');
   const next = cloneMachineIR(fixture.doc.machines[fixture.key]!.current!);
@@ -522,7 +517,6 @@ bdd.thenStep('取消后 head 与对比态均不变', (ctx) => {
   expect(originalComparing).toBe(true);
 });
 
-// --- r198 ---
 bdd.given('一份含早于三十日的 head 祖先与无链分叉的 Studio 草稿', (ctx) => {
   const timeline: MachineTimeline = {
     headIdx: 3,

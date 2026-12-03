@@ -1,5 +1,3 @@
-// r90 morphology 计量字段命名对账(只读断言,退出码即判定)。
-// list --specs 与 show <spec> 两面 MUST 产出 requirement 系字段,且不再产出历史 rule* 系字段。
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 

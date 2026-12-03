@@ -10,7 +10,6 @@ import {
 
 export function formatNestRefCell(machineKey: string): string {
   const parts = splitMachineKey(machineKey);
-  // Draft machines carry no @req handle yet — show the raw key so it round-trips.
   if (parts === null || parts.reqId === null) return machineKey;
   return formatReqRef(parts.reqId, parts.scenarioName);
 }

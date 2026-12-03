@@ -126,8 +126,6 @@ export function registerShow(program: Command, ctx: CliContext): void {
         directory?: string;
       },
     ) => {
-      // D4 shared surface: the registered --json/--compact-json aliases feed
-      // the same token set as --output so show honors them uniformly.
       const outTokens = new Set(
         [
           ...(options.output ?? '').split(','),
@@ -155,20 +153,11 @@ export function registerShow(program: Command, ctx: CliContext): void {
           );
         }
       }
-      // B10/Q1: `compact-json` is a real machine mode (single-line JSON), not a
-      // text fallback; legacy `compact` token aliases it.
       const asCompact = outTokens.has('compact') || outTokens.has('compact-json');
       const metaOnly = outTokens.has('meta-only');
       const noScenarios = outTokens.has('no-scenarios');
       const reqsOnly = outTokens.has('reqs-only');
-      // toon-default-output: no --output → toon; machine modes share the json
-      // gates (Why/What validation) and suppress the prefix hint; `human` is the
-      // sole predecessor text form. Legacy modifiers (meta-only/no-scenarios/reqs-only/
-      // -r) belong to the text face — they route to human (predecessor no-op render
-      // semantics preserved). The predecessor delta modifier was removed: unknown
-      // tokens are rejected like other report commands.
       const wantsMachine = outTokens.has('json') || outTokens.has('toon') || asCompact;
-      // no --output at all → toon; explicit legacy-only modifiers → human text
       const isHuman = options.output !== undefined && (outTokens.has('human') || !wantsMachine);
       const asJson = !isHuman;
       const showMode: 'json' | 'compact-json' | 'toon' = asCompact
@@ -176,27 +165,11 @@ export function registerShow(program: Command, ctx: CliContext): void {
         : outTokens.has('json')
           ? 'json'
           : 'toon';
-      // predecessor: unknown output tokens are rejected by clap; script consumers rely on
-      // the deprecation being a no-op render rather than an error.
-      // Spec 判定与 collectSpecs/discoverSpecs 同口径:扁平文件与目录式
-      // `specs/<cap>/<cap>.feature` 均按 entry 精确 id(specIdOf:capability ?? 去
-      // `.feature` 后缀的 fileName)命中;r25 spec id 精确匹配优先于 change 前缀,
-      // 不做模糊解析。
-      // Discover once per run — the spec lookup, summary and JSON render below
-      // all share these entries. Lazy: a bare changes-only workspace has no
-      // resolvable instance root for the specs half, and the change path below
-      // must not require one (r109 root discovery gates specs, not changes).
       type SpecEntries = ReturnType<typeof loadRootSpecEntries>;
       let entriesCache: SpecEntries | null = null;
       const specEntries = (): SpecEntries =>
         (entriesCache ??= loadRootSpecEntries(undefined, ctx.io));
-      // spec discovery is attempted but a root-less workspace must not fail
-      // here — the change path below is root-independent until the spec half.
       let specEntry: SpecEntries[number] | undefined;
-      // r115: the instance root resolved from `--directory` decides where the
-      // flat-spec probe, the spec source read and the change face below look —
-      // never the launch directory. Absent an instance the change face stays
-      // root-independent (changes-only workspace, r109).
       let specRoot = ctx.root;
       try {
         specRoot = resolveCommandRoot(ctx, options.directory);
@@ -209,8 +182,6 @@ export function registerShow(program: Command, ctx: CliContext): void {
       const isSpec = options.type === 'spec' || existsSync(flatSpecPath) || specEntry !== undefined;
 
       if (isSpec) {
-        // discoverSpecs 的 fileName 已是含 specs 目录前缀的相对路径
-        // (如 `llmanspec/specs/<cap>/<cap>.feature`),直接使用。
         const specPath =
           specEntry !== undefined && !existsSync(flatSpecPath) ? specEntry.fileName : flatSpecPath;
         if (!existsSync(specPath)) {
@@ -234,8 +205,6 @@ export function registerShow(program: Command, ctx: CliContext): void {
           );
           return;
         }
-        // text mode: predecessor ignores all output modifiers (meta-only/no-scenarios/-r)
-        // and renders the full source + morphology.
         const raw = readFileSync(specPath, 'utf8').trimEnd();
         const summary = collectSpecs(specEntries()).find((x) => x.id === item);
         const morphology = summary
@@ -245,17 +214,10 @@ export function registerShow(program: Command, ctx: CliContext): void {
         return;
       }
 
-      // ---- change ----
-      // r61: predecessor r112 prefix chain — exact > unique prefix > multiple > not found.
-      // r115: id resolution, the proposal read and the phase collection all use
-      // the resolved instance root; git stays repo-level (r118: branch is a
-      // git-level notion, not an instance-root one).
       let rctx = ctx;
       try {
         rctx = reRootContext(ctx, options.directory);
       } catch (error) {
-        // changes-only workspace (no config.yaml / specs/): the change path is
-        // root-independent, but an explicitly named root must resolve (r109).
         if (options.directory !== undefined) throw error;
       }
       const resolved = resolveChangeIdOrExit(rctx, program, item, { suppressHint: asJson });
@@ -265,20 +227,14 @@ export function registerShow(program: Command, ctx: CliContext): void {
         join(rctx.root, 'llmanspec', 'changes', changeId, 'proposal.md'),
         'utf8',
       );
-      // r115: ONE dependency set for the change path, built from the resolved
-      // instance root — io/git/root are the re-rooted ones and the spec gate
-      // reads THAT instance's registry (derived from this very io). Both
-      // output faces share it, so they can never disagree on a gate.
       const deps = {
         io: rctx.io,
         git: rctx.git,
         root: rctx.root,
         specsDir: resolveRootSpecsDirTolerant(rctx),
-        // r119: the specs-landed gate judges under this instance's prefix.
         specsPrefix: specsPrefixFor(rctx),
       };
       if (asJson) {
-        // predecessor parse_change gates: Why first, then What Changes (json only).
         if (!hasSection(proposal, 'Why')) {
           throw new CliError('Change must have a Why section');
         }
@@ -289,7 +245,6 @@ export function registerShow(program: Command, ctx: CliContext): void {
         console.log(renderMachine(result, showMode));
         return;
       }
-      // text: Stage / path / content / Gates trailer (no section gates).
       const changes = collectChanges(rctx.io, rctx.root, new Date(), {
         maxScanDepth: cliMaxScanDepth(program),
       });

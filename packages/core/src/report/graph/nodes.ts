@@ -14,8 +14,6 @@ export function collectActiveNodes(
   root: string,
   maxScanDepth?: number,
 ): GraphNode[] {
-  // T23: the active-change traversal is the shared walk (change/collect) —
-  // graph nodes are just its (dir, name) pairs mapped to the node shape.
   const out: GraphNode[] = [];
   walkActiveChangeDirs(
     io,
@@ -83,7 +81,6 @@ export function collectNodes(
 export function proposalFor(io: GraphFsIo, root: string, node: GraphNode): string {
   if (node.archived) {
     const archiveDir = `${root}/${CHANGES_DIR}/archive`;
-    // latest matching strategy: pick the newest date-prefixed dir
     let best = '';
     let bestDate = '';
     for (const name of io.listDir(archiveDir)) {
@@ -97,8 +94,6 @@ export function proposalFor(io: GraphFsIo, root: string, node: GraphNode): strin
     }
     const p = `${archiveDir}/${best}/proposal.md`;
     if (io.exists(p)) return io.readText(p);
-    // Frozen card fallback (r54): dir gone, body in cold backup — read the
-    // card (frontmatter incl. depends_on) so dependency edges survive freeze.
     const card = isFrozenCard(best) ? `${archiveDir}/${best}` : `${archiveDir}/${best}.yaml`;
     if (io.exists(card)) return io.readText(card);
     return '';
@@ -111,7 +106,6 @@ export function proposalFor(io: GraphFsIo, root: string, node: GraphNode): strin
       const child = `${dir}/${name}`;
       if (!io.isDirectory(child)) continue;
       if (io.exists(`${child}/proposal.md`)) {
-        // leaf change dir — do not descend further
         if (name === node.id) found.push(`${child}/proposal.md`);
         continue;
       }

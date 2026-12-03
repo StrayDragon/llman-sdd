@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# v0.2 → v0.3 migration check: residual @manual tags in live specs.
-# Matches tag-position usage only (Gherkin tag lines start with `@`), so
-# normative *mentions* of the tag inside rule statements are not flagged.
-# Exit 0 = clean; exit 1 = residuals found (drop the tag; @human already
-# carries the human-judgement semantics — see migrations/v0.2-v0.3/README.md).
 # Note: after upgrading, `llman-sdd validate --all` is the authoritative gate
-# (parser emits a tag:manual-removed ERROR for any residual use).
 set -euo pipefail
 root="${1:-.}"
 specs="$root/llmanspec/specs"

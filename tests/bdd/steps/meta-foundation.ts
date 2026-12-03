@@ -1,12 +1,14 @@
-// Meta-foundation step definitions (BDD executable 化 LOWER 批):
-//   - init-generators r17/r18 — render semantics + locale fallback chain,
-//     driving @llman-sdd/core pure functions directly (assertions rewritten
-//     from tests/unit/templates.test.ts).
-//   - review-freeze r24 — freeze cold-backup contract through the real CLI in
-//     a temp workspace (7z capability comes from the bundled 7z-wasm
-//     dependency; see the guard note below).
-// This module is imported by run.test.ts AFTER smoke/domain/context so
-// first-match dispatch keeps pre-existing step texts authoritative.
+/**
+ * Meta-foundation step definitions (BDD executable 化 LOWER 批):
+ *   - init-generators r17/r18 — render semantics + locale fallback chain,
+ *     driving @llman-sdd/core pure functions directly (assertions rewritten
+ *     from tests/unit/templates.test.ts).
+ *   - review-freeze r24 — freeze cold-backup contract through the real CLI in
+ *     a temp workspace (7z capability comes from the bundled 7z-wasm
+ *     dependency).
+ * This module is imported by run.test.ts AFTER smoke/domain/context so
+ * first-match dispatch keeps pre-existing step texts authoritative.
+ */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +28,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { makeNodeIo } from '../../helpers/nodeIo.ts';
 import { bdd } from '../runner.ts';
-import { runCli } from './shared.ts';
+import { assertBundledSevenZip, runCli } from './shared.ts';
 
 /** Capture an expected throw into a tagged result record. */
 function captureThrow(run: () => unknown): { threw: boolean; message: string } {
@@ -37,10 +39,6 @@ function captureThrow(run: () => unknown): { threw: boolean; message: string } {
     return { threw: true, message: (error as Error).message };
   }
 }
-
-// ---------------------------------------------------------------------------
-// r17 — template render semantics (direct core calls + one real write)
-// ---------------------------------------------------------------------------
 
 interface RenderSample {
   lenient: string;
@@ -54,7 +52,6 @@ interface RenderSample {
 }
 
 bdd.given('模板引擎与样例单元表', (ctx) => {
-  // 同环境同变量:unit(id) 递归展开复用同一 vars 环境
   const units = new Map([
     ['a', 'A{{ unit("b") }}'],
     ['b', 'B'],
@@ -77,7 +74,6 @@ bdd.when('渲染样例模板并经 init 落盘临时工作区', (ctx) => {
     withUnitsTrimmed: renderWithUnits('x\n', units, {}),
     written: '',
   };
-  // 落盘单换行是 init 写盘层的合同:经真实 runInit 落盘后读回
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r17-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: zh-Hans\n');
@@ -131,10 +127,6 @@ bdd.thenStep('渲染产物无尾随空白且落盘产物以单一换行结尾', 
   }
 });
 
-// ---------------------------------------------------------------------------
-// r18 — locale normalization + fallback chain (unit-level independent fallback)
-// ---------------------------------------------------------------------------
-
 interface LocaleSample {
   normalized: Record<string, string>;
   chains: Record<string, string[]>;
@@ -144,9 +136,6 @@ interface LocaleSample {
 }
 
 bdd.given('locale 输入集与双语资源桩', (ctx) => {
-  // 资源桩:移除 en 模板树后只剩 zh-Hans 语言包——同一回退链下两个资源各自
-  // 独立回退/首命中,且所有输入都归一为 zh-Hans。
-  // (UNIT_FILES 键含子目录,如 units/skills/cli-footer.md。)
   const files = new Set([
     'templates/zh-Hans/units/skills/cli-footer.md',
     'templates/zh-Hans/skills/llman-sdd-specs/SKILL.md',
@@ -243,10 +232,6 @@ bdd.thenStep('资源按 unit 级独立回退且首个命中 locale 生效', (ctx
   }
 });
 
-// ---------------------------------------------------------------------------
-// r24 — freeze cold-backup contract through the real CLI (temp workspace)
-// ---------------------------------------------------------------------------
-
 interface FreezeFixture {
   root: string;
   run: (args: string[]) => { code: number; stdout: string; stderr: string };
@@ -266,29 +251,11 @@ interface FreezeResult {
   list: { code: number; stdout: string; stderr: string };
 }
 
-// 7z 环境守卫:freeze/thaw 的 7z 能力来自打包依赖 7z-wasm(sevenzip.ts 适配,
-// 无系统 7z 依赖)。runner 仅支持注册期跳过(静态 @skip 标签/skipScenarios),
-// bun:test 无运行时 skip——故守卫为依赖探测快失败:依赖缺失属环境损坏,
-// 抛带标记的清晰错误而非静默跳过(与既有 r25 executable 场景同基线)。
-let bundledSevenZip: 'ok' | 'missing' = 'missing';
-try {
-  import.meta.resolve('7z-wasm');
-  bundledSevenZip = 'ok';
-} catch {
-  bundledSevenZip = 'missing';
-}
-
 const DATED_DIRS = ['2026-01-01-ancient', '2026-01-02-middle', '2026-01-03-recent'] as const;
 
 bdd.given('一个含三个带日期归档目录的临时仓库', (ctx) => {
-  if (bundledSevenZip !== 'ok') {
-    throw new Error(
-      '[7z 环境守卫] bundled 7z-wasm 依赖不可用——freeze 冷备场景无法执行,请先 bun install',
-    );
-  }
+  assertBundledSevenZip('freeze 冷备场景');
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-freeze-'));
-  // r91 instance predicate: specs/ presence makes the tmp tree a valid instance
-  // root (r118's domain error applies only when no instance exists at all).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   for (const dir of DATED_DIRS) {
     const full = join(root, 'llmanspec', 'changes', 'archive', dir);
@@ -307,8 +274,6 @@ bdd.given('一个含三个带日期归档目录的临时仓库', (ctx) => {
 
 bdd.when('先 dry-run 再按 before 与 keep-recent 执行 freeze', (ctx) => {
   const repo = ctx.fixtures['freeze仓库'] as FreezeFixture;
-  // --before 2026-01-03 候选 = ancient + middle;--keep-recent 1 再按名保留
-  // middle → 实际只冻结 ancient。
   const dry = repo.run(['freeze', '--dry-run', '--before', '2026-01-03']);
   const archiveDir = join(repo.root, 'llmanspec', 'changes', 'archive');
   const dryClean =
@@ -352,25 +317,14 @@ bdd.thenStep('freeze --list 列出冷备条目', (ctx) => {
   if (!list.stdout.includes('2026-01-01-ancient')) {
     throw new Error(`--list output lacks frozen entry:\n${list.stdout}`);
   }
-  // --keep-recent 1 语义:middle 按名保留,未入冷备
   if (list.stdout.includes('2026-01-02-middle')) {
     throw new Error('--keep-recent candidate was frozen despite being kept');
   }
 });
 
-// ---------------------------------------------------------------------------
-// r24/r25 扩展 — freeze 生成平铺冻结卡替代目录、thaw 回置并移除卡 (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含带日期归档目录的临时仓库', (ctx) => {
-  if (bundledSevenZip !== 'ok') {
-    throw new Error(
-      '[7z 环境守卫] bundled 7z-wasm 依赖不可用——freeze 卡场景无法执行,请先 bun install',
-    );
-  }
+  assertBundledSevenZip('freeze 卡场景');
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-freeze-card-'));
-  // r91 instance predicate: specs/ presence makes the tmp tree a valid instance
-  // root (r118's domain error applies only when no instance exists at all).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   const full = join(root, 'llmanspec', 'changes', 'archive', '2026-01-01-card-demo');
   mkdirSync(full, { recursive: true });
@@ -431,19 +385,11 @@ bdd.thenStep('平铺卡仅含 title 与 depends_on 且不含 frozen 段', (ctx) 
   }
 });
 
-// r24(2026 修订)— 平铺卡为单文档纯 YAML 且 title 优先取 frontmatter:归档目录的
-// proposal 同时含非空 frontmatter title 与正文 H1,卡必须是前者。
 bdd.given(
   '一个带日期归档目录且 proposal frontmatter 含非空 title、正文另含 H1 的临时仓库',
   (ctx) => {
-    if (bundledSevenZip !== 'ok') {
-      throw new Error(
-        '[7z 环境守卫] bundled 7z-wasm 依赖不可用——freeze 卡场景无法执行,请先 bun install',
-      );
-    }
+    assertBundledSevenZip('freeze 卡场景');
     const root = mkdtempSync(join(tmpdir(), 'llman-sdd-freeze-title-'));
-    // r91 instance predicate: specs/ presence makes the tmp tree a valid instance
-    // root (r118's domain error applies only when no instance exists at all).
     mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
     const full = join(root, 'llmanspec', 'changes', 'archive', '2026-01-01-title-demo');
     mkdirSync(full, { recursive: true });
@@ -489,15 +435,8 @@ bdd.thenStep('卡 title 等于 frontmatter 的 title 而非正文 H1', (ctx) => 
 });
 
 bdd.given('一个含平铺冻结卡与冷备的临时仓库', (ctx) => {
-  if (bundledSevenZip !== 'ok') {
-    throw new Error(
-      '[7z 环境守卫] bundled 7z-wasm 依赖不可用——thaw 卡场景无法执行,请先 bun install',
-    );
-  }
+  assertBundledSevenZip('thaw 卡场景');
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-thaw-card-'));
-  // 先冻结出一个真实带卡冷备,再以该仓库作为 thaw 前置
-  // r91 instance predicate: specs/ presence makes the tmp tree a valid instance
-  // root (r118's domain error applies only when no instance exists at all).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   const full = join(root, 'llmanspec', 'changes', 'archive', '2026-01-01-card-thaw');
   mkdirSync(full, { recursive: true });

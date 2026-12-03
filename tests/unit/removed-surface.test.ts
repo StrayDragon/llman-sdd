@@ -1,12 +1,4 @@
 import { expect, test } from 'bun:test';
-// align-report-cli-surface D2: removed CLI surface regression gate.
-//
-// Builds the real commander program (same registration as main.ts), then walks
-// every registered subcommand to assert the deleted flags and removed commands
-// are absent. This file is deliberately excluded from the T1/T2 `rg` zero-hit
-// scans (it is the anti-regression gate that NAMES the removed surface).
-// commander runtime resolves through apps/cli's workspace (it lives in
-// apps/cli/node_modules); its Command type re-exports via cli-shared.
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -15,8 +7,6 @@ import type { Command } from '../../apps/cli/src/cli-shared.ts';
 const cliRequire = createRequire(
   join(import.meta.dirname, '..', '..', 'apps', 'cli', 'package.json'),
 );
-// cliRequire('commander') returns `any` (module not resolvable from tests/);
-// the structural Contract is enforced through the imported Command type.
 const CommandRuntime = cliRequire('commander').Command as typeof Command;
 
 const registerArchive = (await import('../../apps/cli/src/commands/archive.ts')).registerArchive;
@@ -47,7 +37,7 @@ function buildProgram(): Command {
   );
   const ctx = cliShared.makeCliContext(process.cwd());
   registerInit(program, ctx);
-  registerSelf(program, ctx); // r109 gate: keeps the `self` exemption branch live
+  registerSelf(program, ctx);
   registerValidate(program, ctx);
   registerChange(program, ctx);
   registerList(program, ctx);
@@ -136,13 +126,9 @@ test('-r/--requirement survives on show; --output still exposes the predecessor 
   expect(desc).not.toContain('deltas');
 });
 
-// r107 guard: importing the entry must not execute any command; the Node
-// 24.0/24.1 fallback comparator folds argv-less / unlinkable inputs to false.
 const entryGuard = (await import('../../apps/cli/src/main.ts')) as object;
 
 test('entry import runs no command (r107 guard, in-process)', async () => {
-  // importing main.ts above already proved no side effects (no process.exit);
-  // assert the module surface is the entry namespace with no run artifacts.
   expect(Object.keys(entryGuard).length).toBeGreaterThanOrEqual(0);
 });
 
@@ -161,9 +147,6 @@ test('execution-guard fallback folds argv-less input to not-entry (r107)', () =>
   expect(fallback(import.meta.filename, import.meta.filename)).toBe(true);
 });
 
-// r109 (subproject-namespace-scope): 豁免之外的全部命令 MUST 声明并接受
-// `--directory`,且 MUST NOT 存在读取该选项却未声明的命令。这是该规则的表
-// 面半边;行为半边(根发现/归位)在 tests/bdd/steps/scope-boundaries.ts。
 test('every leaf or hybrid command declares --directory except init and self * (r109)', () => {
   const program = buildProgram();
   const nodes = flatten(program);
@@ -173,10 +156,6 @@ test('every leaf or hybrid command declares --directory except init and self * (
   const violations: string[] = [];
   for (const node of nodes) {
     if (node.chain.length === 0) continue;
-    // Pure parent groups (subcommands, no action handler of their own) carry
-    // no CLI surface. Hybrid nodes — e.g. `config`, which has subcommands AND
-    // its own action — DO carry a surface and MUST declare (commander keeps
-    // the handler on its private _actionHandler).
     const hasOwnAction =
       typeof (node.command as unknown as { _actionHandler?: unknown })._actionHandler ===
       'function';

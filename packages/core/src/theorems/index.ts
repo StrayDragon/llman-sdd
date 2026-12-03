@@ -1,4 +1,3 @@
-// Human Theorems pure domain barrel (validation r161). Zero I/O export surface.
 export {
   THEOREM_ID_RE,
   THEOREM_LEGACY_LOCK_FILE,

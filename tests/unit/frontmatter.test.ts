@@ -120,7 +120,6 @@ describe('T1: single splitter + readNeedsSpecsChange + specsLanded (r73/D2)', ()
     expect(specsLanded(git, { branch: 'sdd/x', baseBranch: 'main', baseSha: 'abc' })).toBe(true);
   });
 
-  // r119: the prefix is the change's own instance-relative specs dir.
   test('specsLanded (r119): sub-root prefix matches its own llmanspec/specs line', () => {
     const git: GitLike = {
       run: (): string => '',

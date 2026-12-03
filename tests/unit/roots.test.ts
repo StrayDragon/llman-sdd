@@ -102,7 +102,6 @@ describe('single-root backward compatibility (r91 iron rule)', () => {
     const proc = runCli(['validate', '--specs', '--json'], root);
     expect(proc.status).toBe(0);
     const parsed = JSON.parse(proc.stdout ?? '{}') as { roots?: unknown; items?: unknown[] };
-    // no aggregate wrapper on the single-root path — legacy shape verbatim
     expect(parsed.roots).toBeUndefined();
     expect(parsed.items?.length).toBe(1);
   });
@@ -238,7 +237,6 @@ describe('single-root --all-roots byte lock (r91 iron rule)', () => {
     expect(proc.status).toBe(0);
     expect(proc.stdout ?? '').not.toContain('crossRootCollisions');
     const parsed = JSON.parse(
-      // default output is TOON; --json is the byte-stable machine alias
       runCli(['validate', '--all-roots', '--json'], makeSoloRoot()).stdout ?? '{}',
     ) as { summary?: Record<string, unknown>; crossRootCollisions?: unknown };
     expect(parsed.crossRootCollisions).toBeUndefined();

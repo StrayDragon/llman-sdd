@@ -37,8 +37,6 @@ export type FsIo = Pick<FsPort, 'exists' | 'readText' | 'writeText' | 'rename' |
 
 export class LifecycleError extends Error {}
 
-// r74: single git-gate message family shared by start/attach/finalize/archive
-// (stable substrings for matching; no internal requirement ids in output).
 const detachedHead = (cmd: string): string =>
   `\`${cmd}\` refuses a detached HEAD; check out a branch first`;
 const notOnBoundBranch = (cmd: string, bound: string, current: string | null): string =>
@@ -64,8 +62,6 @@ export function newChange(
       `change proposal already exists: ./${path} (pass --force to overwrite)`,
     );
   }
-  // r99: skeleton carries a non-empty title placeholder so a fresh draft
-  // passes the title gate; agents rewrite it when filling the proposal.
   io.writeText(path, `---\ndepends_on: []\ntitle: TODO\n---\n\n${DRAFT_PROPOSAL_TEMPLATE}`);
   return { id, path };
 }
@@ -124,7 +120,7 @@ function resolveWorktreePath(
   naming: 'id' | 'hash' | undefined,
 ): string {
   const toplevel = git.run(['rev-parse', '--show-toplevel']);
-  // git rev-parse --show-toplevel emits forward-slash paths even on win32
+  // git rev-parse --show-toplevel emits forward-slash paths even on win32 ~keep
   // (git-for-Windows normalizes) — POSIX by contract; keep '/'-splitting.
   const cut = toplevel.lastIndexOf('/');
   const basename = toplevel.slice(cut + 1);
@@ -208,8 +204,6 @@ export function startChange(
     assertLocalBase(git, opts.base, branch, 'new');
   }
 
-  // A non-default checkout binds the current branch. The default branch
-  // still creates sdd/<id>. --worktree always creates a branch elsewhere.
   if (!opts.worktree && here !== defaultBranch(git)) {
     const bound = attachChange(git, io, id, { force: opts.force, base: opts.base });
     return {
@@ -220,8 +214,6 @@ export function startChange(
     };
   }
 
-  // r68 fork-source resolution: --base explicit > current branch (worktree
-  // mode records the actual source) > default branch.
   let baseBranch: string;
   let baseSource: StartResult['baseSource'];
   if (opts.base !== undefined) {
@@ -245,14 +237,6 @@ export function startChange(
       throw new LifecycleError(`worktree path already exists: ${worktreePath}`);
     }
     git.run(['worktree', 'add', '-b', branch, worktreePath]);
-    // r68: the binding lands in the NEW worktree's proposal — the initiating
-    // checkout stays byte-identical (zero writes through the original io).
-    // The clean-tree gate guaranteed the proposal is committed at HEAD, so it
-    // is present in the fresh worktree; a missing one rolls everything back.
-    // r119: the io is anchored at the INSTANCE root; redirecting into the new
-    // worktree must re-attach that offset relative to its toplevel (a sub-root
-    // change's proposal lives at <wt>/<rel>/llmanspec/changes/<id>), same
-    // shape as the mergeRenameCommit holder redirect.
     const instanceDirRel = opts.instanceDirRel ?? '';
     const wtRoot = instanceDirRel === '' ? worktreePath : `${worktreePath}/${instanceDirRel}`;
     const wtIo = ioAt(io, wtRoot);
@@ -296,9 +280,6 @@ export function attachChange(
   if (opts.base !== undefined) {
     assertLocalBase(git, opts.base, branch, 'bound');
   }
-  // r95 fork-source resolution: --base explicit > probeForkSource
-  // (branch.<name>.base > local upstream) > default branch. No signal means
-  // status quo (issue #7 compatibility: "无法推导维持现状").
   const fork =
     opts.base !== undefined
       ? { branch: opts.base, source: 'flag' as const }
@@ -360,8 +341,6 @@ export function closeOutGate(change: {
 }): { ok: boolean; reason: string | null } {
   const { git, io, id, binding } = change;
   const specsPrefix = change.specsPrefix ?? DEFAULT_SPECS_PREFIX;
-  // task gate first: the unchecked list is the most actionable feedback and
-  // keeps the predecessor "blocked by unchecked tasks" surface primary.
   const tasksPath = `${CHANGES_DIR}/${id}/tasks.md`;
   const gate = archiveTaskGate(io.exists(tasksPath) ? io.readText(tasksPath) : null);
   if (gate.blocked) {
@@ -412,12 +391,10 @@ export function finalizeChange(
   if (binding === null) {
     throw new LifecycleError(`change \`${id}\` has no branch binding — run \`change start\` first`);
   }
-  // T34 close-out gate before any write: specs-landed verdict + task gate.
   const closeOut = closeOutGate({ git, io, id, binding, specsPrefix: opts.specsPrefix });
   if (!closeOut.ok) {
     throw new LifecycleError(closeOut.reason as string);
   }
-  // r40 unchecked-task detail lines (D9 close-out pseudo-task hint).
   const tasksPath = `${CHANGES_DIR}/${id}/tasks.md`;
   const gate = archiveTaskGate(io.exists(tasksPath) ? io.readText(tasksPath) : null);
   if (gate.blocked) {
@@ -434,8 +411,6 @@ export function finalizeChange(
       ].join('\n'),
     );
   }
-  // r15 (predecessor r94): finalize runs on the bound branch — any other branch must
-  // fail before any write (no switch, no merge, no rename).
   const current = currentBranch(git);
   if (current !== binding.branch) {
     throw new LifecycleError(notOnBoundBranch('change archive', binding.branch, current));
@@ -497,9 +472,6 @@ function mergeRenameCommit(
   instanceDirRel = '',
 ): FinalizeResult {
   const warnings: string[] = [];
-  // r69: when the target branch is checked out in another worktree, `git
-  // switch` there would fail outright — run every write (switch / merge /
-  // rename / commit) inside the holding worktree instead.
   const here = git.runOpt(['rev-parse', '--show-toplevel']);
   const holder = holderOfWorktree(git, target);
   let execGit = git;
@@ -518,18 +490,9 @@ function mergeRenameCommit(
       );
     }
     execGit = gitAt(git, holder);
-    // r119/W1: the io is anchored at the INSTANCE root; redirecting onto the
-    // holding worktree must re-attach the instance offset relative to its
-    // toplevel, or a sub-root rename would target <holder>/llmanspec (the
-    // repo-root instance) and fail ENOENT mid-close-out (merge already run).
     execIo = ioAt(io, instanceDirRel === '' ? holder : `${holder}/${instanceDirRel}`);
     executedIn = holder;
   }
-  // r96: in-place close-out — merging a branch into itself is always a no-op
-  // ("Already up to date."), so skip the merge and say so instead of running a
-  // silent self-merge. The switch still runs (a no-op when already there) so
-  // escape hatches like `archive --force` from a foreign branch land the
-  // rename and close-out commit on the bound branch, not the current one.
   execGit.run(['switch', target]);
   if (target === featureBranch) {
     warnings.push('in-place close-out: merge target is the bound branch itself; merge skipped');

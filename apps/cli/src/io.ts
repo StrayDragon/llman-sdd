@@ -74,7 +74,6 @@ export function makeIo(root: string): CliIo {
         process.kill(pid, 0);
         return true;
       } catch (error) {
-        // EPERM = 进程存在但无权发信号;只有 ESRCH 才能判定死亡。
         return (error as NodeJS.ErrnoException).code !== 'ESRCH';
       }
     },

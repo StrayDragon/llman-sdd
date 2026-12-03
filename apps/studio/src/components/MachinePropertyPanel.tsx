@@ -184,7 +184,7 @@ export function MachinePropertyPanel() {
     commitNestDraft();
   };
 
-  // Defer blur commits so a right-click on the canvas can open its radial menu
+  // Defer blur commits so a right-click on the canvas can open its radial menu ~keep
   // before the state-doc re-render replaces the edge-label DOM node.
   const deferFlushDraft = (): void => {
     setTimeout(() => {

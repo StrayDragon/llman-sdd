@@ -121,9 +121,7 @@ async function runStdioMcpSession(
                 resolveAll();
               }
             }
-          } catch {
-            // Leave rawStdout intact so caller assertions can detect non-JSON-RPC pollution.
-          }
+          } catch {}
         }
         nl = buf.indexOf('\n');
       }
@@ -249,12 +247,10 @@ test('T1: --print-config outputs valid snippets for all 4 clients (exit 0) and r
       expect(parsed.mcpServers['llman-sdd-studio'].args).toEqual(['studio', 'mcp']);
     }
 
-    // Bare --print-config defaults to generic
     const bare = runCliIn(['studio', 'mcp', '--print-config'], outside);
     expect(bare.code).toBe(0);
     expect(JSON.parse(bare.stdout)).toHaveProperty('mcpServers.llman-sdd-studio');
 
-    // Codex TOML + optional --directory pinning
     const codex = runCliIn(
       ['studio', 'mcp', '--print-config', 'codex', '--directory', '/repo/wt1'],
       outside,
@@ -264,7 +260,6 @@ test('T1: --print-config outputs valid snippets for all 4 clients (exit 0) and r
     expect(codex.stdout).toContain('command = "llman-sdd"');
     expect(codex.stdout).toContain('args = ["studio", "mcp", "--directory", "/repo/wt1"]');
 
-    // Invalid client -> exit 2
     const invalid = runCliIn(['studio', 'mcp', '--print-config', 'vscode-unknown'], outside);
     expect(invalid.code).toBe(2);
     expect(invalid.stderr).toContain('Error:');
@@ -297,21 +292,17 @@ test('T2: resolveMcpInstanceRoot handles single-repo, non-git, multi-worktree gu
   const emptyDir = mkdtempSync(join(tmpdir(), 'llman-sdd-mcp-empty-'));
 
   try {
-    // 1. Single worktree -> zero-friction default
     const single = resolveMcpInstanceRoot(undefined, { cwd: repo.root });
     expect(single.instanceRoot).toBe(repo.root);
     expect(single.branch).toBe('main');
 
-    // 2. Non-git directory with llmanspec/ -> treated as single repo
     mkdirSync(join(nonGit, 'llmanspec', 'specs'), { recursive: true });
     const nonGitResolved = resolveMcpInstanceRoot(undefined, { cwd: nonGit });
     expect(nonGitResolved.instanceRoot).toBe(nonGit);
     expect(nonGitResolved.branch).toBeNull();
 
-    // 3. No llmanspec root -> McpToolError
     expect(() => resolveMcpInstanceRoot(emptyDir, { cwd: repo.root })).toThrow(McpToolError);
 
-    // 4. Add a second linked worktree
     const wt2Path = join(wtParent, 'wt-feature');
     const addWt = spawnSync('git', ['worktree', 'add', '-qb', 'feat/wt2', wt2Path], {
       cwd: repo.root,
@@ -320,7 +311,6 @@ test('T2: resolveMcpInstanceRoot handles single-repo, non-git, multi-worktree gu
     expect(addWt.status).toBe(0);
     const wt2Real = realpathSync(wt2Path);
 
-    // 5. Omitting directory when unpinned -> rejected with ALL worktree paths
     let caught: unknown;
     try {
       resolveMcpInstanceRoot(undefined, { cwd: repo.root });
@@ -333,12 +323,10 @@ test('T2: resolveMcpInstanceRoot handles single-repo, non-git, multi-worktree gu
     expect(mcpErr.message).toContain(repo.root);
     expect(mcpErr.message).toContain(wt2Real);
 
-    // 6. Explicit directory -> targets wt2 cleanly
     const explicit = resolveMcpInstanceRoot(wt2Real, { cwd: repo.root });
     expect(explicit.instanceRoot).toBe(wt2Real);
     expect(explicit.branch).toBe('feat/wt2');
 
-    // 7. Launch-pinned --directory -> allows omitting tool directory
     const pinned = resolveMcpInstanceRoot(undefined, { cwd: repo.root, pinnedDirectory: wt2Real });
     expect(pinned.instanceRoot).toBe(wt2Real);
     expect(pinned.branch).toBe('feat/wt2');
@@ -363,7 +351,6 @@ test('T2: MCP server honors unique client root via roots/list when directory is 
     Object.assign(clientTransport, {
       onmessage: (msg: unknown) => {
         const record = msg as Record<string, unknown>;
-        // Respond to server's roots/list request with the unique repo file:// URI
         if (record.method === 'roots/list' && record.id !== undefined) {
           void clientTransport.send({
             jsonrpc: '2.0',
@@ -402,7 +389,6 @@ test('T2: MCP server honors unique client root via roots/list when directory is 
       params: { name: 'studio_list_states', arguments: {} },
     });
 
-    // Wait briefly for async roundtrip
     const deadline = Date.now() + 3000;
     while (!received.some((m) => m.id === 2) && Date.now() < deadline) {
       await Bun.sleep(10);
@@ -523,12 +509,10 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
 
     expect(session.code).toBe(0);
 
-    // 1. tools/list exposes ONLY the 5 negotiation tools (no direct spec-write tool)
     const toolsResp = session.responses.get(2);
     const tools = (toolsResp?.result?.tools as Array<{ name: string }>) ?? [];
     expect(tools.map((t) => t.name).toSorted()).toEqual([...STUDIO_MCP_TOOL_NAMES].toSorted());
 
-    // 2. studio_list_states
     const listRes = parseToolPayload(session.responses.get(3));
     expect(listRes.isError).toBe(false);
     expect(listRes.data.instanceRoot).toBe(repo.root);
@@ -537,7 +521,6 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
       'negotiate-1',
     ]);
 
-    // 3. studio_get_diff
     const diffRes = parseToolPayload(session.responses.get(4));
     expect(diffRes.isError).toBe(false);
     expect(diffRes.data.instanceRoot).toBe(repo.root);
@@ -547,7 +530,6 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
     expect(unified[machineKey]).toContain('+++ b/llmanspec/specs/expense.feature');
     expect((diffRes.data.comments as unknown[]).length).toBe(1);
 
-    // 4. studio_validate_draft (unpatched -> E3 error; patched -> ok without writing disk)
     const valRaw = parseToolPayload(session.responses.get(5));
     expect(valRaw.isError).toBe(false);
     expect(valRaw.data.ok).toBe(false);
@@ -559,7 +541,6 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
     expect(valPatched.data.ok).toBe(true);
     expect(valPatched.data.patched).toBe(true);
 
-    // 5. studio_reply_comment
     const replyRes = parseToolPayload(session.responses.get(7));
     expect(replyRes.isError).toBe(false);
     expect(replyRes.data.instanceRoot).toBe(repo.root);
@@ -567,7 +548,6 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
     expect((replyRes.data.comment as { replyTo: string; author: string }).replyTo).toBe('c1');
     expect((replyRes.data.comment as { author: string }).author).toBe('agent');
 
-    // 6. studio_propose_revision
     const revRes = parseToolPayload(session.responses.get(8));
     expect(revRes.isError).toBe(false);
     expect(revRes.data.instanceRoot).toBe(repo.root);
@@ -575,11 +555,9 @@ test('T2+T3: full 5-tool stdio roundtrip preserves human draft and never touches
     expect((revRes.data.revision as { status: string }).status).toBe('pending');
     expect(revRes.data.previewDiff).toBeDefined();
 
-    // 7. Invalid op in studio_propose_revision returns isError without persisting
     const badRevRes = parseToolPayload(session.responses.get(9));
     expect(badRevRes.isError).toBe(true);
 
-    // 8. Verify atomic disk state: reply + 1 pending revision persisted, human draft & specs untouched, no leftover tmp files
     const reloaded = readStudioState(makeNodeStudioStateIo(repo.root), 'negotiate-1');
     expect(reloaded.comments.find((c) => c.id === 'c1')?.status).toBe('resolved');
     expect(reloaded.comments.some((c) => c.replyTo === 'c1' && c.author === 'agent')).toBe(true);
@@ -651,7 +629,6 @@ test('T3: concurrent MCP write-back calls keep state JSON atomic with zero lefto
     const machineKey = Object.keys(seeded.machines)[0]!;
     const humanCurrentBefore = JSON.stringify(seeded.machines[machineKey]!.current);
 
-    // Fire 4 concurrent write-back calls in two parallel MCP stdio processes targeting the same state file.
     const [sessionA, sessionB] = await Promise.all([
       runStdioMcpSession(
         repo.root,
@@ -717,7 +694,6 @@ test('T3: concurrent MCP write-back calls keep state JSON atomic with zero lefto
     expect(parseToolPayload(sessionA.responses.get(2)).isError).toBe(false);
     expect(parseToolPayload(sessionB.responses.get(2)).isError).toBe(false);
 
-    // Atomic rename guarantees the resulting file on disk is always valid schema-compliant JSON with zero .tmp leftovers.
     const files = readdirSync(join(repo.root, STUDIO_STATES_REL));
     expect(files).toEqual(['concurrent-1.json']);
     const finalDoc = readStudioState(makeNodeStudioStateIo(repo.root), 'concurrent-1');

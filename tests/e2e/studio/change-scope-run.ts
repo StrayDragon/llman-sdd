@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-// Playwright scene: change-scoped spec view ("本次变更" / "+ 关联规格" / "全部规格"),
-// dashed composite container border, and modified @flow 1:1 branch-base overlay compare (studio-hub r199 / studio-workbench r200).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -163,7 +161,6 @@ async function run(): Promise<void> {
     await page.goto(hub.url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[aria-label="变更作用域切换器"]', { timeout: 10000 });
 
-    // 1) Default changed-only view: only order-checkout visible & auto-expanded L1 container with dashed border
     const initialNodes = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.react-flow__node')).map((n) => ({
         id: n.getAttribute('data-id') ?? '',
@@ -195,7 +192,6 @@ async function run(): Promise<void> {
     const topSlots1 = await countVisibleTopSlots(page);
     assert(topSlots1 <= 1, `expected <= 1 top-center slot in changed view, got ${topSlots1}`);
 
-    // 2) Toggle "+ 关联规格 (1)" -> shows inventory-service with "关联" badge, keeps billing-archive hidden
     await page.getByRole('button', { name: /\+ 关联规格/u }).click();
     await page.waitForSelector('button:has-text("已含关联规格")', { timeout: 5000 });
     await page.waitForSelector('.react-flow__node[data-id="inventory-service"]', { timeout: 5000 });
@@ -213,11 +209,9 @@ async function run(): Promise<void> {
       'billing-archive should remain hidden when only 1-hop related specs are enabled',
     );
 
-    // 3) Switch to "全部规格" -> all 3 specs visible
     await page.getByRole('button', { name: /全部规格/u }).click();
     await page.waitForSelector('.react-flow__node[data-id="billing-archive"]', { timeout: 5000 });
 
-    // 4) Enter modified @flow canvas and trigger 1:1 branch-base red-green overlay compare
     await page.getByRole('button', { name: /本次变更/u }).click();
     await page.waitForSelector('.react-flow__node:has-text("订单结账主流程")', { timeout: 5000 });
     await page.locator('.react-flow__node:has-text("订单结账主流程")').first().click();

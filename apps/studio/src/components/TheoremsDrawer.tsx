@@ -1,8 +1,3 @@
-// Read-only right-anchor Human Theorems drawer (studio-web r162).
-//
-// Pure presentation: it never writes a theorem file and never offers a mutation
-// action. Humans edit theorems through the CLI (`llman-sdd theorem edit <id>`),
-// which is why the footer prints that exact command. No emoji, no window.prompt.
 import { useMemo, useState } from 'react';
 
 import { useStudioStore } from '../store/studioStore.ts';

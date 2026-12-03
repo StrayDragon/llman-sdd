@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
-// Gate aggregator: `--check` runs the three static gates, no flag runs the full
-// qa set. Default tier uses quiet scripts and prints one `[check]`/`[pass]` line
-// per step; QA_VERBOSE expands to full output. The first failing step's exit code
-// is preserved and its output is inherited, never filtered.
+/**
+ * Gate aggregator: `--check` runs the three static gates, no flag runs the full
+ * qa set. Default tier uses quiet scripts and prints one `[check]`/`[pass]` line
+ * per step; QA_VERBOSE expands to full output. The first failing step's exit code
+ * is preserved and its output is inherited, never filtered.
+ */
 import { spawnSync } from 'node:child_process';
 
 import { isVerbose } from './qa-verbose.ts';
@@ -39,6 +41,7 @@ export const STEPS: readonly Step[] = [
     full: 'check:dangling-bdd',
   },
   { name: 'check:schema', tag: 'pass', quiet: 'check:schema', full: 'check:schema' },
+  { name: 'check:comments', tag: 'pass', quiet: 'check:comments', full: 'check:comments:full' },
   { name: 'check:theorems', tag: 'pass', quiet: 'check:theorems', full: 'check:theorems' },
   {
     name: 'qa-studio-e2e',

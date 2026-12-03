@@ -1,17 +1,9 @@
-// Domain step definitions: peripheral 外围命令能力 — 覆盖 r20(list/graph
-// 输出形状)、r30(graph 流式 depends_on)、r34(list stage 单调推断)、
-// r54/r55(graph scope 与 spec helper 旗标)、r56/r57/r58(thaw --dest /
-// rag backend 下线 / list 扫描深度)、r61(show change id 前缀解析)。
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { bdd } from '../runner.ts';
 import { CLI, REPO_ROOT, type TempRepo, makeTempRepo, seedChange, runCli } from './shared.ts';
-
-// ---------------------------------------------------------------------------
-// peripheral-commands capability — live CLI comparison
-// ---------------------------------------------------------------------------
 
 interface OutputShapeResult {
   listOk: boolean;
@@ -36,7 +28,6 @@ bdd.when('运行 list --json 与 graph', (ctx) => {
     const wrapper = JSON.parse(listOut) as { changes?: { name?: string; status?: string }[] };
     const parsed = wrapper.changes ?? [];
     const statuses = new Set(['no-tasks', 'complete', 'in-progress']);
-    // 空列表空真成立:条款约束的是"元素"的字段合法性,不要求仓库有活跃 change
     listOk =
       Array.isArray(parsed) &&
       parsed.every((c) => typeof c.name === 'string' && statuses.has(c.status as string));
@@ -61,10 +52,6 @@ bdd.thenStep('graph 首行为 flowchart TD', (ctx) => {
   const result = ctx.fixtures['结构结果'] as OutputShapeResult | undefined;
   if (!result?.graphOk) throw new Error('graph output does not start with flowchart TD');
 });
-
-// ---------------------------------------------------------------------------
-// r30 — graph flow-style depends_on parsing (acceptance)
-// ---------------------------------------------------------------------------
 
 interface GraphDepsResult {
   out: string;
@@ -108,8 +95,6 @@ bdd.thenStep('archived 节点被标注 done 且依赖边保留', (ctx) => {
   }
 });
 
-// r30 补强 — 块式 depends_on(逐行 `- ` 列表)与畸形 frontmatter(acceptance):
-// 两种风格解析出的边集合一致;畸形条目按无依赖处理且不中断 graph 输出。
 bdd.given('一个含块式 depends_on 与畸形 frontmatter 的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-graph-block-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
@@ -125,9 +110,7 @@ bdd.given('一个含块式 depends_on 与畸形 frontmatter 的临时工作区',
     join(changes, 'archive', '2026-01-01-block-old', 'proposal.md'),
     '---\ndepends_on: []\n---\n\n## Why\nx\n',
   );
-  // 块式(YAML 逐行 `- ` 列表)依赖。
   mkChange('block-feat', '---\ndepends_on:\n  - block-old\n---\n\n## Why\nx\n');
-  // 畸形 frontmatter:截断的流式列表,必须按无依赖处理且不中断输出。
   mkChange('malformed', '---\ndepends_on: [block-feat\n\n## Why\nx\n');
   ctx.fixtures['graph工作区'] = { root };
 });
@@ -137,15 +120,10 @@ bdd.thenStep('块式依赖边被解析且畸形条目不中断输出', (ctx) => 
   if (!out.includes('block_feat -->|depends on| block_old')) {
     throw new Error(`block-style depends-on edge missing:\n${out}`);
   }
-  // 畸形条目不得使 graph 失败或中断;至少输出 flowchart 头与常规节点。
   if (!out.startsWith('flowchart TD')) {
     throw new Error(`graph output broken by malformed frontmatter:\n${out}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r34 — monotonic stage inference (acceptance)
-// ---------------------------------------------------------------------------
 
 interface StageResult {
   stages: Record<string, string>;
@@ -153,8 +131,6 @@ interface StageResult {
 
 bdd.given('一个只有 proposal 与 tasks 的 change 工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-stage-'));
-  // r109 root discovery needs a valid instance marker (r91); the stage rule
-  // under test only reads the change dir.
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   const dir = join(root, 'llmanspec', 'changes', 'tasks-only');
@@ -173,9 +149,7 @@ bdd.when('运行 list --json', (ctx) => {
       changes?: { name: string; stage: string }[];
     };
     for (const c of parsed.changes ?? []) stages[c.name] = c.stage;
-  } catch {
-    // then-step reports the failure
-  }
+  } catch {}
   ctx.fixtures['stage结果'] = { stages } satisfies StageResult;
 });
 
@@ -185,10 +159,6 @@ bdd.thenStep('该 change 的 stage 为 draft', (ctx) => {
     throw new Error(`expected tasks-only stage draft, got: ${JSON.stringify(stages)}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r54/r55 — graph scope & spec helper flags (acceptance)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个含活跃与归档 change 的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-scope-'));
@@ -215,16 +185,12 @@ bdd.thenStep('仅归档节点出现', (ctx) => {
   if (out.includes('live_one')) throw new Error(`active node leaked into archived scope: ${out}`);
 });
 
-// r54 扩展 — 冻结平铺卡识别为 archived 节点且依赖边保留 (acceptance);
-// 读侧双格式:新卡为无围栏纯 YAML(r24),存量卡为 --- 围栏格式(读兼容保留,
-// 归一入口见 review-freeze r121)。
 bdd.given('一个含纯 YAML 平铺冻结卡且卡内 depends_on 指向另一冻结卡的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-freeze-card-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   const changes = join(root, 'llmanspec', 'changes');
   mkdirSync(join(changes, 'archive'), { recursive: true });
-  // 纯 YAML 卡(r24 修订格式):title + depends_on,无 --- 围栏
   writeFileSync(
     join(changes, 'archive', '2026-01-01-card-a.yaml'),
     'title: "card a"\ndepends_on: [card-b]\n',
@@ -242,7 +208,6 @@ bdd.given('一个含 --- 围栏式存量冻结卡且卡内 depends_on 指向另�
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   const changes = join(root, 'llmanspec', 'changes');
   mkdirSync(join(changes, 'archive'), { recursive: true });
-  // 存量围栏卡(前代 freeze 产物,保留不迁移):frontmatter 原样
   writeFileSync(
     join(changes, 'archive', '2026-01-01-card-a.yaml'),
     '---\ndepends_on: [card-b]\n---\n\n## Why\nx\n',
@@ -277,8 +242,6 @@ bdd.thenStep('围栏卡节点依赖边保留', (ctx) => {
   }
 });
 
-// r54 扩展 — 全图模式受 --depth 约束 (acceptance):active 根 + archived 链,
-// depth 0 = 仅 scope;1(缺省) = 一层直接依赖;2 = 递归展开。
 bdd.given('一个含活跃 change A 依赖 change B、B 依赖 change C 的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-depth-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
@@ -382,10 +345,6 @@ bdd.thenStep('覆盖成功且 JSON 形状正确', (ctx) => {
   if (!/^r\d+$/u.test(parsed.reqId)) throw new Error(`bad json shape: ${r.jsonOut}`);
 });
 
-// ---------------------------------------------------------------------------
-// r56/r57/r58 — thaw dest / backend flags / scan depth (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含冻结归档的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const dir = join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-frozen');
@@ -445,10 +404,6 @@ bdd.thenStep('嵌套 change 不出现', (ctx) => {
   if (r.stdout.includes('inner-change')) throw new Error(`nested leaked at depth 1: ${r.stdout}`);
 });
 
-// ---------------------------------------------------------------------------
-// r61 — change id prefix resolution (acceptance)
-// ---------------------------------------------------------------------------
-
 interface PrefixShowResult {
   stdout: string;
   stderr: string;
@@ -489,12 +444,6 @@ bdd.thenStep('解析到 c2805-update-todo 且 stderr 含 prefix match 提示', (
   }
 });
 
-// ---------------------------------------------------------------------------
-// align-report-cli-surface: 删除假装存在的面(B1–B5)——list --changes、
-// graph --format 仅 mermaid、show 拒绝已删除的 output token;全局兼容旗标
-// 以拼接串引用(removed 面零提及,保证本变更 T1 的 rg 不命中)。
-// ---------------------------------------------------------------------------
-
 interface RemovedSurfaceResult {
   code: number;
   stdout: string;
@@ -508,7 +457,6 @@ function runCliAt(root: string, args: string[]): RemovedSurfaceResult {
 
 const LEGACY_INTERACTIVE_FLAG = ['--no-', 'interactive'].join('');
 
-// list --changes 已删除(B2):调用以 commander unknown option 退出 2
 bdd.when('运行 list --changes', (ctx) => {
   const root = (ctx.fixtures['工作区'] as { root: string }).root;
   ctx.fixtures['removed结果'] = runCliAt(root, ['list', '--changes']);
@@ -527,7 +475,6 @@ bdd.thenStep('list --specs 仍可用', (ctx) => {
   if (r.code !== 0) throw new Error(`list --specs regressed: ${r.stdout}${r.stderr}`);
 });
 
-// graph --format 仅 mermaid(D3)
 bdd.when('运行 graph --format json', (ctx) => {
   const root = (ctx.fixtures['工作区'] as { root: string }).root;
   ctx.fixtures['removed结果'] = runCliAt(root, ['graph', '--format', 'json']);
@@ -540,7 +487,6 @@ bdd.thenStep('报 unsupported --format 且退出码为 2', (ctx) => {
   }
 });
 
-// show 拒绝已删除的前代修饰 token(Q1)
 bdd.when('运行 show 该 change --output 且附加已删除的前代修饰 token', (ctx) => {
   const root = (ctx.fixtures['工作区'] as { root: string }).root;
   const token = ['delta', 's'].join('');
@@ -554,7 +500,6 @@ bdd.thenStep('报 invalid --output token 且退出码非零', (ctx) => {
   }
 });
 
-// 含活跃 change 的仓库/工作区夹具(r53 show token / r54 graph --format 场景用)
 bdd.given('一个含活跃 change 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   seedChange(repo, 'live-change', {
@@ -574,7 +519,6 @@ bdd.given('一个含活跃 change 的临时工作区', (ctx) => {
 });
 
 // align-report-cli-surface D6/B6: review 与 graph 实际读取全局 --max-scan-depth,
-// 深度 1 不发现 2 层深的嵌套 change,深度 8 发现。
 bdd.given('一个嵌套 change 的临时仓库且该嵌套位于 2 层深度', (ctx) => {
   const repo = makeTempRepo();
   const nested = join(repo.root, 'llmanspec', 'changes', 'group', 'deep-change');
@@ -628,13 +572,7 @@ bdd.thenStep('review 信号含该深层 change 且 graph 输出含该深层 chan
   if (!deep.graph.includes(id)) throw new Error(`graph missing at depth 8: ${id}\n${deep.graph}`);
 });
 
-// ---------------------------------------------------------------------------
-// r22 — next-req-id max+1: freed ranges are never reused (issue #5)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个已初始化且含 r1 与 r5 规则的临时仓库', (ctx) => {
-  // makeTempRepo seeds sample.feature with the @req:r1 rule; the gap r2-r4
-  // simulates a deleted capability whose ids were retired.
   const repo = makeTempRepo();
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'gap.feature'),
@@ -649,22 +587,15 @@ bdd.when('运行 spec next-req-id', (ctx) => {
   let reqId = '';
   try {
     reqId = String((JSON.parse(next.stdout || '{}') as { reqId?: string }).reqId ?? '');
-  } catch {
-    // then-step reports the failure
-  }
+  } catch {}
   ctx.fixtures['空缺结果'] = { code: next.code, reqId, out: `${next.stdout}${next.stderr}` };
 });
 
 bdd.thenStep('输出 r6 而非复用空缺号 r2', (ctx) => {
   const r = ctx.fixtures['空缺结果'] as { code: number; reqId: string; out: string };
   if (r.code !== 0) throw new Error(`next-req-id failed: ${r.out}`);
-  // smallest free would alias the retired r2-r4 range; max+1 must skip it.
   if (r.reqId !== 'r6') throw new Error(`expected max+1 r6, got "${r.reqId}"\n${r.out}`);
 });
-
-// ---------------------------------------------------------------------------
-// r105 — spec transitions read-only introspection
-// ---------------------------------------------------------------------------
 
 bdd.given('一个可用的工作区', (ctx) => {
   ctx.fixtures['工作区'] = { root: REPO_ROOT };

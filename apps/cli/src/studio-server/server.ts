@@ -115,8 +115,6 @@ import { createLoopbackSecurityMiddleware, generateStudioToken } from './securit
 import { loadStudioAsset, renderSpaHtmlWithFocus } from './static.ts';
 import { collectDiskSyncPreview, fileDomainMatchesDisk } from './syncDisk.ts';
 
-// Read-only theorem view for the Studio API. There is deliberately no writer:
-// the drawer never mutates theorem files (r162).
 function pruneStateDocBeforeWrite(doc: StudioStateDoc): StudioStateDoc {
   const nowIso = new Date().toISOString();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -238,9 +236,7 @@ function discoverWorkspaceRecord(directory: string, demoMode: boolean): Workspac
     defBranch = defaultBranch(git) || 'main';
     const wts = worktreeList(git);
     if (wts[0]?.path) repoRoot = wts[0].path;
-  } catch {
-    // Non-git directory fallback
-  }
+  } catch {}
   const repo = basename(repoRoot) || 'workspace';
   const relRaw = relative(repoRoot, instanceRoot).replaceAll('\\', '/');
   const instanceRel = relRaw === '' || relRaw.startsWith('..') ? '.' : relRaw;
@@ -285,9 +281,7 @@ function discoverPeerWorktrees(ws: WorkspaceItem): WorkspaceItem[] {
         specCount: entries.length,
       });
     }
-  } catch {
-    // Ignore non-git repos
-  }
+  } catch {}
   return peers;
 }
 
@@ -374,9 +368,7 @@ function mergeColdLayouts(instanceRoot: string, doc: StudioStateDoc): StudioStat
           };
           changed = true;
         }
-      } catch {
-        // Ignore corrupt layout cache file
-      }
+      } catch {}
     }
   } catch {
     return doc;
@@ -565,13 +557,10 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     for (const fn of subscribers) {
       try {
         fn(event);
-      } catch {
-        // Ignore disconnected stream listeners
-      }
+      } catch {}
     }
   };
 
-  // Watch specs/, changes/, resolved .git dir, and external .llman-sdd/studio/states/ writes (with self-echo guard).
   const watchers: FSWatcher[] = [];
   const watchedWsKeys = new Set<string>();
   const watchTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -640,9 +629,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
           );
         });
         watchers.push(w);
-      } catch {
-        // Ignore OS watch limits on ephemeral directories
-      }
+      } catch {}
     }
   };
   attachWatchers(primaryWs);
@@ -659,7 +646,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     }
     const direct = workspaces.get(decoded);
     if (direct) return direct;
-    // Forgiving fallback for URLs where trailing punctuation or @root suffix was trimmed
     const normalized = decoded.endsWith('@.')
       ? `${decoded.slice(0, -1)}root`
       : decoded.endsWith('@')
@@ -671,7 +657,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   const app = new Hono();
   app.use('*', createLoopbackSecurityMiddleware(token));
 
-  // --- Health & Workspace Registry ---
   app.get('/api/health', (c) => {
     const payload: HealthResponse = {
       ok: true,
@@ -705,7 +690,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json({ activeWsKey, workspace: item }, 201);
   });
 
-  // --- Helper for Workspace-scoped API handlers ---
   const handleBootstrap = (wsKeyParam?: string): BootstrapResponse | null => {
     const rec = resolveWs(wsKeyParam);
     if (!rec) return null;
@@ -716,9 +700,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     let mermaid = 'flowchart TD\n';
     try {
       mermaid = graphMermaid(io, rec.item.instanceRoot).join('\n');
-    } catch {
-      // Fallback empty flowchart when changes/ does not exist
-    }
+    } catch {}
     const peerWorktrees = discoverPeerWorktrees(rec.item);
     for (const peer of peerWorktrees) {
       if (!workspaces.has(peer.wsKey)) {
@@ -755,7 +737,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(data);
   });
 
-  // --- Lazy Spec Detail Loader ---
   const handleSpecDetail = (capId: string, wsKeyParam?: string): SpecDetailResponse | null => {
     const rec = resolveWs(wsKeyParam);
     if (!rec) return null;
@@ -778,7 +759,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(detail);
   });
 
-  // --- State Draft Read / Optimistic-Locked Write ---
   const handleGetState = (stateId: string, wsKeyParam?: string) => {
     const rec = resolveWs(wsKeyParam);
     if (!rec) return { status: 404 as const, body: { error: 'workspace not found' } };
@@ -923,7 +903,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(res.body, res.status);
   });
 
-  // --- Cold Layout & Manual Edge Bends Persistence ---
   app.get('/api/layouts/:machineKey', (c) => {
     const rec = resolveWs(c.req.query('wsKey'));
     if (!rec) return c.json({ error: 'workspace not found' }, 404);
@@ -980,7 +959,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json({ ok: true, machineKey: key });
   });
 
-  // --- Workspace-Isolated Custom Forest Tab Views (.llman-sdd/studio/views.json, studio-web r154) ---
   const handleGetViews = (wsKeyParam?: string) => {
     const rec = resolveWs(wsKeyParam);
     if (!rec) return { status: 404 as const, body: { error: 'workspace not found' } };
@@ -1046,7 +1024,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(res.body, res.status);
   });
 
-  // --- Agent Revision Accept / Reject ---
   app.post('/api/states/:id/revisions/:revId/:action', (c) => {
     const rec = resolveWs(c.req.query('wsKey'));
     if (!rec) return c.json({ error: 'workspace not found' }, 404);
@@ -1080,7 +1057,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     }
   });
 
-  // --- In-Memory Unified Diff Preview ---
   app.post('/api/states/:id/preview-diff', (c) => {
     const rec = resolveWs(c.req.query('wsKey'));
     if (!rec) return c.json({ error: 'workspace not found' }, 404);
@@ -1260,7 +1236,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(res.body, res.status);
   });
 
-  // --- Export Proposal Draft (NEVER writes llmanspec/specs/) ---
   app.post('/api/states/:id/export-proposal', async (c) => {
     const rec = resolveWs(c.req.query('wsKey'));
     if (!rec) return c.json({ error: 'workspace not found' }, 404);
@@ -1290,7 +1265,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     }
   });
 
-  // --- TextFold Two-Tier Folding Proxy (Tier 0 Local AST + Optional Tier 1 External Serve) ---
   app.post('/api/textfold/fold', async (c) => {
     const rec = resolveWs(c.req.query('wsKey'));
     if (!rec) return c.json({ error: 'workspace not found' }, 404);
@@ -1351,7 +1325,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
           }
         }
       } catch {
-        // Silent graceful fallback to Tier 0 deterministic local AST folding
       } finally {
         clearTimeout(timer);
       }
@@ -1372,7 +1345,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json({ provider: 'local-ast', cached: false, sha256: digest, levels });
   });
 
-  // --- Tier 0 Local BM25 + Optional Tier 1 Loopback RAG Semantic Search Proxy (r159) ---
   const ragCache = new Map<string, { expiresAt: number; response: StudioSearchResponse }>();
 
   const handleWorkspaceSearch = async (wsKeyParam: string | undefined, rawBody: unknown) => {
@@ -1512,7 +1484,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return c.json(res.body, res.status);
   });
 
-  // --- SSE Real-Time Event Stream ---
   app.get('/api/events', (c) => {
     return streamSSE(c, async (stream) => {
       const send = (ev: StudioSseEvent): void => {
@@ -1545,7 +1516,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     });
   });
 
-  // --- Canonical Deep-Link Transparent HTTP GET Content Negotiation ---
   const handleDeepLink = (c: Context, wsKeyParam: string) => {
     const boot = handleBootstrap(wsKeyParam);
     if (!boot) return c.text('workspace not found', 404);
@@ -1614,7 +1584,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   app.get('/p/:wsKey', (c) => handleDeepLink(c, c.req.param('wsKey')));
   app.get('/p/:wsKey/*', (c) => handleDeepLink(c, c.req.param('wsKey')));
 
-  // --- Static Asset & SPA Root Hosting ---
   app.get('*', (c) => {
     const reqPath = c.req.path;
     if (reqPath.startsWith('/api/')) {
@@ -1656,9 +1625,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       for (const w of watchers) {
         try {
           w.close();
-        } catch {
-          // Ignore
-        }
+        } catch {}
       }
       for (const closeStream of sseClosers) closeStream();
       sseClosers.clear();

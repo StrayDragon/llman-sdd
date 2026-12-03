@@ -151,7 +151,6 @@ export interface SearchProvider {
   search: (query: string) => SearchProviderItem[];
 }
 
-// Initial protection summary before bootstrap lands (S0: no theorem directory).
 const emptyProtectionSummary: TheoremProtectionSummary = {
   stateCode: 'S0_ABSENT',
   total: 0,
@@ -205,12 +204,10 @@ export interface StudioStoreState {
   simTrace: SimulationStepRecord[];
   simGuards: Record<string, boolean>;
 
-  // Right-side Worldline drawer & 1:1 live canvas overlay diff
   worldlineOpen: boolean;
   worldlineComparing: boolean;
   worldlineCompareAId: string | null;
 
-  // Single-slot HUD & transient popovers
   showTips: boolean;
   tipIdx: number;
   settingsOpen: boolean;
@@ -234,7 +231,6 @@ export interface StudioStoreState {
   canvasFocus: CanvasFocus | null;
   peekSubNodeIds: Set<string>;
 
-  // Main view domain groups (strictly workspace-isolated, Axiom 5) & drafting sticky notes
   collapsedGroups: Set<string>;
   ungroupedDomains: Set<string>;
   expandedSpecIds: Set<string>;
@@ -245,13 +241,11 @@ export interface StudioStoreState {
   macroDraftNotes: string[];
   focusAdjacencyCapId: string | null;
 
-  // Doc view 5-level TextFold & Per-View Viewport Memory (never surprise-resets user zoom/pan!)
   docFoldLevel: 0 | 1 | 2 | 3 | 4;
   zoomPercent: number;
   zoomTrigger: { action: 'in' | 'out' | 'fit'; seq: number } | null;
   viewports: Record<string, { x: number; y: number; zoom: number }>;
 
-  // Settings SSOT (4 groups: 2 skins, 3 edge presets, 2 toggles, optional TextFold URL)
   skin: StudioSkin;
   edgePreset: EdgePreset;
   tier: CardTier;
@@ -260,7 +254,6 @@ export interface StudioStoreState {
   legendKindFilter: Set<SpecIndexItem['kind']>;
   textfoldEndpoint: string;
 
-  // Dirty tracking & server-synced optimistic revision lock
   dirtyState: boolean;
   /** Canvas writes since this page load. Not persisted. r185. */
   pageCanvasEdited: boolean;
@@ -275,7 +268,6 @@ export interface StudioStoreState {
   layoutSessionBends: Record<string, Record<string, EdgeBendOffset>>;
   customSearchProviders: SearchProvider[];
 
-  // Actions
   init: (wsKey?: string) => Promise<void>;
   refreshInPlace: (wsKey?: string) => Promise<void>;
   switchWorkspace: (wsKey: string) => Promise<void>;
@@ -357,7 +349,6 @@ export interface StudioStoreState {
   redoActiveMachine: () => void;
   decideRevision: (revId: string, action: 'accept' | 'reject') => Promise<void>;
 
-  // Direct manipulation graph ops (zero window.prompt)
   connectStates: (
     machineKey: string,
     fromUid: string,
@@ -412,7 +403,6 @@ export interface StudioStoreState {
   deleteState: (machineKey: string, stateUid: string) => void;
   toggleGateway: (machineKey: string, stateUid: string) => void;
 
-  // Domain groups, sticky notes, TextFold, zoom, popovers
   toggleCollapseGroup: (groupId: string) => void;
   ungroupDomain: (groupId: string) => void;
   addStickyNote: (x: number, y: number) => void;
@@ -426,13 +416,11 @@ export interface StudioStoreState {
   setFocusStateUid: (uid: string | null) => void;
   openShareModal: (target?: ShareTargetState | null) => void;
 
-  // Simulation (XState v5)
   startSimulation: (machineKey: string) => void;
   stopSimulation: () => void;
   triggerSimEvent: (eventName: string) => void;
   toggleSimGuard: (guardName: string) => void;
 
-  // Unified 5-kind comments CRUD
   openCommentPopover: (anchor: SemanticAnchor, title: string, x: number, y: number) => void;
   closeCommentPopover: () => void;
   addComment: (anchor: SemanticAnchor, body: string, watchTag?: string) => void;
@@ -443,10 +431,8 @@ export interface StudioStoreState {
   reopenComment: (commentId: string) => void;
   deleteComment: (commentId: string) => void;
 
-  // Doc wording/semantic draft update (Scheme C)
   updateDocDraft: (capId: string, nextText: string, changeKind: 'wording' | 'semantic') => void;
 
-  // Prompts & Proposals
   openPromptWorkbench: (title: string, subtitle: string, body: string) => void;
   closePromptWorkbench: () => void;
   togglePromptFullscreen: () => void;
@@ -464,7 +450,6 @@ export interface StudioStoreState {
   toggleBranchCompare: () => void;
   setBranchComparing: (on: boolean) => void;
 
-  // Settings & Chrome
   setSkin: (skin: StudioSkin) => void;
   setEdgePreset: (preset: EdgePreset) => void;
   setTier: (tier: CardTier) => void;
@@ -528,9 +513,7 @@ function recoveryStorageKey(wsKey: string, stateId: string): string {
 function saveRecoverySnapshot(wsKey: string, doc: StudioStateDoc): void {
   try {
     localStorage.setItem(recoveryStorageKey(wsKey, doc.id), JSON.stringify(doc));
-  } catch {
-    // Ignore storage quota errors
-  }
+  } catch {}
 }
 
 function uiSessionStorageKey(wsKey: string): string {
@@ -608,10 +591,7 @@ function savePersistedUiSession(state: StudioStoreState): void {
   };
   try {
     localStorage.setItem(uiSessionStorageKey(wsKey), JSON.stringify(payload));
-  } catch {
-    // Ignore storage quota errors
-  }
-  // Sync clean deep-link query params in browser URL without page reload
+  } catch {}
   if (typeof window !== 'undefined') {
     const activeTab = state.tabs.find((t) => t.id === state.activeTabId);
     const basePath = `/p/${encodeURIComponent(wsKey)}`;
@@ -940,7 +920,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           macroDraftNotes: [],
           focusAdjacencyCapId: null,
         });
-        // If restored active tab is a doc tab, eagerly lazy-load its spec detail
         const st = get();
         const activeTab = st.tabs.find((t) => t.id === st.activeTabId);
         if (activeTab?.kind === 'doc' && !st.specDetails[activeTab.targetId]) {
@@ -1015,9 +994,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         ) {
           void get().enterFileSync();
         }
-      } catch {
-        // Ignore transient SSE background refresh errors
-      }
+      } catch {}
     },
 
     flushPendingSaves: async (opts) => {
@@ -1100,7 +1077,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     switchWorkspace: async (wsKey: string) => {
-      // Flush-Before-Switch Barrier: NEVER drop pending semantic/layout/views edits.
       get().flushPropertyDraft();
       const flushed = await get().flushPendingSaves();
       if (!flushed) {
@@ -2079,8 +2055,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       if (typeof document !== 'undefined') {
         document.body.classList.toggle('wl-open', open);
       }
-      // Theorems drawer and worldline drawer are mutually exclusive (axiom 1:
-      // one right-anchor panel at a time, minimap shifts left).
       set({
         worldlineOpen: open,
         ...(open
@@ -2330,8 +2304,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     enterFileSync: async () => {
-      // A pending property draft is a canvas edit; commit it before deciding
-      // whether a stale file may be auto-taken.
       get().flushPropertyDraft();
       const s = get();
       if (!s.stateDoc || !s.activeWorkspace || s.staleFiles.length === 0) {
@@ -2550,7 +2522,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
   };
 });
 
-// Persist per-workspace UI navigation & view state so browser refresh restores exact open tabs & view
 useStudioStore.subscribe((state, prev) => {
   if (state.loading || !state.activeWorkspace) return;
   if (

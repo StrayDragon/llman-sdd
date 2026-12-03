@@ -52,7 +52,6 @@ describe('studio web 逻辑漂移校准 overlay & dual-exit adjudication (r151)'
     expect(overlay!.addedEdges.length).toBe(1);
     expect(overlay!.addedEdges[0]!.event).toBe('紧急直写热修');
 
-    // Exit 1: Truth Wins pre-edit prompt (zero blind copy)
     const prompt = buildTruthWinsPrompt({
       repo: 'llman-sdd',
       branch: 'main',
@@ -67,7 +66,6 @@ describe('studio web 逻辑漂移校准 overlay & dual-exit adjudication (r151)'
     expect(prompt).toContain('紧急直写热修');
     expect(prompt).toContain('--fail-on-shadow');
 
-    // Exit 2: Ratify New Intent merges into draft, records actor='agent' worldline entry, runs linter
     const accepted = acceptRevisionProposal(doc, pending[0]!.id, '2026-11-27T00:02:00Z');
     expect(accepted.revisions[0]!.status).toBe('accepted');
     const tl = accepted.timelines[machineKey]!;

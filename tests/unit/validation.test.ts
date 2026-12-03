@@ -203,8 +203,6 @@ describe('checkChangeDoc + placeholders (r47/r48)', () => {
   });
 
   test('stage gate lives in validateChange (D8/D8b: ratio gate removed)', () => {
-    // The stage-ordinal branch is gone (D8); --stage is judged by
-    // validateChange's artifact-presence gate.
     const files: Record<string, string> = {
       './llmanspec/changes/demo/proposal.md': '---\ndepends_on: []\n---\n\n## Why\nx\n',
     };
@@ -354,9 +352,6 @@ describe('validateChange title gate (r99) + seven-field legal set (r64)', () => 
 
 describe('T5: spec check core (r13/r48)', () => {
   // NOTE (2026-10 validate-harness-opt-in): since the opt-in flip, the CLI
-  // boundary (makeHarnessGate) never sends 'default' — absent → 'off',
-  // --check → 'on', --no-check → 'off'. Core's `default` branch below remains
-  // its own contract (run-if-configured) and is exercised directly here.
   const gateWith = (runner: HarnessRunner | undefined, runCommand: string | null): HarnessGate => ({
     nested: false,
     check: 'default',
@@ -690,9 +685,6 @@ describe('r87: global change-id uniqueness gate', () => {
 
 describe('T9: pattern compile defense (D8)', () => {
   test("invalid change_id.pattern via direct core call → ERROR 'change_id.pattern is not a valid regular expression'", () => {
-    // NOT via the CLI: loadConfig compiles the pattern at load time, so the
-    // defensive branch is only reachable by constructing ChangeCheckConfig
-    // directly (parallel change harden-core-purity-config made CLI fail early).
     const files: Record<string, string> = {
       './llmanspec/changes/demo/proposal.md': '---\ndepends_on: []\n---\n\n## Why\nx\n',
     };

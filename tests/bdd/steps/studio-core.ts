@@ -1,4 +1,3 @@
-// BDD acceptance steps for Studio pure-domain specs: studio-ir r128-r130/r133, studio-collaboration r131, studio-worldline r132.
 import {
   STUDIO_STATES_REL,
   STUDIO_VIEWS_REL,
@@ -61,7 +60,6 @@ import {
 
 import { bdd } from '../runner.ts';
 
-// --- r128 ---
 bdd.given('一个含 zh-Hans 列族状态流转表的 spec 条目集合', (ctx) => {
   const zhSrc = `# language: zh-CN
 # purpose: 中文状态机示例
@@ -161,7 +159,6 @@ bdd.thenStep('machineKey 为 rN#场景名且含斜杠的 capability 仍取结构
   }
 });
 
-// --- r129 ---
 bdd.given('一张同时包含重复冲突边、孤岛状态与占位命名的状态机图', (ctx) => {
   const machine: StudioMachineIR = {
     machineKey: 'r1#full',
@@ -201,7 +198,6 @@ bdd.thenStep('同时返回 E2 冲突、E3 孤岛与 W2 警告且各自附带精�
   }
 });
 
-// --- r130 ---
 bdd.given('一份基于基线重命名状态并修改条件的草稿', (ctx) => {
   const demo = buildDemoReimbursementDraft();
   const base = cloneMachineIR(demo.current!);
@@ -246,7 +242,6 @@ bdd.thenStep('仅报告状态改名与条件修改且无多余边删增', (ctx) 
   }
 });
 
-// --- r131 ---
 bdd.given('一份含待审 Agent 修订建议的草稿会话', (ctx) => {
   const demo = buildDemoReimbursementDraft();
   const draft: MachineDraft = {
@@ -311,7 +306,6 @@ bdd.thenStep('采纳前人类草稿零改动且采纳后状态改名与新转移
   }
 });
 
-// --- r132 ---
 bdd.given('一个内存态 StudioStateIo 端口夹具', (ctx) => {
   const files = new Map<string, string>();
   const dirs = new Set<string>();
@@ -401,7 +395,6 @@ bdd.thenStep('草稿经临时文件原子替换落盘、回滚恢复基准且内
   if (demoBlocking) throw new Error('built-in demo failed validateMachineGraph');
 });
 
-// --- r133 ---
 bdd.given('一份在状态机场景上方插入额外规则的 .feature 源码与修改草稿', (ctx) => {
   const original = `# language: zh-CN
 # purpose: 报销规范
@@ -499,7 +492,6 @@ bdd.thenStep(
   },
 );
 
-// --- r133 create-draft reqId allocation ---
 bdd.given('一份全仓已占用 r1 与 r5 的 specs 目录与一个无 reqId 的新建草稿', (ctx) => {
   const draft = createMachineDraft({
     capability: 'todo-app',
@@ -551,7 +543,6 @@ bdd.thenStep('写回源码带 @req:r6 且状态文档 machineKey 升级为 r6#�
   }
 });
 
-// --- r149 ---
 bdd.given(
   '一份状态机规范、含未登记后门转移与损坏行的 JSONL Trace 及带 @llmanspec:req: 注释的多语言代码改动',
   (ctx) => {
@@ -688,7 +679,6 @@ bdd.thenStep('锚点扫描识别带双引号空格的场景名与裸规则引用
   }
 });
 
-// --- r153 ---
 bdd.given(
   '包含状态机、决策表、规则文档与孤立规格的 spec 集合及内存态 StudioViewsIo 夹具',
   (ctx) => {
@@ -796,8 +786,6 @@ bdd.thenStep('孤立规格产出 W3 警告且 views.json 经临时文件原子�
   }
 });
 
-// ── r158: Studio pure CJK-bigram + BM25 workspace full-text search ──
-
 bdd.given('包含中文规则正文、转移条件与业务评论的 Studio 工作区文档集', (ctx) => {
   const src = `# language: zh-CN
 # purpose: 支付幂等锁与超时退回规格
@@ -865,8 +853,6 @@ bdd.thenStep('命中条目按相关性降序返回且携带对应目标锚点与
     throw new Error(`unexpected enHits: ${JSON.stringify(enHits)}`);
   }
 });
-
-// ── r164: three-way semantic sync items ──
 
 bdd.given('一份公共基线状态机、一份画布草稿与一份磁盘重解析状态机', (ctx) => {
   const created = createMachineDraft({

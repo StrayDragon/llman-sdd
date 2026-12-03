@@ -147,7 +147,6 @@ describe('studio/drift pure domain engine (r149)', () => {
     expect(first.doc.revisions[0]!.status).toBe('pending');
     expect(first.doc.machines['r12#审批主流程']!.current!.states.length).toBe(3);
 
-    // Repeating with identical shadows is idempotent
     const second = applyDriftProposalsToStateDoc(first.doc, shadows, '2026-11-27T00:06:00Z');
     expect(second.addedProposalIds.length).toBe(0);
     expect(second.doc.revisions.length).toBe(1);
@@ -189,11 +188,9 @@ describe('studio/drift pure domain engine (r149)', () => {
     ].join('\n');
     expect(scanLlmanspecAnchors('src/bad.ts', malformed)).toEqual([]);
 
-    // A valid anchor on the same line is still found after a malformed one.
     const mixed = '// @llmanspec:req:r12-sub @llmanspec:req:r12';
     expect(scanLlmanspecAnchors('src/mixed.ts', mixed).map((h) => h.target)).toEqual(['r12']);
 
-    // Tightly closed block/HTML comments and punctuation after quoted scenario names.
     const tight = [
       '/* @llmanspec:req:r1*/',
       '<!-- @llmanspec:req:r2-->',

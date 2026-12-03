@@ -45,37 +45,25 @@ export function buildReview(input: ReviewInput): ReviewResult {
   const sweep = validateAllSpecs(entries);
   const sorted = [...entries].toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 
-  // T29: unbound counting is the shared collector (report/unbound) keyed by
-  // capability — one definition of "rule without runnable scenario".
   const unboundByCap = new Map<string, number>();
   for (const u of collectUnboundRequirements(entries)) {
     unboundByCap.set(u.capability, (unboundByCap.get(u.capability) ?? 0) + 1);
   }
   for (const entry of sorted) {
     const cap = specIdOf(entry);
-    // r33: per-capability signals honor the --capability filter; locked and
-    // validate stay global regardless.
     if (input.capability !== undefined && cap !== input.capability) continue;
     push('unbound', cap, unboundByCap.get(cap) ?? 0);
   }
 
   const failed = sweep.verdicts.filter((v) => !v.ok);
   const sweepFailedCount = failed.length;
-  // T35: unchecked tasks are work-in-progress noise, not contract breakage —
-  // they degrade to a warningCount contribution instead of the critical count
-  // (locked/unbound signals stay untouched).
   const taskWarnings = strictChangeFails.length;
-  // predecessor parity: `count` is the removed locked-rule-confirmation concept (always
-  // 0 now); the detail text carries the bound-change count separately.
   push(
     'locked',
     '-',
     0,
     `${boundChangeCount} bound change(s); inspect with \`llman-sdd change diff <id>\``,
   );
-  // detail names the failing source: sweep failures point at `validate --all`;
-  // strict-only failures name the offending changes instead of a command that
-  // would report green.
   const sweepDetail =
     sweepFailedCount > 0 ? 'validate --all failed; run `llman-sdd validate --all` for details' : '';
   const strictDetail =

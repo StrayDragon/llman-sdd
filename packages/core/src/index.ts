@@ -261,7 +261,16 @@ export {
   updateFileWithMarkers,
   type InitIo,
   type InitResult,
+  type UncommentConfigOutcome,
 } from './init/init.ts';
+export {
+  LLMAN_UNCOMMENT_EXCLUDES,
+  LLMAN_UNCOMMENT_PRESERVE_PATTERNS,
+  UNCOMMENT_CONFIG_CANDIDATES,
+  findUncommentConfig,
+  patchUncommentConfig,
+  type UncommentPatchResult,
+} from './init/uncommentConfig.ts';
 export { checkSkillVersions, readSkillVersion, skillVersionCompatible } from './init/skillCheck.ts';
 export {
   changeTitle,

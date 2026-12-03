@@ -129,8 +129,6 @@ describe('lifecycle full loop', () => {
     expect(proposal).toInclude('branch: sdd/add-demo-feature');
     expect(proposal).toInclude('base_branch: main');
 
-    // T34: the close-out gate demands landed specs — the feature commit edits
-    // the live spec tree (needs_specs_change defaults to true).
     io.writeText('llmanspec/specs/demo.feature', '# language: zh-CN\n');
     git.run(['add', '-A']);
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'feat: hello']);
@@ -143,7 +141,6 @@ describe('lifecycle full loop', () => {
     );
     expect(io.exists(`llmanspec/changes/${id}`)).toBe(false);
 
-    // single close-out commit on main carrying feature + docs rename
     const log = git.run(['log', '--format=%s', 'main']);
     const subjects = log.split('\n');
     expect(subjects[0]).toBe('archive(sdd): add-demo-feature');
@@ -181,12 +178,11 @@ describe('lifecycle full loop', () => {
       'docs(sdd): draft',
     );
     startChange(git, io, 'add-conflict');
-    io.writeText('llmanspec/specs/conflict.feature', 'x\n'); // T34: land specs first
+    io.writeText('llmanspec/specs/conflict.feature', 'x\n');
     io.writeText('shared.txt', 'from feature\n');
     git.run(['add', '-A']);
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'feat: feature side']);
 
-    // conflicting change lands on main while the feature branch is out
     git.run(['switch', 'main']);
     io.writeText('shared.txt', 'from main\n');
     git.run(['add', '-A']);
@@ -223,7 +219,7 @@ describe('lifecycle full loop', () => {
       'docs(sdd): draft',
     );
     startChange(git, io, 'add-inplace');
-    io.writeText('llmanspec/specs/inplace.feature', 'x\n'); // T34: land specs
+    io.writeText('llmanspec/specs/inplace.feature', 'x\n');
     git.run(['add', '-A']);
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'feat: hello']);
 
@@ -237,7 +233,6 @@ describe('lifecycle full loop', () => {
     expect(git.run(['log', '--format=%s', '-1', 'sdd/add-inplace'])).toBe(
       'archive(sdd): add-inplace',
     );
-    // main stays untouched — the whole close-out happened on the bound branch
     expect(git.run(['rev-parse', 'main'])).toBe(mainHeadBefore);
     expect(io.exists('llmanspec/changes/archive/2026-10-08-add-inplace/proposal.md')).toBe(true);
     expect(io.exists('llmanspec/changes/add-inplace')).toBe(false);

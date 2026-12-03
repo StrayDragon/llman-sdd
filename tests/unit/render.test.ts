@@ -3,8 +3,6 @@ import { describe, expect, test } from 'bun:test';
 import { renderMachine } from '@llman-sdd/core';
 import { decode } from '@toon-format/toon';
 
-// add-render-layer:单一机器格式渲染器。IR 与各命令 `--json` 的历史载荷同形,
-// json pretty 必须与手写期字节一致;toon 经官方编码器,round-trip 无损。
 describe('renderMachine', () => {
   const ir = {
     items: [

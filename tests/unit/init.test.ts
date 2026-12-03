@@ -249,3 +249,22 @@ describe('init new-instance warning (r106)', () => {
     expect(proc.stderr).not.toContain('WARNING');
   });
 });
+
+describe('init sub-root skips the uncomment config patch (r206)', () => {
+  const runInit = (root: string, args: string[]): SpawnSyncReturns<string> =>
+    runCli(['init', ...args], root);
+
+  test('init in a sub-root leaves its .uncomment.toml untouched', () => {
+    const root = mkdtempSync(join(tmpdir(), 'llman-subroot-uncomment-'));
+    initGitRepo(root);
+    expect(runInit(root, []).status).toBe(0);
+    const sub = join(root, 'packages', 'sub');
+    mkdirSync(sub, { recursive: true });
+    const config = '[global]\npreserve_patterns = ["@llmanspec:"]\n';
+    writeFileSync(join(sub, '.uncomment.toml'), config);
+    const proc = runInit(sub, []);
+    expect(proc.status).toBe(0);
+    expect(readFileSync(join(sub, '.uncomment.toml'), 'utf8')).toBe(config);
+    expect(`${proc.stdout}${proc.stderr}`).not.toContain('patched');
+  });
+});

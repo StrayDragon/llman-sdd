@@ -689,9 +689,8 @@ export function buildDriftSlicePacket(input: {
       const graph = graphHits.length === 1 ? graphHits[0] : undefined;
       if (graph !== undefined) {
         const draft = extractedMachines.find((x) => x.machine.machineKey === graph.machineKey);
-        // Internal grouping key only — not a `@llmanspec:machine:` source anchor.
-        const key = `machine:${graph.machineKey}`;
-        if (!impactedByKey.has(key)) {
+        const impactGroupKey = `machine:${graph.machineKey}`;
+        if (!impactedByKey.has(impactGroupKey)) {
           const stateNames = new Map(graph.states.map((s) => [s.uid, s.name]));
           const edgeSummary = graph.transitions
             .map((t) => {
@@ -701,7 +700,7 @@ export function buildDriftSlicePacket(input: {
               return `${fn} --[${t.event}${gd}]--> ${tn}`;
             })
             .join('\n');
-          impactedByKey.set(key, {
+          impactedByKey.set(impactGroupKey, {
             kind: 'machine',
             capability: graph.capability,
             reqId: graph.reqId,

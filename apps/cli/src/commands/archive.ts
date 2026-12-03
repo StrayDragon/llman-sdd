@@ -67,8 +67,6 @@ export function registerArchive(program: Command, ctx: CliContext): void {
       ignoreFile: string[];
       directory?: string;
     }) => {
-      // r118: the cold-backup reads and writes stay inside the resolved
-      // instance root (`llmanspec/changes/archive`), never the launch cwd.
       const rctx = reRootContext(ctx, options.directory);
       const root = rctx.root;
       warnIfNotMainCheckout(ctx.git);
@@ -78,13 +76,11 @@ export function registerArchive(program: Command, ctx: CliContext): void {
         for (const line of await runList(io, sz, root)) console.log(line);
         return;
       }
-      // 7z 压缩可能耗时 — 进度提示防止看上去卡住(B1);dry-run/list 不走压缩
       if (!options.dryRun) progressNote('freeze.pack', root);
       const result = await runFreeze(io, sz, root, {
         before: options.before,
         keepRecent: Number(options.keepRecent),
         dryRun: options.dryRun,
-        // r116 exemption: user-supplied paths keep their cwd-literal meaning.
         ignoreFiles: options.ignoreFile.map((p) => resolve(p)),
       });
       for (const line of result.lines) console.log(line);
@@ -114,13 +110,8 @@ export function registerArchive(program: Command, ctx: CliContext): void {
     warnIfNotMainCheckout(ctx.git);
     const sz = await makeEmbeddedSevenZip();
     const io = rctx.io;
-    // r116 exemption: `--dest` is a user-supplied path and keeps its
-    // cwd-literal meaning. Core resolves it against the (possibly re-rooted)
-    // instance io, so hand it over already made absolute — single-root
-    // invocations keep the literal spelling untouched.
     const dest =
       options.dest === undefined || rctx.root === ctx.root ? options.dest : resolve(options.dest);
-    // 7z 解包可能耗时 — 进度提示防止看上去卡住(B1)
     progressNote('thaw.unpack', root);
     const result = await runThaw(io, sz, root, options.change, { dest });
     for (const line of result.lines) console.log(line);

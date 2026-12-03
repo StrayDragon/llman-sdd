@@ -84,7 +84,6 @@ export function computeExpandedCapabilityLayout(
   const rightCol: SpecGraphItem[] = [];
 
   if (hasNested) {
-    // Root graphs on left, nested sub-graphs on right so @nodes arrows flow cleanly left -> right
     for (const it of items) {
       if ((it.nestedBy?.length ?? 0) > 0) {
         rightCol.push(it);
@@ -92,7 +91,6 @@ export function computeExpandedCapabilityLayout(
         leftCol.push(it);
       }
     }
-    // If left column is empty (e.g. cycle), move first back to left
     if (leftCol.length === 0 && rightCol.length > 0) {
       leftCol.push(rightCol.shift()!);
     }

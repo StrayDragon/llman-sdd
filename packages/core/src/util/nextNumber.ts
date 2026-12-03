@@ -22,8 +22,6 @@ export function nextNumber(used: Iterable<number>): number {
 export function maxUsedNumber(used: Iterable<number>): number | null {
   let max: number | null = null;
   for (const n of used) {
-    // Non-finite noise (NaN/±Infinity) never wins the fold; an empty (or
-    // fully non-numeric) set has no maximum.
     if (Number.isFinite(n) && (max === null || n > max)) max = n;
   }
   return max;

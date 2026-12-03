@@ -1,7 +1,3 @@
-// r120 step definitions — freeze content filtering (layered gitignore) through
-// the real CLI in temp workspaces, mirroring the meta-foundation freeze
-// idioms. Step texts are unique per handler (the runner dispatches by
-// first-match on the full step text).
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,23 +6,7 @@ import { FREEZE_ARCHIVE_NAME, makeWasmSevenZip } from '@llman-sdd/core';
 
 import { initGitRepo } from '../../helpers/spawn.ts';
 import { bdd } from '../runner.ts';
-import { runCli } from './shared.ts';
-
-// Same environment guard as the other freeze batches: the 7z capability is
-// the bundled 7z-wasm dependency, a missing one is a broken environment.
-let bundledSevenZip: 'ok' | 'missing' = 'missing';
-try {
-  import.meta.resolve('7z-wasm');
-  bundledSevenZip = 'ok';
-} catch {
-  bundledSevenZip = 'missing';
-}
-
-const guard = (scene: string): void => {
-  if (bundledSevenZip !== 'ok') {
-    throw new Error(`[7z 环境守卫] bundled 7z-wasm 依赖不可用——${scene} 无法执行,请先 bun install`);
-  }
-};
+import { assertBundledSevenZip, runCli } from './shared.ts';
 
 interface FilterRepo {
   /** CLI launch cwd (the resolved instance root). */
@@ -64,15 +44,10 @@ const write = (root: string, rel: string, content = 'x\n'): string => {
   return full;
 };
 
-// ---------------------------------------------------------------------------
-// 场景 1 — root .gitignore filters build artifacts (instance-root fallback:
-// the temp workspace holds no .git, so the instance root is the outermost).
-// ---------------------------------------------------------------------------
-
 bdd.given(
   '一个临时仓库,实例根本层含忽略 target/ 的 .gitignore,且某带日期归档目录内留有 research/poc/target/ 构建产物与 proposal/design 正文',
   (ctx) => {
-    guard('freeze 根过滤场景');
+    assertBundledSevenZip('freeze 根过滤场景');
     const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r120-root-'));
     write(root, '.gitignore', 'target/\n');
     mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
@@ -118,15 +93,10 @@ bdd.thenStep(
   },
 );
 
-// ---------------------------------------------------------------------------
-// 场景 2 — layered evaluation: nested anchored /target + project-root rules
-// discovered upward from a sub-directory instance root (git repo present).
-// ---------------------------------------------------------------------------
-
 bdd.given(
   '一个 git 仓库,其根 .gitignore 忽略 node_modules/,实例根位于子目录,某归档目录内含 research/poc/ 自带锚定忽略 /target 的 .gitignore 及 target 与 node_modules 产物',
   (ctx) => {
-    guard('freeze 层叠场景');
+    assertBundledSevenZip('freeze 层叠场景');
     const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r120-layered-'));
     initGitRepo(root);
     write(root, '.gitignore', 'node_modules/\n');
@@ -160,15 +130,10 @@ bdd.thenStep('嵌套 target 与 node_modules 均不入包而正文文件入包',
   }
 });
 
-// ---------------------------------------------------------------------------
-// 场景 3 — --ignore-file has the highest precedence (beats a decisive `!`
-// re-inclusion in the repo .gitignore).
-// ---------------------------------------------------------------------------
-
 bdd.given(
   '一个临时仓库,其 .gitignore 以 ! 回含 *.bin,另备一份忽略 *.bin 的 gitignore 格式文件',
   (ctx) => {
-    guard('freeze ignore-file 场景');
+    assertBundledSevenZip('freeze ignore-file 场景');
     const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r120-userfile-'));
     write(root, '.gitignore', '*.bin\n!*.bin\n');
     const extras = write(root, 'extra.rules', '*.bin\n');
@@ -207,12 +172,8 @@ bdd.thenStep('归档目录内的 .bin 文件不入包而其余正文入包', asy
   }
 });
 
-// ---------------------------------------------------------------------------
-// 场景 4 — nonexistent --ignore-file aborts with zero workspace mutation.
-// ---------------------------------------------------------------------------
-
 bdd.given('一个带日期归档目录完好而所指忽略文件缺失的临时仓库', (ctx) => {
-  guard('freeze ignore-file 缺失场景');
+  assertBundledSevenZip('freeze ignore-file 缺失场景');
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r120-missing-'));
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   const dated = '2026-01-01-keepme';
@@ -247,12 +208,8 @@ bdd.thenStep('报错退出且未写平铺卡、原目录保留', (ctx) => {
   if (existsSync(archivePathOf(repo.root))) throw new Error('cold backup was written');
 });
 
-// ---------------------------------------------------------------------------
-// 场景 5 — filtered cold backup thaws back to the filtered set (r120 × r25).
-// ---------------------------------------------------------------------------
-
 bdd.given('一个已完成含排除过滤 freeze 的临时仓库', (ctx) => {
-  guard('freeze 过滤解冻场景');
+  assertBundledSevenZip('freeze 过滤解冻场景');
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-r120-thaw-'));
   write(root, '.gitignore', 'target/\n');
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
@@ -264,9 +221,6 @@ bdd.given('一个已完成含排除过滤 freeze 的临时仓库', (ctx) => {
   if (frozen.code !== 0) {
     throw new Error(`freeze setup failed: ${frozen.stdout}${frozen.stderr}`);
   }
-  // r121: seed a legacy fenced card belonging to ANOTHER frozen change, so the
-  // thaw pass has a fence to normalize while the thawed entry's own card is
-  // deleted. Its body must survive the normalization untouched.
   const legacyName = '2026-01-02-legacycard.yaml';
   write(
     root,
@@ -293,7 +247,6 @@ bdd.thenStep('目录回置且内容为过滤后集合(正文在、被忽略产�
   if (existsSync(join(repo.root, 'llmanspec', 'changes', 'archive', `${repo.dated}.yaml`))) {
     throw new Error('flat card survived thaw');
   }
-  // r121: the thaw pass also normalizes remaining legacy fenced cards.
   if (repo.legacyName !== undefined) {
     const legacyPath = join(repo.root, 'llmanspec', 'changes', 'archive', repo.legacyName);
     const legacy = readFileSync(legacyPath, 'utf8');

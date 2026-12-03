@@ -108,7 +108,6 @@ function parseListNames(lines: string[]): string[] {
       continue;
     }
     if (nameCol < 0 || attrCol < 0 || line.trim() === '') continue;
-    // Attr cells are fixed-width 5 chars (e.g. `....A`, `D....`).
     const attr = line.slice(attrCol, attrCol + 5);
     const name = line.slice(nameCol).trim();
     if (name !== '' && !attr.includes('D')) names.push(name);

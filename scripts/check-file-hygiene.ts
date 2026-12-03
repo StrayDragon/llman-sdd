@@ -1,4 +1,6 @@
-// Auto-fix trailing whitespace and missing EOF newlines, reject large files and multi-document YAML.
+/**
+ * Auto-fix trailing whitespace and missing EOF newlines, reject large files and multi-document YAML.
+ */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';

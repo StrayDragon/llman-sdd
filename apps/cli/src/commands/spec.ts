@@ -36,7 +36,6 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     .option('--force', 'overwrite an existing spec file');
   addSpecDirOption(skeleton);
   skeleton.action((capability: string, options: { force?: boolean; directory?: string }) => {
-    // r109/r115: locale 属命中实例根的配置,`--directory` 指向子根时不得读启动根
     const locale =
       loadCliConfig(resolveCommandRoot(ctx, options.directory))?.locale ?? DEFAULT_LOCALE;
     const specsDir = resolveRootSpecsDir(options.directory, ctx.io);
@@ -154,8 +153,6 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     .description('Show transition-table validation rules: alias families, tags, gates');
   addSpecDirOption(transitions);
   transitions.action((options: { directory?: string }) => {
-    // r109: 本命令输出为静态内省,无实例根语义;仍按「豁免外全部命令声明并接受
-    // --directory」声明该选项,并仅在显式给出时经同一根发现算子校验(无实例报域错误)。
     if (options.directory !== undefined) resolveCommandRoot(ctx, options.directory);
     const info = TRANSITIONS_INTROSPECTION;
     console.log(info.note);

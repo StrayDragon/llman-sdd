@@ -1,5 +1,5 @@
 # language: zh-CN
-# purpose: 定义模板渲染语义、locale 兜底与优先级链、init 产物面与目标路径、逐根策略、新建实例告警与 project migrate 迁移手册。
+# purpose: 定义模板渲染语义、locale 兜底与优先级链、init 产物面与目标路径、逐根策略、新建实例告警、既有 uncomment 配置幂等修补与 project migrate 迁移手册。
 
 功能: init-templates
 
@@ -142,3 +142,47 @@
       假如 一个已安装本 CLI 的临时仓库
       当 运行 prompt 携带非法版本格式与携带 from 大于 to 两例
       那么 均报错且非法格式例的错误信息含 x.y.z 格式提示
+
+  @req:r206
+  规则: init 幂等修补既有 uncomment 配置
+    `init` 与 `init --update` MUST 仅在仓库根目录已存在 uncomment 配置时执行修补,按 `.uncomment.toml` > `.uncommentrc.toml` > `uncomment.toml`
+    优先级仅取最高优先级单个文件,三者均不存在时 MUST 静默跳过且 MUST NOT 新建文件;修补 MUST 先以 TOML 解析校验既有内容,语法损坏或
+    `[global]` 非表、`preserve_patterns` / `exclude` 非字符串数组时 MUST NOT 覆写并 MUST 输出明确 WARNING;
+    合法内容 MUST 以保格式外科修补确保 `[global].preserve_patterns` 含 `@llmanspec:` 与 `LLMANSPEC:`、`[global].exclude` 含
+    `llmanspec/**`、`.llman-sdd/**`、`.agents/skills/llman-sdd-*/**`,并 MUST 保留 `#:schema` 头、用户注释、其他表与数组排版;已含全部必选项时
+    MUST 零字节变动;写回后 MUST 二次解析断言产出合法且含全部必选项;`init` 与 `init --update` 仅在发生变更或存在告警时输出一行简短提示。
+
+    场景: 无配置文件时静默跳过
+      假如 一个 uncomment 配置为 无文件 的临时工作区
+      当 在临时工作区运行 init 与 init --update
+      那么 不新建任何 uncomment 配置文件且无 uncomment 相关提示
+
+    场景: 多份配置时仅修补最高优先级
+      假如 一个 uncomment 配置为 三份文件 的临时工作区
+      当 在临时工作区运行 init --update
+      那么 仅最高优先级文件被补齐保护条目且低优先级文件逐字节不变
+
+    场景: 缺失 global 表时追加
+      假如 一个 uncomment 配置为 缺 global 表 的临时工作区
+      当 在临时工作区运行 init --update
+      那么 追加 global 表且含全部必选保护条目
+
+    场景: 已有部分条目时保格式补齐
+      假如 一个 uncomment 配置为 部分条目 的临时工作区
+      当 在临时工作区运行 init --update
+      那么 补齐缺失保护条目且保留 schema 头与用户注释与其他表
+
+    场景: 重复执行零字节变动
+      假如 一个 uncomment 配置为 全部条目 的临时工作区
+      当 在临时工作区连续两次运行 init --update
+      那么 配置文件内容逐字节不变且无变更提示
+
+    场景: 损坏 TOML 不覆写并告警
+      假如 一个 uncomment 配置为 损坏 TOML 的临时工作区
+      当 在临时工作区运行 init --update
+      那么 配置文件逐字节保持原样且 stderr 含 WARNING
+
+    场景: 非法字段类型不覆写并告警
+      假如 一个 uncomment 配置为 非法类型 的临时工作区
+      当 在临时工作区运行 init --update
+      那么 配置文件逐字节保持原样且 stderr 含 WARNING

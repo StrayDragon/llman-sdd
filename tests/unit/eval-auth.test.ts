@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-// eval-playbook r86:auth 注入链纯函数——路径解析/缺失容错/拷贝成功;wrapper 条件 cp 行在库。
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

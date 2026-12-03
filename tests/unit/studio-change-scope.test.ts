@@ -348,7 +348,6 @@ describe('studio-server /api/bootstrap changeScope integration', () => {
       runGit(repoDir, ['add', '.']);
       runGit(repoDir, ['commit', '-m', 'init']);
 
-      // 1) Clean main -> inactive
       const hubMain = createStudioHubApp({ initialDirectory: repoDir });
       try {
         const res = await hubMain.app.fetch(
@@ -364,7 +363,6 @@ describe('studio-server /api/bootstrap changeScope integration', () => {
         hubMain.cleanup();
       }
 
-      // 2) Feature branch in a separate git worktree with committed + uncommitted spec edits
       runGit(repoDir, ['worktree', 'add', '-b', 'sdd/demo-feat', wtDir, 'main']);
       const wtProposal = join(wtDir, 'llmanspec', 'changes', 'demo-feat', 'proposal.md');
       mkdirSync(join(wtDir, 'llmanspec', 'changes', 'demo-feat'), { recursive: true });
@@ -377,7 +375,6 @@ describe('studio-server /api/bootstrap changeScope integration', () => {
       runGit(wtDir, ['add', '.']);
       runGit(wtDir, ['commit', '-m', 'feat: update demo-cap']);
 
-      // Also add an uncommitted new feature file
       const wtNewSpec = join(wtDir, 'llmanspec', 'specs', 'extra-cap.feature');
       const extraContent = `# language: zh-CN\n# purpose: 未提交新增能力\n\n功能: extra-cap\n\n  @req:r99\n  规则: 未提交规则\n    测试正文。\n`;
       writeFileSync(wtNewSpec, extraContent);
@@ -408,7 +405,6 @@ describe('studio-server /api/bootstrap changeScope integration', () => {
         expect(extraTouched.hasUncommitted).toBe(true);
         expect(extraTouched.touchedReqIds).toEqual(['r99']);
 
-        // Verify specs directory untouched by bootstrap
         expect(readFileSync(wtSpecPath, 'utf8')).toBe(beforeSpec);
         expect(existsSync(wtNewSpec)).toBe(true);
       } finally {
@@ -417,9 +413,7 @@ describe('studio-server /api/bootstrap changeScope integration', () => {
     } finally {
       try {
         runGit(repoDir, ['worktree', 'remove', '--force', wtDir]);
-      } catch {
-        // ignore cleanup failure
-      }
+      } catch {}
       rmSync(wtDir, { recursive: true, force: true });
       rmSync(repoDir, { recursive: true, force: true });
     }

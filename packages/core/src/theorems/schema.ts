@@ -1,21 +1,9 @@
-// Human Theorems pure domain contract (validation r161). Zero I/O, zero clock.
-//
-// Storage model: one theorem per file (<id>.yaml under llmanspec/theorems,
-// recursive subdirectory scan). No derived lock manifest is ever written: the
-// directory is the source of truth, so git diffs stay conflict-free and OS
-// locks stay precise to a single file.
-//
-// Every schema field has a real consumer:
-// - scope: pure glob recall for `theorem list --for/--changed`; absent = global.
-// - severity: `hard` blocks and escalates; `advisory` allows documented drift.
 // - status: `deprecated` is hidden from `list` unless `--include-deprecated`.
-// - verify: only executed by `check --run-verify` under timeout_sec * 1000.
 import { z } from 'zod';
 
 export const THEOREMS_DIR_REL = 'llmanspec/theorems';
 export const THEOREM_LEGACY_LOCK_FILE = '.theorems.lock.json';
 
-// Cross-platform OS lock strength of one theorem file.
 export const THEOREM_LOCK_STRENGTHS = ['strong', 'weak', 'none'] as const;
 export type TheoremLockStrength = (typeof THEOREM_LOCK_STRENGTHS)[number];
 
@@ -46,7 +34,6 @@ export const TheoremDocumentSchema = z.object({
 });
 export type TheoremDocument = z.infer<typeof TheoremDocumentSchema>;
 
-// One discovered theorem: parsed document plus its instance-relative file path.
 export interface TheoremEntry {
   id: string;
   title: string;
@@ -67,7 +54,7 @@ export interface TheoremIssue {
 }
 
 export interface TheoremSourceFile {
-  // Instance-relative POSIX path.
+  /** Instance-relative POSIX path. */
   filePath: string;
   content: string;
 }
@@ -76,6 +63,5 @@ export interface TheoremValidationResult {
   ok: boolean;
   theorems: TheoremEntry[];
   issues: TheoremIssue[];
-  // Legacy *.md or .theorems.lock.json remains: blocks the gate until migrated.
   legacyFiles: string[];
 }

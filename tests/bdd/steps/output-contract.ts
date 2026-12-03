@@ -1,7 +1,3 @@
-// Domain step definitions: 读命令输出合同批 — 覆盖 r21(show --output json
-// 字段集 / show spec 原文 / graph mermaid 合同)、r22(spec new /
-// next-req-id / project migrate 三态)、r51-r53(list compact-json 排序 /
-// show 文本与 JSON 门 / show --output human 变体)。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,14 +7,8 @@ import { parseCapability } from '@llman-sdd/core';
 import { bdd } from '../runner.ts';
 import { CLI, makeTempRepo, type TempRepo, runCli } from './shared.ts';
 
-// ---------------------------------------------------------------------------
-// r51-r53 — list sort / show text & gates / spec inspect (acceptance)
-// ---------------------------------------------------------------------------
-
 bdd.given('一个含多个 change 的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-list-'));
-  // r109: every command resolves through root discovery — the workspace must
-  // be a valid instance (config.yaml marks it, r91), not a bare changes tree.
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   for (const name of ['beta-feat', 'alpha-feat']) {
@@ -41,9 +31,7 @@ bdd.when('运行 list --json --compact-json --sort name', (ctx) => {
     names = (JSON.parse(lines[0] as string) as { changes: { name: string }[] }).changes.map(
       (c) => c.name,
     );
-  } catch {
-    // then-step reports
-  }
+  } catch {}
   ctx.fixtures['list结果'] = { singleLine: lines.length === 1, names, code: proc.status ?? 1 };
 });
 
@@ -83,7 +71,6 @@ bdd.when('运行 show --output json', (ctx) => {
 
 bdd.thenStep('文本模式不设门且输出 Stage', (ctx) => {
   const r = ctx.fixtures['show结果'] as { beforeCode: number; beforeOut: string };
-  // predecessor parity: text/compact mode renders changes without Why/What Changes gates.
   if (r.beforeCode !== 0) throw new Error(`text show should render: ${r.beforeOut}`);
   if (!r.beforeOut.includes('Stage:')) throw new Error(`Stage line missing: ${r.beforeOut}`);
   if (!r.beforeOut.includes('Gates:')) throw new Error(`Gates trailer missing: ${r.beforeOut}`);
@@ -133,10 +120,6 @@ bdd.thenStep('文本模式 -r 与 meta-only 均为全量渲染', (ctx) => {
       `meta-only must render the full spec in text (predecessor parity): ${r.metaOut}`,
     );
 });
-
-// ---------------------------------------------------------------------------
-// r21 — show json/spec + graph mermaid contract (acceptance)
-// ---------------------------------------------------------------------------
 
 interface ShowGraphResult {
   showJson: { code: number; stdout: string; stderr: string };
@@ -236,10 +219,6 @@ bdd.thenStep('graph 以 flowchart TD 开头且节点下划线化并以 classDef 
   }
 });
 
-// ---------------------------------------------------------------------------
-// r22 — spec helpers + project migrate three states (acceptance)
-// ---------------------------------------------------------------------------
-
 interface MigrateResult {
   skeletonCode: number;
   skeletonContent: string;
@@ -270,9 +249,7 @@ bdd.when('运行 spec new 与 next-req-id 与 project migrate 三态', (ctx) => 
   let nextReqId = '';
   try {
     nextReqId = String((JSON.parse(next.stdout || '{}') as { reqId?: string }).reqId ?? '');
-  } catch {
-    // then-step reports the failure
-  }
+  } catch {}
   ctx.fixtures['migrate结果'] = {
     skeletonCode: skel.code,
     skeletonContent,
@@ -292,8 +269,6 @@ bdd.thenStep('skeleton 产物过单轨校验且 next-req-id 输出最大已用�
   if (doc.errors.length !== 0) {
     throw new Error(`skeleton fails single-track validation: ${JSON.stringify(doc.errors)}`);
   }
-  // makeTempRepo 的 sample.feature 占 r1:skeleton 领走 max+1 的 r2,
-  // 随后 next-req-id 扫描全局注册表应报再下一个 r3。
   if (!r.skeletonContent.includes('@req:r2')) {
     throw new Error(`skeleton did not claim r2 (max+1):\n${r.skeletonContent}`);
   }
@@ -315,8 +290,6 @@ bdd.thenStep('--kind 为未知选项且退出码为 2', (ctx) => {
   if (r.unknownCode !== 2) throw new Error(`--kind must exit 2: ${r.unknownCode}\n${r.unknownOut}`);
 });
 
-// align-report-cli-surface B18:spec new 不再创建仓库根 src/,
-// 骨架 # scope: 指向 llmanspec/(本地化兼容单轨校验)。
 bdd.when('运行 spec new', (ctx) => {
   const repo = (ctx.fixtures['migrate仓库'] as { repo: TempRepo }).repo;
   const skel = repo.run('bun', [CLI, 'spec', 'new', 'capx']);

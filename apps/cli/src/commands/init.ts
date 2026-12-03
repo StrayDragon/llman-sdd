@@ -74,9 +74,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
                 markdown: readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'),
               });
             }
-          } catch {
-            // missing directory is an empty install
-          }
+          } catch {}
           const result = checkSkillVersions(skills, version);
           if (!result.ok) throw new CliError(result.message, 1);
           console.log(result.message);
@@ -86,8 +84,6 @@ export function registerInit(program: Command, _ctx: CliContext): void {
         const warn = (message: string): void => {
           console.error(message);
         };
-        // r106 new-instance notice: creating a fresh instance below an existing
-        // one is legal (r93 逐根构造) but usually a cwd mistake — surface both.
         if (!isValidRoot(join(root, 'llmanspec'), io)) {
           const ancestor = resolveInstanceRoot(root, io);
           if (ancestor !== null) {
@@ -97,21 +93,17 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           }
         }
         const repoRootInstance = isRepoRootInstance(root);
-        // 模板生成/子根扫块可能耗时 — 进度提示防止看上去卡住(B1)
         progressNote('init.generate', root);
         const result = runInit(io, templateIo, {
           update: options.update ?? false,
           locale: options.locale ?? options.lang,
           version,
           skills: options.skills === true || repoRootInstance,
+          uncomment: repoRootInstance,
           onWarning: warn,
         });
         let swept = '';
         if (options.update ?? false) {
-          // r93 --update sweep, per-workspace from any instance root: refresh
-          // managed blocks of every root discovered from the repo toplevel
-          // (outside a repo: from the target). Blocks only; skills stay a
-          // repo-root surface.
           const toplevel = makeCliGit(root).runOpt(['rev-parse', '--show-toplevel']);
           const sweepStart = toplevel !== null ? resolve(toplevel) : root;
           const subRoots = discoverRoots(sweepStart, makeIo(sweepStart)).filter(
@@ -126,7 +118,13 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           if (refreshed.length > 0) swept = `, blocks refreshed: ${refreshed.join(', ')}`;
         }
         const removed = result.removed.length > 0 ? `, removed: ${result.removed.join(', ')}` : '';
-        console.log(`initialized llmanspec (${result.skills.length} skills${removed}${swept})`);
+        const uncommentNote =
+          result.uncomment?.changed === true
+            ? `, ${result.uncomment.path} patched (+${String(result.uncomment.addedPreserve.length)} preserve, +${String(result.uncomment.addedExclude.length)} exclude)`
+            : '';
+        console.log(
+          `initialized llmanspec (${result.skills.length} skills${removed}${swept}${uncommentNote})`,
+        );
       },
     );
 }

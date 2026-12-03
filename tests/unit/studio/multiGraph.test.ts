@@ -122,7 +122,6 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     expect(payState?.nestedBy).toEqual([mainFlow!.machineKey!]);
     expect(refundFlow?.nestedBy).toEqual([mainFlow!.machineKey!]);
 
-    // Single @state with non-rN reqId must NOT be miscounted as doc or composite
     expect(inventory?.kind).toBe('machine');
     expect(inventory?.kindCounts).toEqual({ flow: 0, machine: 1, decision: 0, doc: 0 });
     expect(inventory?.graphItems?.length).toBe(1);
@@ -182,7 +181,6 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     const payPos = exp.placements.find((p) => p.item.reqId === 'r3')!;
     expect(mainPos.dx).toBeLessThan(payPos.dx);
 
-    // Expanded container size flows cleanly without overlapping sibling cards
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(specs, new Set());
     const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {}, 'map', {
       [checkout.id]: { w: exp.width, h: exp.height },

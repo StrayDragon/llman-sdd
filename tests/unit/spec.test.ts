@@ -57,8 +57,6 @@ describe('parseCapability (native v2)', () => {
   });
 
   test('nested scenario keeps steps by keyword; top-level scenario becomes an orphan', () => {
-    // Gherkin 语法约束:规则块之后的顶层场景会被官方解析器并入该规则,
-    // 真正的孤儿只能出现在首个规则块之前(或全文无规则时)。
     const src = `# language: zh-CN
 # capability: sample
 # purpose: 测试用途
@@ -174,7 +172,6 @@ describe('buildReqRegistry (native @req handles on rule headers)', () => {
     ]);
   });
 
-  // issue #4:同文件内多条规则共用同一 id 同样构成重复(按规则条数 > 1 判定)
   test('same-file collision is reported with in-file occurrences', () => {
     const src = `# language: zh-CN\n# capability: demo\n# purpose: p\n# scope: x/\n\n功能: demo\n\n  @req:r1\n  规则: 第一条\n    描述 A。\n\n  @req:r1\n  规则: 第二条\n    描述 B。\n`;
     const doc = parseCapability(src, 'demo.feature');
@@ -273,7 +270,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
         },
       ),
     ).toThrow(/already in use/u);
-    // 自由文本:无 MUST/SHALL 词强制
     addReq(io, 'llmanspec/specs', entries, {
       capability: 'a',
       reqId: 'r10',
@@ -310,8 +306,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
   });
 
   test('addScenario keeps the file trailing newline when inserting at EOF', () => {
-    // 追加落在最后一个规则块的末尾时,原文件的尾换行必须保留,
-    // 否则 end-of-file-fixer 之类钩子会反复改写同一文件。
     const src = `${HEAD}\n`;
     const { io, store } = memIo({ 'llmanspec/specs/a.feature': src });
     addScenario(io, 'llmanspec/specs', entriesOf(parse(src)), {
@@ -328,7 +322,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
 
   test('write target resolution: directory-style entry hit, flat-first, miss errors', () => {
     const dirPath = 'llmanspec/specs/a/a.feature';
-    // 仅目录式:写入 <cap>/<cap>.feature,不落扁平
     const { io, store } = memIo({ [dirPath]: HEAD });
     const dirEntries = [{ fileName: dirPath, doc: parseCapability(HEAD, dirPath) }];
     const p = addReq(io, 'llmanspec/specs', dirEntries, {
@@ -340,7 +333,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     expect(p).toBe(dirPath);
     expect(store[dirPath]).toInclude('@req:r9');
     expect(store['llmanspec/specs/a.feature']).toBeUndefined();
-    // 均未命中:报错且零副作用
     const before = store[dirPath];
     expect(() =>
       addReq(io, 'llmanspec/specs', dirEntries, {
@@ -351,7 +343,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
       }),
     ).toThrow(/not found/u);
     expect(store[dirPath]).toBe(before);
-    // 两处并存:扁平赢
     store['llmanspec/specs/a.feature'] = HEAD;
     const both = [
       ...dirEntries,
@@ -387,7 +378,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     expect(io.readText('llmanspec/specs/b.feature')).toInclude(`@req:${plan[0]?.newReqId}`);
   });
 
-  // issue #4:同文件内第 2+ 次出现进入 remap 计划,首现保留
   test('planDedupe remaps same-file collisions keeping the first occurrence', () => {
     const two = `# language: zh-CN
 # capability: a
@@ -415,7 +405,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     const after = store['llmanspec/specs/a.feature'] as string;
     expect(after).toInclude('@req:r1');
     expect(after).toInclude(`@req:${plan[0]?.newReqId}`);
-    // 重映射后注册表干净且句柄各归其位
     const reparsed = buildReqRegistry(entriesOf(parseCapability(after, 'a.feature')));
     expect(reparsed.duplicates).toHaveLength(0);
     const doc = parseCapability(after, 'a.feature');
@@ -423,7 +412,6 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     expect(doc.rules[1]?.reqId).toBe(plan[0]?.newReqId);
   });
 
-  // issue #4 潜伏缺陷:整串替换会误伤前缀相近句柄(@req:r1 → @req:r10 被改)
   test('planDedupe tag replacement is boundary-exact (r1 remap spares r10)', () => {
     const withR10 = HEAD + '\n  @req:r10\n  规则: 丙\n    系统 MUST z\n';
     const { io, store } = memIo({
@@ -439,14 +427,11 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     planDedupe(entries, io, 'llmanspec/specs', registry.duplicates);
     const after = store['llmanspec/specs/b.feature'] as string;
     expect(after).toInclude('@req:r10');
-    // max+1 口径:已用 {r1, r10} → 重映射取 r11(旧 smallest-free 行为 r2 已废弃)
     expect(after).toInclude('@req:r11');
     expect(after).not.toInclude('@req:r20');
     expect(after).not.toMatch(/@req:r1(?!\d)/u);
   });
 
-  // unify-numeric-id-allocation:重映射序列 = 已用集合上的 max+1 迭代
-  // ({r1 冲突×2, r5 已用} → r6, r7),MUST NOT 取最小空闲号(r2/r3)。
   test('planDedupe remap sequence takes max+1 iterations, not smallest-free', () => {
     const a = HEAD + '\n  @req:r5\n  规则: 乙\n    系统 MUST 抬号\n';
     const b = HEAD.replace('capability: a', 'capability: b');
@@ -469,13 +454,11 @@ describe('spec authoring helpers (r41-r43, native v2)', () => {
     const afterC = store['llmanspec/specs/c.feature'] as string;
     expect(afterB).toInclude('@req:r6');
     expect(afterC).toInclude('@req:r7');
-    // 已用号段之间的空闲号(r2/r3/r4)保持空缺,不被复用
     expect(afterB).not.toMatch(/@req:r[23](?!\d)/u);
     expect(afterC).not.toMatch(/@req:r[234](?!\d)/u);
   });
 
   test('fr spec files get official fr keywords for appended blocks and scenarios', () => {
-    // 边界正则由官方词表构建:fr 块关键字 Règle/Scénario 也被识别为块边界
     const fr = `# language: fr
 # capability: démo
 # purpose: démo
@@ -509,7 +492,6 @@ Fonctionnalité: démo
       thenText: 'la sortie MUST être `1`',
     });
     const updated = store[path] as string;
-    // 嵌套场景插在 r1 块内(r2 之前)而非文件尾;fr 官方表 scenario 首个同义词是 Exemple
     expect(updated.indexOf('Exemple: s1')).toBeGreaterThan(-1);
     expect(updated.indexOf('Exemple: s1')).toBeLessThan(updated.indexOf('@req:r2'));
     expect(updated).toInclude('Quand le système agit');
@@ -559,8 +541,6 @@ describe('migrateNativeSource roundtrip', () => {
   });
 
   test('rule scenario with inline steps keeps them as a nested acceptance scenario', () => {
-    // issue #2: 描述与步骤同体的 legacy 规则场景,其自身 steps 不得被静默丢弃,
-    // 合成为该规则块内紧跟描述之后的自动嵌套场景,关键字与文本原样保留。
     const src = `# language: zh-CN
 # capability: demo
 # purpose: p
@@ -607,7 +587,6 @@ Feature: demo
     const res = migrateNativeSource(src);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    // preamble (en header + Feature line) preserved verbatim, en keywords
     expect(res.content).toInclude('# language: en');
     expect(res.content).toInclude('Feature: demo');
     expect(res.content).toInclude('Rule: stable output');
@@ -670,7 +649,6 @@ Fonctionnalité: démo
     expect(res.content).toInclude('# language: fr');
     expect(res.content).toInclude('Fonctionnalité: démo');
     expect(res.content).toInclude('Règle: sortie stable');
-    // fr 官方表 scenario 首个同义词是 Exemple —— 关键字取自官方词表而非手写偏好
     expect(res.content).toInclude('Exemple: Acceptance example');
     expect(res.content).not.toInclude('规则:');
     expect(res.content).not.toInclude('Rule:');
@@ -682,8 +660,6 @@ Fonctionnalité: démo
   });
 
   test('unbound acceptance migrates to natural functional home (no orphan concept)', () => {
-    // 孤儿概念已废除:无归属验收按文件顺序置于末尾,官方解析器将其并入前一
-    // 规则,即其功能级归属;不产生任何孤儿/告警语义。
     const src = `# language: zh-CN
 # capability: demo
 # purpose: p

@@ -30,8 +30,6 @@ import { registerValidate } from './commands/validate.ts';
 export function createProgram(ctx: CliContext): Command {
   const program = new Command();
 
-  // Must run before subcommand registration (children copy _exitCallback at
-  // creation time); exitOverride turns commander's process.exit into a throw.
   program.exitOverride();
   program.configureOutput({ outputError: () => {} });
 
@@ -44,8 +42,6 @@ export function createProgram(ctx: CliContext): Command {
     'max depth when scanning llmanspec/changes/ for proposal.md (min 1, default 8)',
     '8',
   );
-  // cli r75: a bare root invocation (also with root-only options) equals
-  // --help — help to stdout, exit 0 via the commander.help path.
   program.action(() => {
     program.help();
   });
@@ -65,13 +61,8 @@ export function createProgram(ctx: CliContext): Command {
   registerStudio(program, ctx);
   registerTheorem(program, ctx);
 
-  // cli r75: pure parent groups (no default action of their own) reject bare
-  // calls as usage errors — commander's missing-action help on stderr, rc 2
-  // via missingParameter/…; `config` keeps its default action (overview, rc 0).
   const attachPureParentUsage = (group: Command): void => {
     group.action(() => {
-      // commander's configureOutput silenced outputError; render the usage
-      // line ourselves and exit through the shared CliError path (rc 2).
       group.outputHelp({ error: true });
       throw new CliError('', 2);
     });

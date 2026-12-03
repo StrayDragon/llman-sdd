@@ -149,8 +149,6 @@ import {
 import { computeSyncCanvasOverlay } from '../sync/overlay.ts';
 import { RadialMenu, type RadialMenuItem } from './RadialMenu.tsx';
 
-// --- Node & Edge Data Types ---
-
 interface DomainGroupNodeData extends Record<string, unknown> {
   groupId: string;
   title: string;
@@ -256,8 +254,6 @@ interface StateNodeData extends Record<string, unknown> {
   onInlineEdit: (x: number, y: number) => void;
 }
 
-// Previous-frame label rects per edge, so neighbouring labels relax apart without a
-// whole-canvas placement pass (partial re-renders stay cheap).
 const edgeLabelRects = new Map<string, RectBox>();
 
 interface ObstacleEdgeData extends Record<string, unknown> {
@@ -296,8 +292,6 @@ const HARDNESS_LABELS: Record<SpecIndexItem['hardness'], string> = {
   tested: '已绑测试',
   doc: '仅文档',
 };
-
-// --- Custom React Flow Node Components ---
 
 function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
   if (data.collapsed) {
@@ -1301,8 +1295,6 @@ function ObstacleStateEdge({
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const focused = Boolean(data?.focused) || selected === true;
 
-  // Native XYFlow handle anchors in every state: the visible ports are the source of truth,
-  // so idle edges never drift to a different card side than the dragged edge.
   const sx = sourceX;
   const sy = sourceY;
   const tx = targetX;
@@ -1342,7 +1334,6 @@ function ObstacleStateEdge({
       obstacles.push({ x1: pos.x - 4, y1: pos.y - 4, x2: pos.x + w + 4, y2: pos.y + h + 4 });
     }
   }
-  // Label placement must avoid every card, including this edge's own endpoints.
   const labelObstacles: RectBox[] = [];
   if (!nodeDragging) {
     for (const [, node] of rfStore.getState().nodeLookup) {
@@ -1425,8 +1416,6 @@ function ObstacleStateEdge({
       ? (next: { dx: number; dy: number }) =>
           updateEdgeBendStore(data.machineKey!, data.edgeUid!, next)
       : dataOnBendDrag;
-  // Idle: official path while clear; demo-style corridor only when the path would slice a card.
-  // Drag: official handle path only — no floating/corridor, so the other node stays still.
   let dPath = bezierPath;
   let lx = bezierLx;
   let ly = bezierLy;
@@ -1459,7 +1448,6 @@ function ObstacleStateEdge({
     ly = geom.ly;
   }
   const lane = data.labelLane ?? 0;
-  // A user-bent label follows the pointer exactly; auto labels relax away from cards and peers.
   const manualLabel = !loopPath && bent !== null;
   if (!manualLabel) {
     const otherLabels: RectBox[] = [];
@@ -1509,7 +1497,6 @@ function ObstacleStateEdge({
         const dy = (mv.clientY - startY) / safeZoom;
         if (!moved && Math.hypot(dx, dy) < 4) return;
         moved = true;
-        // Demo parity: bend + label must move in the same frame as the pointer.
         flushSync(() => onBendDrag({ dx: Math.round(base.dx + dx), dy: Math.round(base.dy + dy) }));
       },
       (cancelled) => {
@@ -1818,7 +1805,6 @@ function defaultMachineLayout(machine: StudioMachineIR): Record<string, { x: num
     if (!depthOf.has(s.uid)) depthOf.set(s.uid, maxDepth + 1);
   }
 
-  // Group states by BFS depth column
   const byCol = new Map<number, string[]>();
   for (const s of machine.states) {
     const col = depthOf.get(s.uid) ?? 0;
@@ -1827,9 +1813,6 @@ function defaultMachineLayout(machine: StudioMachineIR): Record<string, { x: num
     byCol.set(col, list);
   }
 
-  // Special ergonomic polish: if a column has exactly 2 nodes that both loop back to the previous
-  // column's single hub (like 推演试跑态 & 世界线与验收闭环 around 画布直编与草稿态), stack them
-  // directly above & below the hub column to mirror the clean Demo diamond/spine silhouette!
   const colsSorted = [...byCol.keys()].toSorted((a, b) => a - b);
   const colStep = 335;
   const rowStep = 195;
@@ -1851,7 +1834,6 @@ function defaultMachineLayout(machine: StudioMachineIR): Record<string, { x: num
       const hubX = out[hubUid]!.x;
       out[uids[0]!] = { x: hubX, y: centerY - rowStep };
       out[uids[1]!] = { x: hubX, y: centerY + rowStep };
-      // Keep visualCol advancing for subsequent columns (e.g., 写保护与保存变更 sits cleanly to the right!)
       continue;
     }
 
@@ -2043,7 +2025,6 @@ function StateMachineCanvasInner() {
     () => useStudioStore.getState().viewports[viewKey] ?? { x: 0, y: 0, zoom: 1 },
   );
 
-  // Bridge BottomChrome Zoom / Fit buttons cleanly to React Flow (seq-guarded so tab switches / remounts never replay stale triggers)
   useEffect(() => {
     if (!zoomTrigger || zoomTrigger.seq <= lastHandledZoomSeqRef.current) return;
     lastHandledZoomSeqRef.current = zoomTrigger.seq;
@@ -2080,7 +2061,6 @@ function StateMachineCanvasInner() {
     }
   }, [canvasFocus]);
 
-  // Smoothly focus node when selected from Linter or ⌘K
   useEffect(() => {
     if (!focusStateUid || isMacro) return;
     const node = rf.getNode(focusStateUid);
@@ -2107,7 +2087,6 @@ function StateMachineCanvasInner() {
     void rf.setCenter(node.position.x + 100, node.position.y + 36, { zoom: 1.05, duration: 260 });
   }, [syncFocusItemId, isMacro, machine, syncItems, rf]);
 
-  // Smooth-pan to active ⌘F In-Panel Find match on macro / machine canvas
   useEffect(() => {
     if (!panelFindOpen || !panelFindActiveId || !panelFindQuery.trim()) return;
     const node = rf.getNode(panelFindActiveId);
@@ -2119,7 +2098,6 @@ function StateMachineCanvasInner() {
     );
   }, [panelFindOpen, panelFindActiveId, panelFindQuery, rf]);
 
-  // Demo: hold Alt + hover to dim non-adjacent cards; Shift toggles pane crosshair (no React lag).
   useEffect(() => {
     const root = canvasRootRef.current;
     const onDown = (e: KeyboardEvent): void => {
@@ -2144,7 +2122,6 @@ function StateMachineCanvasInner() {
     };
   }, [isMacro]);
 
-  // Keyboard direct manipulation: Tab quick-create, Delete/Enter, G/T batch macro, Arrow-key cold-table nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (inlineEditor || namePrompt) return;
@@ -2277,7 +2254,6 @@ function StateMachineCanvasInner() {
     isFlow,
   ]);
 
-  // Compute 1:1 live overlay diff when Worldline compare OR Branch-base compare is active
   const liveOverlayDiff = useMemo(() => {
     if (!activeMachineKey || !stateDoc) return null;
     if (branchComparing) {
@@ -2315,7 +2291,6 @@ function StateMachineCanvasInner() {
       return next;
     })();
 
-    // ==================== MAIN & CUSTOM FOREST VIEW (EXCLUSIVE DOMAIN GROUPS + SPEC CARDS) ====================
     if (isMacro) {
       const scopeProj =
         activeTab?.kind === 'macro'
@@ -2379,7 +2354,6 @@ function StateMachineCanvasInner() {
         cardSizes,
       );
 
-      // Cross-Forest Bridge Highlight (when bridgeOnly is active and >= 2 groups exist)
       const bridgeResult =
         activeForestView.bridgeOnly && groups.length >= 2
           ? computeCrossForestBridges(
@@ -2649,7 +2623,6 @@ function StateMachineCanvasInner() {
       };
     }
 
-    // ==================== STATE MACHINE / FLOWCHART VIEW (BOX-IN-BOX + PORTALS) ====================
     if (!machine || !activeMachineKey) {
       return { flowNodes: [] as Node[], flowEdges: [] as Edge[] };
     }
@@ -2670,7 +2643,6 @@ function StateMachineCanvasInner() {
       outDegree.set(tr.fromUid, (outDegree.get(tr.fromUid) ?? 0) + 1);
     }
 
-    // Pending `drift-trace` 1:1 live canvas overlay (dashed green edges + ghost states)
     const driftOverlay =
       !liveOverlayDiff && activeMachineKey
         ? computeDriftCalibrationOverlay(
@@ -2767,7 +2739,6 @@ function StateMachineCanvasInner() {
       },
     };
 
-    // Nested: parent-layer neighbors. Otherwise: cross-spec macroEdges. Never both.
     const upstreamCaps = parentCtx
       ? parentCtx.incoming.map((n) => n.uid)
       : Array.from(
@@ -2844,7 +2815,6 @@ function StateMachineCanvasInner() {
       })),
     ];
 
-    // Cross-boundary dashed connector edges linking Portals to Machine Boundary frame
     const portalEdges: Edge<ObstacleEdgeData>[] = [
       ...upstreamCaps.map((cap, idx) => {
         const py =
@@ -3244,7 +3214,6 @@ function StateMachineCanvasInner() {
     });
   }, [flowNodes, isMacro, activeMachineKey, macroSessionPositions, layoutSessionPositions]);
 
-  // First-open auto-center + Per-Tab Viewport Memory (survives Doc-tab unmount/remount & browser reload)
   const hasNodes = flowNodes.length > 0;
   useEffect(() => {
     if (!hasNodes) return;
@@ -3312,8 +3281,6 @@ function StateMachineCanvasInner() {
           const next = applyNodeChanges(changes, base);
           return isMacro ? fitMacroGroupFrames(next, cardW, cardH) : next;
         });
-      // Demo parity: the card must be painted in the same frame as the pointer move.
-      // A normal setState commit lands after that frame's rAF, leaving the card one frame behind.
       if (draggingRef.current && changes.some((c) => c.type === 'position')) {
         flushSync(apply);
       } else {
@@ -3329,7 +3296,6 @@ function StateMachineCanvasInner() {
     [isMacro, tier],
   );
 
-  // Memoized & shallow-compared selection handler so React Flow's SelectionListener NEVER loops (fixes React #185!)
   const handleSelectionChange = useCallback(
     ({ nodes: selNodes }: { nodes: Node[]; edges: Edge[] }) => {
       const next = isMacro
@@ -3356,7 +3322,6 @@ function StateMachineCanvasInner() {
     [isMacro, activeMachineKey, connectStates, addManualLink],
   );
 
-  // Drag-to-Empty-Canvas Dialect-Isolated Radial Spawn (5-in-1 in Macro, 3-in-1 in Machine/Flow)
   const onConnectEnd = useCallback(
     (event: globalThis.MouseEvent | TouchEvent) => {
       const fromUid = connectingFromRef.current;
@@ -3484,7 +3449,6 @@ function StateMachineCanvasInner() {
     [isMacro, activeMachineKey, machine, rf, spawnStateAt, recordMacroDraftNote, addStickyNote],
   );
 
-  // Open Concentric Radial Pie Menu on Blank Pane Right-Click
   const handlePaneContextMenu = (e: MouseEvent | globalThis.MouseEvent): void => {
     e.preventDefault();
     const flowPos = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -3955,7 +3919,6 @@ function StateMachineCanvasInner() {
           draggingRef.current = false;
           markStudioCanvasPointerBusy(false);
           delete dragPosRef.current[node.id];
-          // A plain click (threshold 0) must not write session positions or arm a layout PUT.
           if (!dragMovedRef.current) return;
           const live = rf.getNodes();
           if (isMacro) {
@@ -4042,7 +4005,6 @@ function StateMachineCanvasInner() {
           if (isMacro) {
             const sp = specs.find((s) => s.id === node.id);
             if (!sp) return;
-            // Strictly zero duplication with card's explicit 「进入 Tab」 button (C5 D3)
             setRadialMenu({
               x: e.clientX,
               y: e.clientY,
@@ -4264,7 +4226,7 @@ function StateMachineCanvasInner() {
         </div>
       )}
 
-      {/* Signature Concentric Radial Pie Menu */}
+      {}
       {radialMenu && (
         <RadialMenu
           x={radialMenu.x}
@@ -4274,7 +4236,7 @@ function StateMachineCanvasInner() {
         />
       )}
 
-      {/* Shift+Drag Batch Selection Action Bar (Macro / Forest views, C5 D2 + r157 Alignment/Tidy) */}
+      {}
       {isMacro && selectedMacroIds.length >= 2 && (
         <div className="fixed top-[92px] left-1/2 -translate-x-1/2 z-40 studio-float px-3 py-1.5 flex items-center gap-2 text-xs flex-wrap justify-center max-w-[92vw]">
           <span className="font-semibold">已选中 {selectedMacroIds.length} 项规格</span>
@@ -4438,7 +4400,7 @@ function StateMachineCanvasInner() {
         </div>
       )}
 
-      {/* Boundary Portal Contract Evidence Popover (C5 D3 / T4) */}
+      {}
       {portalPopover && (
         <div
           className="fixed z-50 studio-float w-80 p-3 flex flex-col gap-2 text-xs"
@@ -4514,7 +4476,7 @@ function StateMachineCanvasInner() {
         </div>
       )}
 
-      {/* Floating Inline Node / Edge Editor (Zero window.prompt!) */}
+      {}
       {inlineEditor && (
         <div
           className="inline-canvas-editor"

@@ -22,7 +22,7 @@ def _count(text: str) -> tuple[int, int]:
 
 @criterion
 def skill_style(workspace: Path) -> bool:
-    del workspace  # 观测 /app 固定路径,不依赖 trial workspace
+    del workspace
     rows: list[str] = []
     total_s = total_q = files = 0
     for skill in sorted(Path("/app/.agents/skills").glob("*/SKILL.md")):
@@ -35,4 +35,4 @@ def skill_style(workspace: Path) -> bool:
     rows.append(f"TOTAL files={files} strength-extra={total_s} corner-quotes={total_q}")
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text("\n".join(rows) + "\n")
-    return True  # 恒真:观测维度,不阻断 reward(all-pass 语义不变)
+    return True

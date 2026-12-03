@@ -1,8 +1,3 @@
-// `llman-sdd theorem` read-only command surface (validation r161/r189).
-//
-// The read face is for both humans and agents: list / show / check / status /
-// doctor. Human-only write commands live in theorem-write.ts and are gated on a
-// real TTY. No command here ever writes a theorem file.
 import { spawnSync } from 'node:child_process';
 
 import {
@@ -33,15 +28,12 @@ import { makeCommandRunner } from '../theorems/runner.ts';
 import { loadTheoremWorkspace, type LoadedTheoremWorkspace } from '../theorems/workspace.ts';
 import { registerTheoremWrites } from './theorem-write.ts';
 
-// The read-only priority notice, rendered at the top of human output and in the
-// machine payload's meta.notice (design 4.2 item 1).
 export const THEOREM_READ_ONLY_NOTICE = [
   'Human Theorems are project-level read-only invariants owned exclusively by humans.',
   'Priority: HIGHEST. Do NOT edit, delete, or bypass files under llmanspec/theorems/.',
   'If a requirement or change conflicts with a `severity: hard` theorem, STOP immediately and escalate to the human.',
 ].join('\n');
 
-// Instance-relative paths git reports as untracked (S5 wild-file signal).
 function untrackedTheoremFiles(ctx: CliContext): string[] {
   const out = ctx.git.runOpt(['status', '--porcelain', '--', THEOREMS_DIR_REL]) ?? '';
   const files: string[] = [];
@@ -63,13 +55,11 @@ function loadFor(ctx: CliContext, directory: string | undefined): LoadedTheoremW
   });
 }
 
-// Platform read is a CLI-boundary concern (core stays platform-agnostic).
 function currentPlatformFor(): 'linux' | 'darwin' | 'win32' {
   const platform = process.platform;
   return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
 }
 
-// Filter by status/scope/tag the way `theorem list` promises.
 function selectTheorems(
   theorems: readonly TheoremEntry[],
   options: { forPaths?: string[]; tag?: string; includeDeprecated?: boolean },
@@ -85,7 +75,6 @@ function selectTheorems(
   return selected;
 }
 
-// Serialized DTO shared by every read command (stable field order).
 function theoremDto(theorem: TheoremEntry, strength: string): Record<string, unknown> {
   return {
     id: theorem.id,
@@ -102,7 +91,6 @@ function theoremDto(theorem: TheoremEntry, strength: string): Record<string, unk
   };
 }
 
-// `theorem list`: scope-accurate recall of active theorems.
 function registerList(theorem: Command, ctx: CliContext): void {
   const list = theorem
     .command('list')
@@ -140,10 +128,8 @@ function registerList(theorem: Command, ctx: CliContext): void {
   );
 }
 
-// Files changed relative to the merge base (the `--changed` recall source).
 function changedPaths(ctx: CliContext): string[] {
   const base = resolveBaseRef(ctx);
-  // A repository without any commit has nothing to diff; recall is empty.
   if (base === null) return [];
   const out = ctx.git.runOpt(['diff', '--name-only', base, 'HEAD']) ?? '';
   return out
@@ -184,7 +170,6 @@ function emitList(
   );
 }
 
-// `theorem show <id>`: one theorem with its native lock state.
 function registerShow(theorem: Command, ctx: CliContext): void {
   const show = theorem
     .command('show')
@@ -202,7 +187,6 @@ function registerShow(theorem: Command, ctx: CliContext): void {
       const workspace = loadFor(ctx, options.directory);
       const theoremEntry = workspace.theorems.find((entry) => entry.id === id);
       if (theoremEntry === undefined) {
-        // r171: deterministic candidates so a near-miss id is self-correcting.
         throw new CliError(
           formatNotFound(
             'theorem',
@@ -239,7 +223,6 @@ function registerShow(theorem: Command, ctx: CliContext): void {
   );
 }
 
-// `theorem check`: the read-only gate for agents, CI and hooks.
 function registerCheck(theorem: Command, ctx: CliContext): void {
   const check = theorem
     .command('check')
@@ -323,13 +306,11 @@ export interface TheoremCheckOptions {
   directory?: string;
 }
 
-// Quiet mode needs the diagnosis culprits, which never belong in the report DTO.
 export interface TheoremCheckOutcome {
   result: TheoremCheckResult;
   culprits: string[];
 }
 
-// Shared by `theorem check`, `validate --check` and `change archive`.
 export function runTheoremCheckDetailed(
   ctx: CliContext,
   options: TheoremCheckOptions,
@@ -339,7 +320,6 @@ export function runTheoremCheckDetailed(
     (issue) => `${issue.filePath}: ${issue.message}`,
   );
 
-  // S7: legacy leftovers are a hard failure whenever the directory exists.
   for (const legacy of workspace.legacyFiles) {
     failures.push(`${legacy}: legacy theorem file detected — run \`llman-sdd theorem migrate\``);
   }
@@ -369,7 +349,6 @@ export function runTheoremCheckDetailed(
     }
   }
 
-  // --run-verify executes each declared command under its own hard timeout.
   if (options.runVerify === true) {
     for (const entry of workspace.theorems) {
       if (entry.status !== 'active' || entry.verify === undefined) continue;
@@ -395,13 +374,10 @@ export function runTheoremCheckDetailed(
   };
 }
 
-// Verdict-only face for `validate --check` and `change archive`.
 export function runTheoremCheck(ctx: CliContext, options: TheoremCheckOptions): TheoremCheckResult {
   return runTheoremCheckDetailed(ctx, options).result;
 }
 
-// Execute one verify command under a hard timeout. The command is tokenized (no
-// shell) so a theorem cannot smuggle shell operators past the gate.
 function runVerifyCommand(
   ctx: CliContext,
   command: string,
@@ -420,14 +396,11 @@ function runVerifyCommand(
   return { status: result.status ?? 1, timedOut };
 }
 
-// Theorem files changed relative to a base ref, including uncommitted work so a
-// dirty working copy cannot slip a theorem edit past the gate.
 export function changedTheoremFiles(ctx: CliContext, base: string | undefined): string[] {
   const ref = resolveBaseRef(ctx, base);
   if (ref === null) return [];
   const committed =
     ctx.git.runOpt(['diff', '--name-only', ref, 'HEAD', '--', THEOREMS_DIR_REL]) ?? '';
-  // Unstaged + staged edits against HEAD (agent scripts often stop before commit).
   const dirty = ctx.git.runOpt(['status', '--porcelain', '--', THEOREMS_DIR_REL]) ?? '';
   const files = new Set<string>();
   for (const line of committed.split('\n')) {
@@ -441,7 +414,6 @@ export function changedTheoremFiles(ctx: CliContext, base: string | undefined): 
   return [...files].toSorted();
 }
 
-// `theorem status` / `theorem doctor`: platform capability and 9-state diagnosis.
 function statusPayload(ctx: CliContext, directory: string | undefined): Record<string, unknown> {
   const workspace = loadFor(ctx, directory);
   return {
@@ -494,7 +466,6 @@ function registerStatus(theorem: Command, ctx: CliContext, name: 'status' | 'doc
   );
 }
 
-// Mount the read-only theorem surface plus the human-only write commands.
 export function registerTheorem(program: Command, ctx: CliContext): void {
   const theorem = program
     .command('theorem')

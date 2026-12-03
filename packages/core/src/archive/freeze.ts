@@ -98,13 +98,9 @@ export async function runFreeze(
     };
   }
 
-  // Card = authoritative record that bodies are in the cold backup. Write
-  // cards first; on `7z add` failure roll them back and keep the original dirs.
   const archiveAbs = join(rootAbs, ARCHIVE_DIR_REL, FREEZE_ARCHIVE_NAME);
   const archiveBase = join(rootAbs, ARCHIVE_DIR_REL);
 
-  // r120: layered gitignore filtering runs before any mutation — user-file
-  // existence errors and the zero-files guard must leave the tree untouched.
   const packed: string[] = [];
   let excludedTotal = 0;
   for (const c of candidates) {
@@ -125,7 +121,6 @@ export async function runFreeze(
     const proposalRel = `${ARCHIVE_DIR_REL}/${c}/proposal.md`;
     const proposal = io.exists(proposalRel) ? io.readText(proposalRel) : '';
     const frontmatter = extractFrontmatter(proposal) ?? '';
-    // r24: frontmatter `title` wins when non-empty; H1 is the legacy fallback.
     cards.push({
       datedId: c,
       source: composeFrozenCard(
@@ -173,10 +168,7 @@ export async function runList(io: FreezeIo, sz: SevenZipPort, rootAbs: string): 
   }
   const archiveAbs = join(rootAbs, ARCHIVE_DIR_REL, FREEZE_ARCHIVE_NAME);
   if (io.exists(archiveAbs)) {
-    // Legacy/unexpected entries present only inside the 7z (no card on disk).
     const entries = (await sz.listEntries(archiveAbs)).map((n) => n.replace(/\/$/u, ''));
-    // 7z entry names always use '/' per archive contract — POSIX by contract, not
-    // platform-native; do not switch to node:path here.
     const top = (n: string): string => n.split('/')[0] ?? n;
     for (const e of entries.map(top).filter((n) => DATED_RE.test(n))) {
       if (!names.has(e)) names.add(e);
@@ -242,7 +234,6 @@ export async function runThaw(
   names: string[],
   opts: { dest?: string } = {},
 ): Promise<ThawResult> {
-  // r56: restore target override (created on demand); default = changes/archive
   const destRel = opts.dest ?? ARCHIVE_DIR_REL;
   const archiveAbs = join(rootAbs, ARCHIVE_DIR_REL, FREEZE_ARCHIVE_NAME);
   if (!io.exists(`${ARCHIVE_DIR_REL}/${FREEZE_ARCHIVE_NAME}`)) {
@@ -256,8 +247,6 @@ export async function runThaw(
     const available = new Set(
       io.exists(tmpRel) ? io.listDir(tmpRel).filter((n) => DATED_RE.test(n)) : [],
     );
-    // Cards on disk also count as available (they are the authoritative record
-    // that bodies are in the cold backup, even before any extraction listing).
     for (const name of io.exists(ARCHIVE_DIR_REL) ? io.listDir(ARCHIVE_DIR_REL) : []) {
       if (isFrozenCard(name) && frozenCardIdOf(name) !== null) {
         available.add(name.slice(0, -FROZEN_CARD_EXT.length));
@@ -279,8 +268,6 @@ export async function runThaw(
       if (io.exists(cardRel)) io.remove(cardRel);
       restored.push(name);
     }
-    // r121: thaw already rewrites the archive area, so normalize any remaining
-    // fenced cards in the same pass. Failing here must never block the restore.
     const unfenced = unfenceLegacyCards(io, ARCHIVE_DIR_REL);
     const lines = [`Thawed ${restored.length} selected archived changes to ${destRel}`];
     if (unfenced > 0) lines.push(`Unfenced ${unfenced} legacy card(s)`);

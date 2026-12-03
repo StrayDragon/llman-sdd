@@ -1,4 +1,6 @@
-// Install lefthook hooks on bun install unless CI, LEFTHOOK=0|false, no .git, or core.hooksPath is set.
+/**
+ * Install lefthook hooks on bun install unless CI, LEFTHOOK=0|false, no .git, or core.hooksPath is set.
+ */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 

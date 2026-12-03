@@ -1,6 +1,3 @@
-// Registry-driven keyboard shortcut catalog for Studio Web (r157).
-// Strictly lists only shortcuts actually wired in the live UI (Axiom 6: zero placeholder entries).
-
 export type ShortcutScope = 'global' | 'macro' | 'machine' | 'doc';
 
 export interface ShortcutEntry {

@@ -38,8 +38,6 @@ describe('officialKeywords — gherkin dialect vocabulary SSOT (r88)', () => {
   });
 
   test('every picked keyword is a member of its own official dialect table', () => {
-    // The selection policy may only ever emit synonyms the official parser
-    // accepts for that dialect — a per-dialect membership property.
     for (const [lang, table] of Object.entries(dialects)) {
       const kw = officialKeywords(lang);
       if (kw === null) continue;
@@ -69,7 +67,7 @@ describe('officialKeywords — gherkin dialect vocabulary SSOT (r88)', () => {
       expect(BLOCK_KEYWORD_LINE_RE.test(line)).toBe(true);
     }
     for (const line of ['    场景: nested', '  @req:r1', '  Scenario Outline: a']) {
-      if (line === '  Scenario Outline: a') continue; // outline keyword itself is a boundary
+      if (line === '  Scenario Outline: a') continue;
       expect(BLOCK_KEYWORD_LINE_RE.test(line)).toBe(false);
     }
   });

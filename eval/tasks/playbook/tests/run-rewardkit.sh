@@ -1,5 +1,4 @@
 #!/bin/bash
-# Preinstalled in the eval image: uvx/PyPI are blocked by Harbor allowlist at verify time.
 set -euo pipefail
 export PATH="/root/.local/bin:/root/.bun/bin:${PATH:-}"
 export PYTHONPATH="/tests${PYTHONPATH:+:$PYTHONPATH}"

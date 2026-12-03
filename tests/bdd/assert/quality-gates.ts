@@ -1,6 +1,3 @@
-// r2 质量门禁合约对账(只读断言,退出码即判定)。
-// scripts/qa.ts 聚合门 + package.json 脚本接线 + CI 直接调用聚合门 + lefthook hook 面在此锁定;
-// 默认静默与 QA_VERBOSE 两档契约亦在此锁定。
 import { existsSync, readFileSync } from 'node:fs';
 
 const fail = (message: string): never => {
@@ -25,7 +22,6 @@ if (scripts['qa'] !== 'bun scripts/qa.ts') {
   fail(`qa script 漂移: ${String(scripts['qa'])}`);
 }
 
-// 聚合器步骤表必须覆盖 check 三项与 qa 全部门
 const qaRunner = readFileSync('scripts/qa.ts', 'utf8');
 for (const gate of ['typecheck', 'lint', 'format:check']) {
   if (!qaRunner.includes(gate)) fail(`scripts/qa.ts check 门缺 ${gate}`);
@@ -37,13 +33,13 @@ for (const gate of [
   'check:dangling-bdd',
   'check:hygiene',
   'check:schema',
+  'check:comments',
   'check:theorems',
   'qa-studio-e2e',
 ]) {
   if (!qaRunner.includes(gate)) fail(`scripts/qa.ts qa 门缺 ${gate}`);
 }
 
-// 默认静默两档契约
 const verbose = readFileSync('scripts/qa-verbose.ts', 'utf8');
 if (!verbose.includes('QA_VERBOSE')) fail('scripts/qa-verbose.ts 缺 QA_VERBOSE 判定');
 if (!qaRunner.includes('isVerbose')) fail('scripts/qa.ts 未接 QA_VERBOSE 两档');
@@ -78,13 +74,18 @@ if (scripts['check:dangling-bdd'] !== 'bun scripts/check-dangling-bdd.ts') {
 if (scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --strict --quiet') {
   fail(`check:theorems script 漂移: ${String(scripts['check:theorems'])}`);
 }
+if (scripts['check:comments'] !== 'uncomment --check --quiet .') {
+  fail(`check:comments script 漂移: ${String(scripts['check:comments'])}`);
+}
+if (scripts['check:comments:full'] !== 'uncomment --check .') {
+  fail(`check:comments:full script 漂移: ${String(scripts['check:comments:full'])}`);
+}
 if (scripts['check:skills-template-render'] !== 'bun tests/golden/check.ts') {
   fail(
     `check:skills-template-render script 漂移: ${String(scripts['check:skills-template-render'])}`,
   );
 }
 
-// CI 直接调用聚合门,并禁止重列 qa 内部步骤(漂移源)
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 const runSteps = new Set(
   [...ci.matchAll(/^[ \t]*- run:[ \t]*(.+)$/gmu)].map((m) => m[1]?.trim() ?? ''),
@@ -99,13 +100,13 @@ for (const step of [
   'bun run check:hygiene',
   'bun run check:dangling-bdd',
   'bun run check:schema',
+  'bun run check:comments',
   'bun run check:theorems',
   'bun run qa-studio-e2e',
 ]) {
   if (runSteps.has(step)) fail(`ci.yml 不得重列 ${step}; 改由 bun run qa 聚合`);
 }
 
-// lefthook hook 面
 if (existsSync('.pre-commit-config.yaml')) fail('.pre-commit-config.yaml 不得回流');
 if (devDependencies.lefthook === undefined) fail('package.json 缺 lefthook devDependency');
 if (scripts['prepare'] !== 'bun scripts/setup-hooks.ts') {
@@ -115,8 +116,18 @@ for (const name of ['hygiene', 'theorem-guard']) {
   if (typeof scripts[name] !== 'string') fail(`package.json 缺 ${name} 脚本`);
 }
 const lefthook = readFileSync('lefthook.yml', 'utf8');
-for (const hook of ['lint', 'check-schema', 'theorem-guard', 'format', 'file-hygiene']) {
+for (const hook of [
+  'lint',
+  'check-schema',
+  'uncomment-check',
+  'theorem-guard',
+  'format',
+  'file-hygiene',
+]) {
   if (!lefthook.includes('name: ' + hook)) fail(`lefthook.yml 缺 ${hook} job`);
+}
+if (!lefthook.includes('uncomment --check --staged --changed-lines')) {
+  fail('lefthook.yml 的 uncomment-check 缺 --check --staged --changed-lines');
 }
 if (!lefthook.includes('files: git diff --cached --name-only -- llmanspec/theorems/')) {
   fail('lefthook.yml 的 theorem-guard 缺暂存区定理文件过滤');

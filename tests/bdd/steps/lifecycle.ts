@@ -1,7 +1,3 @@
-// Domain step definitions: change-lifecycle 能力 — 覆盖 r14/r15(change
-// start/finalize 主链)、r31(attach 默认分支门)、r35/r36(next-id 收割与
-// change new --dry-run)、r44/r45/r46(attach 重绑 / finalize --no-commit /
-// diff --json)、r16(默认分支 local-first 解析矩阵)。
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -68,8 +64,6 @@ bdd.given('一个已完成 start 并在特性分支有新提交的临时仓库',
     commit: 'draft',
   });
   repo.run('bun', [CLI, 'change', 'start', id]);
-  // T34 close-out gate: the feature commit lands a spec edit (default
-  // needs_specs_change=true), exercising the full contract.
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'demo.feature'),
     '# language: zh-CN\n# capability: demo\n# purpose: p\n# scope: llmanspec/\n\n功能: demo\n\n  @req:r9\n  规则: r9\n    系统 MUST x\n',
@@ -119,10 +113,6 @@ bdd.thenStep('特性分支上的变更内容出现在目标分支', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// r31 — change start default-branch gate (acceptance)
-// ---------------------------------------------------------------------------
-
 interface AttachResult {
   code: number;
   stdout: string;
@@ -158,10 +148,6 @@ bdd.thenStep('attach 绑定写入当前分支', (ctx) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// r35/r36 — next-id number harvest + change new --dry-run (acceptance)
-// ---------------------------------------------------------------------------
-
 interface NextIdResult {
   maxNumber: number | null;
   nextNumber: number;
@@ -169,8 +155,6 @@ interface NextIdResult {
 
 bdd.given('一个含 c10-active 与嵌套 c2620 目录的 llmanspec 树', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-nextid-'));
-  // r91 instance predicate: an empty specs/ dir is what makes the tree a valid
-  // instance root (r118 reports a domain error only when no instance exists).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   const mk = (rel: string): void => {
     mkdirSync(join(root, 'llmanspec', rel), { recursive: true });
@@ -187,14 +171,8 @@ bdd.given('一个含符号链接目录与真实编号目录的 llmanspec 树', (
     mkdirSync(join(root, 'llmanspec', rel), { recursive: true });
     writeFileSync(join(root, 'llmanspec', rel, 'proposal.md'), '---\ndepends_on: []\n---\nx\n');
   };
-  // r91 instance predicate: an empty specs/ dir is what makes the tree a valid
-  // instance root (r118 reports a domain error only when no instance exists).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   mk('changes/c30-real');
-  // The link target lives OUTSIDE the scanned llmanspec/ tree: without the
-  // r35 no-follow rule the symlink c50-link would both count itself and pull
-  // the external c70-inner into the harvest (max 70); with the rule it is
-  // skipped entirely (max 30).
   mkdirSync(join(root, 'external-target', 'sub', 'c70-inner'), { recursive: true });
   symlinkSync(join(root, 'external-target'), join(root, 'llmanspec', 'changes', 'c50-link'), 'dir');
   ctx.fixtures['nextid工作区'] = { root };
@@ -217,8 +195,6 @@ bdd.thenStep('maxNumber 为 {n:d} 且 nextNumber 为 {m:d}', (ctx, maxN: string,
 bdd.given('一个已初始化的临时 llmanspec 工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-dryrun-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
-  // r91 instance predicate: an empty specs/ dir is what makes the tree a valid
-  // instance root (r118 reports a domain error only when no instance exists).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   ctx.fixtures['dryrun工作区'] = { root };
 });
@@ -243,10 +219,6 @@ bdd.thenStep('输出派生 id 且不创建 changes 目录', (ctx) => {
     throw new Error('dry-run created the changes directory');
   }
 });
-
-// ---------------------------------------------------------------------------
-// r44/r45/r46 — attach rebind / finalize no-commit / diff json (acceptance)
-// ---------------------------------------------------------------------------
 
 bdd.given('一个已 attach 的 feature 分支仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -321,9 +293,6 @@ bdd.thenStep('commitCount 为 {n:d} 且 change 与 branch 字段正确', (ctx, c
   if (!parsed.branch.startsWith('sdd/')) throw new Error(`branch field wrong: ${parsed.branch}`);
 });
 
-// r46 — commitCount derives from merge-base(base_branch, branch), immune to
-// base-branch advances and to frontmatter base_sha tampering; --export-patch
-// writes the diff body to a file instead of stdout.
 bdd.when('在默认分支追加 2 个提交后运行 change diff --json', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -398,13 +367,6 @@ bdd.thenStep('out/change.patch 含特性提交的 diff 且 stdout 不含 diff �
   }
 });
 
-// ---------------------------------------------------------------------------
-// r16 — default branch local-first resolution: main → master → origin/HEAD →
-// origin/* matrix via `change start`'s recorded base_branch, plus the
-// all-missing error. Each phase gets a fresh repo (layout cannot be mutated
-// in place: refs are cheap, re-init is honest).
-// ---------------------------------------------------------------------------
-
 interface LayoutRepoFixture {
   repo: TempRepo;
   id: string;
@@ -427,9 +389,6 @@ function makeLayoutRepo(layout: string): TempRepo {
   const git = (args: string[]): void => void repo.run('git', args);
   if (layout === 'main+master') git(['branch', 'master']);
   if (layout === 'main+master-pref') {
-    // The user's init.defaultBranch preference says master; the checkout sits
-    // on master so the r14 default-branch gate stays coherent with the
-    // preference-driven resolution.
     git(['branch', 'main']);
     git(['config', 'init.defaultBranch', 'master']);
   }
@@ -475,12 +434,6 @@ bdd.thenStep('报错提示缺少默认分支', (ctx) => {
     throw new Error(`default-branch-missing message missing: ${r.stdout}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r68 — start 分叉保真与 worktree 模式(acceptance):--worktree 建树不劫持
-// 当前检出、worktree 路径与检出断言、--base 显式分叉源记录。fixture 复用
-// makeTempRepo 工厂,双 worktree 经 `git worktree add` 构造(design D4)。
-// ---------------------------------------------------------------------------
 
 interface StartCliResult {
   code: number;
@@ -545,8 +498,6 @@ bdd.thenStep('当前检出保持 {branch}', (ctx, branch: string) => {
 bdd.thenStep('worktree 目录存在且检出 {branch}', (ctx, branch: string) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const r = ctx.fixtures['startcli结果'] as StartCliResult;
-  // Deterministic default layout (design D2): sibling dir named
-  // <repo-basename>-<branch with '/' folded to '-'>.
   const basename = repo.root.slice(repo.root.lastIndexOf('/') + 1);
   const parent = repo.root.slice(0, repo.root.lastIndexOf('/'));
   const wtPath = join(parent, `${basename}-${branch.replaceAll('/', '-')}`);
@@ -573,8 +524,6 @@ bdd.thenStep('frontmatter base_branch 记录 {branch}', (ctx, branch: string) =>
   }
 });
 
-// r68 补强 — worktree 模式的绑定落点:binding 写入新 worktree 内的 proposal,
-// 发起检出保持字节不变;目标路径已存在时零写入(worktree/分支都不建)。
 const worktreePathFor = (repo: TempRepo, branch: string): string => {
   const basename = repo.root.slice(repo.root.lastIndexOf('/') + 1);
   const parent = repo.root.slice(0, repo.root.lastIndexOf('/'));
@@ -654,12 +603,6 @@ bdd.thenStep('git worktree 条目数不变', (ctx) => {
   if (before !== after) throw new Error(`worktree entry count changed: ${before} → ${after}`);
 });
 
-// ---------------------------------------------------------------------------
-// r14/r44 补强 — 分支门异常路径(acceptance):start 在非默认分支被拒;
-// attach --base 指向不存在或等于当前分支被拒。fixture 独立命名,不复用
-// 既有 start/attach 步骤的 fixture 约定。
-// ---------------------------------------------------------------------------
-
 bdd.given('一个已提交的临时 git 仓库切到非默认分支且含已提交 change 的 proposal', (ctx) => {
   const repo = makeTempRepo();
   seedChange(repo, 'demo-feat', {
@@ -717,13 +660,6 @@ bdd.thenStep('attach 报错含 "{text}" 且不写绑定', (ctx, text: string) =>
   }
 });
 
-// ---------------------------------------------------------------------------
-// r69 — finalize/archive worktree 感知目标执行(acceptance):目标分支被其他
-// worktree 持有时持有干净 → 持有 worktree 内原地执行;持有脏 → 报错含路径
-// 且零写入。双 worktree fixture:主仓库切到特性分支,`git worktree add`
-// 让兄弟目录持有 main(design D4)。
-// ---------------------------------------------------------------------------
-
 interface HoldFixture {
   repo: TempRepo;
   holderPath: string;
@@ -738,12 +674,9 @@ function makeHeldTargetRepo(dirtyHolder: boolean): HoldFixture {
     commit: 'draft',
   });
   repo.run('bun', [CLI, 'change', 'start', id]);
-  // The holder: a sibling worktree checking out the target branch (main).
   const holderPath = `${repo.root}-holder`;
   repo.run('git', ['worktree', 'add', holderPath, 'main']);
   if (dirtyHolder) writeFileSync(join(holderPath, 'uncommitted.txt'), 'dirty\n');
-  // Feature work on the bound branch inside the main checkout. T34: land a
-  // spec edit so the shared close-out gate passes.
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'hold.feature'),
     '# language: zh-CN\n# capability: hold\n# purpose: p\n# scope: llmanspec/\n\n功能: hold\n\n  @req:r7\n  规则: r7\n    系统 MUST x\n',
@@ -818,13 +751,6 @@ bdd.thenStep('报错含持有 worktree 路径且目标分支无新提交', (ctx)
   }
 });
 
-// ---------------------------------------------------------------------------
-// r35 扩展 — next-id 跨 worktree 扫描(acceptance):扫描吸收全部关联
-// worktree 各自 llmanspec/ 全树的编号;同一编号出现于多个 worktree 时
-// --json warnings 给出提示。fixture 复用 makeTempRepo 工厂,关联 worktree
-// 经 `git worktree add` 构造(design D3)。
-// ---------------------------------------------------------------------------
-
 interface CrossWorktreeNextId {
   code: number;
   payload: { maxNumber: number | null; nextNumber: number; warnings: string[] };
@@ -845,19 +771,15 @@ bdd.given('一个主检出含 c10 且关联 worktree 含更高编号目录的临
   const repo = makeTempRepo();
   writeNumberedChange(repo.root, 'c10-active');
   commitAll(repo, 'seed c10');
-  // The side worktree gets its own branch: `main` is already checked out in
-  // repo.root and git refuses a second checkout of the same branch.
   const sidePath = `${repo.root}-side`;
   const added = repo.run('git', ['worktree', 'add', '-b', 'feature/side', sidePath]);
   if (added.code !== 0) throw new Error(`worktree add failed: ${added.stderr}`);
-  // worktree-local (uncommitted) higher number: only visible in the side tree.
   writeNumberedChange(sidePath, 'c2620-tool-x');
   ctx.fixtures['跨worktree'] = { root: repo.root, sidePath };
 });
 
 bdd.given('一个主检出与关联 worktree 均含相同编号目录的临时仓库', (ctx) => {
   const repo = makeTempRepo();
-  // Committed number: visible from every worktree of the repo.
   writeNumberedChange(repo.root, 'c2620-shared');
   commitAll(repo, 'seed c2620');
   const sidePath = `${repo.root}-side`;
@@ -919,17 +841,11 @@ bdd.thenStep('warnings 为空且编号统计与无残留 worktree 时一致', (c
   if (r.payload.warnings.length > 0) {
     throw new Error(`expected no warnings, got: ${JSON.stringify(r.payload.warnings)}`);
   }
-  // 残留 worktree 被跳过后,编号统计只来自主检出的种子(c10)
   if (r.payload.maxNumber !== 10 || r.payload.nextNumber !== 11) {
     throw new Error(`expected max=10 next=11, got ${JSON.stringify(r.payload)}`);
   }
 });
 
-// ---------------------------------------------------------------------------
-// T10 — lifecycle 验收补强:r14/r15/r31/r34/r35/r36/r39/r40/r44/r45/r60/r69
-// ---------------------------------------------------------------------------
-
-// r14 — start 全链路 base_sha + 门失败零写入
 bdd.thenStep('frontmatter base_sha 等于默认分支与新分支的 merge-base', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -962,7 +878,6 @@ bdd.thenStep('proposal 内容未变', (ctx) => {
   }
 });
 
-// r15 — 非绑定分支零写入 + 合并冲突 best-effort
 bdd.when('切到另一分支后运行 change archive', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -1015,7 +930,6 @@ bdd.given('一个目标分支与特性分支修改同一文件同一行的已 st
     commit: 'draft',
   });
   repo.run('bun', [CLI, 'change', 'start', id]);
-  // T34: land a spec edit so the close-out gate passes on this conflict path.
   writeFileSync(
     join(repo.root, 'llmanspec', 'specs', 'conflict.feature'),
     '# language: zh-CN\n# capability: conflict\n# purpose: p\n# scope: llmanspec/\n\n功能: conflict\n\n  @req:r9\n  规则: r9\n    系统 MUST x\n',
@@ -1043,7 +957,6 @@ bdd.thenStep('输出含合并冲突 WARNING 与手工命令提示', (ctx) => {
   }
 });
 
-// r31 — attach 报错文案族(detached HEAD 稳定子串)
 bdd.when('在 detached HEAD 上对其运行 change start', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -1076,7 +989,6 @@ bdd.thenStep('报错含 "{text}" 且不写绑定', (ctx, text) => {
   }
 });
 
-// r34 — stage 单调推断全阶段
 bdd.given(
   '一个含仅 proposal、含 design、含 design 与 tasks、已绑定四种形态 change 的临时仓库',
   (ctx) => {
@@ -1096,7 +1008,6 @@ bdd.given(
     repo.run('git', ['switch', '-qc', 'feat/stage']);
     repo.run('bun', [CLI, 'change', 'start', 'demo-full']);
     ctx.fixtures['stage仓库'] = { repo };
-    // Shared `运行 list --json` When reads the bare workspace fixture.
     ctx.fixtures['stage工作区'] = { root: repo.root };
   },
 );
@@ -1132,7 +1043,6 @@ bdd.thenStep('各 proposal 均不含 stage 字段', (ctx) => {
   }
 });
 
-// r34 — 文件组合推断 stage（设计 / 任务 / 绑定三键，不是事件迁移）
 bdd.given(
   '一个设计文件 "{design}"、任务文件 "{tasks}"、分支绑定 "{binding}" 的 change',
   (ctx, design, tasks, binding) => {
@@ -1163,11 +1073,8 @@ bdd.thenStep('文件组合推断的 stage 为 "{stage}"', (ctx, stage) => {
   }
 });
 
-// r35 — 纯前导数字目录不计编号
 bdd.given('一个仅含 3-third 与 2026-01-01-slug 目录的 llmanspec 树', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-nextid-plain-'));
-  // r91 instance predicate: an empty specs/ dir is what makes the tree a valid
-  // instance root (r118 reports a domain error only when no instance exists).
   mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
   for (const rel of ['changes/3-third', 'changes/archive/2026-01-01-slug']) {
     mkdirSync(join(root, 'llmanspec', rel), { recursive: true });
@@ -1200,7 +1107,6 @@ bdd.thenStep(
   },
 );
 
-// r36 — dry-run 与 --from 互斥
 bdd.when('同时给出 id 与 --from 并带 --dry-run 运行 change new', (ctx) => {
   const { root } = ctx.fixtures['dryrun工作区'] as { root: string };
   const proc = spawnSync(
@@ -1223,7 +1129,6 @@ bdd.thenStep('报错且不创建 changes 目录', (ctx) => {
   }
 });
 
-// r39 — archive 门禁与 dry-run
 bdd.when('运行 change archive --dry-run', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -1287,7 +1192,6 @@ bdd.thenStep('报错且目标分支无新提交', (ctx) => {
   }
 });
 
-// r40 — archive --force 跳过任务门
 bdd.when('运行 change archive --force', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
@@ -1309,7 +1213,6 @@ bdd.thenStep('退出码为 2 且不产生归档', (ctx) => {
   }
 });
 
-// r44 — change new 覆盖与显式 verb(dry-run 派生前缀)
 bdd.when('对已存在的 change id 运行 change new', (ctx) => {
   const { root } = ctx.fixtures['dryrun工作区'] as { root: string };
   mkdirSync(join(root, 'llmanspec', 'changes', 'taken-id'), { recursive: true });
@@ -1381,7 +1284,6 @@ bdd.thenStep('派生 id 以 "{prefix}" 开头', (ctx, prefix) => {
   }
 });
 
-// r45 — 前缀取值序 / sweep / 合并方式
 bdd.given(
   '一个已提交的临时 git 仓库含 change "{id}" 的 proposal 且 config sdd.branch_prefix 为 "{prefix}"',
   (ctx, id: string, prefix: string) => {
@@ -1461,7 +1363,6 @@ bdd.given(
       commit: 'draft',
     });
     repo.run('bun', [CLI, 'change', 'start', id]);
-    // T34: land a spec edit on the branch so the close-out gate passes.
     writeFileSync(
       join(repo.root, 'llmanspec', 'specs', 'merge.feature'),
       '# language: zh-CN\n# capability: merge\n# purpose: p\n# scope: llmanspec/\n\n功能: merge\n\n  @req:r9\n  规则: r9\n    系统 MUST x\n',
@@ -1523,8 +1424,6 @@ bdd.thenStep('报错含 "{text}"', (ctx, text) => {
   throw new Error('missing finalize/dryrun/archive result fixture');
 });
 
-// unify-numeric-id-allocation — 模板变量与 change next-id 同收集器夹具:
-// 主树已用 c1,链接 worktree 另有 c50 → 并集 max=50,分发必须 51。
 bdd.given('一个配置模板且主树含 c1 与链接 worktree 含 c50 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   mkdirSync(join(repo.root, 'llmanspec', 'changes', 'c1-seed'), { recursive: true });
@@ -1542,7 +1441,6 @@ bdd.given('一个配置模板且主树含 c1 与链接 worktree 含 c50 的临�
   ctx.fixtures['dryrun工作区'] = { root: repo.root };
 });
 
-// r60 — template 未定义变量
 bdd.given('一个 change_id.template 引用未定义变量 "{tpl}" 的临时仓库', (ctx, tpl) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-tpl-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
@@ -1585,7 +1483,6 @@ bdd.thenStep('报错含 "{word}"', (ctx, word) => {
   if (!out.includes(word)) throw new Error(`error must mention "${word}":\n${out}`);
 });
 
-// r69 — 目标未被其他 worktree 持有
 bdd.thenStep('输出不含 "{text}"', (ctx, text) => {
   const r = ctx.fixtures['finalize结果'] as CliResult;
   if (`${r.stdout}${r.stderr ?? ''}`.includes(text)) {
@@ -1593,7 +1490,6 @@ bdd.thenStep('输出不含 "{text}"', (ctx, text) => {
   }
 });
 
-// align-report-cli-surface D9/B23: 收口伪任务在任务门被拒时点名(r79)。
 bdd.given(
   '一个已完成 start 且 tasks.md 含未勾选任务「- [ ] T6: 收口——finalize」的临时仓库',
   (ctx) => {
@@ -1682,7 +1578,6 @@ function seedCloseOutHarness(
   });
   repo.run('bun', [CLI, 'change', 'start', id]);
   if (opts.needsSpecsChange) {
-    // T34: needs_specs_change=true variants must land a spec edit post-bind.
     writeFileSync(
       join(repo.root, 'llmanspec', 'specs', 'harness.feature'),
       '# language: zh-CN\n# capability: harness\n# purpose: p\n# scope: llmanspec/\n\n功能: harness\n\n  @req:r8\n  规则: r8\n    系统 MUST x\n',
@@ -1794,12 +1689,6 @@ bdd.thenStep('标准错误不含 "{text}"', (ctx, text: string) => {
     throw new Error(`stderr must not contain "${text}": ${r.stderr ?? ''}`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// r95/r96 — attach 分叉源运行时推导与偏离警告 + finalize/archive 就地收口
-// (acceptance):config/upstream/无信号/remote-tracking 四形态 + --base
-// local-only 拒绝 + start --base 警告;--into 绑定分支就地收口。
-// ---------------------------------------------------------------------------
 
 interface AttachCliResult {
   code: number;

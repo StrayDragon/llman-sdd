@@ -372,7 +372,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     .command('studio')
     .description('Studio draft negotiation and spec sync for machine, flow, and decision specs');
 
-  // --- studio state <list|prune> ---
   const stateGroup = studio.command('state').description('Manage local Studio draft state files');
 
   const stateList = stateGroup
@@ -433,7 +432,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     console.log(`Pruned ${String(count)} studio state(s).`);
   });
 
-  // --- studio diff [state-id] ---
   const diffCmd = studio
     .command('diff')
     .description('Inspect semantic diffs, open comments, and Unified Diff preview for a draft')
@@ -546,7 +544,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio validate [state-id] ---
   const validateCmd = studio
     .command('validate')
     .description(
@@ -742,7 +739,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio prompt [state-id] ---
   const promptCmd = studio
     .command('prompt')
     .description('Emit a structured Agent negotiation prompt for a Studio draft')
@@ -829,7 +825,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio comment reply <state-id> <comment-id> ---
   const commentGroup = studio
     .command('comment')
     .description('Reply to anchored Studio draft comments');
@@ -869,7 +864,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio revise <state-id> ---
   const reviseCmd = studio
     .command('revise')
     .description('Append a non-destructive Agent revision proposal from JSON stdin or --file')
@@ -912,7 +906,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio apply <state-id> ---
   const applyCmd = studio
     .command('apply')
     .description('Semantically write validated Studio drafts back into llmanspec/specs/')
@@ -925,7 +918,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     const stateId = validateStateId(stateIdArg);
     const doc = readStudioStateOrThrow(io, stateId);
 
-    // Step 1: Full E1-E4 gate across every non-removed machine
     const blockingLines: string[] = [];
     for (const [machineKey, draft] of Object.entries(doc.machines)) {
       if (draft.mode === 'remove') continue;
@@ -946,9 +938,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       );
     }
 
-    // Step 2: Pre-allocate ids for every create draft, remap cross-draft nestKeys,
-    // then render in memory. Rendering must see the final `rN#场景名` identity so a
-    // sibling draft referenced from another draft's 引用 cell never throws.
     const plan = planStudioApply(doc, usedReqIds(rctx.io, resolveRootSpecsDir(undefined, rctx.io)));
 
     const originalByFile = new Map<string, string | null>();
@@ -979,7 +968,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       patches.push({ file, patch, nextText });
     }
 
-    // Step 3: --dry-run short-circuit (works on any branch, zero disk writes)
     if (options.dryRun === true) {
       if (patches.length === 0) {
         console.log(`No spec changes to apply for studio state ${doc.id}.`);
@@ -989,7 +977,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       return;
     }
 
-    // Step 4: Strict default-branch guard (exit 1, zero disk writes)
     assertNonDefaultBranch(rctx.git);
 
     if (patches.length === 0) {
@@ -997,14 +984,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       return;
     }
 
-    // Write rendered .feature files directly on the bound feature branch
     for (const p of patches) {
       rctx.io.writeText(p.file, p.nextText);
     }
 
-    // Step 5: carry the allocated rN identity (keys, reqId, nestKey, worldline
-    // snapshots) through the state doc so the next bootstrap re-extracts the same
-    // machineKey instead of a stale draft key.
     if (plan.allocations.length > 0) {
       writeStudioState(io, {
         ...plan.doc,
@@ -1023,7 +1006,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     console.log("Next: run 'llman-sdd validate' and commit the updated specs.");
   });
 
-  // --- studio drift ---
   const driftCmd = studio
     .command('drift')
     .description(
@@ -1085,7 +1067,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
                 drafts: extracted.map((e) => e.draft),
               });
 
-          // Ensure every shadowed machine exists in doc.machines so proposeRevision can attach cleanly
           const missingMachines: Record<string, MachineDraft> = {};
           for (const sh of reconcile.shadowTransitions) {
             if (!doc.machines[sh.machineKey]) {
@@ -1211,7 +1192,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     },
   );
 
-  // --- studio open / serve / stop ---
   const openInBrowser = (targetUrl: string): void => {
     const cmd =
       process.platform === 'darwin'
@@ -1272,9 +1252,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     };
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
-    await new Promise<void>(() => {
-      // Keep process alive until SIGINT / SIGTERM
-    });
+    await new Promise<void>(() => {});
   };
 
   registerServeOpts(
@@ -1308,9 +1286,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           if (options.open !== false) openInBrowser(wsUrl);
           return;
         }
-      } catch {
-        // Fall through to starting a fresh Hub
-      }
+      } catch {}
     }
     await runStudioHubForeground(options);
   });
@@ -1328,13 +1304,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       }
       try {
         process.kill(live.info.pid, 'SIGTERM');
-      } catch {
-        // Already exited
-      }
+      } catch {}
       removeHubInfoFile(hubFile);
       console.log(`Stopped llman-sdd Studio Hub (pid ${String(live.info.pid)}).`);
     });
 
-  // --- studio mcp ---
   registerStudioMcp(studio, ctx);
 }

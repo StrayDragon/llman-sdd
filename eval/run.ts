@@ -58,8 +58,6 @@ function harborArgv(args: string[]): string[] {
 
 function loadUserDoc(): EvalGroupsDoc {
   if (!existsSync(userConfigPath)) {
-    // B4 跨机自适应:首次运行自动从 example 生成 groups.yaml(gitignored);随后的
-    // FILL 检查仍以非零退出列出待填项——不跳过,只是少一步手工拷贝。
     writeFileSync(userConfigPath, readFileSync(examplePath, 'utf8'));
     console.error(
       `eval: created ${userConfigPath} from ${examplePath} — fill the FILL tokens below (env overrides OPENAI_BASE_URL/OPENAI_API_KEY exist), then rerun.`,
@@ -315,8 +313,6 @@ function writePiRuntime(
   const piConfigDir = join(runDir, 'pi-config');
   mkdirSync(piConfigDir, { recursive: true });
   const pi = resolvePiConfig(doc);
-  // Egress sidecar rejects non-TCP (DNS/UDP) and bigmodel 421s on raw-IP Host;
-  // pre-pin the endpoint IP into /etc/hosts so the container never needs DNS.
   const hostEntries: string[] = [];
   try {
     const parsed = new URL(url);
@@ -327,9 +323,7 @@ function writePiRuntime(
       const ip = ipv4ForHostname(parsed.hostname);
       if (ip !== undefined && ip !== parsed.hostname) hostEntries.push(`${parsed.hostname}:${ip}`);
     }
-  } catch {
-    /* url already validated above */
-  }
+  } catch {}
   const jsonDoc = {
     ...doc,
     openai_base_url:
@@ -339,7 +333,6 @@ function writePiRuntime(
     join(piConfigDir, 'models.json'),
     `${JSON.stringify(buildPiModelsJson(jsonDoc), null, 2)}\n`,
   );
-  // eval-playbook r86:宿主 ~/.pi/agent/auth.json 随 pi-config RO bind 下发(缺失容错,见 eval/auth.ts)。
   const auth = copyAuthIfExists(piConfigDir);
   console.error(auth.message);
   const composeFile = join(runDir, 'docker-compose.pi.yaml');

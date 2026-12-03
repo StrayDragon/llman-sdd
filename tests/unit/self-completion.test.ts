@@ -37,7 +37,6 @@ describe('renderCompletionScript (r110)', () => {
       expect(script).toInclude(COMPLETION_BIN);
       expect(script).toInclude('change');
       expect(script).toInclude('validate');
-      // fish 的长旗标惯用法是 -l directory(去 -- 前缀),语义等价
       expect(script).toInclude(shell === 'fish' ? '-l directory' : '--directory');
       expect(script.length).toBeGreaterThan(80);
     }

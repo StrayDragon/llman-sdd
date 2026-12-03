@@ -1,15 +1,17 @@
-// Cross-platform native OS lock driver for theorem .yaml files (validation r161/r189).
-//
-// Only .yaml files are locked; the directory stays untouched so routine git pull,
-// new-file creation and worktree coordination keep working. Every external command
-// goes through the injected CommandRunner port, so tests never call real sudo,
-// chattr, chflags or icacls.
-//
-// Platform semantics:
-// - linux:  chattr +i / lsattr -d (attribute string must contain 'i')
-// - darwin: chflags schg / stat -f '%Sf' (schg = strong, uchg = weak only)
-// - win32:  icacls owner SYSTEM + deny write+delete to the current user SID,
-//           inspected through Get-Acl so localized icacls text cannot mislead.
+/**
+ * Cross-platform native OS lock driver for theorem .yaml files (validation r161/r189).
+ *
+ * Only .yaml files are locked; the directory stays untouched so routine git pull,
+ * new-file creation and worktree coordination keep working. Every external command
+ * goes through the injected CommandRunner port, so tests never call real sudo,
+ * chattr, chflags or icacls.
+ *
+ * Platform semantics:
+ * - linux:  chattr +i / lsattr -d (attribute string must contain 'i')
+ * - darwin: chflags schg / stat -f '%Sf' (schg = strong, uchg = weak only)
+ * - win32:  icacls owner SYSTEM + deny write+delete to the current user SID,
+ *           inspected through Get-Acl so localized icacls text cannot mislead.
+ */
 import type { TheoremLockStrength } from '@llman-sdd/core';
 
 export type TheoremPlatform = 'linux' | 'darwin' | 'win32';
@@ -20,63 +22,63 @@ export interface CommandResult {
   stderr: string;
 }
 
-// The single side-effect seam: every native command goes through this port.
 export type CommandRunner = (command: string, args: readonly string[]) => CommandResult;
 
 export interface LockCapability {
-  // False means S8_UNSUPPORTED_FS: refuse rather than pretend.
   supported: boolean;
   platform: TheoremPlatform;
-  // Human-readable mechanism label, e.g. 'chattr +i'.
   mechanism: string;
-  // Why it is unsupported (only when supported is false).
   reason?: string;
 }
 
-// Ordered native command lines. Windows needs several steps (ownership, then the
-// deny ACE), so a single string could not express the real recipe. Callers join
-// the lines with ' && ' for display only.
+/**
+ * Ordered native command lines. Windows needs several steps (ownership, then the
+ * deny ACE), so a single string could not express the real recipe. Callers join
+ * the lines with ' && ' for display only.
+ */
 export interface NativeLockCommands {
   lock: readonly string[];
   unlock: readonly string[];
   inspect: readonly string[];
 }
 
-// Display form of an ordered command list (copy-pasteable in a POSIX shell).
+/** Display form of an ordered command list (copy-pasteable in a POSIX shell). */
 export function joinCommands(commands: readonly string[]): string {
   return commands.join(' && ');
 }
 
-// Attribute/flag parsing is deliberately positional-safe: Linux reads the first
-// whitespace-separated field of `lsattr -d`, never a fixed column offset.
+/**
+ * Attribute/flag parsing is deliberately positional-safe: Linux reads the first
+ * whitespace-separated field of `lsattr -d`, never a fixed column offset.
+ */
 export function parseLinuxImmutable(lsattrOutput: string): boolean {
   const first = lsattrOutput.trim().split(/\s+/u)[0] ?? '';
   return first.includes('i');
 }
 
-// macOS `stat -f '%Sf'` prints a comma-separated flag list.
+/** macOS `stat -f '%Sf'` prints a comma-separated flag list. */
 export function parseDarwinFlags(statOutput: string): TheoremLockStrength {
   const flags = statOutput
     .trim()
     .split(',')
     .map((flag) => flag.trim());
   if (flags.includes('schg')) return 'strong';
-  // uchg is user-level: same-user processes can clear it, so it is never strong.
   if (flags.includes('uchg')) return 'weak';
   return 'none';
 }
 
-// Parse the current user SID out of `whoami /user /fo csv /nh` (locale-proof).
 export function parseWindowsSid(whoamiOutput: string): string {
   const match = /(S-1-(?:\d+-)+\d+)/u.exec(whoamiOutput);
   return match?.[1] ?? '';
 }
 
-// The win32 inspection script. Get-Acl returns typed objects, so the fields come
-// back as .NET enum text ('Deny', 'Write, Delete') that no translation layer
-// rewrites; a localized icacls table cannot be parsed reliably at all.
-// IdentityReference prints the localized account name, so each ACE is translated
-// back to its SID: the SID is stable across languages and account renames.
+/**
+ * The win32 inspection script. Get-Acl returns typed objects, so the fields come
+ * back as .NET enum text ('Deny', 'Write, Delete') that no translation layer
+ * rewrites; a localized icacls table cannot be parsed reliably at all.
+ * IdentityReference prints the localized account name, so each ACE is translated
+ * back to its SID: the SID is stable across languages and account renames.
+ */
 export const WINDOWS_ACL_SCRIPT =
   'Get-Acl -LiteralPath "FILE" | ForEach-Object { "OWNER=" + $_.Owner; ' +
   '$_.Access | ForEach-Object { "ACE=" + $_.AccessControlType + "|" + ' +
@@ -88,12 +90,12 @@ export function windowsAclCommand(file: string): string {
   return "powershell -NoProfile -NonInteractive -Command '" + script + "'";
 }
 
-// The S-1-5-18 well-known SID and the names Windows may print for it instead.
-const SYSTEM_SID = 'S-1-5-18';
+/** The S-1-5-18 well-known SID and the names Windows may print for it instead. */
+const WINDOWS_LOCAL_SYSTEM_SID = 'S-1-5-18';
 
 function isSystemOwner(owner: string): boolean {
   const upper = owner.toUpperCase();
-  return upper.includes(SYSTEM_SID) || upper.endsWith('SYSTEM');
+  return upper.includes(WINDOWS_LOCAL_SYSTEM_SID) || upper.endsWith('SYSTEM');
 }
 
 export interface WindowsAce {
@@ -107,7 +109,7 @@ export interface WindowsAcl {
   aces: WindowsAce[];
 }
 
-// Parse the OWNER=/ACE= lines emitted by windowsAclCommand.
+/** Parse the OWNER=/ACE= lines emitted by windowsAclCommand. */
 export function parseWindowsAclOutput(output: string): WindowsAcl {
   const acl: WindowsAcl = { owner: '', aces: [] };
   for (const raw of output.split('\n')) {
@@ -127,8 +129,6 @@ export function parseWindowsAclOutput(output: string): WindowsAcl {
   return acl;
 }
 
-// Our strong lock is present when SYSTEM owns the file and the current user SID
-// carries an explicit Deny covering both Write and Delete.
 export function parseWindowsAcl(aclOutput: string, sid: string): boolean {
   const acl = parseWindowsAclOutput(aclOutput);
   if (!isSystemOwner(acl.owner)) return false;
@@ -141,8 +141,6 @@ export function parseWindowsAcl(aclOutput: string, sid: string): boolean {
   );
 }
 
-// `attrib <file>` prints flag columns before the path; R is the read-only bit
-// that our explicit weak fallback sets. Only the flag area is inspected.
 export function parseWindowsAttribReadOnly(attribOutput: string): boolean {
   for (const raw of attribOutput.split('\n')) {
     if (raw.trim() === '') continue;
@@ -152,8 +150,6 @@ export function parseWindowsAttribReadOnly(attribOutput: string): boolean {
   return false;
 }
 
-// Build the exact native commands for a platform. Used both to execute and to
-// print (`--print-commands`), so the printed recipe is never a stale copy.
 export function nativeCommands(
   platform: TheoremPlatform,
   files: readonly string[],
@@ -171,11 +167,9 @@ export function nativeCommands(
     const sidExpr = sid === '' ? '*S-1-5-21-*' : '*' + sid;
     return {
       lock: [
-        'icacls ' + quoted + ' /setowner "*' + SYSTEM_SID + '"',
+        'icacls ' + quoted + ' /setowner "*' + WINDOWS_LOCAL_SYSTEM_SID + '"',
         'icacls ' + quoted + ' /deny "' + sidExpr + '":(W,D,WDAC,WO)',
       ],
-      // takeown is the documented way back from a SYSTEM-owned file; the deny
-      // ACE must be removed before the user can own it again.
       unlock: [
         'takeown /F ' + quoted,
         'icacls ' + quoted + ' /remove:d "' + sidExpr + '"',
@@ -191,24 +185,18 @@ export function nativeCommands(
   };
 }
 
-// Probe tool presence through the tool itself with a harmless invocation.
+// Probe tool presence through the tool itself with a harmless invocation. ~keep
 // `chattr --version` exits non-zero on util-linux (it is not a real flag), so the
 // probe asks for the tool's own usage output, which succeeds whenever the binary
 // exists regardless of filesystem capabilities.
 function toolAvailable(run: CommandRunner, tool: string): boolean {
   const probe = run(tool, []);
-  // A missing binary cannot be spawned at all: the runner reports a non-zero
-  // status with the OS 'not found' text and no usage banner.
   const missing = /not found|no such file|cannot find/iu.test(probe.stderr);
   return !missing;
 }
 
-// lsattr reports the real filesystem limit: tmpfs, WSL1 and vfat answer with an
-// ioctl/support error instead of flags. That is S8, not a silent lock failure.
 const UNSUPPORTED_FS_RE = /inappropriate ioctl|operation not supported|not supported/iu;
 
-// Capability probe: decides between S2 (strong), S3 (explicit weak fallback) and
-// S8 (unsupported). Never claims a lock the platform cannot actually enforce.
 export function probeLockCapability(
   platform: TheoremPlatform,
   run: CommandRunner,
@@ -262,19 +250,15 @@ export interface LockOptions {
   platform: TheoremPlatform;
   run: CommandRunner;
   sid?: string;
-  // File mode reader (the CLI passes a statSync wrapper) used to recognize the
-  // explicit read-only fallback as weak instead of unlocked.
   modeOf?: (file: string) => number | null;
 }
 
 export interface LockOutcome {
   ok: boolean;
   strength: TheoremLockStrength;
-  // Message when ok is false, otherwise the mechanism label.
   detail: string;
 }
 
-// Apply every step of the platform's strong lock; the first failure aborts.
 export function applyStrongLock(files: readonly string[], options: LockOptions): LockOutcome {
   if (files.length === 0) return { ok: true, strength: 'none', detail: 'no files to lock' };
   const commands = nativeCommands(options.platform, files, options.sid);
@@ -287,7 +271,6 @@ export function applyStrongLock(files: readonly string[], options: LockOptions):
   return { ok: true, strength: 'strong', detail: joinCommands(commands.lock) };
 }
 
-// Remove the platform's strong lock from each file (reverse order).
 export function removeStrongLock(files: readonly string[], options: LockOptions): LockOutcome {
   if (files.length === 0) return { ok: true, strength: 'none', detail: 'no files to unlock' };
   const commands = nativeCommands(options.platform, files, options.sid);
@@ -304,16 +287,12 @@ export function removeStrongLock(files: readonly string[], options: LockOptions)
   return { ok: true, strength: 'none', detail: joinCommands(commands.unlock) };
 }
 
-// A file whose write bits are all gone is the explicit read-only fallback.
 function isReadOnlyMode(options: LockOptions, file: string): boolean {
   if (options.modeOf === undefined) return false;
   const mode = options.modeOf(file);
   return mode !== null && (mode & 0o222) === 0;
 }
 
-// Inspect one file's lock strength, using the platform's own evidence channel.
-// Strong evidence is checked first; the read-only fallback is reported as weak
-// so `theorem status` can say S3 instead of S4 after `--fallback-readonly`.
 export function inspectLock(file: string, options: LockOptions): TheoremLockStrength {
   const commands = nativeCommands(options.platform, [file], options.sid);
   const line = commands.inspect[0] ?? '';
@@ -334,7 +313,6 @@ export function inspectLock(file: string, options: LockOptions): TheoremLockStre
   return 'none';
 }
 
-// Weak fallback (explicit only): chmod 0444 / attrib +R. Always reported as weak.
 export function applyWeakFallbackLock(
   files: readonly string[],
   options: Pick<LockOptions, 'platform' | 'run'>,
@@ -350,7 +328,6 @@ export function applyWeakFallbackLock(
   return { ok: true, strength: 'weak', detail: cmd + ' ' + args.join(' ') };
 }
 
-// Split a native command line into argv without a shell (dual-runtime safe).
 export function runCommandLine(run: CommandRunner, line: string): CommandResult {
   const tokens = tokenizeCommand(line);
   const command = tokens[0];
@@ -358,7 +335,7 @@ export function runCommandLine(run: CommandRunner, line: string): CommandResult 
   return run(command, tokens.slice(1));
 }
 
-// Minimal POSIX-ish tokenizer: whitespace splits, quote pairs group verbatim.
+/** Minimal POSIX-ish tokenizer: whitespace splits, quote pairs group verbatim. */
 export function tokenizeCommand(line: string): string[] {
   const tokens: string[] = [];
   let current = '';

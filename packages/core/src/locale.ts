@@ -15,8 +15,6 @@ export function normalizeLocale(value: string): string {
   const lower = trimmed.toLowerCase();
   if (lower === 'zh' || lower.startsWith('zh-hans') || lower === 'zh-cn') return DEFAULT_LOCALE;
   if (lower.startsWith('en')) return DEFAULT_LOCALE;
-  // Unknown values normalize instead of passing through: with no English pack,
-  // an unlisted locale would render nothing at all.
   return DEFAULT_LOCALE;
 }
 

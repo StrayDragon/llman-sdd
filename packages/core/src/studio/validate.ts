@@ -105,7 +105,6 @@ function validateFlowchartGraph(machine: StudioMachineIR): MachineDiagnostic[] {
     (e) => stateByUid.has(e.fromUid) && stateByUid.has(e.toUid),
   );
 
-  // F1: Start/end & basic structure completeness
   const distinctNames = new Set(machine.states.map((s) => s.name.trim()).filter((n) => n !== ''));
   if (distinctNames.size < 2 || validEdges.length < 1) {
     diagnostics.push({
@@ -121,7 +120,6 @@ function validateFlowchartGraph(machine: StudioMachineIR): MachineDiagnostic[] {
       ? machine.initialStateUid
       : (validEdges[0]?.fromUid ?? machine.states[0]?.uid ?? null);
 
-  // F2: Reachability from start step
   if (initialUid !== null && machine.states.length > 0) {
     const graph = createGraph();
     for (const s of machine.states) addNode(graph, { id: s.uid });
@@ -146,7 +144,6 @@ function validateFlowchartGraph(machine: StudioMachineIR): MachineDiagnostic[] {
     }
   }
 
-  // F3 & F4: Gateway branching and placeholder names
   for (const s of machine.states) {
     if (s.nodeKind === '判断') {
       const outs = validEdges.filter((e) => e.fromUid === s.uid);
@@ -188,7 +185,6 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
   const stateByUid = new Map(machine.states.map((s) => [s.uid, s]));
   const nameOf = (uid: string): string => stateByUid.get(uid)?.name || uid;
 
-  // --- E1: Structure completeness ---
   const distinctNonEmptyNames = new Set(
     machine.states.map((s) => s.name.trim()).filter((n) => n !== ''),
   );
@@ -235,7 +231,6 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
     }
   }
 
-  // --- E2: Determinism conflict ---
   const seenEdges = new Map<string, string>();
   for (const e of machine.transitions) {
     const key = `${e.fromUid}\0${e.event.trim()}\0${(e.condition ?? '').trim()}`;
@@ -256,7 +251,6 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
     }
   }
 
-  // --- E3 & E4: Graph reachability and deadlock/trap via @statelyai/graph ---
   const validEdges = machine.transitions.filter(
     (e) => stateByUid.has(e.fromUid) && stateByUid.has(e.toUid),
   );
@@ -332,7 +326,6 @@ export function validateMachineGraph(machine: StudioMachineIR): MachineDiagnosti
     }
   }
 
-  // --- Extensible Warning Rules (W1, W2) ---
   for (const s of machine.states) {
     const outs = validEdges.filter((e) => e.fromUid === s.uid);
     const conditioned = outs.filter((e) => e.condition !== undefined && e.condition.trim() !== '');

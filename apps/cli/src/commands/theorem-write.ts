@@ -1,10 +1,3 @@
-// llman-sdd theorem human-only write commands (validation r190).
-//
-// Every write path requires a real interactive TTY (stdin and stdout) and has no
-// --yes escape hatch: agents must stop and escalate instead. The edit transaction
-// itself is driven by the pure r190 state machine; this module supplies the
-// actors (TTY check, capability probe, wizard, diff confirmation, atomic
-// unlock/write/relock) and the command surface.
 import { readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
@@ -40,7 +33,6 @@ import {
   type TransactionArgs,
 } from '../theorems/transaction.ts';
 
-// The non-TTY refusal text, verbatim from design 4.2 item 2.
 export function nonTtyRefusal(subcommand: string): string {
   return [
     'Error: \u0060llman-sdd theorem ' +
@@ -51,7 +43,6 @@ export function nonTtyRefusal(subcommand: string): string {
   ].join('\n');
 }
 
-// A real interactive terminal is required; there is no override flag by design.
 export function isInteractiveTty(): boolean {
   return process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
@@ -61,7 +52,6 @@ function platformOf(): TheoremPlatform {
   return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
 }
 
-// The file mode reader used to recognize the explicit read-only fallback.
 export function modeOf(file: string): number | null {
   try {
     return statSync(file).mode;
@@ -73,17 +63,13 @@ export function modeOf(file: string): number | null {
 export interface WriteContext {
   root: string;
   directory: string;
-  // Read-only runner: short timeout, captured output.
   run: CommandRunner;
-  // Terminal-attached runner: sudo password entry must reach the human.
   interactiveRun: CommandRunner;
   platform: TheoremPlatform;
   prompt: TheoremPromptPort;
   io: CliContext['io'];
 }
 
-// Build the write context. The prompt port is injectable so unit tests drive the
-// whole command surface with a scripted fake instead of a terminal.
 export async function writeContext(
   ctx: CliContext,
   directory: string | undefined,
@@ -94,7 +80,6 @@ export async function writeContext(
     root,
     directory: join(root, THEOREMS_DIR_REL),
     run: makeCommandRunner({ cwd: root }),
-    // A human typing a sudo password must never be killed by a 30s timer.
     interactiveRun: makeCommandRunner({
       cwd: root,
       interactive: true,
@@ -120,24 +105,20 @@ export function transactionContext(context: WriteContext): TransactionContext {
   };
 }
 
-// Every write command funnels through here; throwing CliError yields rc 1.
 export function demandTty(subcommand: string): void {
   if (isInteractiveTty()) return;
   throw new CliError(nonTtyRefusal(subcommand));
 }
 
-// Resolve the theorem .yaml files to protect (never the directory itself).
 export function theoremFiles(context: WriteContext): string[] {
   if (!context.io.exists(context.directory)) return [];
   return discoverTheoremFiles(context.directory, context.io);
 }
 
-// Exact file match by base name: a suffix match would also hit a longer id.
 export function pickTheoremFile(context: WriteContext, id: string): string[] {
   return theoremFiles(context).filter((file) => basename(file) === id + '.yaml');
 }
 
-// Print the native commands without touching anything (--print-commands).
 export function printCommands(context: WriteContext, files: readonly string[]): void {
   const commands = nativeCommands(context.platform, files);
   console.log(OS_LOCK_NOTICE);
@@ -170,12 +151,10 @@ export function reportLockOutcome(
   console.log('  ' + joinCommands(nativeCommands(platform, ['<file>']).unlock));
 }
 
-// Probe capability with the theorem directory so a tmpfs is detected as S8.
 export function probeCapability(context: WriteContext): { supported: boolean; reason?: string } {
   return probeLockCapability(context.platform, context.run, context.directory);
 }
 
-// \u0060theorem lock\u0060: apply native OS locks, printing the manual escape hatches.
 export function registerLock(theorem: Command, ctx: CliContext): void {
   theorem
     .command('lock')
@@ -191,7 +170,6 @@ export function registerLock(theorem: Command, ctx: CliContext): void {
       ) => {
         const context = await writeContext(ctx, options.directory);
         const files = id === undefined ? theoremFiles(context) : pickTheoremFile(context, id);
-        // --print-commands is a read-only escape hatch: no TTY needed.
         if (options.printCommands === true) {
           printCommands(context, files);
           return;
@@ -226,7 +204,6 @@ export function registerLock(theorem: Command, ctx: CliContext): void {
     );
 }
 
-// \u0060theorem unlock\u0060: human privilege unlock, with --for-git guidance.
 export function registerUnlock(theorem: Command, ctx: CliContext): void {
   theorem
     .command('unlock')
@@ -270,7 +247,6 @@ export function registerUnlock(theorem: Command, ctx: CliContext): void {
     );
 }
 
-// Every id currently declared, plus the group directories already in use.
 interface WorkspaceShape {
   ids: string[];
   groups: string[];
@@ -293,7 +269,6 @@ function workspaceShape(context: WriteContext): WorkspaceShape {
   return { ids, groups: [...groups].toSorted() };
 }
 
-// The shared options of every draft-producing command.
 interface DraftOptions {
   printCommands?: boolean;
   fallbackReadonly?: boolean;
@@ -301,9 +276,6 @@ interface DraftOptions {
   directory?: string;
 }
 
-// \u0060theorem add\u0060: wizard-driven creation of one new single-file theorem.
-// The wizard collects the fields once and returns the real target path, so the
-// transaction validates a genuine <id>.yaml instead of a placeholder name.
 export function registerAdd(theorem: Command, ctx: CliContext): void {
   theorem
     .command('add')
@@ -344,7 +316,6 @@ export function registerAdd(theorem: Command, ctx: CliContext): void {
     });
 }
 
-// \u0060theorem edit [id]\u0060: change fields interactively or in $EDITOR.
 export function registerEdit(theorem: Command, ctx: CliContext): void {
   theorem
     .command('edit')
@@ -391,7 +362,6 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
       const txContext = transactionContext(context);
 
       if (options.editor === true) {
-        // Validate the whole workspace on each editor round-trip, then commit.
         const accepted = await editInTempCopy(context, relTarget, currentYaml, (candidate) =>
           validateDraft(txContext, { ...plan, yaml: candidate }),
         );
@@ -431,8 +401,6 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
 }
 
 // Every file under the scanned roots that mentions the id, as a review list.
-// Deleting a theorem silently orphans these mentions, so the human must see them
-// before confirming.
 export function scanTheoremReferences(
   context: WriteContext,
   id: string,
@@ -463,8 +431,6 @@ export function scanTheoremReferences(
 }
 
 // \u0060theorem remove <id>\u0060: delete after reference review and confirmation.
-// No YAML is requested: deletion is the whole draft, so the old flow that asked
-// the human to retype a document was pure friction and a guaranteed retry loop.
 export function registerRemove(theorem: Command, ctx: CliContext): void {
   theorem
     .command('remove')
@@ -516,9 +482,6 @@ export function registerRemove(theorem: Command, ctx: CliContext): void {
     });
 }
 
-// \u0060theorem migrate\u0060: convert legacy Markdown theorems into single-file YAML.
-// Every converted file is previewed as a unified diff and confirmed before a
-// single byte lands on disk; the lock is verified afterwards instead of assumed.
 export function registerMigrate(theorem: Command, ctx: CliContext): void {
   theorem
     .command('migrate')
@@ -546,8 +509,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
         console.log('No legacy Markdown theorems found.');
         return;
       }
-      // Build every converted document in memory first: nothing is written
-      // until the human has seen the full preview.
       const planned: Array<{ filePath: string; yaml: string; source: string }> = [];
       for (const file of legacy) {
         const result = migrateLegacyTheoremMarkdown(file, context.io.readText(file));
@@ -591,7 +552,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
       }
       if (!confirmed) throw new CliError('theorem migrate cancelled');
 
-      // The whole converted set must be valid before anything is persisted.
       const written = planned.map((item) => ({ filePath: item.filePath, content: item.yaml }));
       const validation = validateTheoremSet(written);
       if (!validation.ok) {
@@ -602,7 +562,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
       removeStrongLock(targets, { platform: context.platform, run: context.interactiveRun });
       for (const item of planned) context.io.writeText(item.filePath, item.yaml);
       for (const file of legacy) context.io.remove(file);
-      // The derived manifest is retired entirely: the directory is the truth now.
       const lockFile = join(context.directory, '.theorems.lock.json');
       if (context.io.exists(lockFile)) context.io.remove(lockFile);
 
@@ -615,7 +574,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
         const weak = applyWeakFallbackLock(files, { platform: context.platform, run: context.run });
         console.error('WARNING: weak read-only fallback in effect; ' + weak.detail);
       }
-      // Verify instead of assuming: report what the filesystem actually says.
       const strengths = files.map((file) =>
         inspectLock(file, { platform: context.platform, run: context.run, modeOf }),
       );
@@ -640,7 +598,6 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
     });
 }
 
-// The single registration point for every human-only write command.
 export function registerTheoremWrites(theorem: Command, ctx: CliContext): void {
   registerLock(theorem, ctx);
   registerUnlock(theorem, ctx);
