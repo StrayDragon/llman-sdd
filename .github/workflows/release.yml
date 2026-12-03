@@ -23,15 +23,16 @@ jobs:
           - os: ubuntu-24.04-arm
             target: bun-linux-arm64
             out: llman-sdd-linux-arm64
-          - os: macos-latest
-            target: bun-darwin-x64
-            out: llman-sdd-darwin-x64
-          - os: macos-latest
-            target: bun-darwin-arm64
-            out: llman-sdd-darwin-arm64
-          - os: windows-latest
-            target: bun-windows-x64
-            out: llman-sdd-windows-x64.exe
+          # TODO: 因 GitHub Actions macOS/Windows runner 资源紧张，暂时仅发布 Linux ~keep
+          # - os: macos-latest
+          #   target: bun-darwin-x64
+          #   out: llman-sdd-darwin-x64
+          # - os: macos-latest
+          #   target: bun-darwin-arm64
+          #   out: llman-sdd-darwin-arm64
+          # - os: windows-latest
+          #   target: bun-windows-x64
+          #   out: llman-sdd-windows-x64.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
