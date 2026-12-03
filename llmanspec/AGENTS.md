@@ -91,6 +91,7 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 | `规则:` 改动 | git 分支对比 + `review` / `change diff` 审视;不经 validate 锁定通道 |
 | 托管块 | init 写入 LLMANSPEC 标记,保留 |
 | 修饰符 | `show --output` 等以 `llmanspec/specs/` 为准 |
+| 规格测试绑定 | BDD 仓以 `specs.check_dangling_bdd_command` 守反向胶水;非 BDD / 重 Studio 仓以 `@llmanspec:req:rN` 标注对齐测试;不维护产品与可执行双份 Gherkin 树 |
 
 原生 Gherkin 是唯一规范样式:
 

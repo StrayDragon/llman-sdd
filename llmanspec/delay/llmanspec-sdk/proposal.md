@@ -7,6 +7,8 @@ title: "[Deferred] 发布 llmanspec-sdk：图方言 DSL 的官方解释器"
 
 本轮不做。没有官方 SDK、没有分型 IR、没有多语言分发。图方言当前是可校验的文档模型，不构成对用户代码的约束。解释器与 WIT 内核调研留在 `research/`，恢复本条时再立项。
 
+> **2026-12-03 裁决备注**：保留在 `delay/` 作为核心长期演进项，**冻结 Rust + WIT 重方案**（在非 TS 重度外部仓成规模前不引入跨语言构建复杂度）。若本仓自举或 TS 生态（含 `../add-llmanspec-acceptance-harness/`）先行需要消费图 IR，优先拆分为极轻的 **TS-only 纯函数导出包**。
+
 活跃口径在 `../../changes/`：`pickle-vs-runner-codegen`（0 步、假 GWT 不写、门禁 ≠ 行为）、`link-graph-rows-to-reqs`（导航图追溯）、`table-driven-machine-oracle`（仅状态机/决策表可由项目自备 oracle）。xylitol 交接题面：`../../changes/pickle-vs-runner-codegen/research/prompt-xylitol-graph-as-docs.md`。
 
 ---
