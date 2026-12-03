@@ -55,6 +55,17 @@ export function createMachineSimulationSession(
 ): CompiledSimulationSession {
   const initialUid =
     machine.initialStateUid ?? machine.transitions[0]?.fromUid ?? machine.states[0]?.uid ?? 's1';
+  // `@xstate.` names are built-in guard types in the JSON vocabulary; a condition
+  // with that prefix would be resolved as a built-in and silently ignore its toggle.
+  const RESERVED_GUARD_PREFIX = '@xstate.';
+  for (const t of machine.transitions) {
+    const guardName = t.condition?.trim();
+    if (guardName?.startsWith(RESERVED_GUARD_PREFIX)) {
+      throw new Error(
+        `Studio condition "${guardName}" must not start with "${RESERVED_GUARD_PREFIX}"; that prefix is reserved for built-in XState guards.`,
+      );
+    }
+  }
   const guardMap: Record<string, boolean> = { ...initialGuards };
   for (const t of machine.transitions) {
     if (t.condition && t.condition.trim() !== '' && guardMap[t.condition.trim()] === undefined) {

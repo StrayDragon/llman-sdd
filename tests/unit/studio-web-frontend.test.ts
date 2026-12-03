@@ -197,7 +197,7 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     expect(pos.top).toBeGreaterThanOrEqual(0);
   });
 
-  test('XState v5 compiler enforces guard switches and records microstep trace', () => {
+  test('XState v6 compiler enforces guard switches and records microstep trace', () => {
     const [l1] = buildDemoStudioWebDrafts();
     const machine = l1!.current!;
     const sim = createMachineSimulationSession(machine);
@@ -222,6 +222,18 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     expect(sim.currentStateUid()).toBe(uidOf('写保护与保存变更'));
     expect(sim.getTrace().length).toBe(4);
     sim.stop();
+  });
+
+  test('reserved @xstate. condition names fail fast', () => {
+    const [l1] = buildDemoStudioWebDrafts();
+    const machine = l1!.current!;
+    const reserved = {
+      ...machine,
+      transitions: machine.transitions.map((t, i) =>
+        i === 0 ? { ...t, condition: '@xstate.not' } : t,
+      ),
+    };
+    expect(() => createMachineSimulationSession(reserved)).toThrow('@xstate.not');
   });
 
   test('obsidianmd/pele renders Mermaid flowchart synchronously to SVG', () => {
