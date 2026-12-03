@@ -2,6 +2,44 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.12.0 (Unreleased)
+
+**Breaking（技能体系重构，需运行 `llman-sdd init --update`）**。面向 0.12 版本收敛技能面、松绑形式化过程门槛、确立独立裁判审查机制并引入 CLI 事件驱动动态提示。
+
+- **5 个纯粹领域技能包与目录式生成器**（`rearchitect-skills-to-orthogonal-hubs`）：
+  - 原 21 个平铺顶层技能收敛为 5 个正交领域技能包：
+    `llman-sdd-specs`（含 `references/graph-dsl.md`、`playbooks/{doctor,compact}.md`）、
+    `llman-sdd-studio`（含 `playbooks/{onboard,collab,drift}.md`）、
+    `llman-sdd-change`（含 `playbooks/{draft,archive}.md`）、
+    `llman-sdd-review`、`llman-sdd-autopilot`（仅手动触发）。
+  - 剥离通用工程技能（`explore`/`arch-review`/`research`/`wayfinder`）以交由用户自由组合外部技能；
+    `validate` 与 `graph` 纯下沉 CLI；`quick` 随零仪式日常流自然消解。
+  - 生成器与单文件二进制内嵌模板支持技能目录内嵌套 `playbooks/`、`references/` 渲染；
+    下游执行 `llman-sdd init --update` 原子清理过期的旧 `llman-sdd-*` 目录与过期子文件，
+    完整保留非 `llman-sdd-` 前缀的用户自定义技能并输出迁移摘要。
+  - 人类定理只读协议、全局治理底线、中立客观协作原则与「必看 `llman-sdd` 子命令输出」约定
+    下沉至 `llmanspec/AGENTS.md` 托管块（每会话仅加载一次），裁撤冗余 `units/` 复制膨胀。
+- **结果导向门禁松绑**：
+  - `show <change>` 的 `stage-complete` 与 `tasks-done` 门禁不再强制要求 `design.md` 与 `tasks.md`：
+    缺席时自动豁免通过，存在 `tasks.md` 且仍有未勾项时继续阻塞，避免清晰的中小型改动被迫编写一次性过程文档。
+- **独立裁判预检（`review-agent-env-preflight`）与配置扩展**：
+  - `llman-sdd-review` 强制「选手与裁判分离」：支持子代理的环境按多侧面（合约与定理 / 工程与门禁 / 边界回归）
+    派发全新只读子代理交叉核验，仅投喂客观 diff、specs 与 theorems（绝不传选手推理历史）；
+    无子代理的单会话环境禁止选手自审并停机交接。
+  - `llmanspec/config.yaml` 新增极简可选 `review.handoff_mode`（`ask` 默认 / `inline` / `file`）与
+    `review.handoff_file`（缺省 `.llman-sdd/review-handoff.md`），控制单会话停机时的审查提示词交接方式；
+    同步更新 `artifacts/schema/configs/en/llmanspec-config.schema.json`。
+- **移除 STC 机械文风门禁**：
+  - 移除 `check:stc`、`scripts/check-stc.ts`、`scripts/stc-baseline.json` 与模板强度词禁用表，
+    回归自然、清晰、少黑话的人机协作写作；语义与命令面一致性继续由 `template-guidance-parity`、
+    `template-command-parity` 与 golden 渲染门禁守护。
+- **CLI 事件驱动动态提示（Just-in-Time Hints）**（`add-cli-jit-contextual-hints`，`cli` r203）：
+  - 纯核心新增 `packages/core/src/hints/jitHints.ts`（零 IO），CLI 经统一出口在非 JSON 模式下向 stderr
+    输出精炼单行 `next:` / `fix:` 提示，覆盖 `change new`、`change start`、`validate --check` 通过
+    （提示独立裁判与 `review.handoff_mode`）、`validate` 高频失败与 `studio validate`（specs/草稿）错误优先修复指引。
+  - `--json` 与 `--compact-json` 严禁输出任何文本提示行，保证 stdout 机器格式 100% 纯净；
+    常规只读成功命令（如无 `--check` 的 `validate` 或 `list`）保持静默零噪音。
+
 ## 0.11.0 (2026-11-23)
 
 **Breaking（需迁移）**。升级路径见 `migrations/v0.10-v0.11/README.md`，agent 手册见
