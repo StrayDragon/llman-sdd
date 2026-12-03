@@ -7,7 +7,7 @@
 **Breaking（技能体系重构、图方言断代、统一需求引用坐标与人类定理体系重写）**。
 迁移指南见 [migrations/v0.11-v0.12/README.md](migrations/v0.11-v0.12/README.md)，AI Coding Agent 一键升级提示词见 [migrations/v0.11-v0.12/UPGRADE_PROMPT.md](migrations/v0.11-v0.12/UPGRADE_PROMPT.md)，机器可读跨版本手册运行 `llman-sdd project migrate prompt --from-version 0.11.0 --to-version 0.12.0`。
 
-> **依赖与运行时说明**：`packages/core` 与 `apps/studio` 当前精确锁定 `"xstate": "6.0.0-beta.7"`（npm 尚无 XState v6 正式版，截至发版准备最新为 `6.0.0-beta.8`），以精确锁版本与双运行时/单测门禁约束波动；运行时要求 `Node >= 24.0.0` 或 `Bun >= 1.4.0`。
+> **依赖与运行时说明**：`packages/core` 与 `apps/studio` 当前精确锁定 `"xstate": "6.0.0-beta.7"`（npm 尚无 XState v6 正式版，截至发版准备最新为 `6.0.0-beta.8`），以精确锁版本与双运行时/单测门禁约束波动；独立二进制零运行时依赖，npm/Bun 包安装因入口为 `#!/usr/bin/env bun` 需 PATH 具备 `Bun >= 1.4.0`，源码直跑兼容 `Bun >= 1.4.0` 与 `Node >= 24.0.0` 双运行时。
 
 - **Studio Web 工作台、CLI 双向协商与 MCP 桥接**：
   - 新增本地回环 Studio Web 工作台（`llman-sdd studio open` / `serve` / `stop`，基于 Hono + `@hono/node-server` + React + `@xyflow/react` + XState v6）：支持主视图排他领域分组、世界线历史与分支对比（`对比 vs <baseBranch>`）、多级嵌套下钻（`nestStack` 面包屑与父层邻居门户）、变更作用域切换（`本次变更` / `+ 关联规格` / `全部规格`）、右键属性面板与只读人类定理预览抽屉。

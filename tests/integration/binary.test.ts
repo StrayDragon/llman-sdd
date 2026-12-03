@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { FREEZE_ARCHIVE_NAME } from '@llman-sdd/core';
 
@@ -15,9 +15,9 @@ import { FREEZE_ARCHIVE_NAME } from '@llman-sdd/core';
  * LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS 注入。产物不随仓库存在,
  * `bun run smoke:binary` 先构建再跑;CI/qa 直接跳过。
  */
-const BIN =
-  process.env.LLMAN_SDD_TEST_BIN ??
-  join(import.meta.dirname, '..', '..', 'apps', 'cli', 'dist', 'llman-sdd');
+const BIN = process.env.LLMAN_SDD_TEST_BIN
+  ? resolve(process.env.LLMAN_SDD_TEST_BIN)
+  : join(import.meta.dirname, '..', '..', 'apps', 'cli', 'dist', 'llman-sdd');
 
 test.skipIf(!existsSync(BIN))('compiled binary starts and reports version', () => {
   const version = spawnSync(BIN, ['--version'], { encoding: 'utf8' });
@@ -238,16 +238,21 @@ test.skipIf(!existsSync(BIN))(
         expect(body.length).toBeGreaterThan(0);
       }
     } finally {
-      child.kill();
-      await new Promise<void>((resolveExit) => {
-        if (child.exitCode !== null || child.killed) {
-          child.once('exit', () => resolveExit());
-          setTimeout(resolveExit, 500);
-        } else {
-          resolveExit();
-        }
-      });
-      rmSync(dir, { recursive: true, force: true });
+      if (child.exitCode === null) {
+        child.kill();
+        await new Promise<void>((resolveExit) => {
+          if (child.exitCode !== null) {
+            resolveExit();
+            return;
+          }
+          const timer = setTimeout(resolveExit, 1000);
+          child.once('exit', () => {
+            clearTimeout(timer);
+            resolveExit();
+          });
+        });
+      }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   },
 );
