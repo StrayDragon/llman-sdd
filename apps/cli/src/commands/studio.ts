@@ -57,6 +57,7 @@ import {
   loadRootSpecEntries,
   reRootContext,
   resolveRootSpecsDir,
+  version as cliVersion,
   type CliContext,
 } from '../cli-shared.ts';
 import {
@@ -1242,10 +1243,11 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       initialDirectory: dir,
       host,
       port,
+      version: cliVersion,
       demo: options.demo === true,
     });
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
-    console.log(`Studio: ${formatLoopbackUrl(host, port)}/ (workspace ${hub.activeWsKey})`);
+    console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
     if (options.open !== false) openInBrowser(wsUrl);
     const shutdown = (): void => {
       void hub.close().finally(() => process.exit(0));

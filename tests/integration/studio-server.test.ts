@@ -17,6 +17,7 @@ import { createStudioHubApp } from '../../apps/cli/src/studio-server/server.ts';
 import {
   loadStudioAsset,
   parseEmbeddedStudioAssets,
+  renderSpaHtmlWithFocus,
   resetEmbeddedStudioAssetsCache,
 } from '../../apps/cli/src/studio-server/static.ts';
 
@@ -341,5 +342,37 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     expect(readFileSync(join(repoDir, 'llmanspec', 'specs', 'order-flow.feature'), 'utf8')).toBe(
       SAMPLE_SPEC,
     );
+  });
+
+  test('renderSpaHtmlWithFocus emits actionable diagnostic fallback when static assets are missing', () => {
+    const emptyDist = mkdtempSync(join(tmpdir(), 'llman-sdd-empty-dist-'));
+    try {
+      const prevEmb = process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS;
+      delete process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS;
+      resetEmbeddedStudioAssetsCache();
+      try {
+        const html = renderSpaHtmlWithFocus(
+          {
+            wsKey: 'demo',
+            repo: 'demo',
+            branch: 'main',
+            targetKind: 'macro',
+            targetId: 'default',
+            canonicalUrl: 'http://127.0.0.1:4710/',
+            summary: 'demo',
+          },
+          emptyDist,
+        );
+        expect(html).toContain('data-studio-fallback="missing-assets"');
+        expect(html).toContain('id="studio-focus-context"');
+        expect(html).toContain('@llman-sdd/studio');
+      } finally {
+        if (prevEmb === undefined) delete process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS;
+        else process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS = prevEmb;
+        resetEmbeddedStudioAssetsCache();
+      }
+    } finally {
+      rmSync(emptyDist, { recursive: true, force: true });
+    }
   });
 });

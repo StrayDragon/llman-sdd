@@ -528,7 +528,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   if (!isLoopbackHost(host)) {
     throw new Error(`studio server only binds to loopback addresses (got: ${host})`);
   }
-  const version = options.version ?? '0.11.0';
+  const version = options.version ?? '0.12.0';
   const token = generateStudioToken();
   const demoDefault = options.demo === true;
   let boundPort = options.port ?? 4710;
@@ -1636,7 +1636,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
 
 export async function startStudioHub(options: StudioHubOptions): Promise<RunningStudioHub> {
   const hubFilePath = options.hubFilePath ?? defaultHubFilePath();
-  const version = options.version ?? '0.11.0';
+  const version = options.version ?? '0.12.0';
   const created = createStudioHubApp(options);
   const preferredPort = options.port ?? 4710;
   const listenPort = await findAvailablePort(created.host, preferredPort);

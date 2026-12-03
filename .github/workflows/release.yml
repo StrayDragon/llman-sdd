@@ -46,6 +46,10 @@ jobs:
           BIN_NAME: ${{ matrix.out }}
           BUN_COMPILE_TARGET: ${{ matrix.target }}
       - run: ./apps/cli/dist/${{ matrix.out }} --version
+      - name: binary smoke test
+        run: bun test tests/integration/binary.test.ts
+        env:
+          LLMAN_SDD_TEST_BIN: ./apps/cli/dist/${{ matrix.out }}
       - name: sha256
         shell: bash
         run: cd apps/cli/dist && sha256sum ${{ matrix.out }} > ${{ matrix.out }}.sha256
@@ -64,6 +68,7 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - run: bunx playwright-core install --with-deps chromium
       - run: bun run qa
       - name: npm auth
         run: echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
@@ -79,6 +84,8 @@ jobs:
           else
             bun publish --access public
           fi
+      - name: prepare @llman-sdd/cli studio-dist
+        run: bun run --cwd apps/cli sync:studio-dist && test -f apps/cli/studio-dist/index.html
       - name: publish @llman-sdd/cli
         working-directory: apps/cli
         run: |

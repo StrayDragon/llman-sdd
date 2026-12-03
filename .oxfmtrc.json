@@ -17,6 +17,7 @@
   "sortPackageJson": true,
   "ignorePatterns": [
     "dist/",
+    "apps/cli/studio-dist/",
     "coverage/",
     "node_modules/",
     "bun.lock",

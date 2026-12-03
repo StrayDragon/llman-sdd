@@ -1,6 +1,6 @@
 {
   "name": "llman-sdd",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Spec-driven development workflow for LLM agent collaboration",
   "license": "MIT",
@@ -24,8 +24,8 @@
     "build": "bun --filter '@llman-sdd/studio' build && bun --filter '@llman-sdd/cli' build",
     "check": "bun scripts/qa.ts --check",
     "qa": "bun scripts/qa.ts",
-    "qa-studio-e2e": "bun --filter '@llman-sdd/studio' build --log-level silent && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts",
-    "qa-studio-e2e:full": "bun --filter '@llman-sdd/studio' build && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts",
+    "qa-studio-e2e": "bun --filter '@llman-sdd/studio' build --log-level silent && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts && bun tests/e2e/studio/change-scope-run.ts",
+    "qa-studio-e2e:full": "bun --filter '@llman-sdd/studio' build && bun tests/e2e/studio/run.ts && bun tests/e2e/studio/conflict-run.ts && bun tests/e2e/studio/nest-run.ts && bun tests/e2e/studio/multi-graph-run.ts && bun tests/e2e/studio/change-scope-run.ts",
     "link": "bun scripts/link-local.ts",
     "clean": "bun scripts/clean.ts",
     "smoke:binary": "bun run build && bun test tests/integration/binary.test.ts",

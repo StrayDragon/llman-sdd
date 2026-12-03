@@ -1,6 +1,6 @@
 {
   "name": "@llman-sdd/cli",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Spec-driven development workflow CLI (the `llman-sdd` command)",
   "license": "MIT",
   "repository": {
@@ -12,7 +12,8 @@
     "llman-sdd": "./src/main.ts"
   },
   "files": [
-    "src"
+    "src",
+    "studio-dist"
   ],
   "type": "module",
   "exports": {
@@ -24,7 +25,9 @@
     "format:check": "bun run --cwd ../.. format:check",
     "format:write": "bun run --cwd ../.. format:write",
     "typecheck": "bun run --cwd ../.. typecheck",
-    "build": "bun run ./scripts/build-binary.ts"
+    "build": "bun run ./scripts/build-binary.ts",
+    "sync:studio-dist": "bun run ./scripts/sync-studio-dist.ts",
+    "prepack": "bun run ./scripts/sync-studio-dist.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",

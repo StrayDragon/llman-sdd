@@ -125,19 +125,48 @@ const FALLBACK_SPA_HTML = `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>llman-sdd Studio</title>
+    <title>llman-sdd Studio — Static Assets Missing</title>
+    <style>
+      body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 48px auto; max-width: 680px; padding: 0 20px; color: #1f2937; line-height: 1.6; }
+      code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f4f6; border-radius: 6px; }
+      code { padding: 2px 6px; }
+      pre { padding: 12px 14px; overflow-x: auto; }
+      .card { border: 1px solid #d1d5db; border-radius: 10px; padding: 20px 24px; background: #ffffff; }
+      h1 { font-size: 18px; margin: 0 0 8px; }
+      p { margin: 8px 0; font-size: 14px; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="card" data-studio-fallback="missing-assets">
+        <h1>llman-sdd Studio Web static assets not found</h1>
+        <p>The Studio API server is running, but the compiled Web UI bundle (<code>index.html</code>) could not be resolved from embedded binary assets, <code>apps/studio/dist/</code>, or <code>studio-dist/</code>.</p>
+        <p>How to fix:</p>
+        <pre><code># Source / workspace checkout:
+bun --filter '@llman-sdd/studio' build
+
+# npm package installation:
+# Upgrade or reinstall @llman-sdd/cli (&gt;= 0.12.0), or download the standalone binary from GitHub Releases.</code></pre>
+      </main>
+    </div>
     <script type="application/json" id="studio-focus-context">{}</script>
   </body>
 </html>`;
+
+let warnedMissingAssets = false;
 
 export function renderSpaHtmlWithFocus(
   focusCtx: StudioFocusContext,
   overrideDistDir?: string,
 ): string {
   const asset = loadStudioAsset('index.html', overrideDistDir);
+  if (!asset && !warnedMissingAssets) {
+    warnedMissingAssets = true;
+    console.error(
+      '[WARNING] Studio Web static assets (index.html) not found; serving diagnostic fallback. ' +
+        "Run `bun --filter '@llman-sdd/studio' build` in a source checkout or reinstall `@llman-sdd/cli`.",
+    );
+  }
   const html = asset ? new TextDecoder().decode(asset.bytes) : FALLBACK_SPA_HTML;
   const safeJson = JSON.stringify(focusCtx)
     .replaceAll('<', '\\u003c')

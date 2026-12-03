@@ -97,6 +97,7 @@
   ],
   "ignorePatterns": [
     "dist/",
+    "apps/cli/studio-dist/",
     "coverage/",
     "node_modules/",
     ".git/",

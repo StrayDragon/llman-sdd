@@ -27,6 +27,7 @@
 *.tsbuildinfo
 node_modules/
 dist/
+apps/cli/studio-dist/
 
 ### Rust ###
 # rust specific files
