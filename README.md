@@ -7,25 +7,25 @@
 
 **s**pec-**d**riven development —— agent 管判断，CLI 管机械，git 管生命周期
 
-前身：Rust 版 [llman](https://github.com/StrayDragon/llman) 的 sdd 子命令，现以 TypeScript + Bun 重写。
+前身：Rust 版 [llman](https://github.com/StrayDragon/llman) 的 sdd 子命令，现以 TypeScript + Bun 重写（支持 Bun `>= 1.4` 与 Node `>= 24` 双运行时）。
 
 </div>
 
 ---
 
-llman-sdd 是一套 spec 驱动开发（SDD）工作流：**先写规格，再写代码**，规格与实现由门禁对齐。规格就是 Gherkin `.feature` 文件——`规则:` 块写需求，块内嵌套的 `场景:` 直接接测试跑起来，人和 agent 读的是同一份可执行规格。
+llman-sdd 是一套 spec 驱动开发（SDD）工作流：**先写规格，再写代码**，规格与实现由门禁对齐。规格是原生 Gherkin `.feature` 文件——`规则:` 块写需求，块内嵌套的 `场景:` 直接接测试跑起来；状态机与流程图则直接在 `.feature` 中用白名单图方言声明，并可在本地 **Studio Web 工作台**可视化编辑与推演。
 
 本仓库自举（dogfooding：用 llman-sdd 开发 llman-sdd 自身），[llmanspec/](llmanspec/) 就是它自身的行为合约——工具的可信度由它自己证明。
 
 ## 快速上手
 
-安装后（见下文「[安装](#安装)」），在你的项目根目录跑一次：
+安装后（见下文「[安装](#安装)」），在你的项目根目录运行：
 
 ```bash
-llman-sdd init    # 生成 llmanspec/ + AGENTS.md 托管块 + .agents/skills/
+llman-sdd init    # 生成 llmanspec/ + llmanspec/AGENTS.md 托管块 + 5 个领域技能
 ```
 
-然后对 agent 说出想法就行。一次完整的 change，体验大致是：
+日常清晰的小改动不需要创建 change 目录，直接按项目常规工程流实施并用 `llman-sdd validate --check` 校验即可；需要跨会话追踪或显式分支管理的中大型改动，使用 `llman-sdd-change` 走完整分支生命周期：
 
 ```mermaid
 sequenceDiagram
@@ -33,65 +33,90 @@ sequenceDiagram
     participant agent as AI agent
     participant cli as llman-sdd CLI
 
-    you->>agent: /llman-sdd-propose 加个深色模式
-    agent->>cli: change new · change start（绑定分支）
-    agent-->>you: 提案：改哪些规格、做哪些任务
+    you->>agent: 加个结账风控状态流（/llman-sdd-change）
+    agent->>cli: change new · change start（绑定 sdd/<id> 分支）
+    agent-->>you: 提案与 specs 草案（可在 studio open 可视化预览）
     you->>agent: 确认，动手
-    agent->>agent: 写码 → 测试 → 失败自修复
-    agent->>cli: validate / review（门禁）
-    agent-->>you: verify 全绿
-    you->>agent: /llman-sdd-archive
-    agent->>cli: change finalize（squash 合并 + 归档）
+    agent->>agent: 写码 → 定向测试 → 门禁自修复
+    agent->>cli: validate <id> --check --strict
+    agent->>agent: /llman-sdd-review（独立只读裁判审查）
+    you->>agent: 确认收口
+    agent->>cli: change archive <id>（合并 + SSOT 归档）
 ```
 
-你只负责两件事：**出想法**，以及在关键点拍板。每个阶段怎么做判断，agent 按 [.agents/skills/](.agents/skills/) 里 init 渲染出的技能执行；机械操作 skill 会自己调 CLI。想亲手敲命令，`llman-sdd --help` 见全貌，每个子命令有自己的 `--help`。
+你只负责两件事：**出想法**，以及在关键点拍板。基础治理原则（人类定理只读协议、客观协作、必看 CLI 输出）一次性收敛在 `llmanspec/AGENTS.md` 托管块中；具体操作由 5 个正交领域技能按需加载，机械操作全部由 CLI 承担。想查看全部命令与参数，`llman-sdd --help` 与各子命令 `--help` 即为权威。
 
-## 核心循环
+## 5 个正交领域技能
 
-```mermaid
-flowchart LR
-    idea([一个想法]) --> explore["explore 探索<br/>只思考，不写码"]
-    idea -. 记一笔 .-> draft["draft 草稿"]
-    idea -. 不动合约的小改动 .-> quick["quick 快改"]
-    explore --> propose["propose 提案<br/>proposal · tasks · specs"]
-    draft -. 想清楚了 .-> propose
-    propose --> apply["apply 实施<br/>写码 · 测试 · 自修复"]
-    apply --> verify["verify 验证<br/>实现与规格对齐吗"]
-    verify -. CRITICAL .-> apply
-    verify ==>|全绿| archive["archive 归档<br/>squash 合并 · 收口"]
-```
+`llman-sdd init` 会在 `.agents/skills/` 渲染以下 5 个高内聚领域技能包（并保留你自己的非 `llman-sdd-` 自定义技能）：
 
-| 阶段 | skill                                                          | 干什么                                            |
-| ---- | -------------------------------------------------------------- | ------------------------------------------------- |
-| 探索 | [llman-sdd-explore](.agents/skills/llman-sdd-explore/SKILL.md) | 理清思路、调查需求，只思考不写码                  |
-| 提案 | [llman-sdd-propose](.agents/skills/llman-sdd-propose/SKILL.md) | 写 proposal + tasks，把规格落进 llmanspec/        |
-| 实施 | [llman-sdd-apply](.agents/skills/llman-sdd-apply/SKILL.md)     | 按 tasks 写码，测试失败自己修，门禁全绿           |
-| 验证 | [llman-sdd-verify](.agents/skills/llman-sdd-verify/SKILL.md)   | 对照 specs 查实现，产出 CRITICAL/WARNING 分级报告 |
-| 归档 | [llman-sdd-archive](.agents/skills/llman-sdd-archive/SKILL.md) | squash 合并回默认分支，规格改名入 archive/        |
+| 领域技能                                                           | 职责                                                        | 嵌套按需手册                                               |
+| ------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------- |
+| [llman-sdd-specs](.agents/skills/llman-sdd-specs/SKILL.md)         | `.feature` 规格创作、图方言与双向体检                       | `references/graph-dsl.md`、`playbooks/{doctor,compact}.md` |
+| [llman-sdd-studio](.agents/skills/llman-sdd-studio/SKILL.md)       | Studio 工作台引导、人机协商与运行漂移对账                   | `playbooks/{onboard,collab,drift}.md`                      |
+| [llman-sdd-change](.agents/skills/llman-sdd-change/SKILL.md)       | 跨会话立项、特性分支绑定、可选 `design/tasks` 与归档收口    | `playbooks/{draft,archive}.md`                             |
+| [llman-sdd-review](.agents/skills/llman-sdd-review/SKILL.md)       | **独立裁判审查**：合约定理 / 工程门禁 / 边界回归 / 注释卫生 | —                                                          |
+| [llman-sdd-autopilot](.agents/skills/llman-sdd-autopilot/SKILL.md) | 手动触发的单 change 端到端自动推进编排                      | —                                                          |
 
-侧门与辅助：[draft](.agents/skills/llman-sdd-draft/SKILL.md) 随手记想法、[quick](.agents/skills/llman-sdd-quick/SKILL.md) 不改行为合约的小改动直改直提交；[apply-cycle](.agents/skills/llman-sdd-apply-cycle/SKILL.md) 单 change 手动端到端，[graph](.agents/skills/llman-sdd-graph/SKILL.md) 画 change 依赖图，[specs-compact](.agents/skills/llman-sdd-specs-compact/SKILL.md) 手动压缩冗余规格。
+## 规格与图方言长什么样
 
-## 规格长什么样
+一个能力一个 `.feature` 文件，放在 `llmanspec/specs/`。需求写在 `规则:` 块里，块头 `@req:<id>` 是唯一句柄（`rN`）；块内嵌套的 `场景:`（假如 / 当 / 那么）绑定测试代码真跑——**规格即测试**。
 
-一个能力一个 `.feature` 文件，放在 `llmanspec/specs/`。需求写在 `规则:` 块里，块头 `@req:<id>` 是唯一句柄；块内嵌套的 `场景:`（假如 / 当 / 那么）绑定步骤代码，`bun test tests/bdd` 真跑——**规格即测试**。节选自 [llmanspec/specs/change-branching.feature](llmanspec/specs/change-branching.feature)：
+图方言同样内嵌在 `规则:` 块中，只认 4 个白名单标签（`@state`、`@flow`、`@nodes`、`@decision_table`）、zh-Hans 中文列名与 **0 步骤** `场景大纲:`：
 
 ```gherkin
-  @req:r14
-  规则: 分支绑定门
-    `change start` MUST 要求干净工作树且当前在默认分支,创建 `<branch_prefix><id>` 分支(默认前缀 sdd/)并把
-    branch/base_branch/base_sha 三键以注释保留方式写入 proposal.md frontmatter;不满足门条件 MUST 报错且不产生任何变更。
+# language: zh-CN
+# purpose: 示例能力
 
-    场景: start 全链路
-      假如 一个已提交的临时 git 仓库含 change "demo-add-feature" 的 proposal
-      当 对其运行 change start
-      那么 分支 sdd/demo-add-feature 被创建且被检出
+功能: order-payment
+
+  @req:r1
+  规则: 支付状态流转
+    支付单按校验后事件流转。
+
+    @state
+    场景大纲: 支付主状态机
+      例子:
+        | 当前   | 触发 | 目标   |
+        | 待支付 | 扣款 | 已支付 |
+        | 已支付 | 退款 | 已退款 |
+
+    场景: 扣款成功流转至已支付
+      假如 一笔待支付订单
+      当 执行扣款
+      那么 状态变为已支付
 ```
 
-凡是能用场景表达的，都必须可执行；实在程序化不了的（架构决策、治理约束）才允许裸 `规则:`，而且 pending 门盯着裸规则数——只许降，不许升。Gherkin 关键字 locale 可切（官方 80 种方言），本仓用 zh-Hans。
+源码轻标注与全仓需求坐标完全统一：
+
+- 规格内需求句柄：`@req:rN`
+- 源码锚点注释：`@llmanspec:req:rN` 或 `@llmanspec:req:rN#<场景名>`（含空格写成 `@llmanspec:req:rN#"带空格 场景"`）
+- 校验：`llman-sdd spec transitions` 查看图门禁规则，`llman-sdd validate --specs --strict` 与 `llman-sdd studio validate --specs` 校验结构与拓扑。
+
+## Studio Web 工作台与人机协商
+
+```bash
+llman-sdd studio open      # 启动或复用本地 Hub 并打开浏览器工作台
+llman-sdd studio serve     # 启动回环服务（默认 127.0.0.1:4710，单文件二进制与 npm 包均内置前端产物）
+llman-sdd studio validate  # 校验本地草稿或从 specs 抽取的状态机/流程图
+llman-sdd studio drift     # 0-Token 离线 Runtime Trace 对账与 @llmanspec: 最小影响切片
+llman-sdd studio mcp       # 启动 Studio MCP 桥接服务
+```
+
+- **单实例多工作区 Hub**：基于 Hono + `@hono/node-server` + React + `@xyflow/react` + XState v6，支持主视图排他领域分组、世界线历史与分支对比、多级嵌套下钻、`?` 快捷键速查与单步推演。
+- **人机同链内容协商**：Deep-Link `/p/:wsKey/*` 对浏览器返回完整 SPA，对 Agent HTTP 客户端默认返回精简 Markdown（`?format=json` 返回结构化 JSON）。
+- **零静默覆写**：人类在画布上的改图先落本地草稿（`.llman-sdd/studio/states/`），经 `studio diff` / `studio prompt` 与 Agent 协商后，仅可在非默认分支通过 `studio apply` 写回 `.feature`。
+
+## 人类定理（只读硬不变量）
+
+当项目需要沉淀不可被 AI 擅自修改的高杠杆底线（如架构边界、安全红线、零静默覆写）时，可在 `llmanspec/theorems/**/<id>.yaml` 定义结构化 YAML 定理并施加跨平台 OS 原生强锁（Linux `chattr +i` / macOS `chflags schg` / Windows `icacls`）：
+
+- **Agent 只读高召回**：`llman-sdd theorem list --for <path>` / `--changed` 按 `scope` glob 召回命中的定理；`llman-sdd theorem check` 由 `validate --check` 与 `change archive` 自动守卫；遇 `severity: hard` 冲突时 Agent 必须停机升级给人类裁决。
+- **人类专属交互写入**：`llman-sdd theorem add` / `edit` / `remove` / `lock` / `unlock` 强制校验 TTY 并采用原子事务编辑，无任何非交互绕过开关。
 
 ## 一个 change 的 git 一生
 
-change 不是文件夹，是一条 git 分支。
+change 不是静态文件夹，而是一条受门禁守护的 git 分支：
 
 ```mermaid
 gitGraph
@@ -99,72 +124,54 @@ gitGraph
     branch sdd/add-dark-mode
     checkout sdd/add-dark-mode
     commit id: "change start: 绑定分支"
-    commit id: "specs + tasks 落地"
-    commit id: "实施 · 测试 · verify 全绿"
+    commit id: "specs 落地 · 实现 · 测试"
+    commit id: "validate --check & 独立 review"
     checkout main
-    merge sdd/add-dark-mode id: "finalize: squash 合并"
-    commit id: "SSOT 改名 · 归档"
+    merge sdd/add-dark-mode id: "change archive: 合并与归档"
 ```
 
-`change start` 建 `sdd/<id>` 分支，并把 `branch` / `base_branch` / `base_sha` 写进 proposal frontmatter——它是 change 元信息的唯一权威：白名单校验，出现野字段 validate 直接 ERROR；生命周期阶段由 CLI 从磁盘工件 + git 绑定实时推断，不落盘。收口一条命令：`change finalize`。
+`change start` 创建 `sdd/<id>` 分支（并行多任务支持 `--worktree`），并把 `branch` / `base_branch` / `base_sha` 写入 `proposal.md` frontmatter。收口统一由 `llman-sdd change archive` 执行合并、规格落地校验、`specs.check_command` + 可选 `specs.check_dangling_bdd_command` + `theorem check` 守卫以及归档提交。历史归档可用顶层 `llman-sdd freeze` / `thaw` 经 `.gitignore` 过滤后打包进 `.7z` 冷备。
 
-并行开发按「一个 change = 一个 worktree = 一个 agent 工作区」组织，change 间用 `depends_on` / `blocks` 声明依赖，`llman-sdd graph` 直接吐 mermaid 依赖图。
-
-## 双面架构
-
-```mermaid
-flowchart LR
-    you["你"] -->|说话| agent["AI agent"]
-    agent -->|读| skills[".agents/skills<br/>init 渲染，漂移即红"]
-    skills -->|判断：何时提案，何时收口| repo["工作区<br/>代码 + llmanspec/"]
-    agent -->|机械操作| cli["llman-sdd CLI"]
-    cli -->|change · validate · graph · finalize| repo
-    cli --> git[("git 分支")]
-```
-
-skill 是生成物不是手写物：模板在 [packages/core/templates](packages/core/templates)，渲染门拿 init 产物对基线做 diff——skill 永远不会教 agent 已删除的命令。`packages/core` 保持纯域逻辑，文件系统、git、终端副作用一律经接口注入。monorepo 子包可以带自己的 `llmanspec/`，多根走同一条代码路径（v0.7 起）。
-
-## 与 OpenSpec 的区别
-
-目录形态借自 [OpenSpec](https://github.com/Fission-AI/OpenSpec)，但方向分开了：OpenSpec 把规格当**文档**管，llman-sdd 把规格当**代码**管——可执行、有门禁、绑 git。
-
-|               | OpenSpec                         | llman-sdd                                             |
-| ------------- | -------------------------------- | ----------------------------------------------------- |
-| 规格格式      | Markdown，Requirement + Scenario | Gherkin `.feature`（Cucumber 官方解析器）             |
-| 规格可执行    | 否，规格是文档                   | `场景:` 接 bun:test；pending 门盯裸规则数，只降不升   |
-| change 与 git | 目录约定，归档即移动文件夹       | 分支绑定 `sdd/<id>`，finalize 一条命令完成合并 + 归档 |
-| agent 指引    | 仓库内手写 slash commands        | init 渲染 `.agents/skills`，渲染门看守，过期即红      |
-| 并行开发      | Stores（独立规划仓）             | 一 change 一 worktree + 依赖图                        |
-
-哲学一句话：OpenSpec 追求 fluid not rigid；llman-sdd 把能机械化的全机械化，门禁跑在真实 harness 上，agent 的自由度只留在判断层。
-
-## 安装
+## 安装与升级
 
 ```bash
-# 方式一：单文件二进制
-# GitHub Releases：linux x64/arm64 · macOS x64/arm64 · windows x64（打 tag 自动发布）
+# 方式一：单文件二进制（推荐：零运行时依赖）
+# GitHub Releases：linux x64/arm64 · macOS x64/arm64 · windows x64（内置模板、7zz.wasm 与 Studio Web）
 
-# 方式二：从源码（需要 Bun >= 1.4 和 just）
+# 方式二：npm / Bun 包安装（shebang 为 #!/usr/bin/env bun，运行需 PATH 具备 Bun >= 1.4.0）
+bun add -g @llman-sdd/cli
+# 或 npm install -g @llman-sdd/cli
+
+# 方式三：从源码构建或 Node >= 24 / Bun >= 1.4 双运行时直跑
 git clone https://github.com/StrayDragon/llman-sdd.git && cd llman-sdd
 bun install --frozen-lockfile
-bun run build    # 二进制落在 apps/cli/dist/
+bun run build    # Studio 构建 + 单文件二进制落在 apps/cli/dist/
+# 源码直跑示例：node apps/cli/src/main.ts --version
 
-# 方式三：开发跟随（贡献者）——PATH symlink 直指 src/main.ts，改码即时生效
-bun run link     # 先卸全局 npm/pnpm/bun CLI 并清 PATH 抢名 stub,再登记源码 symlink → apps/cli/src/main.ts
+# 方式四：开发跟随（贡献者）——PATH symlink 直指 apps/cli/src/main.ts，改码即时生效
+bun run link
 ```
+
+从 `v0.11.0`（或更早版本）升级至 `v0.12.0`：
+
+- 人工文档：[migrations/v0.11-v0.12/README.md](migrations/v0.11-v0.12/README.md)
+- AI Coding Agent 一键升级提示词：[migrations/v0.11-v0.12/UPGRADE_PROMPT.md](migrations/v0.11-v0.12/UPGRADE_PROMPT.md)
+- 命令行迁移手册：`llman-sdd project migrate prompt --from-version 0.11.0 --to-version 0.12.0`
 
 ## 工程细节
 
-- **capture 契约**：结果走 stdout，进度走 stderr。脚本、CI、agent 捕获 stdout 拿到的永远是干净结果；人读形态走 `--output human`。
-- **输出格式**：报告型命令缺省 TOON（对机器与 LLM 都友好的紧凑编码），`--output` 可切 `toon`、`json`、`compact-json`、`human`。
-- **门禁**：`bun run qa` 与 CI 等价——静态检查、全部测试、模板中文文风门（`check:stc`，STC 检查器对照基线）、skills 渲染门、pending 计量门、schema 漂移门、Studio 真实浏览器门（`qa-studio-e2e`）；默认静默，排障 `QA_VERBOSE=1 bun run qa`。`qa-*` 单门均被 `scripts/qa.ts` 聚合；任务面以 `bun run` 为准。
+- **capture 契约**：结构化结果走 stdout，进度与动态 `next:` / `fix:` 提示走 stderr。`--json` / `--compact-json` 保持 stdout 100% 纯净。
+- **输出格式**：报告型命令缺省 TOON，`--output` 可切 `toon`、`json`、`compact-json`、`human`。
+- **`.uncomment.toml` 协同**：若项目使用 `polylint/uncomment` 清理注释，`llman-sdd init --update` 会幂等保护 `@llmanspec:` 与 `LLMANSPEC:` 标记不被误删。
+- **本仓门禁**：`bun run qa` 与 CI 等价——聚合 `typecheck`、`lint`、`format:check`、`check:hygiene`、全量 `bun test`、skills 渲染基线门、pending 门、dangling-BDD 门、schema 漂移门、`check:comments`、`check:theorems` 与 Playwright 真实浏览器门（`qa-studio-e2e`）；默认静默，排障使用 `QA_VERBOSE=1 bun run qa`。预提交钩子由 `lefthook` 承担。
 
 ## 文档
 
-- [llmanspec/specs/](llmanspec/specs/) —— 本仓自身的行为合约（自举现场）
-- [.agents/skills/](.agents/skills/) —— 上述技能的渲染产物；模板在 [packages/core/templates](packages/core/templates)
-- [llmanspec/AGENTS.md](llmanspec/AGENTS.md) —— 项目规则与技术选型定案
-- [CHANGELOG.md](CHANGELOG.md) —— 版本历史与迁移指引
+- [llmanspec/specs/](llmanspec/specs/) —— 本仓自身的行为合约（27 个 DDD 有界上下文 capability）
+- [.agents/skills/](.agents/skills/) —— 5 个正交领域技能的渲染产物；模板在 [packages/core/templates](packages/core/templates)
+- [llmanspec/AGENTS.md](llmanspec/AGENTS.md) —— 项目规则、技术栈与协作规范
+- [CHANGELOG.md](CHANGELOG.md) —— 版本历史与破坏性变更说明
+- [migrations/v0.11-v0.12/](migrations/v0.11-v0.12/) —— v0.12 迁移手册与 Agent 升级提示词
 - [AGENTS.md](AGENTS.md) —— 工作区速览
 
 ## 许可证

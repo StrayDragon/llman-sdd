@@ -243,29 +243,67 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
     version: '0.12.0',
     items: [
       {
-        title: 'Graph DSL: whitelist English tags and zh-Hans-only columns',
+        title: 'Graph DSL: whitelist English tags, zh-Hans-only columns, and 0-step outlines',
         steps: [
           'Rewrite every graph Examples table under `llmanspec/specs/**`. Put exactly one whitelist tag on the scenario: `@state` (state machine), `@flow` (flowchart), `@nodes` (node attributes), or `@decision_table` (decision table). Untagged tables are no longer extracted.',
-          'Use zh-Hans headers only: `@state` → `当前 | 触发 | 目标`; `@flow` → `当前步骤 | 分支 | 下一步`; `@nodes` → `节点` plus optional `类型 | 引用 | 执行方 | 人类说明 | 完成标准`. Delete Given/When/Then placeholder steps on dialect outlines.',
-          'Replace `@transitions` / `@states` / `@no-transitions` / `@ignore` / `@decision`. Replace `from/event/to/guard` and `初始状态/事件/目标状态/守卫` and `状态/子机/网关`. Nest pointer column is `引用` with `@req:rN`.',
-          'Run `llman-sdd init --update` so skills document the whitelist. Run `llman-sdd spec transitions` then `llman-sdd validate --specs --strict`.',
+          'Use zh-Hans headers only: `@state` → `当前 | 触发 | 目标` (optional `条件 | 动作 | 执行方 | 边类型 | 元信息`); `@flow` → `当前步骤 | 分支 | 下一步` (optional `条件 | 动作 | 执行方 | 边类型 | 元信息 | 验证`); `@nodes` → `节点` plus optional `类型 | 引用 | 执行方 | 人类说明 | 完成标准`. Delete Given/When/Then placeholder steps on dialect outlines.',
+          'Remove `@transitions` / `@states` / `@no-transitions` / `@ignore` / `@decision`. Replace `from/event/to/guard`, `初始状态/事件/目标状态/守卫`, `状态/子机/网关`, and remove the legacy `落地锚点` (`bind`) column on `@nodes`. Nest pointer column is `引用` with `@req:rN` or `@req:rN#<scene>`.',
+          'Run `llman-sdd spec transitions`, `llman-sdd validate --specs --strict`, and `llman-sdd studio validate --specs`.',
         ],
         checks: [
-          '`rg -n "@(transitions|states|no-transitions|ignore)\\b" llmanspec/specs` is empty except archive notes.',
+          'No `@transitions`, `@states`, `@no-transitions`, `@ignore`, or `落地锚点` remain under `llmanspec/specs/**`.',
           '`llman-sdd spec transitions` prints `@flow @state @nodes @decision_table` and `当前` / `触发` / `目标`, and does not list `from` as a legal alias.',
-          '`llman-sdd validate --specs --strict` exits 0.',
+          '`llman-sdd validate --specs --strict` and `llman-sdd studio validate --specs` exit 0.',
         ],
       },
       {
-        title: 'Human Theorems: single-file YAML replaces Markdown + lock manifest',
+        title: '5 orthogonal domain skills and managed `llmanspec/AGENTS.md` block',
         steps: [
-          'Run `llman-sdd theorem migrate` interactively. It converts every `## theorem:<id>` heading under `llmanspec/theorems/**` into one `<id>.yaml` file, deletes the old `.md` sources and removes `.theorems.lock.json` entirely.',
-          'Run `llman-sdd theorem lock` to apply native OS locks to the new `.yaml` files (use `--print-commands` to inspect the exact commands first).',
-          'Run `llman-sdd theorem check --strict` — it must exit 0 with state `S2_LOCKED_STRONG`.',
+          'Run `llman-sdd init --update`. It atomically replaces legacy `llman-sdd-*` skills with the 5 orthogonal hubs (`llman-sdd-specs`, `llman-sdd-studio`, `llman-sdd-change`, `llman-sdd-review`, `llman-sdd-autopilot`), preserves custom non-`llman-sdd-` skills, and refreshes `llmanspec/AGENTS.md`.',
+          'Optionally configure `review.handoff_mode` (`ask` default | `inline` | `file`) and `review.handoff_file` in `llmanspec/config.yaml` for single-session independent-reviewer handoffs.',
+          'Run `llman-sdd init --check` to confirm skill and CLI minor-version parity.',
+        ],
+        checks: [
+          '`.agents/skills/` contains the 5 `llman-sdd-*` hubs (with `playbooks/` and `references/`) and zero obsolete `llman-sdd-explore`/`propose`/`apply`/`verify`/`archive` directories.',
+          'All non-`llman-sdd-` custom skills remain untouched.',
+          '`llman-sdd init --check` exits 0.',
+        ],
+      },
+      {
+        title: 'Unified requirement coordinates (`@llmanspec:req:rN[#<scene>]` and `machineKey`)',
+        steps: [
+          'Replace any legacy `@llmanspec:machine:<key>` or bare `@llmanspec:rN` source comments with `@llmanspec:req:rN`, `@llmanspec:req:rN#<scene>`, or `@llmanspec:req:rN#"<scene with spaces>"`.',
+          'Note `machineKey` in Studio now uses `rN#<scene>` (or `draft:<capability>#<scene>`). If stale local `.llman-sdd/studio/states/*.json` drafts use old 3-segment keys and have no pending edits, prune them with `llman-sdd studio state prune --all`.',
+          'Run `llman-sdd studio validate --specs` and `llman-sdd validate --specs --strict`.',
+        ],
+        checks: [
+          'No `@llmanspec:machine:` or bare `@llmanspec:rN` source comments remain.',
+          '`llman-sdd studio validate --specs` exits 0.',
+        ],
+      },
+      {
+        title: 'Verification gates and `.uncomment.toml` idempotent protection',
+        steps: [
+          'Note `llman-sdd validate --check` now automatically runs `llman-sdd theorem check` alongside `specs.check_command` (and optional `specs.check_dangling_bdd_command`).',
+          'Optionally set `specs.check_dangling_bdd_command` in `llmanspec/config.yaml` to enforce unused-step checks during `validate --check` and `change archive`.',
+          'If the repository already has `.uncomment.toml` (or `.uncommentrc.toml` / `uncomment.toml`), `llman-sdd init --update` idempotently adds `@llmanspec:` and `LLMANSPEC:` to `[global].preserve_patterns` and excludes `llmanspec/**`, `.llman-sdd/**`, and `.agents/skills/llman-sdd-*/**`.',
+        ],
+        checks: [
+          '`llman-sdd validate --check` exits 0.',
+          'If `.uncomment.toml` is present, running `uncomment --check .` preserves `@llmanspec:` anchors and `LLMANSPEC:` markers.',
+        ],
+      },
+      {
+        title:
+          'Human Theorems: single-file YAML replaces Markdown + lock manifest (0.12-dev early adopters only; v0.11.0 repos without `llmanspec/theorems/*.md` skip this)',
+        steps: [
+          'Check whether `llmanspec/theorems/*.md` or `.theorems.lock.json` exists. If absent (standard v0.11.0 repositories), skip this item completely.',
+          'If `llmanspec/theorems/*.md` exists, a human MUST run `llman-sdd theorem migrate` and `llman-sdd theorem lock` interactively in a TTY (agents must never modify or migrate theorems non-interactively).',
+          'Run `llman-sdd theorem check --strict` — it must exit 0 with `S2_LOCKED_STRONG`.',
         ],
         checks: [
           '`llmanspec/theorems/**` contains only `.yaml` files; no `*.md` and no `.theorems.lock.json` remain.',
-          '`llman-sdd theorem list --json` lists every migrated theorem with its `severity`, `status`, `scope` and `verify`.',
+          '`llman-sdd theorem list --json` lists every migrated theorem with `severity`, `status`, `scope`, and `verify`.',
           '`llman-sdd theorem check --strict` exits 0.',
         ],
       },

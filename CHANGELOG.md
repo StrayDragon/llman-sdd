@@ -4,9 +4,29 @@
 
 ## 0.12.0 (Unreleased)
 
-**Breaking（技能体系重构，需运行 `llman-sdd init --update`）**。面向 0.12 版本收敛技能面、松绑形式化过程门槛、确立独立裁判审查机制并引入 CLI 事件驱动动态提示。
+**Breaking（技能体系重构、图方言断代、统一需求引用坐标与人类定理体系重写）**。
+迁移指南见 [migrations/v0.11-v0.12/README.md](migrations/v0.11-v0.12/README.md)，AI Coding Agent 一键升级提示词见 [migrations/v0.11-v0.12/UPGRADE_PROMPT.md](migrations/v0.11-v0.12/UPGRADE_PROMPT.md)，机器可读跨版本手册运行 `llman-sdd project migrate prompt --from-version 0.11.0 --to-version 0.12.0`。
 
-- **5 个纯粹领域技能包与目录式生成器**（`rearchitect-skills-to-orthogonal-hubs`）：
+> **依赖与运行时说明**：`packages/core` 与 `apps/studio` 当前精确锁定 `"xstate": "6.0.0-beta.7"`（npm 尚无 XState v6 正式版，截至发版准备最新为 `6.0.0-beta.8`），以精确锁版本与双运行时/单测门禁约束波动；运行时要求 `Node >= 24.0.0` 或 `Bun >= 1.4.0`。
+
+- **Studio Web 工作台、CLI 双向协商与 MCP 桥接**：
+  - 新增本地回环 Studio Web 工作台（`llman-sdd studio open` / `serve` / `stop`，基于 Hono + `@hono/node-server` + React + `@xyflow/react` + XState v6）：支持主视图排他领域分组、世界线历史与分支对比（`对比 vs <baseBranch>`）、多级嵌套下钻（`nestStack` 面包屑与父层邻居门户）、变更作用域切换（`本次变更` / `+ 关联规格` / `全部规格`）、右键属性面板与只读人类定理预览抽屉。
+  - Deep-Link `/p/:wsKey/*` 支持透明 HTTP `GET` 内容协商：浏览器返回 SPA 并内嵌 `#studio-focus-context`，Agent HTTP 客户端默认返回精简 Markdown，`?format=json` 返回结构化 JSON。
+  - 补全 CLI 协商与 MCP 子命令：`studio state list/prune`、`studio diff`、`studio validate`（支持 `--specs` 且无草稿时自动从 specs 校验）、`studio prompt`、`studio comment reply`、`studio revise`、`studio apply`（非默认分支保护与无损 AST 回写）、`studio drift`（0-Token 离线 Runtime Trace 对账与 `@llmanspec:` 最小切片包）与 `studio mcp`。
+  - **双分发渠道静态资产闭环**：单文件二进制编译期嵌入 `apps/studio/dist/`；`@llman-sdd/cli` npm 包同步打包 `apps/cli/studio-dist/`（消除 npm 安装用户白屏），并在极端缺资产场景下输出可操作的诊断提示页而非静默空白。
+- **图方言断代重构（Breaking）**：
+  - **白名单标签与纯中文列名**：仅识别 `@state`（`当前 | 触发 | 目标`）、`@flow`（`当前步骤 | 分支 | 下一步`，支持可选 `验证` 列引用 `@req:`）、`@nodes`（`节点 | 类型 | 引用 | 执行方 | 人类说明 | 完成标准`）与 `@decision_table`；移除 `@transitions`、`@states`、`@no-transitions`、`@ignore`、`@decision` 与特征词嗅探，无白名单 tag 的例子表不再抽图。
+  - **禁止英文/旧别名与占位步骤**：`from/event/to/guard`、`初始状态/事件/目标状态/守卫`、`状态/子机/网关` 直接报 ERROR；全部图方言 `场景大纲:` 强制 **0 步骤**（删除 `假如/当/那么` 占位步骤行）。
+  - `llman-sdd spec transitions` 同步更新白名单标签、列名与 E1–E4 / F3–F4 / N1–N6 / D1–D2 / A1 门禁说明。
+- **统一需求引用坐标（Breaking）**：
+  - 全仓收敛唯一 `REQ_ID_RE = /^r\d+$/`；Studio 主键 `machineKey` 收口为 `rN#<场景名>`（新建草稿为 `draft:<capability>#<场景名>`），同规则下同名场景判 ERROR；新建草稿落盘自动分配 `r<max+1>`（废除 `rTODO`）。
+  - 源码漂移注释统一为 `@llmanspec:req:rN` / `@llmanspec:req:rN#<场景名>`（带空格场景名写成 `@llmanspec:req:rN#"带空格 场景"`），废弃 `@llmanspec:machine:` 与裸 `@llmanspec:rN`。
+  - 彻底移除 `@nodes` 的 `落地锚点`（`bind`）列，A1 告警简化为无 `引用` 叶子节点缺少 `人类说明` 时报 WARNING。
+- **人类定理体系（Human Theorems，对 0.12 开发期早期 Markdown 定理用户为 Breaking）**：
+  - 从「Markdown + `.theorems.lock.json` + `chmod 0444`」重写为「单文件单定理 YAML（`llmanspec/theorems/**/<id>.yaml`）+ Zod Schema + 跨平台 OS 原生强锁（Linux `chattr +i` / macOS `chflags schg` / Windows `icacls`）」。
+  - 新增 `llman-sdd theorem` 只读命令（`list [--for/--changed]` / `show` / `check` / `status` / `doctor`）与仅限人类 TTY 交互的写命令（`add` / `edit` / `remove` / `lock` / `unlock` / `migrate`），删除 `theorem hook`。
+  - `llman-sdd validate --check` 与 `llman-sdd change archive` 自动纳入 `theorem check` 守卫（`v0.11.0` 存量仓若未使用旧版 `llmanspec/theorems/*.md` 可跳过迁移）。
+- **5 个纯粹领域技能包与目录式生成器（Breaking：需运行 `llman-sdd init --update`）**：
   - 原 21 个平铺顶层技能收敛为 5 个正交领域技能包：
     `llman-sdd-specs`（含 `references/graph-dsl.md`、`playbooks/{doctor,compact}.md`）、
     `llman-sdd-studio`（含 `playbooks/{onboard,collab,drift}.md`）、
@@ -19,26 +39,20 @@
     完整保留非 `llman-sdd-` 前缀的用户自定义技能并输出迁移摘要。
   - 人类定理只读协议、全局治理底线、中立客观协作原则与「必看 `llman-sdd` 子命令输出」约定
     下沉至 `llmanspec/AGENTS.md` 托管块（每会话仅加载一次），裁撤冗余 `units/` 复制膨胀。
-- **结果导向门禁松绑**：
+- **结果导向门禁松绑与配置扩展**：
   - `show <change>` 的 `stage-complete` 与 `tasks-done` 门禁不再强制要求 `design.md` 与 `tasks.md`：
-    缺席时自动豁免通过，存在 `tasks.md` 且仍有未勾项时继续阻塞，避免清晰的中小型改动被迫编写一次性过程文档。
-- **独立裁判预检（`review-agent-env-preflight`）与配置扩展**：
-  - `llman-sdd-review` 强制「选手与裁判分离」：支持子代理的环境按多侧面（合约与定理 / 工程与门禁 / 边界回归）
-    派发全新只读子代理交叉核验，仅投喂客观 diff、specs 与 theorems（绝不传选手推理历史）；
-    无子代理的单会话环境禁止选手自审并停机交接。
-  - `llmanspec/config.yaml` 新增极简可选 `review.handoff_mode`（`ask` 默认 / `inline` / `file`）与
-    `review.handoff_file`（缺省 `.llman-sdd/review-handoff.md`），控制单会话停机时的审查提示词交接方式；
-    同步更新 `artifacts/schema/configs/en/llmanspec-config.schema.json`。
+    缺席时自动豁免通过，存在 `tasks.md` 且仍有未勾项时继续阻塞。
+  - `llmanspec/config.yaml` 新增 `specs.check_dangling_bdd_command`（由 `validate --check` 与 `change archive` 执行项目自备的反向悬空步骤门禁）以及 `review.handoff_mode`（`ask` 默认 / `inline` / `file`）与 `review.handoff_file`，同步更新 `artifacts/schema/configs/en/llmanspec-config.schema.json`。
+- **独立裁判审查与 `.uncomment.toml` 幂等保护**：
+  - `llman-sdd-review` 强制「选手与裁判分离」，包含 4 个独立只读侧面（合约与定理 / 工程与门禁 / 边界回归 / **注释卫生与根因审查**）；无子代理的单会话环境禁止自审并按 `review.handoff_mode` 停机交接。
+  - `llman-sdd init` / `init --update` 若检测到仓库根目录已存在 `.uncomment.toml`（或 `.uncommentrc.toml` / `uncomment.toml`），自动幂等确保 `[global].preserve_patterns` 含 `"@llmanspec:"` 与 `"LLMANSPEC:"`，`[global].exclude` 含 `"llmanspec/**"`、`".llman-sdd/**"`、`".agents/skills/llman-sdd-*/**"`（不存在时不主动新建）。
 - **移除 STC 机械文风门禁**：
-  - 移除 `check:stc`、`scripts/check-stc.ts`、`scripts/stc-baseline.json` 与模板强度词禁用表，
-    回归自然、清晰、少黑话的人机协作写作；语义与命令面一致性继续由 `template-guidance-parity`、
-    `template-command-parity` 与 golden 渲染门禁守护。
-- **CLI 事件驱动动态提示（Just-in-Time Hints）**（`add-cli-jit-contextual-hints`，`cli` r203）：
-  - 纯核心新增 `packages/core/src/hints/jitHints.ts`（零 IO），CLI 经统一出口在非 JSON 模式下向 stderr
-    输出精炼单行 `next:` / `fix:` 提示，覆盖 `change new`、`change start`、`validate --check` 通过
-    （提示独立裁判与 `review.handoff_mode`）、`validate` 高频失败与 `studio validate`（specs/草稿）错误优先修复指引。
-  - `--json` 与 `--compact-json` 严禁输出任何文本提示行，保证 stdout 机器格式 100% 纯净；
-    常规只读成功命令（如无 `--check` 的 `validate` 或 `list`）保持静默零噪音。
+  - 移除 `check:stc`、`scripts/check-stc.ts`、`scripts/stc-baseline.json` 与模板强度词禁用表；语义与命令面一致性继续由 `template-guidance-parity`、`template-command-parity` 与 golden 渲染门禁守护。
+- **CLI 事件驱动动态提示（Just-in-Time Hints）与失败引导**：
+  - 纯核心新增 `packages/core/src/hints/jitHints.ts`（零 IO），在非 JSON 模式下向 stderr 输出精炼单行 `next:` / `fix:` 提示；`--json` 与 `--compact-json` 保持 stdout 100% 纯净。
+  - 找不到 id 时最多提供 5 条候选建议（前缀 / 子串 / 编辑距离），纯父分组裸调消除多余空 `Error:` 行。
+- **本仓工程自举演进（内部维护）**：
+  - 退役 `justfile` 并收敛至 `bun run qa`（默认静默，`QA_VERBOSE=1` 展开）；以 `lefthook` + 自研文件卫生脚本替代 `prek`；接入 `uncomment` AST 注释门禁（`check:comments`）；`llmanspec/specs/*.feature` 按 7 个 DDD 有界上下文重组为 27 个 capability（`@req:r204`）。
 
 ## 0.11.0 (2026-11-23)
 
