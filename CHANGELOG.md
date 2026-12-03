@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.12.1 (2026-12-03)
+
+修复 `v0.12.0` 发布流水线在 Windows 与 macOS x64 二进制冒烟门禁中的阻塞问题：
+
+- **Windows 单文件二进制入口守卫修复**：`apps/cli/scripts/build-binary.ts` 编译期注入 `LLMAN_SDD_DEV_BUILD_COMPILED=1` 并由 `apps/cli/src/main.ts` 入口守卫识别，绕过 Bun 1.4.5 `Bun.build({ compile: { target: 'bun-windows-x64' } })` 将 `import.meta.main` 置为 `false` 导致产物静默退出 0 的问题（源码/npm 直跑与 `r107` 模块导入守卫语义保持不变）。
+- **`review --export-html` 工作目录路径解析**：输出路径改为 `resolve(ctx.cwd, options.exportHtml)`，对齐其他命令的 `ctx.cwd` 口径并消除 Windows 编译产物写入裸相对路径时的 `EBADFD` 错误。
+- **Rosetta 2 冒烟测试超时放宽**：`tests/integration/binary.test.ts` 单测超时放宽至 `45_000` ms（`studio serve` 就绪等待放宽至 `20_000` ms），避免 `darwin-x64` 产物在 ARM64 macOS runner 上经 Rosetta 2 启动时触发 5000ms 默认超时。
+
 ## 0.12.0 (2026-12-03)
 
 **Breaking（技能体系重构、图方言断代、统一需求引用坐标与人类定理体系重写）**。

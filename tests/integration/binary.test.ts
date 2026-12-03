@@ -19,54 +19,66 @@ const BIN = process.env.LLMAN_SDD_TEST_BIN
   ? resolve(process.env.LLMAN_SDD_TEST_BIN)
   : join(import.meta.dirname, '..', '..', 'apps', 'cli', 'dist', 'llman-sdd');
 
-test.skipIf(!existsSync(BIN))('compiled binary starts and reports version', () => {
-  const version = spawnSync(BIN, ['--version'], { encoding: 'utf8' });
-  expect(version.status).toBe(0);
-  expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/u);
+test.skipIf(!existsSync(BIN))(
+  'compiled binary starts and reports version',
+  () => {
+    const version = spawnSync(BIN, ['--version'], { encoding: 'utf8' });
+    expect(version.status).toBe(0);
+    expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/u);
 
-  const list = spawnSync(BIN, ['list'], { encoding: 'utf8' });
-  expect(list.status).toBe(0);
-});
+    const list = spawnSync(BIN, ['list'], { encoding: 'utf8' });
+    expect(list.status).toBe(0);
+  },
+  45_000,
+);
 
-test.skipIf(!existsSync(BIN))('compiled binary init renders skills from the embedded table', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-init-'));
-  try {
-    const init = spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
-    expect(init.status).toBe(0);
+test.skipIf(!existsSync(BIN))(
+  'compiled binary init renders skills from the embedded table',
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-init-'));
+    try {
+      const init = spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
+      expect(init.status).toBe(0);
 
-    expect(existsSync(join(dir, 'llmanspec', 'config.yaml'))).toBe(true);
-    expect(existsSync(join(dir, 'llmanspec', 'specs', '.gitkeep'))).toBe(true);
-    expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', '.gitkeep'))).toBe(true);
+      expect(existsSync(join(dir, 'llmanspec', 'config.yaml'))).toBe(true);
+      expect(existsSync(join(dir, 'llmanspec', 'specs', '.gitkeep'))).toBe(true);
+      expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', '.gitkeep'))).toBe(true);
 
-    expect(existsSync(join(dir, 'llmanspec', 'AGENTS.md'))).toBe(true);
-    expect(readFileSync(join(dir, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain('LLMANSPEC:START');
+      expect(existsSync(join(dir, 'llmanspec', 'AGENTS.md'))).toBe(true);
+      expect(readFileSync(join(dir, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
+        'LLMANSPEC:START',
+      );
 
-    const expectedSkillFiles = [
-      'llman-sdd-change/SKILL.md',
-      'llman-sdd-change/playbooks/draft.md',
-      'llman-sdd-change/playbooks/archive.md',
-      'llman-sdd-review/SKILL.md',
-      'llman-sdd-specs/SKILL.md',
-      'llman-sdd-specs/references/graph-dsl.md',
-      'llman-sdd-specs/playbooks/doctor.md',
-      'llman-sdd-specs/playbooks/compact.md',
-      'llman-sdd-studio/SKILL.md',
-      'llman-sdd-studio/playbooks/onboard.md',
-      'llman-sdd-studio/playbooks/collab.md',
-      'llman-sdd-studio/playbooks/drift.md',
-      'llman-sdd-autopilot/SKILL.md',
-    ];
-    for (const rel of expectedSkillFiles) {
-      expect(existsSync(join(dir, '.agents', 'skills', rel))).toBe(true);
+      const expectedSkillFiles = [
+        'llman-sdd-change/SKILL.md',
+        'llman-sdd-change/playbooks/draft.md',
+        'llman-sdd-change/playbooks/archive.md',
+        'llman-sdd-review/SKILL.md',
+        'llman-sdd-specs/SKILL.md',
+        'llman-sdd-specs/references/graph-dsl.md',
+        'llman-sdd-specs/playbooks/doctor.md',
+        'llman-sdd-specs/playbooks/compact.md',
+        'llman-sdd-studio/SKILL.md',
+        'llman-sdd-studio/playbooks/onboard.md',
+        'llman-sdd-studio/playbooks/collab.md',
+        'llman-sdd-studio/playbooks/drift.md',
+        'llman-sdd-autopilot/SKILL.md',
+      ];
+      for (const rel of expectedSkillFiles) {
+        expect(existsSync(join(dir, '.agents', 'skills', rel))).toBe(true);
+      }
+      expect(existsSync(join(dir, '.agents', 'skills', 'llman-sdd-explore', 'SKILL.md'))).toBe(
+        false,
+      );
+      expect(
+        readFileSync(join(dir, '.agents', 'skills', 'llman-sdd-change', 'SKILL.md'), 'utf8'),
+      ).toContain('ethics.risk_level');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    expect(existsSync(join(dir, '.agents', 'skills', 'llman-sdd-explore', 'SKILL.md'))).toBe(false);
-    expect(
-      readFileSync(join(dir, '.agents', 'skills', 'llman-sdd-change', 'SKILL.md'), 'utf8'),
-    ).toContain('ethics.risk_level');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  },
+  45_000,
+);
 
 test.skipIf(!existsSync(BIN))(
   'compiled binary review --export-html reads the embedded template',
@@ -101,83 +113,92 @@ test.skipIf(!existsSync(BIN))(
       rmSync(dir, { recursive: true, force: true });
     }
   },
+  45_000,
 );
 
-test.skipIf(!existsSync(BIN))('compiled binary theorem check and validate --specs smoke', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-theorem-'));
-  try {
-    const init = spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
-    expect(init.status).toBe(0);
+test.skipIf(!existsSync(BIN))(
+  'compiled binary theorem check and validate --specs smoke',
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-theorem-'));
+    try {
+      const init = spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
+      expect(init.status).toBe(0);
 
-    writeFileSync(
-      join(dir, 'llmanspec', 'specs', 'smoke-flow.feature'),
-      [
-        '# language: zh-CN',
-        '# purpose: binary validate and graph smoke fixture',
-        '',
-        '功能: smoke-flow',
-        '  @req:r1',
-        '  规则: 状态流转',
-        '    测试状态机。',
-        '',
-        '    @state',
-        '    场景大纲: 开关',
-        '      例子:',
-        '        | 当前 | 触发 | 目标 |',
-        '        | 关   | 打开 | 开   |',
-        '        | 开   | 关闭 | 关   |',
-        '',
-      ].join('\n'),
-    );
+      writeFileSync(
+        join(dir, 'llmanspec', 'specs', 'smoke-flow.feature'),
+        [
+          '# language: zh-CN',
+          '# purpose: binary validate and graph smoke fixture',
+          '',
+          '功能: smoke-flow',
+          '  @req:r1',
+          '  规则: 状态流转',
+          '    测试状态机。',
+          '',
+          '    @state',
+          '    场景大纲: 开关',
+          '      例子:',
+          '        | 当前 | 触发 | 目标 |',
+          '        | 关   | 打开 | 开   |',
+          '        | 开   | 关闭 | 关   |',
+          '',
+        ].join('\n'),
+      );
 
-    const validateRes = spawnSync(BIN, ['validate', '--specs', '--strict'], {
-      cwd: dir,
-      encoding: 'utf8',
-    });
-    expect(validateRes.status).toBe(0);
+      const validateRes = spawnSync(BIN, ['validate', '--specs', '--strict'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      expect(validateRes.status).toBe(0);
 
-    const theoremRes = spawnSync(BIN, ['theorem', 'check', '--json'], {
-      cwd: dir,
-      encoding: 'utf8',
-    });
-    expect(theoremRes.status).toBe(0);
-    const parsed = JSON.parse(theoremRes.stdout) as { ok: boolean; stateCode: string };
-    expect(parsed.ok).toBe(true);
-    expect(parsed.stateCode).toBe('S0_ABSENT');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+      const theoremRes = spawnSync(BIN, ['theorem', 'check', '--json'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      expect(theoremRes.status).toBe(0);
+      const parsed = JSON.parse(theoremRes.stdout) as { ok: boolean; stateCode: string };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.stateCode).toBe('S0_ABSENT');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  45_000,
+);
 
-test.skipIf(!existsSync(BIN))('compiled binary freeze/thaw roundtrip (embedded wasm)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-7z-'));
-  try {
-    spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
-    const old = join(dir, 'llmanspec', 'changes', 'archive', '2026-01-01-old');
-    mkdirSync(old, { recursive: true });
-    writeFileSync(join(old, 'proposal.md'), '---\ndepends_on: []\n---\n\n# old\n');
+test.skipIf(!existsSync(BIN))(
+  'compiled binary freeze/thaw roundtrip (embedded wasm)',
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-7z-'));
+    try {
+      spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
+      const old = join(dir, 'llmanspec', 'changes', 'archive', '2026-01-01-old');
+      mkdirSync(old, { recursive: true });
+      writeFileSync(join(old, 'proposal.md'), '---\ndepends_on: []\n---\n\n# old\n');
 
-    const freeze = spawnSync(BIN, ['freeze'], { cwd: dir, encoding: 'utf8' });
-    expect(freeze.status).toBe(0);
-    expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', FREEZE_ARCHIVE_NAME))).toBe(
-      true,
-    );
-    expect(existsSync(old)).toBe(false);
+      const freeze = spawnSync(BIN, ['freeze'], { cwd: dir, encoding: 'utf8' });
+      expect(freeze.status).toBe(0);
+      expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', FREEZE_ARCHIVE_NAME))).toBe(
+        true,
+      );
+      expect(existsSync(old)).toBe(false);
 
-    const list = spawnSync(BIN, ['freeze', '--list'], { cwd: dir, encoding: 'utf8' });
-    expect(list.status).toBe(0);
-    expect(list.stdout).toContain('2026-01-01-old');
+      const list = spawnSync(BIN, ['freeze', '--list'], { cwd: dir, encoding: 'utf8' });
+      expect(list.status).toBe(0);
+      expect(list.stdout).toContain('2026-01-01-old');
 
-    const thaw = spawnSync(BIN, ['thaw', '--change', '2026-01-01-old'], {
-      cwd: dir,
-      encoding: 'utf8',
-    });
-    expect(thaw.status).toBe(0);
-    expect(existsSync(join(old, 'proposal.md'))).toBe(true);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+      const thaw = spawnSync(BIN, ['thaw', '--change', '2026-01-01-old'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      expect(thaw.status).toBe(0);
+      expect(existsSync(join(old, 'proposal.md'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  45_000,
+);
 
 test.skipIf(!existsSync(BIN))(
   'compiled binary studio serve serves embedded Studio Web assets',
@@ -198,7 +219,7 @@ test.skipIf(!existsSync(BIN))(
         let stderr = '';
         const timer = setTimeout(() => {
           rejectUrl(new Error(`studio serve timed out. stdout=${stdout} stderr=${stderr}`));
-        }, 10_000);
+        }, 20_000);
         child.stdout?.on('data', (chunk: Buffer) => {
           stdout += chunk.toString('utf8');
           const match = /Studio:\s*(http:\/\/127\.0\.0\.1:\d+)\//u.exec(stdout);
@@ -255,4 +276,5 @@ test.skipIf(!existsSync(BIN))(
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   },
+  45_000,
 );

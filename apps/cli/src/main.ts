@@ -96,20 +96,24 @@ async function main(): Promise<void> {
 /**
  * r107 execution guard with the Node 24.0/24.1 fallback: `import.meta.main`
  * is undefined there (introduced in v24.2.0), so a bare check would silently
- * skip every invocation. The fallback compares the realpath-normalized
- * `process.argv[1]` against this module's path — argv may be missing and the
- * realpath may fail, both fold to "not the entry".
+ * skip every invocation. Compiled single-binary builds (`build-binary.ts`)
+ * also define `LLMAN_SDD_DEV_BUILD_COMPILED=1` because Bun 1.4.5's
+ * `Bun.build({ compile })` sets `import.meta.main` to `false` for Windows
+ * targets. The fallback compares the realpath-normalized `process.argv[1]`
+ * against this module's path — argv may be missing and the realpath may fail,
+ * both fold to "not the entry".
  */
 const isEntry =
-  import.meta.main ??
-  (() => {
-    try {
-      const invoked = process.argv[1];
-      if (invoked === undefined) return false;
-      return realpathSync(invoked) === realpathSync(import.meta.filename);
-    } catch {
-      return false;
-    }
-  })();
+  process.env.LLMAN_SDD_DEV_BUILD_COMPILED === '1' ||
+  (import.meta.main ??
+    (() => {
+      try {
+        const invoked = process.argv[1];
+        if (invoked === undefined) return false;
+        return realpathSync(invoked) === realpathSync(import.meta.filename);
+      } catch {
+        return false;
+      }
+    })());
 
 if (isEntry) await main();

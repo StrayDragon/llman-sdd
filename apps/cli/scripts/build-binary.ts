@@ -106,6 +106,7 @@ const result = await Bun.build({
   entrypoints: [fileURLToPath(new URL('../src/main.ts', import.meta.url))],
   target: 'bun',
   define: {
+    'process.env.LLMAN_SDD_DEV_BUILD_COMPILED': '"1"',
     'process.env.LLMAN_SDD_DEV_BUILD_VERSION': JSON.stringify(version),
     'process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_TEMPLATES': JSON.stringify(templates),
     ...(wasmB64 !== ''

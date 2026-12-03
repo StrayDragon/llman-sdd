@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   buildReview,
@@ -68,7 +68,10 @@ export function registerReview(program: Command, ctx: CliContext): void {
         });
         if (options.exportHtml !== undefined) {
           const template = templateIo.readText(join(TEMPLATES_ROOT, 'shared', 'review.html'));
-          writeFileSync(options.exportHtml, renderReviewHtml(template, result, now));
+          writeFileSync(
+            resolve(ctx.cwd, options.exportHtml),
+            renderReviewHtml(template, result, now),
+          );
           console.log(`wrote ${options.exportHtml}`);
         }
         emitReport({ signals: result.signals, summary: result.summary }, options, () =>
