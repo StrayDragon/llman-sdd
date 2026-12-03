@@ -1,7 +1,7 @@
 # language: zh-CN
-# purpose: 定义 list/show/graph/spec 助手与 migrate 引导壳的输出合同,验收驱动真实工作区的结构断言。
+# purpose: 定义 list/show/graph 报告命令的输出合同、排序与紧凑 JSON、change id 前缀解析、依赖边双风格与扫描深度旋钮。
 
-功能: peripheral-commands
+功能: cli-output
 
   @req:r20
   规则: list 合同
@@ -54,34 +54,6 @@
       假如 一个含 c2805-update-todo 与 c2806-fix-bug 两个 change 的临时仓库
       当 运行 show c2805
       那么 解析到 c2805-update-todo 且 stderr 含 prefix match 提示
-
-  @req:r22
-  规则: spec 助手与 migrate 引导壳
-    `spec new <cap>` MUST 生成通过单轨校验的骨架(locale 按 config);骨架 MUST NOT 创建仓库根 `src/` 目录,且 MUST NOT 写入
-    `# scope:` 或 `# capability:` 头注释(头部仅 `# language:`/`# purpose:`);`spec next-req-id` MUST 扫描全局 rN 注册表输出最大已用号加一(空注册表输出 r1)且 MUST NOT 复用树内已
-    退役的空缺号段(`spec new` 取号共用同一语义;数字 id 分发统一为 max+1 单点分配器原语,分发与 already-in-use 检验
-    MUST 同源且 MUST 零持久化状态(不写计数器/tombstone/缓存文件,重扫描即真相),`project dedupe-req-ids` 重映射与
-    change_id.template 的 llman_sdd_unique_id 同受此约束;本条取代「与前代
-    smallest free 有意分叉、不得合并」旧红线,退役号不复用的理由继承 issue #5 与 align-next-req-id-max-plus-one 的 design);`project migrate` 裸调用 MUST 输出总览,`--kind` MUST NOT 存在(未知选项,退出码 2)。迁移总览与 playbook 见 peripheral-commands r100。
-
-    场景: spec 助手产物与 migrate 三态
-      假如 一个已初始化且含 r1 规则的临时仓库
-      当 运行 spec new 与 next-req-id 与 project migrate 三态
-      那么 skeleton 产物过单轨校验且 next-req-id 输出最大已用号加一
-      而且 migrate 裸调用输出总览
-      而且 --kind 为未知选项且退出码为 2
-
-    场景: 空缺号段不被复用
-      假如 一个已初始化且含 r1 与 r5 规则的临时仓库
-      当 运行 spec next-req-id
-      那么 输出 r6 而非复用空缺号 r2
-
-
-    场景: spec new 不产生仓库根 src
-      假如 一个已初始化且含 r1 规则的临时仓库
-      当 运行 spec new
-      那么 骨架通过单轨校验且头部无 # scope: 行
-      而且 仓库根无 src/ 目录
 
   @req:r30
   规则: graph 依赖边解析双风格
@@ -189,16 +161,6 @@
       当 运行 graph --scope archived
       那么 围栏卡节点依赖边保留
 
-  @req:r55
-  规则: spec 助手兼容 flag
-    `spec new` MUST 支持 `--force`(覆盖已存在 .feature,无 force 时已存在 MUST 报错);`spec next-req-id` MUST 支持
-    `--json`(输出 {reqId})。
-
-    场景: skeleton force 与 next-req-id json
-      假如 一个已存在 spec 的临时工作区
-      当 运行 spec new --force 与 spec next-req-id --json
-      那么 覆盖成功且 JSON 形状正确
-
   @req:r58
   规则: proposal 扫描深度全局旋钮
     sdd 命令面 MUST 提供全局 `--max-scan-depth <N>`(下限 1,缺省 8),约束 `llmanspec/changes/` 下 proposal.md
@@ -217,99 +179,3 @@
       那么 review 信号不含该深层 change 且 graph 输出不含该深层 change 节点
       当 运行 review --max-scan-depth 8 与 graph --max-scan-depth 8
       那么 review 信号含该深层 change 且 graph 输出含该深层 change 节点
-  @req:r89
-  规则: spec unbound 未绑定需求检索
-    `spec unbound [--limit N]` MUST 输出未绑定需求(无 runnable 嵌套场景的规则,与 review unbound 信号、validate 聚合 INFO 同口径),缺省 --limit 1,`--limit 0` 输出全部,`--limit N` 输出前 N 条;排序 MUST 确定性(按 capability 文件扫描序与文件内规则出现序)。limit 语义对缺省 TOON/--output human/json/compact-json 所有输出模式 MUST 一致生效。每条 MUST 含 requirement 句柄、标题、描述、capability id 与 capability 主文件的仓库根相对路径;输出 MUST 含 total/returned/remaining 与提示字段(提示引导 `--limit 0` 列出全部);非数字或负数的 `--limit` 值 MUST 以退出码 2 报 usage 错误;无未绑定需求时 MUST 输出 total 为 0 且退出码为 0。
-
-    场景: 缺省返回一条并提示剩余
-      假如 一个含未绑定需求的临时 specs 目录
-      当 运行 spec unbound
-      那么 unbound 输出含 "returned: 1"
-      而且 unbound 输出含 "remaining: 2"
-      而且 unbound 输出含 "用 --limit 0 列出全部"
-      而且 退出码为 0
-
-
-    场景: --limit 0 返回全部且排序确定
-      假如 一个含未绑定需求的临时 specs 目录
-      当 运行 spec unbound --limit 0 --json
-      那么 unbound JSON 的 total 为 3 且 requirements 为 3 条
-      而且 unbound JSON 的 reqId 序列恰为 "r2,r3,r4"
-      而且 退出码为 0
-
-
-    场景: human 输出给出剩余数与提示
-      假如 一个含未绑定需求的临时 specs 目录
-      当 运行 spec unbound --output human
-      那么 unbound 输出含 "1 shown of 3 total"
-      而且 unbound 输出含 "用 --limit 0 列出全部"
-      而且 退出码为 0
-
-
-    场景: 全 @skip 场景的规则计入未绑定
-      假如 一个含未绑定需求的临时 specs 目录
-      当 运行 spec unbound --limit 0 --json
-      那么 unbound JSON 的 reqId 序列恰为 "r2,r3,r4"
-      而且 退出码为 0
-
-
-    场景: 无未绑定需求时 total 为 0
-      假如 一个全部绑定需求的临时 specs 目录
-      当 运行 spec unbound --limit 0 --json
-      那么 unbound JSON 的 remaining 与 hint 为空且 total 为 0
-      而且 退出码为 0
-  @req:r90
-  规则: 绑定计量字段与术语口径
-    `list --specs` 与 `show <spec> --json` 的 morphology 计量字段 MUST 以 requirement 系命名:`requirementBoundCount`(有至少一个 runnable 嵌套场景的规则数)与 `requirementUnboundCount`(无 runnable 嵌套场景的规则数);「未绑定」全局唯一定义见 spec-parsing r9 的 ruleHasRunnableScenario(含 0 步骤但带数据行的图方言 例子: 也算绑定,这只表示规格形状写全,不表示这些行被测试执行),与 review unbound 信号、validate 聚合 INFO、spec unbound 检索 MUST 同口径;历史字段名 ruleEnforcedCount/rulePendingCount MUST 不再产出(human 形态词汇随之人读口径收敛)。
-
-    场景: morphology 计量字段命名对账
-      假如 工作目录是仓库根
-      当 执行命令 "bun tests/bdd/assert/morphology-names.ts"
-      那么 退出码为 0
-  @req:r94
-  规则: spec 助手注册表按根
-    spec 助手的 rN 注册表(next-req-id/add-req/skeleton/resolve-req)MUST 以当前实例根(cwd 或 --directory 解析)为扫描根,各根注册表独立、跨根不保证唯一;max+1 取号语义不变。
-
-    场景: 子根取号只扫子根注册表
-      假如 一个子根含 r5 规则的临时仓库
-      当 运行 spec next-req-id 于子根
-      那么 输出 r6 而非根部空缺号
-
-  @req:r100
-  规则: project migrate 按版本组织的迁移手册与存量头剥离
-    迁移注册表 MUST 按单版本组织(每版本声明自己的迁移条目,条目含标题、逐步命令与自检清单),`project migrate` 裸调用 MUST 在既有总览之上追加已知迁移版本清单(含获取方式提示);
-    `project migrate prompt --from-version <v> --to-version <v>` MUST 输出面向 agent 的英文迁移手册:按 `(from, to]` 左开右闭的数值比较聚合范围内全部已登记版本并升序输出,逐版本 `## <version>` 头,版本内逐条目标题、编号步骤与逐项自检清单,版本间以水平分割线分隔,同一范围的输出 MUST 逐字节确定;
-    版本 MUST 为 `x.y.z` 三段数字,非法格式或 `from >= to` MUST 报错;范围合法但无登记条目 MUST 输出无登记迁移提示且退出码为 0。
-    `strip-legacy-headers`、`--kind` 与 `--version-expr` MUST NOT 存在。
-
-    场景: 迁移手册按版本范围聚合输出
-      假如 一个已安装本 CLI 的临时仓库
-      当 运行 project migrate prompt --from-version 0.7.5 --to-version 0.9.0
-      那么 输出依次含 0.8.0 与 0.9.0 版本头及各条目的编号步骤与自检清单
-      而且 版本间以水平分割线分隔
-
-    场景: 范围左开右闭排除下界版本
-      假如 一个已安装本 CLI 的临时仓库
-      当 运行 project migrate prompt --from-version 0.8.0 --to-version 0.9.0
-      那么 输出含 0.9.0 版本头且不含治理元数据退役条目
-
-    场景: 空范围输出无迁移提示
-      假如 一个已安装本 CLI 的临时仓库
-      当 运行 project migrate prompt --from-version 0.8.0 --to-version 0.8.2
-      那么 输出含无登记迁移提示且退出码为 0
-
-    场景: 非法版本与逆序范围报错
-      假如 一个已安装本 CLI 的临时仓库
-      当 运行 prompt 携带非法版本格式与携带 from 大于 to 两例
-      那么 均报错且非法格式例的错误信息含 x.y.z 格式提示
-
-  @req:r105
-  规则: spec transitions 只读内省输出契约
-    llman-sdd spec transitions MUST 为零参数只读子命令:输出图方言校验的判定细节,内容 MUST 含 locale 锁定列族(zh-Hans 为 当前/触发/目标 与 当前步骤/分支/下一步、流程图可选 验证、节点表 引用;无英文别名)、显式白名单 tag `@flow/@state/@nodes/@decision_table`(无嗅探、无后门跳过 tag)、E1–E4/N1–N6/D/A 门禁清单;内容常量 MUST 由 core 单一事实源导出,输出为人读格式。输出 MUST 在列族之前说明：本命令只打印图怎么校验，不导出任何一张表的边；validate 通过只说明表格结构合法，不说明代码按表执行。MUST NOT 输出旧词 @transitions/@states/@no-transitions/@ignore/@decision/from/event/to/guard/子机/网关/细化/初始状态,MUST NOT 把英文列名列为合法别名。
-
-    场景: spec-transitions-introspection
-      假如 一个可用的工作区
-      当 运行 spec transitions
-      那么 退出码为 0 且输出含 当前 触发 目标、@flow @state @nodes @decision_table 及四道门禁标识
-      而且 输出不含 @transitions 与 @states 与 @ignore 与 from 与 初始状态
-      而且 输出说明本命令不导出边且结构合法不等于代码按表执行

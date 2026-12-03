@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Playwright scene: nest=3 deep link, parent portal, macro-edge focus (studio-web r172/r174).
+// Playwright scene: nest=3 deep link, parent portal, macro-edge focus (studio-workbench r172/r174).
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -86,6 +86,32 @@ function makeFixture(): string {
 
 async function settle(page: Page, ms = 800): Promise<void> {
   await page.waitForTimeout(ms);
+}
+
+/** Right-click a point on the edge hit path that no card or label covers. */
+async function rightClickEdge(page: Page, edgeId: string): Promise<boolean> {
+  const point = await page.evaluate((id: string) => {
+    const target =
+      (document.querySelector(
+        `.react-flow__edge[data-id="${id}"] path.studio-edge-hit`,
+      ) as SVGPathElement | null) ??
+      (document.querySelector(`[data-edge-id="${id}"]`) as SVGPathElement | null);
+    if (!target) return null;
+    const ctm = target.getScreenCTM();
+    if (!ctm) return null;
+    const len = target.getTotalLength();
+    for (let i = 1; i <= 9; i += 1) {
+      const p = target.getPointAtLength((len * i) / 10);
+      const sx = ctm.a * p.x + ctm.c * p.y + ctm.e;
+      const sy = ctm.b * p.x + ctm.d * p.y + ctm.f;
+      const top = document.elementFromPoint(sx, sy);
+      if (top && top.closest(`.react-flow__edge[data-id="${id}"]`)) return { x: sx, y: sy };
+    }
+    return null;
+  }, edgeId);
+  if (!point) return false;
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  return true;
 }
 
 async function main(): Promise<number> {
@@ -195,9 +221,10 @@ async function main(): Promise<number> {
           `macro-edge was not selected (want ${edgeId}; canvas=${String(focusAttr)}; edges=${ids.join(',')})`,
         );
       } else {
-        await edge.click({ button: 'right', force: true, timeout: 8_000 }).catch(async () => {
+        const clicked = await rightClickEdge(page, edgeId);
+        if (!clicked) {
           await focusedPath.click({ button: 'right', force: true, timeout: 8_000 });
-        });
+        }
         await settle(page, 350);
         const commentItem = page
           .locator('button, [role="menuitem"]', { hasText: '留评论' })

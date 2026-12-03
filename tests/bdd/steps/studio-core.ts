@@ -1,4 +1,4 @@
-// BDD acceptance steps for llmanspec/specs/studio-core.feature (r128-r133).
+// BDD acceptance steps for Studio pure-domain specs: studio-ir r128-r130/r133, studio-collaboration r131, studio-worldline r132.
 import {
   STUDIO_STATES_REL,
   STUDIO_VIEWS_REL,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Playwright scene: composite card L0/L1 parent-child drag, internal edge visibility, and L2 | 文档规则 switcher (studio-web r193).
+// Playwright scene: composite card L0/L1 parent-child drag, internal edge visibility, and L2 | 文档规则 switcher (studio-workbench r193).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

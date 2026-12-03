@@ -1,12 +1,12 @@
 # language: zh-CN
-# purpose: 定义 .feature 单轨解析的语言兜底链、头注释契约、标签分层语义与全局 rN 注册表。
+# purpose: 定义 .feature 单轨解析的语言兜底链、头注释契约、标签分层语义、场景大纲展开与全局 rN 注册表。
 
-功能: spec-parsing
+功能: spec-grammar
 
   @req:r7
   规则: 解析语言兜底链
     .feature 解析 MUST 以 en 匹配器起步(`# language:` 头自动生效),失败后 MUST 回退 zh-CN 匹配器再试,仍失败才报错。config locale
-    MUST 先按 init-generators r18 归一为内置默认 zh-Hans(未知取值同样归一),归一值 zh-Hans MUST 映射为 gherkin 语言代码
+    MUST 先按 init-templates r18 归一为内置默认 zh-Hans(未知取值同样归一),归一值 zh-Hans MUST 映射为 gherkin 语言代码
     zh-CN;`spec new` 生成的 `# language:` 头 MUST 经该映射派生(不得另行硬编码),故 `spec new` 恒产出 zh-CN 方言骨架。
 
     场景: 语言兜底链与 locale 映射
@@ -72,7 +72,7 @@
     历史标签 `@human/@rule/@executable/@manual` 惰性——解析不赋予语义、不报错,且不再提供迁移命令。
     「绑定/未绑定」判定(与 review unbound 信号、validate 聚合 INFO、list/show morphology 及 spec unbound 检索同口径)由
     spec/ir 导出的 ruleHasRunnableScenario 统一承载:bound = 规则含至少一个 runnable 嵌套场景(非 @skip/@experimental,且 stepCount>0 或该场景挂图方言 tag 且 例子: 至少一行数据),
-    unbound = 无;消费方 MUST NOT 散落该口径,单一口径定义见 peripheral-commands r90。
+    unbound = 无;消费方 MUST NOT 散落该口径,单一口径定义见 spec-authoring r90。
     图方言 0 步且带数据行算 bound MUST 仅表示规格形状写全,MUST NOT 被解释为这些行已被测试执行。
 
     场景: 中文 feature 解析为 IR
@@ -120,7 +120,7 @@
 
   @req:r88
   规则: 迁移输出方言一致并强制解析自检
-    原生迁移的产物 MUST 与源 feature 的解析方言一致(方言按统一口径判定:文件 `# language:` 头注释优先,无头内容经语言兜底链自动发现,仍不可判时兜底英文),规则/场景块关键字 MUST 取自该方言在官方 gherkin 词表(@cucumber/gherkin dialects)中的合法关键字,且 MUST 确定性选取:过滤 `* ` 星号步后优先首个本地文字(非 ASCII)同义词、否则取首个——zh-CN 源输出 `规则:`/`场景:`、en 源输出 `Rule:`/`Scenario:` 不得漂移;自动嵌套验收场景标题维持本地化(验收示例 / Acceptance example),preamble 原样保留。迁移完成前 MUST 以官方解析器对产物做解析自检,自检失败 MUST 返回错误而非产出内容,不得产出不可解析的内容。该方言判定 MUST 只取决于源 feature 内容与其 `# language:` 头,MUST NOT 受工作区 config locale 归一(init-generators r18)影响:en 源迁移产物 MUST 保持 en 关键字。
+    原生迁移的产物 MUST 与源 feature 的解析方言一致(方言按统一口径判定:文件 `# language:` 头注释优先,无头内容经语言兜底链自动发现,仍不可判时兜底英文),规则/场景块关键字 MUST 取自该方言在官方 gherkin 词表(@cucumber/gherkin dialects)中的合法关键字,且 MUST 确定性选取:过滤 `* ` 星号步后优先首个本地文字(非 ASCII)同义词、否则取首个——zh-CN 源输出 `规则:`/`场景:`、en 源输出 `Rule:`/`Scenario:` 不得漂移;自动嵌套验收场景标题维持本地化(验收示例 / Acceptance example),preamble 原样保留。迁移完成前 MUST 以官方解析器对产物做解析自检,自检失败 MUST 返回错误而非产出内容,不得产出不可解析的内容。该方言判定 MUST 只取决于源 feature 内容与其 `# language:` 头,MUST NOT 受工作区 config locale 归一(init-templates r18)影响:en 源迁移产物 MUST 保持 en 关键字。
 
     场景: en 方言 legacy 迁移保持方言一致
       假如 一个 `# language: en` 的「描述与步骤同体」legacy feature 内容
@@ -137,6 +137,7 @@
       假如 一个 `# language: fr` 的 legacy feature 内容
       当 迁移该 feature 为原生格式
       那么 迁移产物使用官方 fr 词表关键字且解析无错误
+
   @req:r103
   规则: 原生 Gherkin 场景大纲与例子表解析及行展开
     parseCapability MUST 将原生 Gherkin 场景大纲(Scenario Outline)及其例子(Examples)表解析入 ScenarioIR.examples(含 headers 与 rows,不引入任何额外 Tag 字段);空例子表(0 数据行)的场景大纲 MUST 判定为非 runnable;BDD runner MUST 按例子表逐行替换步骤与 DocString 中的 <col> 占位符并作为独立用例执行。

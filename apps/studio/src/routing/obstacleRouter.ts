@@ -231,25 +231,17 @@ export function resolveLabelPosition(
   placedLabels: RectBox[],
   obstacles: readonly RectBox[],
 ): { lx: number; ly: number } {
-  const offsets: Point2D[] = [
-    [0, 0],
-    [0, -24],
-    [0, 24],
-    [0, -48],
-    [0, 48],
-    [-60, 0],
-    [60, 0],
-    [-60, -24],
-    [60, 24],
-    [60, -24],
-    [-60, 24],
-    [0, -72],
-    [0, 72],
-    [0, -96],
-    [0, 96],
-    [0, -124],
-    [0, 124],
-  ];
+  const offsets: Point2D[] = [[0, 0]];
+  // Ring search wide enough to clear a full spec card (254x158) in either axis.
+  const step = 24;
+  for (let ring = 1; ring <= 10; ring += 1) {
+    const d = ring * step;
+    offsets.push([0, -d], [0, d], [-d, 0], [d, 0]);
+    for (let inner = 1; inner < ring; inner += 1) {
+      const dx = inner * step;
+      offsets.push([-dx, -d], [dx, -d], [-dx, d], [dx, d]);
+    }
+  }
   let best = { lx, ly, score: Number.POSITIVE_INFINITY };
   for (const [ox, oy] of offsets) {
     const cx = lx + ox;

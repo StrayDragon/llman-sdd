@@ -1,6 +1,9 @@
 ---
 depends_on: []
 title: "按 DDD 有界上下文重组 specs capability 命名与边界"
+branch: sdd/reorganize-specs-capability-ddd
+base_branch: main
+base_sha: 8baec43b9466dcd83322d725a37f44846ee65038
 ---
 
 # 按 DDD 有界上下文重组 specs capability 命名与边界

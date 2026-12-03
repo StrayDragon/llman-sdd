@@ -1,7 +1,7 @@
 # language: zh-CN
-# purpose: 定义 CLI 全局面合同——错误出口(单一前缀与退出码)、全局旗标面与报告命令输出旗标共享注册。
+# purpose: 定义 CLI 全局面合同——错误出口、全局旗标面、报告输出旗标共享注册、可导入执行守卫、上下文隔离、实例根发现与动态提示。
 
-功能: cli
+功能: cli-surface
 
   @req:r75
   规则: 错误出口单一前缀与退出码
@@ -91,7 +91,7 @@
 
   @req:r77
   规则: 全局旗标面
-    CLI 全局旗标面 MUST 提供 `--max-scan-depth <N>`(语义见 peripheral-commands r58);前代兼容的无交互效果全局旗标 MUST NOT
+    CLI 全局旗标面 MUST 提供 `--max-scan-depth <N>`(语义见 cli-output r58);前代兼容的无交互效果全局旗标 MUST NOT
     存在,调用之 MUST 得到 commander unknown option 且退出码 2。
 
     场景: 全局兼容旗标为 unknown option
@@ -126,7 +126,7 @@
   @req:r109
   规则: 实例根发现与 --directory 全命令可用
     CLI 全部命令 MUST 经同一根发现算子解析实例根:起点为 `--directory <path>` 所指目录,缺省为进程当前工作目录,自起点向上取最近的
-    有效实例(config.yaml 或 specs/ 判定,MUST 复用 validation r91 的有效性判据);`--directory` MUST 对全部命令可用;仅发现单根时
+    有效实例(config.yaml 或 specs/ 判定,MUST 复用 spec-validation r91 的有效性判据);`--directory` MUST 对全部命令可用;仅发现单根时
     全部命令输出 MUST 与单根时代逐字节一致;向上未找到有效实例时 MUST 报域错误(消息形如 `no llmanspec root at or above <path>`,
     退出码 1)且 MUST NOT 泄漏底层 `ENOENT` 错误。只读命令(list/show/graph/review/config)接入根发现属超出前代的
     有意 divergence:前代 `list` 以进程当前目录为根、不做向上发现。写入命令(change/archive/project)MUST 同样经该算子解析:解析

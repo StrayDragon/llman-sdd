@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Playwright scene: change-scoped spec view ("本次变更" / "+ 关联规格" / "全部规格"),
-// dashed composite container border, and modified @flow 1:1 branch-base overlay compare (studio-web r199, r200).
+// dashed composite container border, and modified @flow 1:1 branch-base overlay compare (studio-hub r199 / studio-workbench r200).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

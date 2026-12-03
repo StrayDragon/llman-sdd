@@ -27,30 +27,48 @@ interface DomainRule {
 
 const KNOWN_DOMAIN_RULES: DomainRule[] = [
   {
-    id: 'dom-lifecycle',
-    title: '生命周期与校验域',
+    id: 'dom-spec',
+    title: '规格创作与校验域',
     tone: 'blue',
-    match: (s) =>
-      /^(change-lifecycle|review-freeze|spec-authoring|spec-parsing|validation)$/u.test(s.id),
+    match: (s) => s.id.startsWith('spec-'),
+  },
+  {
+    id: 'dom-change',
+    title: 'Change 生命周期域',
+    tone: 'teal',
+    match: (s) => s.id.startsWith('change-'),
   },
   {
     id: 'dom-cli',
-    title: 'CLI 与外围命令域',
-    tone: 'teal',
-    match: (s) =>
-      /^(cli|completion|eval-playbook|init-generators|peripheral-commands)$/u.test(s.id),
+    title: 'CLI 面域',
+    tone: 'violet',
+    match: (s) => s.id.startsWith('cli-'),
+  },
+  {
+    id: 'dom-init',
+    title: '初始化与分发域',
+    tone: 'amber',
+    match: (s) => s.id.startsWith('init-') || s.id.startsWith('skills-'),
   },
   {
     id: 'dom-studio',
-    title: 'Studio 控制面域',
+    title: 'Studio 协作域',
     tone: 'violet',
     match: (s) => s.id.startsWith('studio-'),
   },
   {
-    id: 'dom-config',
-    title: '配置与工程骨架域',
-    tone: 'amber',
-    match: (s) => /^(config-|monorepo-structure|scope-boundaries)/u.test(s.id),
+    id: 'dom-governance',
+    title: '项目治理域',
+    tone: 'teal',
+    match: (s) =>
+      s.id.startsWith('theorem-') || s.id.startsWith('config-') || s.id.startsWith('scope-'),
+  },
+  {
+    id: 'dom-quality',
+    title: '质量与运维域',
+    tone: 'blue',
+    match: (s) =>
+      s.id.startsWith('review-') || s.id.startsWith('eval-') || s.id.startsWith('monorepo-'),
   },
 ];
 

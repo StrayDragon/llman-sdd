@@ -1,4 +1,4 @@
-// BDD acceptance steps for llmanspec/specs/studio-core.feature r194/r195 and studio-web.feature r196/r197/r198.
+// BDD acceptance steps for llmanspec/specs/studio-worldline.feature r194/r195 and llmanspec/specs/studio-workbench.feature r196/r197/r198.
 import { expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -596,7 +596,7 @@ bdd.given('一份含过期分叉的 Studio 草稿经服务端写盘', (ctx) => {
 
 bdd.when('服务端写入前执行回收', (ctx) => {
   const fixture = ctx.fixtures['r198Server'] as { doc: StudioStateDoc; key: string };
-  const specPath = join(process.cwd(), 'llmanspec/specs/studio-core.feature');
+  const specPath = join(process.cwd(), 'llmanspec/specs/studio-worldline.feature');
   const before = readFileSync(specPath, 'utf8');
   const pruned = pruneStudioTimelines(fixture.doc, '2026-11-30T04:00:00.000Z', 'Asia/Shanghai', 30);
   const after = readFileSync(specPath, 'utf8');

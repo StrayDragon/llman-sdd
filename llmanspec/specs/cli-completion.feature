@@ -1,7 +1,7 @@
 # language: zh-CN
 # purpose: 定义 self completion 补全命令的生成、安装与确认门合同——五类 shell、marker 幂等、非交互零静默写入。
 
-功能: completion
+功能: cli-completion
 
   @req:r110
   规则: 生成路径——五 shell 动态推导

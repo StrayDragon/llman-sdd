@@ -1,0 +1,75 @@
+# language: zh-CN
+# purpose: 定义 Studio 本地单实例 Hub、Zod 端到端契约、透明 HTTP GET 内容协商、工作区视图路由、深度搜索接口与变更作用域探测契约。
+
+功能: studio-hub
+
+  @req:r144
+  规则: 本地单实例 Hub、Zod 端到端契约与回环安全
+    前置依赖 @req:r128 的核心状态机 IR 协议与 @req:r11 的全仓规格校验约束；后置协同输出面向 @req:r134 CLI 协商命令与 @req:r141 MCP 工具链的统一本地草稿与内容协商入口。
+    `llman-sdd studio` MUST 提供基于纯 Web 标准 `Hono` 与 `@hono/node-server` 的本地回环服务（`studio open` / `studio serve --foreground` / `studio stop`），仅监听 `127.0.0.1` 且零 `Bun.*` 专属调用以遵守双运行时纪律。
+    前后端 REST、SSE 与 Hub 元数据 MUST 共享 `packages/core/src/studio/contracts.ts` 的 Zod v4 契约 SSOT；非法写请求 MUST 返回 HTTP 400 并附字段路径。
+    服务 MUST 提供 `/api/health` 探活与 `~/.llman-sdd/studio-hub.json` 僵尸锁自愈；写接口 MUST 校验回环 `Host`/`Origin` 与会话 `X-Studio-Token`；`/api/bootstrap` 仅下发轻量索引并由 `/api/specs/:capId` 按需懒加载正文；`PUT /api/states/:id` MUST 经 `If-Match`（`revision`）防多标签与并发 Agent 覆写并返回 `409`，且严禁直写 `llmanspec/specs/`。
+
+    场景: 本地 Hono 回环服务校验 Zod 契约、并发乐观锁、回环安全与懒加载
+      假如 一个包含真实规格与本地草稿的临时仓库并启动随机端口 Studio 服务
+      当 依次请求健康检查、索引与懒加载接口、非法 Zod 载荷、缺令牌写请求及过期版本号更新
+      那么 健康检查与索引懒加载返回合法 Zod 契约数据
+      而且 非法载荷返回 400、缺令牌写请求被拒绝、过期版本号返回 409 且 specs 目录零修改
+
+  @req:r145
+  规则: 透明 HTTP GET 内容协商与 TextFold 双层折展代理
+    Canonical Deep-Link `/p/:wsKey/*` MUST 支持透明 HTTP `GET` 内容协商：浏览器请求（`Accept: text/html` 或 `?format=html`）返回 Studio SPA 并内嵌 `<script type="application/json" id="studio-focus-context">`；非浏览器 HTTP 客户端默认返回精简 `text/markdown` 规格与聚焦摘要及路由提示，`?format=json` 返回结构化 JSON。
+    `POST /api/textfold/fold` MUST 优先命中本地 `sha256` 缓存，未配置外部 TextFold 服务或服务不可达时静默降级至本地确定性 AST 5 级折展（零外部依赖）。
+
+    场景: 同链内容协商区分浏览器与 Agent 且 TextFold 离线确定性降级
+      假如 一个已启动的随机端口 Studio 本地服务
+      当 以不同 Accept 与 format 参数访问深链并调用 TextFold 折展接口
+      那么 非浏览器请求默认返回 Markdown、format=json 返回合法 JSON、HTML 响应内嵌 studio-focus-context
+      而且 未配置外部服务时 TextFold 返回本地 AST 5 级折展并命中缓存
+
+  @req:r154
+  规则: 工作区隔离 /api/views 视图路由、多 Tab 管理与动态快速引导页
+    Studio 本地回环服务 MUST 提供按 `llmanspec/` 实例严格隔离的 `GET /api/views` 与 `PUT /api/views`（经共享 Zod 契约校验、同目录临时文件原子 `rename` 写 `.llman-sdd/studio/views.json` 并经 SSE 广播 `views-updated`，严禁直写 `llmanspec/specs/`）。
+    Studio Web 默认 MUST 仅开启 1 个置顶「主视图」Tab（单色 SVG 图标，无彩色 Emoji），支持拖拽换序与右键置顶/关闭/恢复默认；点 `+` 或无打开 Tab 时 MUST 进入按当前工作区动态聚合真实规格与 `#tag (count)` 的「快速引导页」（零跨仓串味），且过滤命中 0 节点时 MUST 展示清晰空态恢复卡而非白屏。
+
+    场景: /api/views 按实例隔离原子读写并保持 specs 目录零改写
+      假如 一个已启动的随机端口 Studio 本地服务
+      当 先读取默认视图配置再经 PUT /api/views 写入自定义领域 Tab 与人工虚线并重读
+      那么 默认视图仅含主视图且自定义视图原子落盘、非法载荷返回 400 且 specs 零修改
+
+  @req:r159
+  规则: Studio 面板内搜索（⌘F）、/api/search 深度全文召回与可选回环 RAG 代理降级
+    Studio 本地回环服务 MUST 提供按工作区隔离的 `POST /api/search` 与 `POST /api/p/:wsKey/search`：默认以 Tier 0 本地 BM25 零依赖召回；显式配置外部 RAG serve 时 MUST 强制回环 SSRF 守卫（非回环地址返回 400），外部超时或不可达时 MUST 无感降级回 `local-bm25` 并标记降级原因，零内置大模型 Key 耦合。
+    Studio Web MUST 在画布与文档视图统一支持 `⌘F` 面板内搜索（就近浮条不占用顶栏单槽，支持 `i / N` 计数、`Enter`/`Shift+Enter` 定位及 L2/L3 嵌套子图穿透），并在 `⌘K` 与 `+ 新标签页` 展示带召回来源标识（`RAG 语义` / `本地全文`）与命中片段的深度检索结果。
+
+    场景: /api/search 执行工作区隔离 BM25 召回、拦截非回环 RAG 地址并在 RAG 不可达时无感降级
+      假如 一个已启动的随机端口 Studio 本地服务
+      当 先以中文关键词请求 /api/search，再传入非回环与不可达回环 RAG 地址
+      那么 本地 BM25 返回带片段的排序命中、非回环 RAG 地址返回 400 且不可达回环 RAG 无感降级回 local-bm25
+
+  @req:r199
+  规则: 变更分支作用域只读探测与纯域 .feature 细粒度差
+    `packages/core/src/studio/contracts.ts` MUST 定义 `studioTouchedSpecSchema` 与 `studioChangeScopeSchema` 并挂入 `bootstrapResponseSchema` 的只读字段 `changeScope`。
+    Studio 本地回环服务 `/api/bootstrap` MUST 复用核心既有 `base_branch` 解析序（绑定 change `base_branch` → `branch.<name>.base` / 本地 upstream → `init.defaultBranch` → `main` → `master` → `origin/HEAD`），只读聚合已提交分支差（`merge-base`）与工作区未提交 `.feature` 改动，兼容 worktree 且零写入 `llmanspec/specs/`。
+    纯域函数 `computeFeatureChangeDiff(baseRaw, currentRaw)` MUST 零 I/O 确定性提取 `touchedReqIds` / `reqStatuses`（`added`/`modified`/`deleted`）与 `touchedGraphIds` / `graphStatuses`（覆盖 `@state`/`@flow`/`@decision_table`）。
+
+    @decision_table
+    场景大纲: 变更视图激活判定
+      例子:
+        | 分支类型 | 有已提交规格差 | 有未提交规格差 | 作用域激活 | 默认主视图模式 |
+        | 默认分支 | 否             | 否             | 否         | 全部规格       |
+        | 默认分支 | 否             | 是             | 是         | 本次变更       |
+        | 特性分支 | 否             | 否             | 是         | 全部规格       |
+        | 特性分支 | 是             | 否             | 是         | 本次变更       |
+        | 特性分支 | 否             | 是             | 是         | 本次变更       |
+        | 特性分支 | 是             | 是             | 是         | 本次变更       |
+
+    场景: 纯域计算 .feature 新增修改删除规则与图谱锚点
+      假如 一份基准版本与当前版本的 .feature 规格文本，包含新增规则、修改状态机规则与删除规则
+      当 调用纯域函数 computeFeatureChangeDiff 计算差异
+      那么 返回准确的 touchedReqIds 与 reqStatuses 且标记受影响图谱锚点
+
+    场景: /api/bootstrap 在特性分支与未提交改动下返回只读 changeScope 且零写入 specs
+      假如 一个包含特性分支已提交与工作区未提交 .feature 改动的临时仓库并启动随机端口 Studio 服务
+      当 请求 /api/bootstrap
+      那么 changeScope.active 为真、包含分支与基准信息及受影响能力清单且 specs 目录零修改

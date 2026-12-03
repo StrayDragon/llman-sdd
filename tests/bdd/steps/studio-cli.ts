@@ -1,4 +1,4 @@
-// BDD acceptance steps for llmanspec/specs/studio-cli.feature (r134-r137).
+// BDD acceptance steps for llmanspec/specs/studio-negotiation.feature (r134-r137).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

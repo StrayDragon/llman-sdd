@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Real-browser E2E for studio-web r165/r166 user paths (file-sync dock, picks, activity, 409).
+// Real-browser E2E for studio-collaboration r165/r166 user paths (file-sync dock, picks, activity, 409).
 // Invoked after visual invariants by `just qa-studio-e2e` (aggregated by `just qa`).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

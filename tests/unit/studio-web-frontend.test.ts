@@ -262,20 +262,25 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
 
   test('Axiom 5 exclusive domain groups assign every spec at most once with non-overlapping bands', () => {
     const mockSpecs = [
-      'change-lifecycle',
-      'review-freeze',
-      'validation',
-      'cli',
-      'completion',
-      'studio-core',
-      'studio-web',
+      'spec-grammar',
+      'spec-validation',
+      'change-branching',
+      'change-archive',
+      'cli-surface',
+      'cli-output',
+      'init-templates',
+      'skills-distribution',
+      'studio-ir',
+      'studio-workbench',
+      'theorem-guard',
       'config-schema',
-      'monorepo-structure',
+      'review-freeze',
+      'monorepo-architecture',
     ].map((id) => ({
       id,
       title: id,
       file: `llmanspec/specs/${id}.feature`,
-      kind: (id === 'studio-web' ? 'machine' : 'doc') as 'machine' | 'doc',
+      kind: (id === 'studio-workbench' ? 'machine' : 'doc') as 'machine' | 'doc',
       hardness: 'tested' as const,
       ruleCount: 3,
       scenarioCount: 3,
@@ -287,7 +292,7 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
       stale: false,
     }));
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(mockSpecs, new Set());
-    expect(groups.length).toBe(4);
+    expect(groups.length).toBe(7);
     expect(ungroupedIds.length).toBe(0);
     // Exclusive membership: every spec appears in exactly one group
     const seen = new Set<string>();

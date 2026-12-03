@@ -108,24 +108,33 @@ bdd.thenStep('退出码与 criticalCount 一致', (ctx) => {
 
 interface ReviewFilterResult {
   signals: { kind: string; capability: string }[];
+  capability?: string;
 }
 
 bdd.when('运行 review --json 并限定单一 capability', (ctx) => {
-  const proc = runCli(['review', '--json', '--capability', 'peripheral-commands']);
+  // Pick the probe capability from the live tree so the step survives renames.
+  const full = runCli(['review', '--json']);
+  let capability = '';
   let signals: { kind: string; capability: string }[] = [];
   try {
-    signals = (JSON.parse(proc.stdout ?? '{}') as ReviewFilterResult).signals ?? [];
+    const all = (JSON.parse(full.stdout ?? '{}') as ReviewFilterResult).signals ?? [];
+    capability = all.find((signal) => signal.kind === 'unbound')?.capability ?? '';
+    if (capability !== '') {
+      const proc = runCli(['review', '--json', '--capability', capability]);
+      signals = (JSON.parse(proc.stdout ?? '{}') as ReviewFilterResult).signals ?? [];
+    }
   } catch {
     // leave empty — the then-step will fail with a clear message
   }
-  ctx.fixtures['review过滤'] = { signals };
+  ctx.fixtures['review过滤'] = { signals, capability };
 });
 
 bdd.thenStep('unbound 信号仅含该 capability 且 locked 与 validate 保持全局', (ctx) => {
-  const { signals } = ctx.fixtures['review过滤'] as ReviewFilterResult;
+  const { signals, capability } = ctx.fixtures['review过滤'] as ReviewFilterResult;
+  if (!capability) throw new Error('no unbound capability found for the filter probe');
   const perCap = signals.filter((s) => s.kind === 'unbound');
   if (perCap.length === 0) throw new Error('no per-capability signals emitted');
-  const strangers = perCap.filter((s) => s.capability !== 'peripheral-commands');
+  const strangers = perCap.filter((s) => s.capability !== capability);
   if (strangers.length > 0) {
     throw new Error(`filter leaked other capabilities: ${JSON.stringify(strangers)}`);
   }

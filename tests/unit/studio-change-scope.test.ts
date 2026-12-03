@@ -145,24 +145,24 @@ describe('studio-change-scope pure domain & activation', () => {
 describe('studio-change-scope frontend projection selectors', () => {
   const specs: SpecIndexItem[] = [
     {
-      id: 'studio-web',
-      title: 'studio-web',
-      file: 'llmanspec/specs/studio-web.feature',
+      id: 'studio-workbench',
+      title: 'studio-workbench',
+      file: 'llmanspec/specs/studio-workbench.feature',
       kind: 'composite',
       hardness: 'tested',
       ruleCount: 4,
       scenarioCount: 6,
       decisionTableCount: 1,
-      machineKeys: ['studio-web/r143/主态'],
+      machineKeys: ['studio-workbench/r143/主态'],
       summary: 'Studio Web',
       reqPreview: ['@req:r143'],
       tags: [],
       stale: false,
     },
     {
-      id: 'studio-core',
-      title: 'studio-core',
-      file: 'llmanspec/specs/studio-core.feature',
+      id: 'studio-ir',
+      title: 'studio-ir',
+      file: 'llmanspec/specs/studio-ir.feature',
       kind: 'doc',
       hardness: 'tested',
       ruleCount: 3,
@@ -191,7 +191,7 @@ describe('studio-change-scope frontend projection selectors', () => {
     },
   ];
   const edges: SpecIndexEdge[] = [
-    { id: 'e1', from: 'studio-web', to: 'studio-core', label: '@req:r128', kind: 'spec-ref' },
+    { id: 'e1', from: 'studio-workbench', to: 'studio-ir', label: '@req:r128', kind: 'spec-ref' },
   ];
   const changeScope: StudioChangeScope = {
     active: true,
@@ -202,13 +202,13 @@ describe('studio-change-scope frontend projection selectors', () => {
     boundChangeTitle: '测试变更',
     touchedSpecs: [
       {
-        capId: 'studio-web',
+        capId: 'studio-workbench',
         status: 'modified',
         hasUncommitted: true,
         touchedReqIds: ['r199'],
         reqStatuses: { r199: 'added' },
-        touchedGraphIds: ['studio-web/r143/主态'],
-        graphStatuses: { 'studio-web/r143/主态': 'modified' },
+        touchedGraphIds: ['studio-workbench/r143/主态'],
+        graphStatuses: { 'studio-workbench/r143/主态': 'modified' },
       },
     ],
   };
@@ -221,8 +221,8 @@ describe('studio-change-scope frontend projection selectors', () => {
       mode: 'changed',
       includeRelated: false,
     });
-    expect(changedOnly.visibleSpecs.map((s) => s.id)).toEqual(['studio-web']);
-    expect(changedOnly.autoExpandedCapIds).toEqual(['studio-web']);
+    expect(changedOnly.visibleSpecs.map((s) => s.id)).toEqual(['studio-workbench']);
+    expect(changedOnly.autoExpandedCapIds).toEqual(['studio-workbench']);
     expect(changedOnly.relatedCapIds.size).toBe(0);
 
     const withRelated = projectMacroSpecsForChangeScope({
@@ -232,8 +232,8 @@ describe('studio-change-scope frontend projection selectors', () => {
       mode: 'changed',
       includeRelated: true,
     });
-    expect(withRelated.visibleSpecs.map((s) => s.id)).toEqual(['studio-web', 'studio-core']);
-    expect([...withRelated.relatedCapIds]).toEqual(['studio-core']);
+    expect(withRelated.visibleSpecs.map((s) => s.id)).toEqual(['studio-workbench', 'studio-ir']);
+    expect([...withRelated.relatedCapIds]).toEqual(['studio-ir']);
 
     const allMode = projectMacroSpecsForChangeScope({
       specs,
@@ -243,22 +243,22 @@ describe('studio-change-scope frontend projection selectors', () => {
       includeRelated: false,
     });
     expect(allMode.visibleSpecs.length).toBe(3);
-    expect(computeAutoExpandedSpecIds(specs, changeScope)).toEqual(['studio-web']);
+    expect(computeAutoExpandedSpecIds(specs, changeScope)).toEqual(['studio-workbench']);
   });
 
   test('distinguishes @req-level exact related specs from broad whole-capability neighbors', () => {
     const richEdges: SpecIndexEdge[] = [
       {
         id: 'e-exact',
-        from: 'studio-web',
-        to: 'studio-core',
+        from: 'studio-workbench',
+        to: 'studio-ir',
         label: '@req:r128',
         kind: 'spec-ref',
         evidence: [{ sourceReqId: 'r199', targetReqId: 'r128', summary: 'r199 references r128' }],
       },
       {
         id: 'e-legacy',
-        from: 'studio-web',
+        from: 'studio-workbench',
         to: 'unrelated',
         label: '@req:r999',
         kind: 'spec-ref',
@@ -279,9 +279,9 @@ describe('studio-change-scope frontend projection selectors', () => {
       mode: 'changed',
       relatedMode: 'exact',
     });
-    expect(exactProj.visibleSpecs.map((s) => s.id)).toEqual(['studio-web', 'studio-core']);
-    expect([...exactProj.exactRelatedCapIds]).toEqual(['studio-core']);
-    expect([...exactProj.broadRelatedCapIds].sort()).toEqual(['studio-core', 'unrelated']);
+    expect(exactProj.visibleSpecs.map((s) => s.id)).toEqual(['studio-workbench', 'studio-ir']);
+    expect([...exactProj.exactRelatedCapIds]).toEqual(['studio-ir']);
+    expect([...exactProj.broadRelatedCapIds].sort()).toEqual(['studio-ir', 'unrelated']);
 
     const broadProj = projectMacroSpecsForChangeScope({
       specs,
@@ -291,8 +291,8 @@ describe('studio-change-scope frontend projection selectors', () => {
       relatedMode: 'broad',
     });
     expect(broadProj.visibleSpecs.map((s) => s.id)).toEqual([
-      'studio-web',
-      'studio-core',
+      'studio-workbench',
+      'studio-ir',
       'unrelated',
     ]);
   });

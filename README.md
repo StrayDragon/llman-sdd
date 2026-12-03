@@ -73,7 +73,7 @@ flowchart LR
 
 ## 规格长什么样
 
-一个能力一个 `.feature` 文件，放在 `llmanspec/specs/`。需求写在 `规则:` 块里，块头 `@req:<id>` 是唯一句柄；块内嵌套的 `场景:`（假如 / 当 / 那么）绑定步骤代码，`bun test tests/bdd` 真跑——**规格即测试**。节选自 [llmanspec/specs/change-lifecycle.feature](llmanspec/specs/change-lifecycle.feature)：
+一个能力一个 `.feature` 文件，放在 `llmanspec/specs/`。需求写在 `规则:` 块里，块头 `@req:<id>` 是唯一句柄；块内嵌套的 `场景:`（假如 / 当 / 那么）绑定步骤代码，`bun test tests/bdd` 真跑——**规格即测试**。节选自 [llmanspec/specs/change-branching.feature](llmanspec/specs/change-branching.feature)：
 
 ```gherkin
   @req:r14

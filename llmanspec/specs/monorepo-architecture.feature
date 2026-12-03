@@ -1,7 +1,7 @@
 # language: zh-CN
-# purpose: 规范本仓的 Bun workspaces 布局、oxc 工具链门禁、core 纯域纪律与 BDD runner 就绪要求,并以只读对账断言锁定本地门禁与 CI 的一致性。
+# purpose: 规范本仓的 Bun workspaces 布局、oxc 工具链门禁、core 纯域纪律、BDD runner 就绪要求、模板/依赖对账与 specs capability DDD 命名门禁。
 
-功能: monorepo-structure
+功能: monorepo-architecture
 
   @req:r1
   规则: 工作区布局
@@ -57,8 +57,8 @@
     模板 skills 与 units(内置 zh-Hans)中对 CLI 命令与旗标的字面引用 MUST 与 CLI 实际命令面对账:引用的命令路径 MUST
     存在,引用的每个旗标 MUST 为该命令已注册旗标;对账 MUST 以自动门禁纳入 bun test 套件(随 qa 运行),违例 MUST 致门禁失败并逐条报出来源模板与违例原因。对账面为
     packages/core/templates/** 模板源头;渲染产物与 golden 基线为下游,模板字面对账不在下游重复设门(仓库自带产物新鲜度比对是独立门禁,合约在
-    init-generators r80)。姊妹语义对齐门禁 tests/unit/template-guidance-parity.test.ts(值域/行为陈述,合约在
-    init-generators r70)与之同随 qa 运行。
+    skills-distribution r80)。姊妹语义对齐门禁 tests/unit/template-guidance-parity.test.ts(值域/行为陈述,合约在
+    skills-distribution r70)与之同随 qa 运行。
 
     场景: 模板命令对账门禁通过
       假如 工作目录是仓库根
@@ -75,3 +75,17 @@
       假如 工作目录是仓库根
       当 执行命令 "bun test tests/unit/module-dependency-parity.test.ts"
       那么 退出码为 0
+
+  @req:r204
+  规则: specs capability DDD 命名与域前缀门禁
+    本仓 llmanspec/specs/*.feature 的全部 capability id MUST 遵守平铺 DDD 有界上下文命名契约:采用至少两段小写 kebab-case（`<domain>-<subject>`，禁止单词名）、首段 `<domain>` MUST 属于本仓已登记域前缀白名单（`spec`/`change`/`cli`/`init`/`skills`/`studio`/`theorem`/`config`/`scope`/`review`/`eval`/`monorepo`），且 MUST NOT 使用无主题筐名或实现层杂糅名（禁止整名为 `validation`/`utils`/`misc`/`common`/`helpers`/`core`/`cli`/`completion`，禁止 `<subject>` 为 `utils`/`misc`/`common`/`helpers`/`core`）；该门禁 MUST 仅约束本仓自身（纳入 `bun test` 与 `bun run qa`），MUST NOT 强加给外部用户项目。
+
+    场景: 本仓全部现有 capability 均满足 DDD 命名与域前缀门禁
+      假如 扫描当前仓库 llmanspec/specs 下全部 .feature 的 specId
+      当 运行本仓 capability DDD 命名门禁校验
+      那么 全部 capability 校验通过且违规清单为空
+
+    场景: 单词名、未登记域前缀或禁用筐名被命名门禁拒绝
+      假如 一组包含单词名 "validation"、未登记前缀 "foo-bar" 与禁用主题 "spec-utils" 的 capability 列表
+      当 运行本仓 capability DDD 命名门禁校验
+      那么 门禁失败并逐条报告违规 capability id 与原因

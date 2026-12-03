@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Real-browser E2E gate for Studio Web visual invariants (studio-web r156). Aggregated by `just qa`.
+// Real-browser E2E gate for Studio Web visual invariants (studio-workbench r156). Aggregated by `just qa`.
 // Starts an in-process Studio Hub (port 0, no hub file) over a temp git fixture that copies
 // this repo's llmanspec/, drives headless Chromium via playwright-core, collects DOM/SVG
 // geometry and hands it to the pure judge in ./invariants.ts.
@@ -329,7 +329,7 @@ async function runViewport(
     ).json()) as {
       specs?: Array<{ id: string; machineKeys?: string[] }>;
     };
-    const machineKey = boot.specs?.find((s) => s.id === 'studio-web')?.machineKeys?.[0];
+    const machineKey = boot.specs?.find((s) => s.id === 'studio-workbench')?.machineKeys?.[0];
     if (machineKey) {
       await page.goto(`${wsUrl}?kind=machine&target=${encodeURIComponent(machineKey)}`);
       await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
@@ -432,7 +432,7 @@ async function runViewport(
         fail('state-machine', 'worldline trigger button not found');
       }
     } else {
-      fail('state-machine', 'studio-web machineKey missing from bootstrap');
+      fail('state-machine', 'studio-workbench machineKey missing from bootstrap');
     }
 
     // ── New tab start page: click `+` button and assert no floating top-slot bars ──

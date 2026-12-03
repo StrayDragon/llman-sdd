@@ -5,7 +5,7 @@
 
   @req:r113
   规则: 命名空间唯一性域按实例根
-    四类命名空间的唯一性域 MUST 各自锚定单一实例根:req id(`rN`)域以 peripheral-commands r94 为唯一出处(各根注册表独立、跨根不保证唯一);change id 域为当前实例根的 `changes/` 树(含 `changes/archive/<日期>-<id>/` 与叶目录名,门见 validation r87);capability id 域为当前实例根的 `specs/` 目录(跨根同名 capability 合法);非数字 id(change slug、场景名、归档 dated id 的字符串部分)沿用各自既有规则,唯一性域同为实例根。跨根同名或同号 MUST NOT 被视作冲突、MUST NOT 阻断任何命令;仅发现单根时所有行为与输出 MUST 与单根时代逐字节一致。
+    四类命名空间的唯一性域 MUST 各自锚定单一实例根:req id(`rN`)域以 spec-authoring r94 为唯一出处(各根注册表独立、跨根不保证唯一);change id 域为当前实例根的 `changes/` 树(含 `changes/archive/<日期>-<id>/` 与叶目录名,门见 change-validation r87);capability id 域为当前实例根的 `specs/` 目录(跨根同名 capability 合法);非数字 id(change slug、场景名、归档 dated id 的字符串部分)沿用各自既有规则,唯一性域同为实例根。跨根同名或同号 MUST NOT 被视作冲突、MUST NOT 阻断任何命令;仅发现单根时所有行为与输出 MUST 与单根时代逐字节一致。
 
     场景: 同名 capability 与同号 change 跨根并存不阻断聚合校验
       假如 一个根与子根含同名 capability 与同号 change 的临时仓库
@@ -14,7 +14,7 @@
 
   @req:r114
   规则: 跨根同号 MUST 可观测且不阻断
-    跨根同名或同号 MUST 在聚合校验面可观测:MUST 以「类别(spec|req|change) + 共享值 + 涉及根列表」明细条目与计数汇总的形式出现在 `validate --all-roots` 的聚合报告中;human 形态 MUST 附带指向 `--directory` 的处置指引,machine 形态 MUST NOT 携带该指引行;观测 MUST NOT 改变退出码(仍由各根校验结果决定)。仅发现单根时该观测段 MUST NOT 产出(含空数组);字段名、排序与所在位置等形状细则见 validation r91。
+    跨根同名或同号 MUST 在聚合校验面可观测:MUST 以「类别(spec|req|change) + 共享值 + 涉及根列表」明细条目与计数汇总的形式出现在 `validate --all-roots` 的聚合报告中;human 形态 MUST 附带指向 `--directory` 的处置指引,machine 形态 MUST NOT 携带该指引行;观测 MUST NOT 改变退出码(仍由各根校验结果决定)。仅发现单根时该观测段 MUST NOT 产出(含空数组);字段名、排序与所在位置等形状细则见 spec-validation r91。
 
     场景: 跨根同号在聚合报告可观测且不改退出码
       假如 一个根与子根含同名 capability 与同号 change 的临时仓库
@@ -28,7 +28,7 @@
 
   @req:r115
   规则: 根限定一律经 --directory
-    跨实例根消歧 MUST 仅经 cli r109 的 `--directory <path>`;MUST NOT 引入 id 内嵌根限定语法(形如 `<path>#<id>` 或 `<root>:<id>`),任何命令的参数面 MUST NOT 接受或解析此类复合标识符。解析出的实例根 MUST 决定该命令的全部读写目标。
+    跨实例根消歧 MUST 仅经 cli-surface r109 的 `--directory <path>`;MUST NOT 引入 id 内嵌根限定语法(形如 `<path>#<id>` 或 `<root>:<id>`),任何命令的参数面 MUST NOT 接受或解析此类复合标识符。解析出的实例根 MUST 决定该命令的全部读写目标。
 
     场景: index 与 context 不再写入任何实例
       假如 一个含根与子根双 llmanspec 的临时仓库

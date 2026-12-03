@@ -20,7 +20,7 @@ import {
   type TheoremTransactionActors,
 } from '@llman-sdd/core';
 import { parseCapability } from '@llman-sdd/core';
-// Human Theorems pure domain tests (validation r161/r188/r190/r191).
+// Human Theorems pure domain tests (theorem-guard r161/r189/r190/r191).
 // Covers: single-file YAML contract, filename/id agreement, recursive discovery,
 // legacy .md migration, scope recall, the r190 spec <-> XState topology diff,
 // the unreachable-unlock safety invariant, every transaction path with 0ms mock
@@ -28,7 +28,7 @@ import { parseCapability } from '@llman-sdd/core';
 import { createActor, createAsyncLogic } from 'xstate';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
-const VALIDATION_FEATURE = join(REPO_ROOT, 'llmanspec', 'specs', 'validation.feature');
+const THEOREM_GUARD_FEATURE = join(REPO_ROOT, 'llmanspec', 'specs', 'theorem-guard.feature');
 
 function theoremYaml(id: string, extra: Record<string, string> = {}): string {
   const lines = [
@@ -64,7 +64,7 @@ interface SpecTopology {
 }
 
 function readSpecTopology(reqId: string): SpecTopology {
-  const doc = parseCapability(readFileSync(VALIDATION_FEATURE, 'utf8'), 'validation.feature');
+  const doc = parseCapability(readFileSync(THEOREM_GUARD_FEATURE, 'utf8'), 'theorem-guard.feature');
   const rule = doc.rules.find((candidate) => candidate.reqId === reqId);
   if (rule === undefined) throw new Error(`missing @req:${reqId} rule`);
   const scenario = rule.scenarios.find((candidate) => candidate.tags.includes('state'));

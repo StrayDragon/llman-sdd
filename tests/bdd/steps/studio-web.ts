@@ -1,4 +1,4 @@
-// BDD acceptance steps for llmanspec/specs/studio-web.feature (r143-r148).
+// BDD acceptance steps for Studio web specs: studio-workbench r143/r147/r148, studio-hub r144/r145, studio-worldline r146.
 import { expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

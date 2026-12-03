@@ -59,7 +59,7 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 | 语言 | TypeScript | 仅 typecheck,不参与构建 |
 | 布局 | Bun workspaces | `packages/core` 纯域逻辑;`apps/cli` 命令入口 |
 | 分发 | Bun 直跑 TS + `bun build --compile` | CLI 与二进制不经过打包器 |
-| Web | `apps/studio/`(rsbuild + React + `@xyflow/react`) | 交互与设计真言以 `llmanspec/specs/studio-web.feature` 为唯一真源 |
+| Web | `apps/studio/`(rsbuild + React + `@xyflow/react`) | 交互与设计真言以 `llmanspec/specs/studio-workbench.feature` 为核心真源;其余 Studio 面见同目录 `studio-*.feature` |
 | 工具链 | oxlint + oxfmt、tsc --noEmit、lefthook | oxfmt 忽略 `llmanspec/` 与 `AGENTS.md`(格式归 llman 管) |
 | 测试 | bun:test + `tests/bdd/` Gherkin runner | BDD 选型已终局 |
 
@@ -107,6 +107,22 @@ flowchart TB
 - 顶层 `场景:` 无句柄、不告警、不参与规则统计
 - `spec add-req` 追加 `规则:` 块(req 全局唯一);`spec add-scenario` 向规则块插入嵌套 `场景:`
 - 既有非标准标签保持惰性,不再提供迁移命令
+
+## specs capability 命名(DDD 有界上下文)
+
+`llmanspec/specs/*.feature` 平铺组织,文件名即 capability id,统一 `<domain>-<subject>` 至少两段小写 kebab-case。域前缀与归属:
+
+| 有界上下文 | 域前缀 | capability |
+| --- | --- | --- |
+| 规格创作与校验 | `spec` | `spec-grammar` / `spec-authoring` / `spec-validation` / `spec-graph-validation` |
+| Change 生命周期 | `change` | `change-branching` / `change-archive` / `change-inspection` / `change-validation` |
+| CLI 面 | `cli` | `cli-surface` / `cli-completion` / `cli-output` |
+| 初始化与分发 | `init` / `skills` | `init-templates` / `skills-distribution` |
+| Studio 协作 | `studio` | `studio-ir` / `studio-worldline` / `studio-collaboration` / `studio-drift` / `studio-hub` / `studio-workbench` / `studio-negotiation` / `studio-mcp` |
+| 项目治理 | `theorem` / `config` / `scope` | `theorem-guard` / `config-schema` / `scope-boundaries` |
+| 质量与运维 | `review` / `eval` / `monorepo` | `review-freeze` / `eval-playbook` / `monorepo-architecture` |
+
+门禁 `@req:r204`(`monorepo-architecture`):至少两段 kebab-case、首段属上表白名单、禁无主题筐名(`validation`/`utils`/`misc`/`common`/`helpers`/`core`);新增 capability 须先登记域前缀。该门禁只约束本仓,不强加外部项目。
 
 ## Change Proposal Frontmatter SSOT
 

@@ -1,0 +1,232 @@
+# language: zh-CN
+# purpose: 定义 specs 校验引擎的判定聚合、报告行格式、校验目标与模式旗标、check_command 与 dangling BDD 检查退出码语义。
+
+功能: spec-validation
+
+  @req:r11
+  规则: 判定聚合与报告行格式
+    校验 MUST 按 capability 聚合判定:任一 ERROR 即 `FAIL spec/<capability>`,否则 `OK spec/<capability>`;报告 MUST 以
+    `Totals: N passed, M failed (K items)` 收尾;存在 FAIL 时进程退出码 MUST 非零。
+
+    场景: 报告行聚合与退出码
+      假如 一个含种子缺陷 spec 的临时仓库
+      当 在该仓库运行 validate --specs --output human
+      那么 stdout 符合正则 "FAIL spec/[a-z-]+"
+      而且 stdout 符合正则 "OK spec/"
+      而且 stdout 符合正则 "Totals: \d+ passed, \d+ failed \(\d+ items\)"
+      而且 退出码为 1
+
+  @req:r12
+  规则: 规则域(种子缺陷判定)
+    缺或空 `# purpose:` 头注释 MUST 判 ERROR;分配后的 spec id 与 `功能:` 标题不一致 MUST 判 ERROR;分配完成后重复的 spec id MUST 判 ERROR;每条 `规则:` MUST 携带全局唯一的 @req:<id> 句柄(缺失或重复——同一文件内多条规则
+    共用或跨 capability——MUST 判 ERROR);不含任何 `规则:` 的 capability MUST 判 ERROR;顶层 `场景:`(Gherkin 功能级示例,无规则句柄)不告警、不参与规则统计;无 runnable
+    嵌套场景的 `规则:`(0 场景或嵌套场景全部带 @skip/@experimental)MUST 输出聚合计数 INFO(按 capability 一条,不逐条爆炸,`--include-info` 可见);规则描述为自由文本
+    (MUST/SHALL 词不强制);历史标签 `@human/@rule/@executable/@manual` 解析惰性、不再承载语义,且不再提供迁移命令。全局重复 req_id(同文件内或跨文件,按携带该 id 的规则条数 > 1 判定)MUST 对每个涉事 capability 判 ERROR;
+    spec id 的分配(前缀剥除)MUST 路径形态无关:同一 .feature 文件无论以绝对或相对路径装载,分配的 spec id 一致
+    (specs 树内相对位置命名),调用方以绝对路径装载时 MUST NOT 退化出全路径 id。
+
+    场景: 种子缺陷被判 FAIL
+      假如 一个含缺 @req 与重复 req_id 缺陷的 specs 目录
+      当 运行 specs 校验
+      那么 FAIL 集合恰为缺 @req 与重复 req_id 涉事的 capability
+      而且 退出码非零
+
+    场景: 同文件内重复 req_id 判 ERROR
+      假如 一个单 capability 文件内两条规则挂同一 @req 的 specs 目录
+      当 运行 specs 校验
+      那么 FAIL 集合恰为该 capability
+      而且 退出码非零
+
+
+    场景: 种子缺陷逐类判定
+      假如 一个每类种子缺陷各占一个 capability 的临时仓库
+      当 运行 validate --specs --json
+      那么 缺 purpose 头、功能标题与 spec id 不一致、缺 @req、重复 req_id 与零规则 capability 各 capability 均 valid 为 false 且各含对应 ERROR
+      而且 退出码非零
+
+    场景: 绝对路径装载的 id 推导与标题匹配
+      假如 一个标题与基名一致的合法 specs 目录
+      当 以绝对根路径装载各 .feature 并运行 specs 校验
+      那么 各 capability 均 valid 为 true 且无 spec id 失配 ERROR
+
+  @req:r32
+  规则: INFO 级 issue 缺省过滤
+    `validate` 的 issues 输出(文本与 `--json` 同口径)缺省 MUST 仅含 WARNING 及以上级别,INFO 级 issue(如 pending 规则提示)MUST
+    NOT 出现;`--include-info` MUST 恢复完整 issues;级别过滤 MUST NOT 影响 valid 判定、summary 计数口径与退出码。
+
+    场景: INFO 过滤与恢复
+      假如 一个含 pending 规则的有效 spec 工作区
+      当 运行 validate --all --json 与 validate --all --json --include-info
+      那么 缺省输出不含 INFO 级 issue 且 include-info 输出含 INFO 级 issue
+      而且 两次运行的 valid 判定与退出码一致
+
+  @req:r13
+  规则: spec 验证命令执行与 check 旗标
+    配置了非空 `specs.check_command`(含经旧 `bdd.check_command` 兼容提升的等价配置)时,`validate` 的目标集含 spec 即 MUST 缺省跳过该 harness 执行(仅结构/状态门),`--check`
+    MUST 显式执行已配置的 `check_command` 与 `check_dangling_bdd_command`(反向语义见 @req:r181);二者均未配置时显式 `--check` MUST 追加 INFO 提示其无效且 MUST NOT 执行任何命令;环境变量
+    `LLMAN_SDD_HARNESS_ACTIVE=1` 存在时 MUST NOT 执行并 MUST 为每个 spec 条目追加 INFO(嵌套调用守卫),harness 子进程 MUST
+    继承该变量;review 的校验 sweep 与 show 的 validate 门 MUST NOT 执行 harness;finalize/archive 的预合并验收由
+    change-archive r81 与 r182 规定,本条不再禁止收口执行;`specs.framework` 派生的缺省命令 MUST NOT 被执行;CLI help 与模板文案 MUST 与该语义一致。
+
+    场景: 配置 check_command 时缺省跳过且 check 显式执行
+      假如 一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库
+      当 运行 validate --specs
+      那么 标记文件不存在
+      当 运行 validate --specs --check
+      那么 标记文件恰有 1 行
+      当 运行 validate --help
+      那么 help 文案说明缺省跳过 harness 且 --check 显式执行
+
+
+    场景: 嵌套调用守卫
+      假如 一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库
+      当 在设置 LLMAN_SDD_HARNESS_ACTIVE=1 的环境下运行 validate --specs --check --json --include-info
+      那么 标记文件不存在
+      而且 输出含 "nested invocation" 的 INFO
+
+
+    场景: 未配置 check_command 时 check 无效提示
+      假如 一个含有效 specs 的临时仓库
+      当 运行 validate --specs --check --json --include-info
+      那么 输出含 "--check has no effect" 的 INFO
+      而且 退出码为 0
+
+
+    场景: review 与 show 不执行 harness
+      假如 一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库
+      当 运行 review 与 show 任一 capability
+      那么 标记文件不存在
+
+  @req:r47
+  规则: validate 目标与模式 flag
+    `validate` MUST 支持位置参数 `[item]`(spec id 或 change id 自动消歧)、`--all`(全部 changes 与 specs)、
+    `--changes`/`--specs`(限定域)、`--type change|spec`(强制消歧)、`--stage draft|designed|planned|full`(change
+    域按前代产物语义判门:designed 需 design.md、planned 需 design.md+tasks.md、full 另需 tasks.md)、`--strict`(WARNING
+    按前代范围升级为 ERROR 并影响退出)与 `--json`/`--compact-json`(输出
+    items[].{id,type,valid,issues[].{level,path,message}},summary{items,passed,failed},version
+    的既定结构);`--specs` 旧 no-op 标记 MUST 废除,域限定语义由 `--changes`/`--specs` 承担;`validate` MUST 支持
+    `--output <toon|json|compact-json|human>` 且缺省输出 TOON(items 与 json 同载荷),`--output human` 输出前代人读报告行(含
+    Totals 收尾与 Next steps 引导),Next steps 引导 MUST 仅出现在 human 模式,stderr 错误摘要(`Error: validation failed`、
+    阶段强制缺失行)不随输出格式变化。
+
+    场景: validate 目标消歧与阶段门
+      假如 一个含 specs 与已绑定 change 的临时仓库
+      当 运行 validate --stage full 指向 draft 阶段 change
+      那么 退出码非零且按产物报阶段强制缺失(前代语义)
+
+
+    场景: 输出模式缺省 TOON 且 human与json分流
+      假如 一个全部 specs 结构合格的临时仓库
+      当 运行 validate --specs
+      那么 stdout 为 TOON 且退出码为 0
+      当 运行 validate --specs --output human
+      那么 stdout 含 Totals 收尾且不含 "Next steps"
+      当 运行 validate --specs --output json
+      那么 stdout 为含 items、summary 与 version 的 JSON 且不含 "Next steps"
+
+
+    场景: 同名 spec 与 change 以 --type 消歧
+      假如 一个同时存在名为 "dual" 的 spec 与 change 的临时仓库
+      当 运行 validate dual --type change --json
+      那么 items 仅含 type 为 change 的条目
+      当 运行 validate dual --type spec --json
+      那么 items 仅含 type 为 spec 的条目
+
+  @req:r48
+  规则: specs.check_command 占位符与结果映射
+    `specs.check_command`(经旧 `bdd.check_command` 兼容提升等价生效)MUST 支持 `{feature_path}`(capability 主 .feature 文件的仓库根相对路径,扁平或目录式布局)、
+    `{feature_dir}`(该文件的父目录)与 `{feature_name}`(capability id)占位符,并 MUST 按待校验 capability 逐项替换后执行;同一次
+    validate 内展开后相同的命令串 MUST 至多执行一次(无占位符即整批一次,batch-once);执行 cwd MUST 为项目根;退出码 0 MUST 对该 capability 产出
+    INFO,非零 MUST 产出 ERROR(消息含退出码与展开后的命令)并使该 capability FAIL,无法启动 MUST 产出 ERROR;复用缓存结果时 MUST 保持原判定级别。
+
+    场景: 占位符按 capability 逐项执行
+      假如 一个含两个 capability 且 check_command 按 feature_name 写标记文件的临时仓库
+      当 运行 validate --specs --check
+      那么 标记文件行集合等于全部 capability id
+      而且 退出码为 0
+
+
+    场景: 无占位符整批只执行一次
+      假如 一个含两个 capability 且 check_command 无占位符并写标记文件的临时仓库
+      当 运行 validate --specs --check
+      那么 标记文件恰有 1 行
+
+
+    场景: harness 失败映射为 capability FAIL
+      假如 一个含两个 capability 且 check_command 以退出码 3 失败的临时仓库
+      当 运行 validate --specs --check --json
+      那么 每个 spec 条目 valid 为 false 且含 "spec check failed (exit 3)" 的 ERROR
+      而且 退出码非零
+
+  @req:r74
+  规则: 用户输出不含内部需求编号
+    `validate` 与 `change` 各子命令写到 stdout/stderr 的文案 MUST NOT 含内部需求编号引用(形如 `(r111)`、
+    `(sdd-workflow r29 …)`、`spec-format r133`);同一 git 门在不同子命令间 MUST 使用同一文案族(detached HEAD、非绑定分支、默认分支、
+    脏工作树),文案 MUST 含子命令名。
+
+    场景: 失败路径输出无内部编号且文案族一致
+      假如 一个已完成 start 并在特性分支有新提交的临时仓库
+      当 依次触发非法 change_id.pattern、不存在的 attach --base、detached HEAD 与非绑定分支 finalize 四条失败路径
+      那么 四次输出均不含内部需求编号
+      而且 detached HEAD 与非绑定分支的报错分别含 "refuses a detached HEAD" 与 "must run on the bound branch"
+
+  @req:r91
+  规则: 根发现与 validate 双粒度
+    多根枚举:llman-sdd MUST 从 git 根(或 `--directory <path>` 指定起点)按约定自动发现全部有效 llmanspec 根(以 config.yaml 或 specs/
+    判定,深度受 --max-scan-depth 约束,排除 node_modules/target/.git),git 根自身的 llmanspec 恒为第 0 号根。单根解析:各命令以
+    `--directory <path>` 或进程当前工作目录为起点,自起点向上取最近有效实例,该契约与只读命令接入见 cli 域 @req:r109;仅发现单根时
+    所有命令输出 MUST 与单根时代逐字节一致。validate --specs 双粒度共用同一算子:逐根(缺省 cwd 语义,--directory <path> 固定发现起点)
+    与聚合(--all-roots 对每个发现根执行同一套结构校验与该根 config 的 check_command batch-once,结果按根分组,单根输出形状零漂移);
+    聚合退出码 MUST 为任一根红即红,缺省 MUST NOT 自动聚合。聚合报告的观测覆盖面 MUST 含 change id 粒度(叶目录名与归档 dated id),
+    MUST NOT 仅限 specs 粒度(逐根结构校验仍为 specs 粒度,change 粒度经下述观测段呈现);聚合报告 MUST 携带跨根同号观测段 `crossRootCollisions[]`,每条为 {namespace: spec|req|change,
+    value, roots[]},确定性排序(先 namespace 后 value,roots 按根相对路径序),并在 summary 以 crossRootCollisions 字段给出计数;
+    human 形态 MUST 在该段尾附一行指向 `--directory` 的处置指引,machine 形态 MUST NOT 携带该行;观测段 MUST NOT 影响退出码。
+    仅发现单根时 MUST NOT 产出该字段(不是空数组),以守住单根逐字节一致铁律。
+
+    场景: 聚合模式按根执行
+      假如 一个含根与子根双 llmanspec 的临时仓库
+      当 运行 validate --specs --all-roots
+      那么 聚合输出按根分组且两根各执行一次
+
+    场景: 聚合退出码任一根红即红
+      假如 一个子根 check_command 失败的临时仓库
+      当 运行 validate --specs --all-roots --check
+      那么 聚合退出码非零
+
+    场景: 嵌套目录下聚合逐根读各自注册表
+      假如 一个根与子根含不同 capability 的临时仓库
+      当 在子包子目录运行 validate --all-roots --json
+      那么 各根分组条目为各自实例根的注册表且无跨根撞号观测
+
+  @req:r181
+  规则: validate --check 执行 check_dangling_bdd_command
+    配置了非空 specs.check_dangling_bdd_command 时,validate 的目标集含 spec 且显式 --check MUST 在项目根执行该命令(占位符展开与 batch-once 同 r48);退出码 0 MUST 产出 INFO(消息含 dangling bdd check passed),非零或无法启动 MUST 产出 ERROR(消息含 dangling bdd check failed、退出码与展开后的命令)并使该 capability FAIL。与 check_command 独立:可只配其一或两者都配;两者都配时 --check MUST 都执行,正向失败 MUST NOT 短路反向。两条都未配置时显式 --check 的 INFO 无效果语义同 r13。LLMAN_SDD_HARNESS_ACTIVE=1 时 MUST NOT 执行反向命令。缺省 validate MUST NOT 执行之。
+
+    场景: 仅 check_dangling_bdd_command 时 check 执行反向且不报无效果
+      假如 一个含两个 capability 且仅 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 运行 validate --specs --check --json --include-info
+      那么 反向标记文件恰有 1 行
+      而且 输出不含 "--check has no effect"
+
+    场景: 正向与反向命令并存时 check 都执行
+      假如 一个含两个 capability 且 check_command 与 check_dangling_bdd_command 均无占位符并分别写标记文件的临时仓库
+      当 运行 validate --specs --check
+      那么 标记文件恰有 1 行
+      而且 反向标记文件恰有 1 行
+
+    场景: 反向命令失败映射为 ERROR
+      假如 一个含两个 capability 且 check_dangling_bdd_command 以退出码 3 失败的临时仓库
+      当 运行 validate --specs --check --json
+      那么 每个 spec 条目 valid 为 false 且含 "dangling bdd check failed (exit 3)" 的 ERROR
+      而且 退出码非零
+
+    场景: 嵌套调用守卫覆盖反向命令
+      假如 一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 在设置 LLMAN_SDD_HARNESS_ACTIVE=1 的环境下运行 validate --specs --check --json --include-info
+      那么 反向标记文件不存在
+      而且 输出含 "nested invocation" 的 INFO
+
+    场景: 缺省 validate 不执行反向命令
+      假如 一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
+      当 运行 validate --specs
+      那么 反向标记文件不存在

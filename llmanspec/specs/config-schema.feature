@@ -1,5 +1,5 @@
 # language: zh-CN
-# purpose: 定义 llmanspec/config.yaml 的字段契约、校验行为与 schema artifact 漂移门禁。
+# purpose: 定义 llmanspec/config.yaml 的字段契约、校验与 schema artifact 漂移门禁以及 config 命令面只读概览合同。
 
 功能: config-schema
 
@@ -9,7 +9,7 @@
     schema/locale/archive/specs/sdd/change_id/review 组成(specs 承接前代 bdd 段的 spec 验证配置角色;旧 bdd 段在兼容期经兼容提升消费,见旧配置兼容条),未知字段 SHALL 宽松放行(不报错)。schema 字段必填且 MUST 为
     "spec-driven"。遗留顶层键 extra_skills SHALL 按未知键放行,不进入解析结果。
     specs 段 MUST 仅由 framework/check_command/verify_prompt/check_dangling_bdd_command 组成(语义为「整个 spec 验证」的 harness:check_command 承接前代
-    run_command,支持占位符与 batch-once,由 validate 执行且缺省跳过、经 `--check` 显式执行;可选 check_dangling_bdd_command 为项目自备 dangling BDD 检查,见 @req:r180;图方言校验不经配置开关,由场景级白名单 @flow/@state/@nodes/@decision_table tag 定界,列名合法集随顶层 locale(经 r18 归一,本产品为 zh-Hans 中文列族)锁定,见 @req:r102 与 validation 域 @req:r104/@req:r124);specs 段 MUST NOT 声明无消费方的字段(bindings、default_language、feature_dir 已移除或归入兼容处理;check_transitions 已移除,遗留键经宽松剥离消费,见 @req:r102)。
+    run_command,支持占位符与 batch-once,由 validate 执行且缺省跳过、经 `--check` 显式执行;可选 check_dangling_bdd_command 为项目自备 dangling BDD 检查,见 @req:r180;图方言校验不经配置开关,由场景级白名单 @flow/@state/@nodes/@decision_table tag 定界,列名合法集随顶层 locale(经 r18 归一,本产品为 zh-Hans 中文列族)锁定,见 @req:r102 与 spec-graph-validation @req:r104/@req:r124);specs 段 MUST NOT 声明无消费方的字段(bindings、default_language、feature_dir 已移除或归入兼容处理;check_transitions 已移除,遗留键经宽松剥离消费,见 @req:r102)。
     旧配置的 bdd 段(framework/run_command/verify_prompt)在加载期 MUST 被识别并兼容提升为新 specs 语义(run_command → check_command 字段级映射,framework/verify_prompt 同名随迁):解析结果 MUST 以 specs 呈现、旧 bdd 段内无消费方字段 SHALL 保持宽松剥离/忽略,且 MUST 向 stderr 输出 WARNING 提示改用新形。
 
     场景: 顶层字段域与未知字段宽松
@@ -32,7 +32,7 @@
 
   @req:r6
   规则: 校验失败报告与 artifact 漂移门
-    config 校验失败 MUST 报错且错误明细 MUST 截断至前 5 条;locale 缺省 MUST 为 "zh-Hans"(显式写 en 亦按 init-generators r18
+    config 校验失败 MUST 报错且错误明细 MUST 截断至前 5 条;locale 缺省 MUST 为 "zh-Hans"(显式写 en 亦按 init-templates r18
     归一为 zh-Hans)。schema
     artifact(artifacts/schema/configs/en/llmanspec-config.schema.json)MUST 可由 zod schema 确定性再生成,漂移 MUST
     被 gen-schema --check 以非零退出码拒绝。
@@ -69,6 +69,7 @@
       假如 一个 config 内容 change_id.pattern 为 "[unclosed"
       当 加载该 config
       那么 报错信息包含 "change_id.pattern"
+
   @req:r102
   规则: specs.check_transitions 遗留键剥离契约
     已移除的 specs 段布尔字段 check_transitions 在加载期 MUST 被宽松剥离(不进解析结果、不报结构错,任意取值含非布尔值同径处理)并向 stderr 输出 WARNING 指引改用 @flow/@state/@nodes/@decision_table tag;JSON Schema artifact MUST 不再包含该字段定义。
@@ -78,6 +79,7 @@
       假如 一个 specs 段分别配置 check_transitions 为 true、false 与非布尔值的 config 样本集
       当 依次加载这些 config
       那么 均加载成功且解析结果不含 check_transitions 且 stderr 各输出一条含 tag 指引的 WARNING
+
   @req:r180
   规则: specs.check_dangling_bdd_command 字段域
     specs 段 MAY 含可选字符串 check_dangling_bdd_command(项目自备 dangling BDD 检查:unused/usage/自写脚本)。缺省未配置。占位符与 check_command 相同({feature_path}/{feature_dir}/{feature_name});无占位符则整批至多一次(batch-once)。MUST NOT 由 specs.framework 派生。JSON Schema artifact MUST 含该字段。旧配置不加该键 MUST 仍可加载。
@@ -112,3 +114,23 @@
       假如 一个含 review.handoff_mode 与 review.handoff_file 的 config 内容
       当 加载该 config
       那么 加载成功且解析结果含 review.handoff_mode 与 review.handoff_file
+
+  @req:r37
+  规则: config 只读概览
+    `config`(无子命令)MUST 只读输出 llmanspec/config.yaml 概览,内容 MUST 覆盖
+    schema/locale/specs(开或关,含经旧 bdd 兼容提升)/archive 四要素;config 缺失或非法 MUST 报错且退出码非零;本命令 MUST NOT
+    修改任何文件。
+
+    场景: config 概览只读
+      假如 一个带注释与 extra_skills 的 llmanspec config
+      当 运行 config 概览
+      那么 概览四要素输出且文件未被修改
+
+  @req:r38
+  规则: config 不提供 skills 子命令
+    `config skills` MUST NOT 存在。调用它 MUST 以未知命令失败,退出码为 2,且 MUST NOT 修改 config.yaml。
+
+    场景: config skills 不是命令
+      假如 一个带注释与 extra_skills 的 llmanspec config
+      当 运行 config skills
+      那么 退出码为 2 且 config 文件未被修改
