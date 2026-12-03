@@ -2,7 +2,7 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
-## 0.12.0 (Unreleased)
+## 0.12.0 (2026-12-03)
 
 **Breaking（技能体系重构、图方言断代、统一需求引用坐标与人类定理体系重写）**。
 迁移指南见 [migrations/v0.11-v0.12/README.md](migrations/v0.11-v0.12/README.md)，AI Coding Agent 一键升级提示词见 [migrations/v0.11-v0.12/UPGRADE_PROMPT.md](migrations/v0.11-v0.12/UPGRADE_PROMPT.md)，机器可读跨版本手册运行 `llman-sdd project migrate prompt --from-version 0.11.0 --to-version 0.12.0`。
