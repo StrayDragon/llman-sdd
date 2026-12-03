@@ -113,7 +113,7 @@ describe('studio/revisions (r131)', () => {
 
   test('acceptRevisionProposal preserves nestKey across rename_state', () => {
     const { key, doc } = seedDoc();
-    doc.machines[key]!.current!.states[1]!.nestKey = 'child/r1/sub';
+    doc.machines[key]!.current!.states[1]!.nestKey = 'r1#sub';
     const proposed = proposeRevision(doc, {
       machineKey: key,
       rationale: '改名',
@@ -126,7 +126,7 @@ describe('studio/revisions (r131)', () => {
       '2026-11-26T10:21:00Z',
     );
     const renamed = accepted.machines[key]!.current!.states.find((s) => s.name === '待主管审批');
-    expect(renamed?.nestKey).toBe('child/r1/sub');
+    expect(renamed?.nestKey).toBe('r1#sub');
   });
 
   test('supports rejecting pending revisions and update/remove transition ops', () => {

@@ -132,7 +132,7 @@ describe('parseCapability (native v2)', () => {
     const doc = parseCapability(src);
     expect(doc.errors).toHaveLength(0);
     expect(doc.rules[0]?.reqId).toBe('r1');
-    expect(doc.rules[0]?.tags).not.toContain('human');
+    expect(doc.rules[0]?.tags).toEqual(['human', 'executable']);
     expect(doc.rules[0]?.scenarios.map((s) => s.name)).toEqual(['嵌套验收']);
   });
 

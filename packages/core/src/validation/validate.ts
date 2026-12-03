@@ -111,6 +111,25 @@ export function validateCapability(
     }
   }
 
+  // Same-rule duplicate scenario names are ERROR: `rN#<场景名>` is the Studio
+  // machine primary key, so a duplicate silently overwrites the first graph.
+  for (const rule of rules) {
+    const seen = new Map<string, number>();
+    for (const sc of rule.scenarios) {
+      const name = sc.name.trim();
+      if (name === '') continue;
+      const prev = seen.get(name) ?? 0;
+      if (prev > 0) {
+        push(
+          'ERROR',
+          `${cap}/rule/${rule.title}`,
+          `duplicate scenario name \`${name}\` under rule \`${rule.title}\``,
+        );
+      }
+      seen.set(name, prev + 1);
+    }
+  }
+
   // Top-level `场景:` outside any rule are plain feature-level examples
   // (native Gherkin); they carry no rule handle, so no warning or signal —
   // they simply aren't part of rule accounting.

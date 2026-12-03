@@ -31,8 +31,7 @@ export function primaryMachineKey(
     const taggedMachine = keys.find((k) => graphKindOf?.(k) === 'machine');
     if (taggedMachine) return taggedMachine;
   }
-  const prefixed = keys.find((k) => k.startsWith(`${spec.id}/`));
-  return prefixed ?? keys[0];
+  return keys[0];
 }
 
 /** Display dialect: honor IR graphKind; if a leftover draft dropped it, inherit the forest card kind. */

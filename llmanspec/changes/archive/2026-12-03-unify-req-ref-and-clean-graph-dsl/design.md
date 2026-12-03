@@ -36,7 +36,7 @@
 
 ### 2.2 `makeMachineKey` / `splitMachineKey`
 
-在 [model.ts](file:///home/l8ng/Projects/__straydragon__/llman-sdd/packages/core/src/studio/model.ts) 定义唯一权威实现，并在 [flowAndNesting.ts](file:///home/l8ng/Projects/__straydragon__/llman-sdd/packages/core/src/validation/flowAndNesting.ts) 删除重复的 `parseMachineKeyParts` 与 `machineKeyOf`：
+唯一权威实现落在 [spec/machineKey.ts](file:///home/l8ng/Projects/__straydragon__/llman-sdd/packages/core/src/spec/machineKey.ts)，由 [model.ts](file:///home/l8ng/Projects/__straydragon__/llman-sdd/packages/core/src/studio/model.ts) 再导出，并在 [flowAndNesting.ts](file:///home/l8ng/Projects/__straydragon__/llman-sdd/packages/core/src/validation/flowAndNesting.ts) 删除重复的 `parseMachineKeyParts` 与 `machineKeyOf`。实现不放在 `model.ts` 的原因：`validation/` 需要调用它，而 `studio/` 反向依赖 `validation/`（r72 分层），把实现下沉到 `spec/` 才能保持依赖无环：
 
 ```ts
 // 正式图：r1#待办生命周期
@@ -62,7 +62,7 @@ export interface ParsedMachineKey {
   - 若 `head` 匹配 `^r\d+$` → `{ reqId: head, scenarioName }`；
   - 若 `head` 以 `draft:` 开头且后续非空 → `{ reqId: null, draftCapability: head.slice(6), scenarioName }`；
   - 其余返回 `null`。
-- `formatNestCell(machineKey)`：若 `reqId` 存在，输出 `@req:${reqId}#${quoteIfNeeded(scenarioName)}`（当目标规则仅有一张图且保持简洁时仍可按现有规则输出 `@req:${reqId}` 或 `@req:${reqId}#...`；若场景名含空格则加双引号）。
+- `formatNestCell(machineKey)`：`reqId` 存在时输出 `@req:${reqId}#${quoteIfNeeded(scenarioName)}`（场景名含空白则加双引号）；目标为 `draft:` 草稿时抛 `StudioSyncError`，不得写出无句柄的 `引用` 单元格。
 - `StudioMachineIR` 依然保留 `capability: string` 字段，Studio 按 capability 分组、搜索、写回均读取 `machine.capability`，不再从 `machineKey` 字符串反猜 `capability`。
 
 ### 2.3 新建草稿落盘自动分配 `r<max+1>`
@@ -96,3 +96,15 @@ export interface ParsedMachineKey {
 - `cli-dual-runtime`：`apps/cli/src/**` 不使用 `Bun.*` 或 `import.meta.dir`。
 - `studio-production-hygiene`：`apps/studio/src/**` 不引入违规 UI 元素或主干静默写盘。
 - 验证阶梯：L1 定向单测 → L2 定向 BDD → L3 `llman-sdd validate unify-req-ref-and-clean-graph-dsl --check --strict`（须含 `bun run qa` 全绿），并对照重构前后测试用例数不回退。
+
+## 6. 复审修复：严格前缀与全量重映射
+
+| 面 | 决策 |
+| --- | --- |
+| 规格侧前缀 | `parseReqRef` 增加 `mode: 'spec' \| 'anchor' \| 'payload'`；`@nodes` `引用` 与 `@flow` `验证` 只接受 `@req:` 前缀，裸 `rN` 与 `@llmanspec:req:` 形态判非法 |
+| 场景名语法 | 禁止散落双引号（如 `#foo"bar`）、禁止 `#` 后前导空格（如 `# foo`）；带空格场景名必须整体双引号包裹 |
+| 锚点扫描 | `scanLlmanspecAnchors` 以 token 扫描器完整捕获 `@llmanspec:req:` 之后的目标（引号内允许空白），再交唯一解析器校验；非法 token 整条忽略，不回退前缀匹配 |
+| 分配重映射 | `applyAllocatedReqIds` 对全部机器重映射 `states[*].nestKey`（含自身未改号的正式机），并同步各 `TimelineEntry.snapshot` 的 `machineKey`/`reqId`/`nestKey` |
+| 渲染前预分配 | 新增纯函数 `planStudioApply(doc, diskReqIds)`：先纳入磁盘 id 与同批显式 `reqId`，再为无 `reqId` 的新建草稿分配互不冲突的 `r<max+1>`，返回 `allocations`/`usedReqIds`/`keyMap`/`doc`；`studio apply` 与三处 preview-diff 共用同一计划 |
+
+`planStudioApply` 保持 `core-zero-io`：只做内存规划，不触磁盘、不读时钟；渲染前预映射使同批父子 `create` 草稿的嵌套引用可直接落盘，preview-diff 不再让多条草稿复用同一临时编号。

@@ -1,6 +1,6 @@
 /** Pure draft-to-patch helpers for the Studio property panel (studio-web r196). */
 
-export const NODE_TEXT_FIELDS = ['summary', 'bind', 'done'] as const;
+export const NODE_TEXT_FIELDS = ['summary', 'done'] as const;
 export const EDGE_TEXT_FIELDS = ['event', 'condition', 'verify', 'action', 'meta'] as const;
 
 export type NodeTextField = (typeof NODE_TEXT_FIELDS)[number];

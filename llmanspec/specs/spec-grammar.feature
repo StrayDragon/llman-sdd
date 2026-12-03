@@ -70,6 +70,7 @@
     块内嵌套 `场景:` 进该规则的 scenarios(步骤原样);不在任何 `规则:` 内的顶层 `场景:` 为功能级示例(Gherkin 原生允许,无规则句柄、
     不参与规则统计;官方解析器下首个 `规则:` 之后的顶层场景会被并入该规则,即其功能级归属);规则描述 MUST/SHALL 词不强制。
     历史标签 `@human/@rule/@executable/@manual` 惰性——解析不赋予语义、不报错,且不再提供迁移命令。
+    历史标签与任意未知 tag 同权:`ScenarioIR.tags`/`RuleIR.tags` MUST 原样保留它们,解析器 MUST NOT 对历史角色 tag 做特殊前缀过滤。
     「绑定/未绑定」判定(与 review unbound 信号、validate 聚合 INFO、list/show morphology 及 spec unbound 检索同口径)由
     spec/ir 导出的 ruleHasRunnableScenario 统一承载:bound = 规则含至少一个 runnable 嵌套场景(非 @skip/@experimental,且 stepCount>0 或该场景挂图方言 tag 且 例子: 至少一行数据),
     unbound = 无;消费方 MUST NOT 散落该口径,单一口径定义见 spec-authoring r90。
@@ -87,10 +88,12 @@
       当 解析该 feature
       那么 解析不报标签语义错误
       而且 规则块与其嵌套场景按结构进入 IR
+      而且 历史角色标签原样透传到 tags
 
   @req:r10
   规则: 全局 rN 注册表
     跨全部 specs 的 @req:rN MUST 构成全局唯一注册表;重复 id(同一文件内多条规则共用或跨文件,按携带该 id 的规则条数 > 1 判定)MUST 被报告且报告 MUST 含每个出现位置(文件与文件内规则)。
+    `@req:` 句柄的 id MUST 匹配唯一常量 `REQ_ID_RE = /^r\d+$/`;`demo-r1`、`rTODO` 等非 `rN` 形态 MUST NOT 被当作合法句柄,按普通未知 tag 透传。
 
     场景: 重复 req id 被发现
       假如 两个 spec 文件都含 @req:r99 标签

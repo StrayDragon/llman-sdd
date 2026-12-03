@@ -74,7 +74,7 @@ describe('studio/extract (r128)', () => {
     expect(extracted).toHaveLength(2);
 
     const order = extracted[0]!;
-    expect(order.machine.machineKey).toBe('order/r1/订单生命周期');
+    expect(order.machine.machineKey).toBe('r1#订单生命周期');
     expect(order.machine.columns).toEqual({
       source: '当前',
       label: '触发',
@@ -92,7 +92,7 @@ describe('studio/extract (r128)', () => {
     expect(order.draft.sourceFile).toBe('llmanspec/specs/order.feature');
 
     const job = extracted[1]!;
-    expect(job.machine.machineKey).toBe('job/r2/job lifecycle');
+    expect(job.machine.machineKey).toBe('r2#job lifecycle');
     expect(job.machine.columns).toEqual({ source: '当前', label: '触发', target: '目标' });
     expect(job.machine.states.map((s) => s.name)).toEqual(['idle', 'running', 'done']);
   });
@@ -146,10 +146,7 @@ describe('studio/extract (r128)', () => {
       drafts: leftoverOnly.map((m) => m.draft),
     });
     const filled = fillMissingExtractedMachines(leftover, extracted);
-    expect(Object.keys(leftover.machines)).toEqual(['order/r1/订单生命周期']);
-    expect(Object.keys(filled.machines).sort()).toEqual([
-      'job/r2/job lifecycle',
-      'order/r1/订单生命周期',
-    ]);
+    expect(Object.keys(leftover.machines)).toEqual(['r1#订单生命周期']);
+    expect(Object.keys(filled.machines).sort()).toEqual(['r1#订单生命周期', 'r2#job lifecycle']);
   });
 });

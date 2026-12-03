@@ -132,6 +132,32 @@ function seedExpenseDraft(
   return doc;
 }
 
+function seedNestedCreateDrafts(root: string, id: string): StudioStateDoc {
+  const parent = createMachineDraft({
+    capability: 'order',
+    ruleTitle: '订单主流程',
+    scenarioName: '订单主流程',
+    states: [{ name: '下单', initial: true }, { name: '完成' }],
+    transitions: [{ from: '下单', event: 'go', to: '完成' }],
+  });
+  const child = createMachineDraft({
+    capability: 'refund',
+    ruleTitle: '退款子流程',
+    scenarioName: '退款子流程',
+    states: [{ name: '申请', initial: true }, { name: '退款' }],
+    transitions: [{ from: '申请', event: 'go', to: '退款' }],
+  });
+  parent.current!.states[0]!.nestKey = child.current!.machineKey;
+  const doc = createStudioStateDoc({
+    id,
+    title: `Draft ${id}`,
+    createdAt: '2026-11-26T12:00:00Z',
+    drafts: [parent, child],
+  });
+  writeStudioState(makeNodeStudioStateIo(root), doc);
+  return doc;
+}
+
 test('T1: makeNodeStudioStateIo is read-lazy and writes atomically without stray tmp files', () => {
   const repo = makeStudioTempRepo();
   try {
@@ -451,6 +477,39 @@ test('T4: studio apply blocks on E1-E4, blocks on main, allows --dry-run on main
     // Full round-trip: `llman-sdd validate --specs --strict` passes!
     const validateRes = runCliIn(['validate', '--specs', '--strict'], repo.root);
     expect(validateRes.code).toBe(0);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('T5: studio apply pre-allocates same-batch nested create drafts without draft keys', () => {
+  const repo = makeStudioTempRepo();
+  try {
+    seedNestedCreateDrafts(repo.root, 'nested-draft');
+    spawnSync('git', ['checkout', '-qb', 'sdd/nested-create'], { cwd: repo.root });
+
+    const applied = runCliIn(['studio', 'apply', 'nested-draft'], repo.root);
+    expect(applied.code).toBe(0);
+
+    const orderPath = join(repo.root, 'llmanspec', 'specs', 'order.feature');
+    const refundPath = join(repo.root, 'llmanspec', 'specs', 'refund.feature');
+    const orderText = readFileSync(orderPath, 'utf8');
+    const refundText = readFileSync(refundPath, 'utf8');
+
+    const orderReq = /@req:(r\d+)/u.exec(orderText)?.[1];
+    const refundReq = /@req:(r\d+)/u.exec(refundText)?.[1];
+    expect(orderReq).toBeDefined();
+    expect(refundReq).toBeDefined();
+    expect(orderReq).not.toBe(refundReq);
+    expect(orderText).toContain(`@req:${refundReq}#退款子流程`);
+    expect(orderText).not.toContain('draft:');
+    expect(refundText).not.toContain('draft:');
+
+    const io = makeNodeStudioStateIo(repo.root);
+    const after = readStudioState(io, 'nested-draft');
+    const keys = Object.keys(after.machines);
+    expect(keys.every((k) => !k.startsWith('draft:'))).toBe(true);
+    expect(keys.sort()).toEqual([`${orderReq}#订单主流程`, `${refundReq}#退款子流程`].sort());
   } finally {
     repo.cleanup();
   }

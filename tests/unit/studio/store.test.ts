@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import {
   STUDIO_STATES_REL,
   StudioStateError,
+  applyAllocatedReqIds,
   buildDemoStudioDrafts,
+  createMachineDraft,
+  planStudioApply,
+  renderUpdatedFeatureSource,
   cloneMachineIR,
   computeMachineDiff,
   createStudioStateDoc,
@@ -226,5 +230,156 @@ describe('studio/store & demos (r132)', () => {
     const rolledBase = rollbackTimeline(rolled1, key, 0, '2026-11-26T12:06:00Z');
     expect(rolledBase.timelines[key]?.headIdx).toBe(0);
     expect(computeMachineDiff(rolledBase.machines[key]!).hasChanges).toBe(false);
+  });
+
+  test('applyAllocatedReqIds fails loudly instead of overwriting a colliding machine', () => {
+    const pending = createMachineDraft({
+      capability: 'todo-app',
+      ruleTitle: '新建',
+      scenarioName: '流程',
+      states: [{ name: 'a', initial: true }, { name: 'b' }],
+      transitions: [{ from: 'a', event: 'go', to: 'b' }],
+    });
+    const occupying = createMachineDraft({
+      capability: 'todo-app',
+      reqId: 'r6',
+      ruleTitle: '占用',
+      scenarioName: '流程',
+      states: [{ name: 'a', initial: true }, { name: 'b' }],
+      transitions: [{ from: 'a', event: 'go', to: 'b' }],
+    });
+    const doc = createStudioStateDoc({
+      id: 'collide',
+      title: 'Collide',
+      createdAt: '2026-12-03T00:00:00Z',
+      drafts: [pending, occupying],
+    });
+    expect(doc.machines['r6#流程']).toBeDefined();
+    expect(() =>
+      applyAllocatedReqIds(doc, [{ machineKey: pending.current!.machineKey, reqId: 'r6' }]),
+    ).toThrow(/collides with an existing machine/u);
+  });
+
+  test('applyAllocatedReqIds remaps nestKey of untouched machines and worldline snapshots', () => {
+    const parent = createMachineDraft({
+      capability: 'todo-app',
+      reqId: 'r20',
+      ruleTitle: '审批',
+      scenarioName: '审批流',
+      states: [{ name: '入口', initial: true }, { name: '结束' }],
+      transitions: [{ from: '入口', event: 'go', to: '结束' }],
+    });
+    const child = createMachineDraft({
+      capability: 'todo-app',
+      ruleTitle: '子',
+      scenarioName: '子流程',
+      states: [{ name: '开始', initial: true }, { name: '完成' }],
+      transitions: [{ from: '开始', event: 'go', to: '完成' }],
+    });
+    const childKey = child.current!.machineKey;
+    parent.current!.states[0]!.nestKey = childKey;
+
+    let doc = createStudioStateDoc({
+      id: 'nest-remap',
+      title: 'Nest',
+      createdAt: '2026-12-03T00:00:00Z',
+      drafts: [parent, child],
+    });
+    expect(doc.machines['r20#审批流']!.current!.states[0]!.nestKey).toBe(childKey);
+
+    // A second worldline entry captures the draft identity in its snapshot.
+    const timeline = doc.timelines[childKey]!;
+    timeline.entries.push({
+      seq: 2,
+      id: 'e2',
+      label: 'snap',
+      createdAt: '2026-12-03T00:01:00Z',
+      isBase: false,
+      mode: 'create',
+      snapshot: cloneMachineIR(child.current!),
+    });
+    timeline.headIdx = 1;
+
+    doc = applyAllocatedReqIds(doc, [{ machineKey: childKey, reqId: 'r21' }]);
+
+    const parentAfter = doc.machines['r20#审批流']!;
+    expect(parentAfter.current!.machineKey).toBe('r20#审批流');
+    expect(parentAfter.current!.reqId).toBe('r20');
+    expect(parentAfter.current!.states[0]!.nestKey).toBe('r21#子流程');
+
+    const childTimeline = doc.timelines['r21#子流程']!;
+    for (const entry of childTimeline.entries) {
+      expect(entry.snapshot?.machineKey).toBe('r21#子流程');
+      expect(entry.snapshot?.reqId).toBe('r21');
+    }
+
+    const undone = undoTimeline(doc, 'r21#子流程', '2026-12-03T00:02:00Z');
+    expect(undone.machines['r21#子流程']!.current!.machineKey).toBe('r21#子流程');
+    expect(undone.machines['r21#子流程']!.current!.reqId).toBe('r21');
+  });
+
+  test('planStudioApply pre-allocates sibling create drafts and remaps cross-draft nestKey', () => {
+    const parent = createMachineDraft({
+      capability: 'todo-app',
+      ruleTitle: '订单',
+      scenarioName: '订单主流程',
+      states: [{ name: '下单', initial: true }, { name: '完成' }],
+      transitions: [{ from: '下单', event: 'go', to: '完成' }],
+    });
+    const child = createMachineDraft({
+      capability: 'refund',
+      ruleTitle: '退款',
+      scenarioName: '退款子流程',
+      states: [{ name: '申请', initial: true }, { name: '退款' }],
+      transitions: [{ from: '申请', event: 'go', to: '退款' }],
+    });
+    parent.current!.states[0]!.nestKey = child.current!.machineKey;
+    const doc = createStudioStateDoc({
+      id: 'plan',
+      title: 'Plan',
+      createdAt: '2026-12-03T00:00:00Z',
+      drafts: [parent, child],
+    });
+
+    const plan = planStudioApply(doc, ['r1', 'r5']);
+    expect(plan.allocations.map((a) => a.reqId)).toEqual(['r6', 'r7']);
+    expect(plan.usedReqIds).toEqual(['r1', 'r5', 'r6', 'r7']);
+    expect(plan.doc.machines['r6#订单主流程']!.current!.states[0]!.nestKey).toBe('r7#退款子流程');
+
+    // Rendering the parent no longer throws on the sibling's draft key.
+    const rendered = renderUpdatedFeatureSource(null, plan.doc.machines['r6#订单主流程']!, {
+      existingReqIds: plan.usedReqIds,
+    });
+    expect(rendered).toContain('@req:r6');
+    expect(rendered).toContain('@req:r7#退款子流程');
+  });
+
+  test('planStudioApply honours same-batch explicit reqIds and never collides', () => {
+    const explicit = createMachineDraft({
+      capability: 'a',
+      reqId: 'r3',
+      ruleTitle: 'A',
+      scenarioName: 'A流',
+      states: [{ name: 'a', initial: true }, { name: 'b' }],
+      transitions: [{ from: 'a', event: 'go', to: 'b' }],
+    });
+    const implicit = createMachineDraft({
+      capability: 'b',
+      ruleTitle: 'B',
+      scenarioName: 'B流',
+      states: [{ name: 'a', initial: true }, { name: 'b' }],
+      transitions: [{ from: 'a', event: 'go', to: 'b' }],
+    });
+    const doc = createStudioStateDoc({
+      id: 'explicit',
+      title: 'Explicit',
+      createdAt: '2026-12-03T00:00:00Z',
+      drafts: [explicit, implicit],
+    });
+
+    const plan = planStudioApply(doc, ['r1', 'r2']);
+    expect(plan.allocations).toEqual([{ machineKey: 'draft:b#B流', reqId: 'r4' }]);
+    expect(plan.doc.machines['r3#A流']).toBeDefined();
+    expect(plan.doc.machines['r4#B流']).toBeDefined();
   });
 });

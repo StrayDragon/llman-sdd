@@ -6,11 +6,13 @@
   @req:r128
   规则: 状态机图 IR 与双来源提取
     Studio 纯域 MUST 复用 spec-graph-validation 的状态流转发现与列映射逻辑，从 `SpecEntry[]` 提取纳管状态机为带稳定 `uid` 的纯 JSON `StudioMachineIR`，同时支持 `mode: 'modify'`、`mode: 'create'` 与 `mode: 'remove'`；布局坐标 `(x, y)` MUST 独立存于 `layouts` 中，不得混入领域图模型。
+    `machineKey` MUST 由唯一 `makeMachineKey` 生成：已分配 `reqId` 时为 `rN#<场景名>`，无 `reqId` 的新建草稿为 `draft:<capability>#<场景名>`；`capability` MUST 是独立结构化字段，消费方 MUST NOT 从 `machineKey` 反拆 `capability`（目录式 capability 含 `/` 时反拆必然错位）。
 
     场景: 从 specs 提取纳管状态机并支持从零新建草稿
       假如 一个含 zh-Hans 列族状态流转表的 spec 条目集合
       当 调用 Studio 纯域提取状态机并创建从零新建草稿
       那么 提取结果保留原列族与稳定 uid 且新建草稿基线为空
+      而且 machineKey 为 rN#场景名且含斜杠的 capability 仍取结构化字段
 
   @req:r129
   规则: 可扩展 Linter 全量图校验
@@ -33,11 +35,17 @@
   @req:r133
   规则: 无损更新 .feature 表格、提案草案与内存 Unified Diff 预览
     `renderUpdatedFeatureSource` MUST 按规则与场景语义定位并无损更新目标 `例子:` 表格（在行号偏移后依然精准替换，保留无关注释与缩进，并支持 `create` 新建或追加及 `remove` 下线移除）；`buildProposalDraft` MUST 生成合法 frontmatter 的 `proposal.md`；`previewFeatureUnifiedDiff` MUST 基于 `diff` 库产出内存行级 Unified Diff 预览且不落盘游离 patch 文件。
+    `mode: 'create'` 且无合法 `reqId` 的草稿写盘 MUST 经 `allocateNextReqId` 从全仓已占用 id 集合分配 `r<max+1>`，并把草稿 `reqId` 与 `machineKey` 同步升级为 `rN#<场景名>`；MUST NOT 写出 `rTODO` 等非 `rN` 占位。同批多个新建草稿 MUST 在渲染 `.feature` 之前一次性预分配互不冲突的 id，占用集合 MUST 同时纳入磁盘已有 id 与同批显式 `reqId`；分配后 MUST 全量重映射所有机器的 `states[*].nestKey` 与各 `TimelineEntry.snapshot` 的 `machineKey`/`reqId`/`states[*].nestKey`，使同批父子草稿的嵌套引用可直接渲染、世界线回放不写回 `draft:` 键。
 
     场景: 行号偏移后无损写回 .feature 并通过规范校验
       假如 一份在状态机场景上方插入额外规则的 .feature 源码与修改草稿
       当 渲染更新源码、生成 Unified Diff 预览并组装提案草案
       那么 目标例子表精准替换且注释完好、写回源码通过 parseCapability 与 validateCapability
+
+    场景: 新建无 reqId 草稿写盘自动分配全仓下一个 reqId
+      假如 一份全仓已占用 r1 与 r5 的 specs 目录与一个无 reqId 的新建草稿
+      当 渲染写回源码并同步状态文档键
+      那么 写回源码带 @req:r6 且状态文档 machineKey 升级为 r6#场景名
 
   @req:r153
   规则: 宏观业务森林纯域投影、交叉桥识别、W3 孤立诊断与 views.json 原子存储
@@ -62,8 +70,8 @@
 
   @req:r168
   规则: 流程图方言与引用嵌套的抽取、写回、diff 与同步
-    Studio 纯域 MUST 从挂 `@flow` 的边表抽出 `graphKind:'flow'`，从挂 `@state` 的边表抽出 `graphKind:'machine'`，从同规则 `@nodes` 大纲把 `引用`/`类型` 列解析为 `nestKey`/`nodeKind`（`@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表，允许跨能力与多宿主共享，禁止环）。
-    边可选列 条件/动作/执行方/边类型/元信息 与 `@flow` 的 验证，以及节点可选列 执行方/人类说明/落地锚点/完成标准 MUST 进入 IR，写回不得丢列。验证列不是嵌套引用。
+    Studio 纯域 MUST 从挂 `@flow` 的边表抽出 `graphKind:'flow'`，从挂 `@state` 的边表抽出 `graphKind:'machine'`，从同规则 `@nodes` 大纲把 `引用`/`类型` 列解析为 `nestKey`/`nodeKind`（`@req:<id>` 或 `@req:<id>#<场景名>`，场景名含空白 MUST 以双引号包裹为 `@req:<id>#"带空格 场景"`；经全局 req 注册表，允许跨能力与多宿主共享，禁止环）。
+    边可选列 条件/动作/执行方/边类型/元信息 与 `@flow` 的 验证，以及节点可选列 执行方/人类说明/完成标准 MUST 进入 IR，写回不得丢列。验证列不是嵌套引用。
     `@nodes` 大纲 MUST NOT 被当作边表或决策表。方言大纲写回 MUST 为 0 步骤。`renderUpdatedFeatureSource` 在无语义改动时 MUST 原样返回原文；节点改名与引用/类型增删 MUST 同步 `@nodes` 表且再抽取语义等价。
     `computeMachineDiff` MUST 报告引用链接与节点类型变更；`buildSyncItems` 语义签名 MUST 含 `(state, nest)` 与 `(state, kind)`，同签名冲突 MUST 禁止 both。MUST NOT 读写旧字段名 `subMachineKey`/`isGateway` 或旧 tag `@states`/`@transitions`。
 
@@ -85,7 +93,7 @@
       那么 成环规格报 N2 ERROR 且消息含环路径，悬空规格报 N1 ERROR
 
     场景: 边与节点元数据列往返不丢
-      假如 一份含条件动作边类型人类说明落地锚点的 @flow 与 @nodes 规格
+      假如 一份含条件动作边类型人类说明完成标准的 @flow 与 @nodes 规格
       当 抽取后修改人类说明与条件再写回再抽取
       那么 再抽取后元数据列与修改值一致且无伪步骤
 

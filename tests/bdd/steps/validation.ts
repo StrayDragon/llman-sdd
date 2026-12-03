@@ -1539,10 +1539,10 @@ bdd.given('一个 @nodes 声明类型为并行且同起点扇出的流转表临�
     @nodes
     场景大纲: 节点属性
       例子:
-        | 节点 | 类型 | 人类说明 | 落地锚点 |
-        | a | 并行 | 扇出 | n/a |
-        | b |  |  | n/a |
-        | c |  |  | n/a |
+        | 节点 | 类型 | 人类说明 |
+        | a | 并行 | 扇出 |
+        | b |  |  |
+        | c |  |  |
 `,
     ),
   );
@@ -1860,7 +1860,7 @@ bdd.given('一个无 tag 且像决策表的例子表临时仓库', (ctx) => {
   );
 });
 
-bdd.given('一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库', (ctx) => {
+bdd.given('一个 @nodes 叶子缺少人类说明的临时仓库', (ctx) => {
   wireTransition(
     ctx,
     'a1-leaf',
@@ -1880,6 +1880,131 @@ bdd.given('一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓�
 `,
     ),
   );
+});
+
+const quotedRefHost = (cap: string, ref: string): string => `# language: zh-CN
+# purpose: ${cap}
+功能: ${cap}
+
+  @req:r90
+  规则: host
+    系统 MUST x
+
+    @state
+    场景大纲: host-flow
+      例子:
+        | 当前 | 触发 | 目标 |
+        | on | toggle | off |
+        | off | toggle | on |
+
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 引用 |
+        | on | ${ref} |
+
+  @req:r91
+  规则: child
+    系统 MUST y
+
+    @state
+    场景大纲: 子 机
+      例子:
+        | 当前 | 触发 | 目标 |
+        | idle | run | done |
+        | done | reset | idle |
+`;
+
+bdd.given('一个 @nodes 引用列使用双引号包裹带空格场景名的临时仓库', (ctx) => {
+  wireTransition(ctx, 'q-ref-ok', quotedRefHost('q-ref-ok', '@req:r91#"子 机"'));
+});
+
+bdd.given('一个 @nodes 引用列场景名含空白且未加双引号的临时仓库', (ctx) => {
+  wireTransition(ctx, 'q-ref-bad', quotedRefHost('q-ref-bad', '@req:r91#子 机'));
+});
+
+bdd.given('一个 @nodes 表含落地锚点列的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'n-bind',
+    `# language: zh-CN
+# purpose: n-bind
+功能: n-bind
+
+  @req:r93
+  规则: host
+    系统 MUST x
+
+    @nodes
+    场景大纲: 节点属性
+      例子:
+        | 节点 | 落地锚点 |
+        | on | apps/cli/src/main.ts |
+`,
+  );
+});
+
+bdd.given('一个挂 @decision_table 且含验证列的决策表临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'dt-verify',
+    `# language: zh-CN
+# purpose: dt-verify
+功能: dt-verify
+
+  @req:r94
+  规则: 判定
+    系统 MUST x
+
+    @decision_table
+    场景大纲: 判定表
+      例子:
+        | 条件1 | 条件2 | 验证 | 结果 |
+        | a | b | @req:r94 | x |
+        | c | d |  | y |
+`,
+  );
+});
+
+bdd.given('一个同规则内含两个同名场景的临时仓库', (ctx) => {
+  wireTransition(
+    ctx,
+    'dup-scn',
+    `# language: zh-CN
+# purpose: dup-scn
+功能: dup-scn
+
+  @req:r95
+  规则: dup
+    系统 MUST x
+
+    场景: 同名
+      假如 已就绪
+      当 执行
+      那么 完成
+
+    场景: 同名
+      假如 已就绪
+      当 执行
+      那么 完成
+`,
+  );
+});
+
+bdd.thenStep('该 capability 判 ERROR 且消息含 "{text}"', (ctx, text) => {
+  const r = ctx.fixtures['validate结果'] as { code: number; stdout: string };
+  if (r.code === 0) throw new Error(`expected non-zero exit\n${r.stdout}`);
+  const parsed = JSON.parse(r.stdout) as {
+    items?: {
+      id: string;
+      valid: boolean;
+      issues: { level: string; path: string; message: string }[];
+    }[];
+  };
+  const hit = (parsed.items ?? []).some((item) =>
+    item.issues.some((issue) => issue.level === 'ERROR' && issue.message.includes(text)),
+  );
+  if (!hit) throw new Error(`missing ERROR containing "${text}":\n${r.stdout}`);
 });
 
 bdd.given('一个 @flow 验证列指向不存在 req 的临时仓库', (ctx) => {

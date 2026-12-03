@@ -2,6 +2,11 @@
  * Studio pure domain IR and state document models (studio-core r128, r131, r132).
  * Pure types and deterministic helpers — zero filesystem I/O, zero wall-clock calls.
  */
+/**
+ * Machine-key authority lives in `spec/machineKey.ts` so `validation/` can reuse it
+ * without importing `studio/` (r72). Re-exported here as the Studio-facing surface.
+ */
+export { makeMachineKey, splitMachineKey, type ParsedMachineKey } from '../spec/machineKey.ts';
 
 export type StudioGraphKind = 'machine' | 'flow';
 
@@ -15,7 +20,6 @@ export interface StudioStateNode {
   /** Nested sub-machine/sub-flow key for drilldown. */
   nestKey?: string;
   summary?: string;
-  bind?: string;
   done?: string;
   actor?: string;
 }
@@ -130,7 +134,7 @@ export interface TimelineEntry {
   actor?: TimelineActor;
   /** Optional Git branch/worktree label associated with this snapshot. */
   branchRef?: string;
-  /** True when this commit only touched human annotation fields (summary/bind/done/actor/action/meta). */
+  /** True when this commit only touched human annotation fields (summary/done/actor/action/meta). */
   annotation?: boolean;
 }
 
@@ -182,27 +186,6 @@ export interface StudioStateDoc {
   syncOpen?: Record<string, string>;
 }
 
-export function makeMachineKey(
-  capability: string,
-  reqId: string | null,
-  scenarioName: string,
-): string {
-  const reqPart = reqId && reqId.trim() !== '' ? reqId.trim() : 'new';
-  return `${capability}/${reqPart}/${scenarioName}`;
-}
-
-export function splitMachineKey(
-  machineKey: string,
-): { capability: string; reqId: string; scenarioName: string } | null {
-  const parts = machineKey.split('/');
-  if (parts.length < 3) return null;
-  const capability = parts[0] ?? '';
-  const reqId = parts[1] ?? '';
-  const scenarioName = parts.slice(2).join('/');
-  if (capability === '' || reqId === '' || scenarioName === '') return null;
-  return { capability, reqId, scenarioName };
-}
-
 export function cloneMachineIR(machine: StudioMachineIR): StudioMachineIR {
   return {
     machineKey: machine.machineKey,
@@ -229,7 +212,6 @@ export function cloneMachineIR(machine: StudioMachineIR): StudioMachineIR {
       ...(s.nodeKind !== undefined ? { nodeKind: s.nodeKind } : {}),
       ...(s.nestKey !== undefined ? { nestKey: s.nestKey } : {}),
       ...(s.summary !== undefined ? { summary: s.summary } : {}),
-      ...(s.bind !== undefined ? { bind: s.bind } : {}),
       ...(s.done !== undefined ? { done: s.done } : {}),
       ...(s.actor !== undefined ? { actor: s.actor } : {}),
     })),

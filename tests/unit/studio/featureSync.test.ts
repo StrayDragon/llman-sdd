@@ -145,6 +145,21 @@ describe('studio/featureSync (r133)', () => {
     expect(appended).toContain('@req:r20');
   });
 
+  test('allocates r<max+1> for create drafts without a reqId and never emits rTODO', () => {
+    const created = createMachineDraft({
+      capability: 'todo-app',
+      ruleTitle: '新建状态机',
+      scenarioName: '新建流程',
+      states: [{ name: '待办', initial: true }, { name: '完成' }],
+      transitions: [{ from: '待办', event: '勾选', to: '完成' }],
+    });
+    expect(created.current!.reqId).toBeNull();
+    expect(() => renderUpdatedFeatureSource(null, created)).toThrow(StudioSyncError);
+    const fresh = renderUpdatedFeatureSource(null, created, { existingReqIds: ['r1', 'r5'] });
+    expect(fresh).toContain('@req:r6');
+    expect(fresh).not.toContain('rTODO');
+  });
+
   test('supports remove mode and throws StudioSyncError when target scenario is missing', () => {
     const entry: SpecEntry = {
       fileName: 'llmanspec/specs/expense.feature',

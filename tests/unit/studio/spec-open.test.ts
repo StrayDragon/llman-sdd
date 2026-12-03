@@ -12,40 +12,40 @@ describe('spec open routing (demo: machine/flow → canvas, doc/decision → tab
     expect(
       specOpensOnGraphCanvas({
         kind: 'flow',
-        machineKeys: ['studio-web/r143/Studio Web 主态流转'],
+        machineKeys: ['r143#Studio Web 主态流转'],
       }),
     ).toBe(true);
-    expect(specOpensOnGraphCanvas({ kind: 'machine', machineKeys: ['cli/r1/x'] })).toBe(true);
+    expect(specOpensOnGraphCanvas({ kind: 'machine', machineKeys: ['r1#x'] })).toBe(true);
     expect(specOpensOnGraphCanvas({ kind: 'doc', machineKeys: [] })).toBe(false);
     expect(specOpensOnGraphCanvas({ kind: 'decision', machineKeys: [] })).toBe(false);
     expect(specOpensOnGraphCanvas({ kind: 'flow', machineKeys: [] })).toBe(false);
   });
 
-  test('primary machine key prefers the host capability prefix', () => {
+  test('primary machine key falls back to the first key without capability reverse-split', () => {
     expect(
       primaryMachineKey({
         id: 'studio-web',
         kind: 'machine',
-        machineKeys: ['nested/r1/sub', 'studio-web/r143/Studio Web 主态流转'],
+        machineKeys: ['r1#sub', 'r143#Studio Web 主态流转'],
       }),
-    ).toBe('studio-web/r143/Studio Web 主态流转');
+    ).toBe('r1#sub');
   });
 
   test('flow-kind cards prefer a flow graph when both dialects exist', () => {
     const kinds: Record<string, 'machine' | 'flow'> = {
-      'studio-web/r143/Studio Web 主态流转': 'machine',
-      'studio-web/r185/哈希过期谁赢': 'flow',
+      'r143#Studio Web 主态流转': 'machine',
+      'r185#哈希过期谁赢': 'flow',
     };
     expect(
       primaryMachineKey(
         {
           id: 'studio-web',
           kind: 'flow',
-          machineKeys: ['studio-web/r143/Studio Web 主态流转', 'studio-web/r185/哈希过期谁赢'],
+          machineKeys: ['r143#Studio Web 主态流转', 'r185#哈希过期谁赢'],
         },
         (k) => kinds[k],
       ),
-    ).toBe('studio-web/r185/哈希过期谁赢');
+    ).toBe('r185#哈希过期谁赢');
   });
 
   test('flow cards skip keys that have no live IR so 进入 Tab never opens an empty canvas', () => {
@@ -54,35 +54,29 @@ describe('spec open routing (demo: machine/flow → canvas, doc/decision → tab
         {
           id: 'studio-web',
           kind: 'flow',
-          machineKeys: [
-            'studio-web/r143/Studio Web 主态流转',
-            'studio-web/r185/单人四步与 Studio 微调',
-          ],
+          machineKeys: ['r143#Studio Web 主态流转', 'r185#单人四步与 Studio 微调'],
         },
         (k) => (k.includes('r143') ? 'machine' : undefined),
         (k) => k.includes('r185'),
       ),
-    ).toBe('studio-web/r185/单人四步与 Studio 微调');
+    ).toBe('r185#单人四步与 Studio 微调');
   });
 
   test('flow cards skip explicit machines when leftover draft omitted graphKind', () => {
     const kinds: Record<string, 'machine' | 'flow' | undefined> = {
-      'studio-web/r143/Studio Web 主态流转': 'machine',
-      'studio-web/r185/单人四步与 Studio 微调': undefined,
+      'r143#Studio Web 主态流转': 'machine',
+      'r185#单人四步与 Studio 微调': undefined,
     };
     expect(
       primaryMachineKey(
         {
           id: 'studio-web',
           kind: 'flow',
-          machineKeys: [
-            'studio-web/r143/Studio Web 主态流转',
-            'studio-web/r185/单人四步与 Studio 微调',
-          ],
+          machineKeys: ['r143#Studio Web 主态流转', 'r185#单人四步与 Studio 微调'],
         },
         (k) => kinds[k],
       ),
-    ).toBe('studio-web/r185/单人四步与 Studio 微调');
+    ).toBe('r185#单人四步与 Studio 微调');
   });
 
   test('canvas dialect inherits forest kind when leftover IR dropped graphKind', () => {

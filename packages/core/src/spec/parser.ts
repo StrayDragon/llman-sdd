@@ -3,10 +3,12 @@
  *
  * Native v2 model: `功能:` → `规则:` blocks (requirement: title + free-form
  * description + `@req:<id>` handle) → nested `场景:` (executable examples).
- * Top-level `场景:` outside any rule become orphans. Legacy role tags
- * (@human/@rule/@executable/@manual) are inert — the parser only reads
- * `@req` (handle) and `@skip`/`@experimental` (runner opt-out). Files in the
- * legacy flat layout must be migrated with `spec migrate-native`.
+ * Top-level `场景:` outside any rule become orphans. Tags are attached verbatim:
+ * only `@req:` is interpreted (as the rule handle, validated by the shared
+ * `REQ_ID_RE`) and `@skip`/`@experimental` are runner opt-outs. Every other tag —
+ * including legacy role tags (@human/@rule/@executable/@manual) — passes through
+ * as an ordinary unknown tag. Files in the legacy flat layout must be migrated
+ * with `spec migrate-native`.
  */
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
@@ -22,6 +24,7 @@ import {
   type SpecStructuralError,
 } from './ir.ts';
 import { stepKeywordToOfficialKind } from './keywords.ts';
+import { reqIdFromTag } from './reqRef.ts';
 
 export class SpecParseError extends Error {}
 
@@ -75,8 +78,6 @@ export function sourceDialect(source: string): string {
   }
 }
 
-const REQ_TAG_RE = /^@?req:(r\d+)$/u;
-
 /** Gherkin keyword → step kind, from the official dialect tables; And/But/* inherit via fallback. */
 function stepKeywordToKind(keyword: string): ScenarioStepKind {
   return stepKeywordToOfficialKind(keyword) ?? 'given';
@@ -103,7 +104,7 @@ interface RawTags {
 
 function parseTags(tags: readonly { name: string }[]): RawTags {
   const names = tags.map((t) => t.name.replace(/^@/u, ''));
-  const req = tags.map((t) => t.name.match(REQ_TAG_RE)?.[1]).find((v): v is string => !!v);
+  const req = tags.map((t) => reqIdFromTag(t.name)).find((v): v is string => !!v);
   return { names, reqId: req ?? '' };
 }
 
@@ -148,14 +149,7 @@ function collectScenario(sc: {
   }
   return {
     name: sc.name,
-    tags: names.filter(
-      (n) =>
-        !n.startsWith('req') &&
-        !skipTokens.has(n) &&
-        !n.startsWith('rule') &&
-        !n.startsWith('human') &&
-        !n.startsWith('executable'),
-    ),
+    tags: names.filter((n) => reqIdFromTag(`@${n}`) === null && !skipTokens.has(n)),
     runnable,
     stepCount: steps.length,
     steps,
@@ -200,9 +194,7 @@ export function parseCapability(source: string, fileName = '<inline>'): Capabili
         title: rule.name,
         description,
         scenarios,
-        tags: names.filter(
-          (n) => !n.startsWith('req') && !n.startsWith('rule') && !n.startsWith('human'),
-        ),
+        tags: names.filter((n) => reqIdFromTag(`@${n}`) === null),
       });
       continue;
     }

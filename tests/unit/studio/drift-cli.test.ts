@@ -45,7 +45,7 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       writeFileSync(join(dir, 'llmanspec', 'specs', 'order.feature'), SAMPLE_SPEC);
       writeFileSync(
         join(dir, 'src', 'order.ts'),
-        '// @llmanspec:r12\nexport function approve(n: number) {\n  return n <= 5000;\n}\n',
+        '// @llmanspec:req:r12\nexport function approve(n: number) {\n  return n <= 5000;\n}\n',
       );
       spawnSync('git', ['add', '-A'], { cwd: dir });
       spawnSync('git', ['commit', '-qm', 'init'], { cwd: dir });
@@ -53,7 +53,7 @@ describe('llman-sdd studio drift CLI subprocess integration (r150)', () => {
       // Modify anchored code in working tree
       writeFileSync(
         join(dir, 'src', 'order.ts'),
-        '// @llmanspec:r12\nexport function approve(n: number) {\n  if (n > 5000) return "finance";\n  return n <= 5000;\n}\n',
+        '// @llmanspec:req:r12\nexport function approve(n: number) {\n  if (n > 5000) return "finance";\n  return n <= 5000;\n}\n',
       );
 
       const res = runCli(['studio', 'drift', '--since', 'HEAD', '--fail-on-shadow', '--json'], dir);

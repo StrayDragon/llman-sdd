@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { specIdOf } from '../spec/ir.ts';
+import { parseReqRef } from '../spec/reqRef.ts';
 import { buildReqRegistry } from '../spec/reqRegistry.ts';
 import type { SpecEntry } from '../validation/validate.ts';
 import { extractStudioMachines } from './extract.ts';
@@ -82,7 +83,8 @@ export interface DriftRevisionProposalDraft {
 export interface LlmanspecAnchorMatch {
   file: string;
   line: number;
-  kind: 'req' | 'machine';
+  /** `req` pins a rule; `scenario` pins a graph, plain scenario or decision table. */
+  kind: 'req' | 'scenario';
   target: string;
   rawLine: string;
 }
@@ -108,7 +110,7 @@ export interface DriftDiffFileInput {
 }
 
 export interface DriftImpactedSpec {
-  kind: 'rule' | 'machine';
+  kind: 'rule' | 'machine' | 'scenario';
   capability: string;
   reqId: string | null;
   machineKey?: string;
@@ -212,6 +214,7 @@ function resolveTraceMachine(
       m.capability === target ||
       m.scenarioName === target ||
       m.ruleTitle === target ||
+      (m.reqId !== null && m.reqId === target) ||
       (capReq !== null && capReq === target)
     );
   });
@@ -434,13 +437,47 @@ export function applyDriftProposalsToStateDoc(
   return { doc: nextDoc, addedProposalIds };
 }
 
-const COMMENT_PREFIX_RE = /(?:\/\/|\/\*|\*|#|--|<!--)/u;
-const MACHINE_ANCHOR_RE = /@llmanspec:machine:([^\s*#;,)\]]+)/gu;
-const REQ_ANCHOR_RE = /@llmanspec:(?!machine:)([a-zA-Z0-9_-]+)/gu;
+const COMMENT_PREFIX_RE = /(?:\/\/|\/\*|^\s*\*|#|--|<!--)/u;
+const ANCHOR_PREFIX = '@llmanspec:req:';
 
 /**
- * Scan cross-language comment anchors (`@llmanspec:<reqId>` and `@llmanspec:machine:<machineKey>`)
- * across TS/JS, Rust, Python, Shell, SQL, and HTML comment styles. Strictly ignores bare `llman`.
+ * Read one anchor target token after `@llmanspec:req:`. A quoted scenario name
+ * may contain spaces; a bare token stops at whitespace or comment terminators
+ * (`*\/`, `-->`) and must not swallow trailing punctuation (`;`, `,`, `)`, `]`, `*`).
+ */
+function readAnchorToken(rest: string): string {
+  let out = '';
+  let i = 0;
+  while (i < rest.length) {
+    const ch = rest[i]!;
+    if (ch === '"' && out.endsWith('#')) {
+      const close = rest.indexOf('"', i + 1);
+      if (close === -1) {
+        out += rest.slice(i);
+        break;
+      }
+      out += rest.slice(i, close + 1);
+      i = close + 1;
+      const after = rest.slice(i);
+      if (after === '' || /^(?:\s|\*\/|-->|[,;)\]])/u.test(after)) break;
+      continue;
+    }
+    if (/\s/u.test(ch)) break;
+    if (rest.startsWith('*/', i) || rest.startsWith('-->', i)) break;
+    out += ch;
+    i += 1;
+  }
+  if (!out.includes('"')) out = out.replace(/[*;,)\]]+$/u, '');
+  return out;
+}
+
+/**
+ * Scan cross-language comment anchors `@llmanspec:req:rN`, `@llmanspec:req:rN#<场景名>`
+ * and `@llmanspec:req:rN#"带空格 场景"` across TS/JS, Rust, Python, Shell, SQL and HTML
+ * comment styles. The whole target token is captured and then validated strictly by
+ * `parseReqRef(..., 'anchor')`: `r12-sub`, `r12abc`, `r1#`, `r1# foo` and double-prefixed
+ * `@llmanspec:req:@req:r1` yield zero anchors instead of falling back to `r12` / `r1`.
+ * Strictly ignores bare `llman` and any other namespace.
  */
 export function scanLlmanspecAnchors(filePath: string, content: string): LlmanspecAnchorMatch[] {
   const matches: LlmanspecAnchorMatch[] = [];
@@ -448,25 +485,25 @@ export function scanLlmanspecAnchors(filePath: string, content: string): Llmansp
 
   for (let i = 0; i < lines.length; i += 1) {
     const rawLine = lines[i] ?? '';
-    const markerIdx = rawLine.indexOf('@llmanspec:');
-    if (markerIdx === -1) continue;
-    const before = rawLine.slice(0, markerIdx);
-    if (!COMMENT_PREFIX_RE.test(before)) continue;
-
-    const line = i + 1;
-    const commentSlice = rawLine.slice(markerIdx);
-
-    for (const m of commentSlice.matchAll(MACHINE_ANCHOR_RE)) {
-      const target = m[1]?.trim();
-      if (target) {
-        matches.push({ file: filePath, line, kind: 'machine', target, rawLine });
-      }
-    }
-    for (const m of commentSlice.matchAll(REQ_ANCHOR_RE)) {
-      const target = m[1]?.trim();
-      if (target) {
-        matches.push({ file: filePath, line, kind: 'req', target, rawLine });
-      }
+    const commentAt = COMMENT_PREFIX_RE.exec(rawLine);
+    if (commentAt === null) continue;
+    const commentSlice = rawLine.slice(commentAt.index);
+    let cursor = 0;
+    for (;;) {
+      const at = commentSlice.indexOf(ANCHOR_PREFIX, cursor);
+      if (at === -1) break;
+      cursor = at + ANCHOR_PREFIX.length;
+      const target = readAnchorToken(commentSlice.slice(cursor));
+      if (target === '') continue;
+      const ref = parseReqRef(`${ANCHOR_PREFIX}${target}`, 'anchor');
+      if (ref === null || ref.reqId === '') continue;
+      matches.push({
+        file: filePath,
+        line: i + 1,
+        kind: ref.scenarioName === null ? 'req' : 'scenario',
+        target,
+        rawLine,
+      });
     }
   }
 
@@ -540,6 +577,32 @@ function hunkTouchesAnchor(hunk: UnifiedDiffHunk, anchorLine: number, proximity:
   return anchorLine >= start && anchorLine <= end;
 }
 
+/** Resolve a non-graph scenario (plain steps or decision table) pinned by a scenario anchor. */
+function findPlainScenario(
+  entries: readonly SpecEntry[],
+  reqId: string,
+  scenarioName: string,
+): { capability: string; ruleTitle: string; sourceFile: string; excerpt: string } | null {
+  for (const entry of entries) {
+    for (const rule of entry.doc.rules) {
+      if (rule.reqId !== reqId) continue;
+      const scenario = rule.scenarios.find((sc) => sc.name === scenarioName);
+      if (!scenario) continue;
+      const tables = (scenario.examples ?? []).map((block) =>
+        [block.headers.join(' | '), ...block.rows.map((row) => row.join(' | '))].join('\n'),
+      );
+      const excerpt = [scenario.statement, ...tables].filter((part) => part !== '').join('\n');
+      return {
+        capability: specIdOf(entry),
+        ruleTitle: rule.title,
+        sourceFile: entry.fileName,
+        excerpt: excerpt === '' ? scenario.name : excerpt,
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * Build a minimal, high-signal 0-Token `DriftSlicePacket` by intersecting changed diff hunks
  * with `@llmanspec:` comment anchors and resolving ONLY the impacted rules/machines from specs.
@@ -594,54 +657,75 @@ export function buildDriftSlicePacket(input: {
     });
 
     for (const anchor of hitAnchors) {
-      if (anchor.kind === 'req') {
-        const occs = registry.byId.get(anchor.target) ?? [];
+      const ref = parseReqRef(anchor.target);
+      if (ref === null || ref.reqId === '') continue;
+
+      if (ref.scenarioName === null) {
+        const occs = registry.byId.get(ref.reqId) ?? [];
         for (const occ of occs) {
           const entry = input.specEntries.find((e) => e.fileName === occ.fileName);
           if (!entry) continue;
           const capId = specIdOf(entry);
-          const rule = entry.doc.rules.find((r) => r.reqId === anchor.target);
+          const rule = entry.doc.rules.find((r) => r.reqId === ref.reqId);
           if (!rule) continue;
-          const key = `rule:${capId}:${anchor.target}`;
+          const key = `rule:${capId}:${ref.reqId}`;
           if (!impactedByKey.has(key)) {
             impactedByKey.set(key, {
               kind: 'rule',
               capability: capId,
-              reqId: anchor.target,
+              reqId: ref.reqId,
               title: rule.title,
               sourceFile: entry.fileName,
               excerpt: `${rule.title}\n${rule.description}`.trim(),
             });
           }
         }
-      } else {
-        const resolved = resolveTraceMachine(anchor.target, machines);
-        if ('machine' in resolved) {
-          const m = resolved.machine;
-          const draft = extractedMachines.find((x) => x.machine.machineKey === m.machineKey);
-          const key = `machine:${m.machineKey}`;
-          if (!impactedByKey.has(key)) {
-            const stateNames = new Map(m.states.map((s) => [s.uid, s.name]));
-            const edgeSummary = m.transitions
-              .map((t) => {
-                const fn = stateNames.get(t.fromUid) ?? t.fromUid;
-                const tn = stateNames.get(t.toUid) ?? t.toUid;
-                const gd = t.condition ? ` [${t.condition}]` : '';
-                return `${fn} --[${t.event}${gd}]--> ${tn}`;
-              })
-              .join('\n');
-            impactedByKey.set(key, {
-              kind: 'machine',
-              capability: m.capability,
-              reqId: m.reqId,
-              machineKey: m.machineKey,
-              title: `${m.ruleTitle} / ${m.scenarioName}`,
-              sourceFile: draft?.draft.sourceFile ?? '',
-              excerpt: edgeSummary,
-            });
-          }
-        }
+        continue;
       }
+
+      const graphHits = machines.filter(
+        (m) => (m.reqId ?? '') === ref.reqId && m.scenarioName === ref.scenarioName,
+      );
+      const graph = graphHits.length === 1 ? graphHits[0] : undefined;
+      if (graph !== undefined) {
+        const draft = extractedMachines.find((x) => x.machine.machineKey === graph.machineKey);
+        // Internal grouping key only — not a `@llmanspec:machine:` source anchor.
+        const key = `machine:${graph.machineKey}`;
+        if (!impactedByKey.has(key)) {
+          const stateNames = new Map(graph.states.map((s) => [s.uid, s.name]));
+          const edgeSummary = graph.transitions
+            .map((t) => {
+              const fn = stateNames.get(t.fromUid) ?? t.fromUid;
+              const tn = stateNames.get(t.toUid) ?? t.toUid;
+              const gd = t.condition ? ` [${t.condition}]` : '';
+              return `${fn} --[${t.event}${gd}]--> ${tn}`;
+            })
+            .join('\n');
+          impactedByKey.set(key, {
+            kind: 'machine',
+            capability: graph.capability,
+            reqId: graph.reqId,
+            machineKey: graph.machineKey,
+            title: `${graph.ruleTitle} / ${graph.scenarioName}`,
+            sourceFile: draft?.draft.sourceFile ?? '',
+            excerpt: edgeSummary,
+          });
+        }
+        continue;
+      }
+
+      const plain = findPlainScenario(input.specEntries, ref.reqId, ref.scenarioName);
+      if (plain === null) continue;
+      const key = `scenario:${plain.capability}:${ref.reqId}#${ref.scenarioName}`;
+      if (impactedByKey.has(key)) continue;
+      impactedByKey.set(key, {
+        kind: 'scenario',
+        capability: plain.capability,
+        reqId: ref.reqId,
+        title: `${plain.ruleTitle} / ${ref.scenarioName}`,
+        sourceFile: plain.sourceFile,
+        excerpt: plain.excerpt,
+      });
     }
   }
 

@@ -22,7 +22,7 @@ function makeMachine(
   initialStateUid: string | null = states[0]?.uid ?? null,
 ): StudioMachineIR {
   return {
-    machineKey: 'test/r1/sample',
+    machineKey: 'r1#sample',
     capability: 'test',
     reqId: 'r1',
     ruleTitle: 'Sample rule',

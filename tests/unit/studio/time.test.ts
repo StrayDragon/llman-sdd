@@ -94,20 +94,16 @@ describe('studio/time (r187)', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-11-30T04:00:00.000Z',
       machines: {},
-      timelines: { 'cap/r1/主流程': timeline },
+      timelines: { 'r1#主流程': timeline },
       layouts: {},
       comments: [],
       revisions: [],
     };
     const pruned = pruneStudioTimelines(doc, '2026-11-30T04:00:00.000Z', TZ, 30);
-    expect(pruned.timelines['cap/r1/主流程']?.entries.map((e) => e.id)).toEqual([
-      'BASE',
-      '#1',
+    expect(pruned.timelines['r1#主流程']?.entries.map((e) => e.id)).toEqual(['BASE', '#1', '#2']);
+    expect(pruned.timelines['r1#主流程']?.entries[pruned.timelines['r1#主流程']!.headIdx]?.id).toBe(
       '#2',
-    ]);
-    expect(
-      pruned.timelines['cap/r1/主流程']?.entries[pruned.timelines['cap/r1/主流程']!.headIdx]?.id,
-    ).toBe('#2');
+    );
     expect(pruneStudioTimelines(pruned, '2026-11-30T04:00:00.000Z', TZ, 30)).toBe(pruned);
   });
 

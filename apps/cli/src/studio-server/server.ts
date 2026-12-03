@@ -54,6 +54,7 @@ import {
   readStudioState,
   readStudioViews,
   registerWorkspaceRequestSchema,
+  planStudioApply,
   rejectRevisionProposal,
   renderUpdatedFeatureSource,
   resolveInstanceRoot,
@@ -62,11 +63,13 @@ import {
   searchWorkspaceBm25,
   snapshotBeforeSync,
   specIdOf,
+  SPECS_DIR,
   studioSearchRequestSchema,
   syncApplyRequestSchema,
   syncApplyResponseSchema,
   syncPreviewResponseSchema,
   textfoldRequestSchema,
+  usedReqIds,
   validateStateId,
   worktreeList,
   writeStudioState,
@@ -1085,14 +1088,18 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       const stateIo = makeNodeStudioStateIo(rec.item.instanceRoot);
       const doc = readStudioState(stateIo, c.req.param('id'));
       const io = makeIo(rec.item.instanceRoot);
-      const diffs = Object.entries(doc.machines).map(([machineKey, draft]) => {
+      const plan = planStudioApply(doc, usedReqIds(io, SPECS_DIR));
+      const diffs = Object.entries(doc.machines).map(([machineKey, originalDraft]) => {
+        const draft = plan.doc.machines[plan.keyMap[machineKey] ?? machineKey] ?? originalDraft;
         const beforeText = io.exists(draft.sourceFile) ? io.readText(draft.sourceFile) : null;
         const expectedHash = doc.baseHashes?.[draft.sourceFile];
         const stale =
           expectedHash !== undefined &&
           beforeText !== null &&
           sha256Hex(beforeText) !== expectedHash;
-        const afterText = renderUpdatedFeatureSource(beforeText, draft);
+        const afterText = renderUpdatedFeatureSource(beforeText, draft, {
+          existingReqIds: plan.usedReqIds,
+        });
         const unifiedDiff = previewFeatureUnifiedDiff(draft.sourceFile, beforeText, afterText);
         const semanticDiff = formatSemanticDiff(computeMachineDiff(draft), draft);
         return { machineKey, sourceFile: draft.sourceFile, unifiedDiff, semanticDiff, stale };

@@ -246,7 +246,7 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
         title: 'Graph DSL: whitelist English tags and zh-Hans-only columns',
         steps: [
           'Rewrite every graph Examples table under `llmanspec/specs/**`. Put exactly one whitelist tag on the scenario: `@state` (state machine), `@flow` (flowchart), `@nodes` (node attributes), or `@decision_table` (decision table). Untagged tables are no longer extracted.',
-          'Use zh-Hans headers only: `@state` → `当前 | 触发 | 目标`; `@flow` → `当前步骤 | 分支 | 下一步`; `@nodes` → `节点` plus optional `类型 | 引用 | 执行方 | 人类说明 | 落地锚点 | 完成标准`. Delete Given/When/Then placeholder steps on dialect outlines.',
+          'Use zh-Hans headers only: `@state` → `当前 | 触发 | 目标`; `@flow` → `当前步骤 | 分支 | 下一步`; `@nodes` → `节点` plus optional `类型 | 引用 | 执行方 | 人类说明 | 完成标准`. Delete Given/When/Then placeholder steps on dialect outlines.',
           'Replace `@transitions` / `@states` / `@no-transitions` / `@ignore` / `@decision`. Replace `from/event/to/guard` and `初始状态/事件/目标状态/守卫` and `状态/子机/网关`. Nest pointer column is `引用` with `@req:rN`.',
           'Run `llman-sdd init --update` so skills document the whitelist. Run `llman-sdd spec transitions` then `llman-sdd validate --specs --strict`.',
         ],

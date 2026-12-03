@@ -18,6 +18,7 @@ import {
   formatSemanticDiff,
   hasBlockingDiagnostics,
   listStudioStates,
+  planStudioApply,
   previewFeatureUnifiedDiff,
   previewRevisionProposal,
   proposeRevision,
@@ -25,9 +26,11 @@ import {
   renderUpdatedFeatureSource,
   replyStudioComment,
   resolveInstanceRoot,
+  SPECS_DIR,
   StudioSyncError,
   validateMachineGraph,
   validateStateId,
+  usedReqIds,
   worktreeList,
   writeStudioState,
   type MachineDiagnostic,
@@ -443,6 +446,7 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
         const targetId = resolveStateIdOrThrow(resolved.studioIo, stateId);
         const doc = readStudioState(resolved.studioIo, targetId);
         const wantUnified = includeUnified !== false;
+        const plan = planStudioApply(doc, usedReqIds(resolved.io, SPECS_DIR));
 
         const semanticDiff: Record<
           string,
@@ -457,7 +461,8 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
         const unifiedDiff: Record<string, string | null> = {};
         const unifiedDiffErrors: Record<string, string> = {};
 
-        for (const [machineKey, draft] of Object.entries(doc.machines)) {
+        for (const [machineKey, originalDraft] of Object.entries(doc.machines)) {
+          const draft = plan.doc.machines[plan.keyMap[machineKey] ?? machineKey] ?? originalDraft;
           const diff = computeMachineDiff(draft);
           const summary = formatSemanticDiff(diff, draft);
           semanticDiff[machineKey] = {
@@ -474,7 +479,9 @@ export async function createStudioMcpServer(options: StudioMcpServerOptions): Pr
                 const beforeText = resolved.io.exists(draft.sourceFile)
                   ? resolved.io.readText(draft.sourceFile)
                   : null;
-                const afterText = renderUpdatedFeatureSource(beforeText, draft);
+                const afterText = renderUpdatedFeatureSource(beforeText, draft, {
+                  existingReqIds: plan.usedReqIds,
+                });
                 unifiedDiff[machineKey] = previewFeatureUnifiedDiff(
                   draft.sourceFile,
                   beforeText,

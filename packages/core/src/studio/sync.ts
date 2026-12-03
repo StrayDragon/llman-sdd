@@ -194,7 +194,7 @@ export function buildSyncItems(draft: MachineDraft, theirs: StudioMachineIR | nu
     ir?.states.find((s) => s.name === name)?.nodeKind ?? null;
   const metaOf = (ir: StudioMachineIR | null, name: string, field: NodeMetaField): string | null =>
     ir?.states.find((s) => s.name === name)?.[field] ?? null;
-  const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'bind', 'done'];
+  const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'done'];
 
   for (const name of allStates) {
     const inOurs = oursStates.has(name);
@@ -448,7 +448,7 @@ function replacePair(machine: StudioMachineIR, payload: SyncTransitionPayload): 
   addTransition(machine, payload);
 }
 
-const NODE_ATTR_FIELDS = ['summary', 'actor', 'bind', 'done'] as const;
+const NODE_ATTR_FIELDS = ['summary', 'actor', 'done'] as const;
 
 function copyUncontestedAttrs(
   target: StudioStateNode,
@@ -483,7 +483,6 @@ export function machineDomainEquals(a: StudioMachineIR | null, b: StudioMachineI
     if ((sa.summary ?? '') !== (sb.summary ?? '')) return false;
     if ((sa.nestKey ?? '') !== (sb.nestKey ?? '')) return false;
     if ((sa.actor ?? '') !== (sb.actor ?? '')) return false;
-    if ((sa.bind ?? '') !== (sb.bind ?? '')) return false;
     if ((sa.done ?? '') !== (sb.done ?? '')) return false;
   }
   const sigs = (ir: StudioMachineIR): Set<string> => {
@@ -793,7 +792,6 @@ function canonicalMachineIr(ir: StudioMachineIR | null): string {
       nodeKind: s.nodeKind,
       nestKey: s.nestKey,
       summary: s.summary,
-      bind: s.bind,
       done: s.done,
       actor: s.actor,
     }));

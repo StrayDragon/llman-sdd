@@ -44,7 +44,6 @@ function valuesFor(
   if (state) {
     return {
       summary: state.summary ?? '',
-      bind: state.bind ?? '',
       done: state.done ?? '',
     };
   }
@@ -137,12 +136,9 @@ export function MachinePropertyPanel() {
     }
     const annotation = isAnnotationOnlyPatch(ctx.entity, patch);
     if (ctx.entity === 'node') {
-      live.updateStateMeta(
-        ctx.machineKey,
-        ctx.uid,
-        patch as { summary?: string; bind?: string; done?: string },
-        { annotation },
-      );
+      live.updateStateMeta(ctx.machineKey, ctx.uid, patch as { summary?: string; done?: string }, {
+        annotation,
+      });
     } else {
       live.updateEdgeMeta(
         ctx.machineKey,
@@ -240,7 +236,6 @@ export function MachinePropertyPanel() {
     });
   }, [
     state?.summary,
-    state?.bind,
     state?.done,
     edge?.event,
     edge?.condition,
@@ -476,19 +471,6 @@ export function MachinePropertyPanel() {
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className={labelCls} style={labelStyle}>
-              落地锚点
-            </label>
-            <input
-              value={metaDraft.bind ?? ''}
-              onChange={(e) => setField('bind', e.target.value)}
-              onBlur={deferFlushDraft}
-              className={fieldCls}
-              style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
-            />
           </div>
 
           <div className="flex flex-col gap-1">

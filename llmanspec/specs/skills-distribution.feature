@@ -180,9 +180,9 @@
     @nodes
     场景大纲: 独立裁判环境预检与多侧面审查节点
       例子:
-        | 节点 | 类型 | 执行方 | 人类说明 | 落地锚点 |
-        | 检查子代理工具能力 | 判断 | Agent | 判断当前环境是否具备派发独立子代理的能力 | packages/core/templates/zh-Hans/skills/llman-sdd-review/SKILL.md |
-        | 输出独立审查提示词并停机 | 动作 | Agent | 禁止选手自审，按 review.handoff_mode（ask/inline/file）交接独立审查 Prompt | packages/core/templates/zh-Hans/skills/llman-sdd-review/SKILL.md |
-        | 按多侧面派发独立只读裁判 | 动作 | Agent | 按合约与定理/工程与测试/边界回归多侧面派发全新只读裁判（仅投喂 diff + specs + theorems） | packages/core/templates/zh-Hans/skills/llman-sdd-review/SKILL.md |
-        | 判定是否存在 CRITICAL | 判断 | Agent | 汇总中立结论，存在 CRITICAL 必须打回 | packages/core/templates/zh-Hans/skills/llman-sdd-review/SKILL.md |
-        | 打回选手修复并重跑门禁 | 动作 | Agent | 修复后重跑 validate --check 并派发全新裁判复审 | packages/core/templates/zh-Hans/skills/llman-sdd-review/SKILL.md |
+        | 节点 | 类型 | 执行方 | 人类说明 |
+        | 检查子代理工具能力 | 判断 | Agent | 判断当前环境是否具备派发独立子代理的能力 |
+        | 输出独立审查提示词并停机 | 动作 | Agent | 禁止选手自审，按 review.handoff_mode（ask/inline/file）交接独立审查 Prompt |
+        | 按多侧面派发独立只读裁判 | 动作 | Agent | 按合约与定理/工程与测试/边界回归多侧面派发全新只读裁判（仅投喂 diff + specs + theorems） |
+        | 判定是否存在 CRITICAL | 判断 | Agent | 汇总中立结论，存在 CRITICAL 必须打回 |
+        | 打回选手修复并重跑门禁 | 动作 | Agent | 修复后重跑 validate --check 并派发全新裁判复审 |

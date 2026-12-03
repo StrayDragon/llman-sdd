@@ -4,6 +4,7 @@
  */
 import type { RuleIR, ScenarioIR } from '../spec/ir.ts';
 import { ruleHasRunnableScenario, specIdOf } from '../spec/ir.ts';
+import { makeMachineKey, splitMachineKey } from '../spec/machineKey.ts';
 import { buildReqRegistry } from '../spec/reqRegistry.ts';
 import type { SpecEntry, ValidationItem } from './validate.ts';
 import {
@@ -22,18 +23,6 @@ import {
 
 function nestAnchor(cap: string, reqId: string): string {
   return `${cap}/transitions/${reqId}`;
-}
-
-export function parseMachineKeyParts(
-  machineKey: string,
-): { capability: string; reqId: string; scenarioName: string } | null {
-  const parts = machineKey.split('/');
-  if (parts.length < 3) return null;
-  const capability = parts[0] ?? '';
-  const reqId = parts[1] ?? '';
-  const scenarioName = parts.slice(2).join('/');
-  if (capability === '' || reqId === '' || scenarioName === '') return null;
-  return { capability, reqId, scenarioName };
 }
 
 interface CatalogMachine {
@@ -78,7 +67,7 @@ function catalogMachines(entries: readonly SpecEntry[]): CatalogMachine[] {
           outgoingLabels.set(from, labels);
         }
         catalog.push({
-          machineKey: machineKeyOf(cap, rule.reqId, sc.name),
+          machineKey: makeMachineKey(cap, rule.reqId, sc.name),
           capability: cap,
           reqId: rule.reqId,
           scenarioName: sc.name,
@@ -95,10 +84,6 @@ function catalogMachines(entries: readonly SpecEntry[]): CatalogMachine[] {
     }
   }
   return catalog;
-}
-
-function machineKeyOf(cap: string, reqId: string, scenarioName: string): string {
-  return `${cap}/${reqId || 'new'}/${scenarioName}`;
 }
 
 function resolveTargetMachine(
@@ -233,13 +218,14 @@ export function validateFlowAndNesting(entries: readonly SpecEntry[]): Validatio
   }
 
   const seenCycle = new Set<string>();
+  const capabilityByKey = new Map(catalog.map((m) => [m.machineKey, m.capability]));
   for (const cycle of collectCyclePaths(nestEdges)) {
     const path = cycle.join(' -> ');
     if (seenCycle.has(path)) continue;
     seenCycle.add(path);
-    const start = parseMachineKeyParts(cycle[0] ?? '');
-    const cap = start?.capability ?? cycle[0]?.split('/')[0] ?? 'unknown';
-    const req = start?.reqId ?? 'unknown';
+    const startKey = cycle[0] ?? '';
+    const cap = capabilityByKey.get(startKey) ?? 'unknown';
+    const req = splitMachineKey(startKey)?.reqId ?? 'unknown';
     items.push({
       level: 'ERROR',
       id: nestAnchor(cap, req),

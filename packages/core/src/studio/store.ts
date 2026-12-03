@@ -4,14 +4,19 @@
  */
 import { z } from 'zod';
 
+import { REQ_ID_RE, allocateNextReqId } from '../spec/reqRef.ts';
 import type { FsPort } from '../util/fsPort.ts';
 import {
   cloneMachineDraft,
   cloneMachineIR,
+  makeMachineKey,
   type MachineDraft,
   type MachineTimeline,
   type StudioMachineIR,
   type StudioStateDoc,
+  type StudioStateNode,
+  type EdgeBendOffset,
+  type NodePosition,
 } from './model.ts';
 
 export const STUDIO_STATES_REL = '.llman-sdd/studio/states';
@@ -58,7 +63,6 @@ const stateNodeSchema = z.object({
   nodeKind: z.string().optional(),
   nestKey: z.string().min(1).optional(),
   summary: z.string().optional(),
-  bind: z.string().optional(),
   done: z.string().optional(),
   actor: z.string().optional(),
 });
@@ -272,6 +276,203 @@ export interface CreateStudioStateDocInput {
   title: string;
   createdAt: string;
   drafts: readonly MachineDraft[];
+}
+
+export interface AllocatedReqId {
+  /** Draft machine key before allocation (`draft:<capability>#<场景名>`). */
+  machineKey: string;
+  /** Newly allocated global `rN` id. */
+  reqId: string;
+}
+
+/**
+ * Rename freshly allocated drafts from `draft:<cap>#<场景名>` to `rN#<场景名>`
+ * and carry the new identity through every keyed map (machines, timelines,
+ * layouts, edge bends, sync sessions, comment anchors, revisions), every
+ * `states[*].nestKey` link (including machines that keep their own key) and
+ * every worldline `entry.snapshot` (`machineKey` / `reqId` / `nestKey`).
+ * Pure — no I/O, no clock.
+ */
+export function applyAllocatedReqIds(
+  doc: StudioStateDoc,
+  allocations: readonly AllocatedReqId[],
+): StudioStateDoc {
+  const keyMap = new Map<string, string>();
+  const reqIdByKey = new Map<string, string>();
+  for (const allocation of allocations) {
+    const draft = doc.machines[allocation.machineKey];
+    const machine = draft?.current ?? draft?.baseline ?? null;
+    if (machine === null) continue;
+    const nextKey = makeMachineKey(machine.capability, allocation.reqId, machine.scenarioName);
+    if (nextKey === allocation.machineKey) continue;
+    keyMap.set(allocation.machineKey, nextKey);
+    reqIdByKey.set(allocation.machineKey, allocation.reqId);
+  }
+  if (keyMap.size === 0) return doc;
+
+  const renameKey = (key: string): string => keyMap.get(key) ?? key;
+  const remapStates = (states: StudioStateNode[]): StudioStateNode[] =>
+    states.map((state) => ({
+      ...state,
+      ...(state.nestKey !== undefined ? { nestKey: renameKey(state.nestKey) } : {}),
+    }));
+  const remapMachine = (
+    machine: StudioMachineIR,
+    reqId: string | undefined,
+    nextKey: string,
+  ): StudioMachineIR => ({
+    ...machine,
+    ...(reqId === undefined ? {} : { machineKey: nextKey, reqId }),
+    states: remapStates(machine.states),
+  });
+
+  const machines: Record<string, MachineDraft> = {};
+  for (const [key, draft] of Object.entries(doc.machines)) {
+    const nextKey = renameKey(key);
+    if (
+      nextKey !== key &&
+      (doc.machines[nextKey] !== undefined || machines[nextKey] !== undefined)
+    ) {
+      throw new Error(
+        `applyAllocatedReqIds: renaming \`${key}\` to \`${nextKey}\` collides with an existing machine`,
+      );
+    }
+    const reqId = reqIdByKey.get(key);
+    machines[nextKey] = {
+      ...draft,
+      baseline: draft.baseline ? remapMachine(draft.baseline, reqId, nextKey) : null,
+      current: draft.current ? remapMachine(draft.current, reqId, nextKey) : null,
+    };
+  }
+
+  const timelines: Record<string, MachineTimeline> = {};
+  for (const [key, timeline] of Object.entries(doc.timelines)) {
+    timelines[renameKey(key)] = {
+      ...timeline,
+      entries: timeline.entries.map((entry) => {
+        const snapshot = entry.snapshot;
+        if (snapshot === null) return entry;
+        const snapshotReqId = reqIdByKey.get(snapshot.machineKey);
+        return {
+          ...entry,
+          snapshot: {
+            ...snapshot,
+            machineKey: renameKey(snapshot.machineKey),
+            ...(snapshotReqId === undefined ? {} : { reqId: snapshotReqId }),
+            states: remapStates(snapshot.states),
+          },
+        };
+      }),
+    };
+  }
+  const layouts: Record<string, Record<string, NodePosition>> = {};
+  for (const [key, layout] of Object.entries(doc.layouts)) {
+    layouts[renameKey(key)] = layout;
+  }
+  const edgeBends: Record<string, Record<string, EdgeBendOffset>> | undefined =
+    doc.edgeBends === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(doc.edgeBends).map(([key, bends]) => [renameKey(key), bends]),
+        );
+  const syncOpen: Record<string, string> | undefined =
+    doc.syncOpen === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(doc.syncOpen).map(([key, entryId]) => [renameKey(key), entryId]),
+        );
+
+  const comments = doc.comments.map((comment) => {
+    const anchor = comment.anchor;
+    if (!('machineKey' in anchor)) return comment;
+    return { ...comment, anchor: { ...anchor, machineKey: renameKey(anchor.machineKey) } };
+  });
+  const revisions = doc.revisions.map((revision) => ({
+    ...revision,
+    machineKey: renameKey(revision.machineKey),
+  }));
+
+  return {
+    ...doc,
+    machines,
+    timelines,
+    layouts,
+    ...(edgeBends !== undefined ? { edgeBends } : {}),
+    ...(syncOpen !== undefined ? { syncOpen } : {}),
+    comments,
+    revisions,
+  };
+}
+
+export interface StudioApplyPlan {
+  /** Drafts that received a freshly allocated `rN` (draft key → id). */
+  allocations: AllocatedReqId[];
+  /** Final used id set: disk ids + same-batch explicit ids + allocated ids. */
+  usedReqIds: string[];
+  /** Original draft key → remapped machine key (identity when unchanged). */
+  keyMap: Record<string, string>;
+  /** Fully remapped state doc (keys, reqId, machineKey, nestKey, timelines). */
+  doc: StudioStateDoc;
+}
+
+/**
+ * Pre-plan one `studio apply`: collect disk ids and same-batch explicit ids,
+ * allocate `r<max+1>` for every create draft that still lacks one, then remap
+ * the whole doc so cross-draft `nestKey` links resolve before rendering.
+ * Pure — no I/O, no clock.
+ */
+export function planStudioApply(
+  doc: StudioStateDoc,
+  diskReqIds: Iterable<string>,
+): StudioApplyPlan {
+  const used: string[] = [];
+  const seen = new Set<string>();
+  const push = (id: string): void => {
+    const trimmed = id.trim();
+    if (!REQ_ID_RE.test(trimmed) || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    used.push(trimmed);
+  };
+  for (const id of diskReqIds) push(id);
+
+  const drafts = Object.entries(doc.machines);
+  // Pass 1: same-batch create drafts that already carry a valid explicit id.
+  for (const [, draft] of drafts) {
+    const machine = draft.current ?? draft.baseline;
+    if (draft.mode !== 'create' || machine === null) continue;
+    push(machine.reqId ?? '');
+  }
+
+  // Pass 2: allocate for the remaining create drafts.
+  const allocations: AllocatedReqId[] = [];
+  for (const [machineKey, draft] of drafts) {
+    const machine = draft.current ?? draft.baseline;
+    if (draft.mode !== 'create' || machine === null) continue;
+    if (REQ_ID_RE.test(machine.reqId?.trim() ?? '')) continue;
+    const reqId = allocateNextReqId(used);
+    push(reqId);
+    allocations.push({ machineKey, reqId });
+  }
+
+  const keyMap: Record<string, string> = {};
+  for (const [key] of drafts) keyMap[key] = key;
+  for (const allocation of allocations) {
+    const draft = doc.machines[allocation.machineKey];
+    const machine = draft?.current ?? draft?.baseline ?? null;
+    if (machine === null) continue;
+    keyMap[allocation.machineKey] = makeMachineKey(
+      machine.capability,
+      allocation.reqId,
+      machine.scenarioName,
+    );
+  }
+
+  return {
+    allocations,
+    usedReqIds: used,
+    keyMap,
+    doc: allocations.length === 0 ? doc : applyAllocatedReqIds(doc, allocations),
+  };
 }
 
 export function createStudioStateDoc(input: CreateStudioStateDocInput): StudioStateDoc {

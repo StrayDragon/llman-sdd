@@ -73,7 +73,7 @@ describe('studio/drift pure domain engine (r149)', () => {
     const parsed = parseRuntimeTraceJsonl(
       [
         '{"machine":"order","from":"待审批","event":"批准","condition":"金额<=5000","to":"已通过"}',
-        '{"machine":"order/r12/审批主流程","from":"待审批","event":"超额转审","to":"财务复核"}',
+        '{"machine":"r12#审批主流程","from":"待审批","event":"超额转审","to":"财务复核"}',
         '{"machine":"order","from":"待审批","event":"超额转审","to":"财务复核"}',
         '{"machine":"mystery-flow","from":"A","event":"go","to":"B"}',
       ].join('\n'),
@@ -85,7 +85,7 @@ describe('studio/drift pure domain engine (r149)', () => {
 
     expect(rec.shadowTransitions.length).toBe(1);
     expect(rec.shadowTransitions[0]).toMatchObject({
-      machineKey: 'order/r12/审批主流程',
+      machineKey: 'r12#审批主流程',
       from: '待审批',
       event: '超额转审',
       to: '财务复核',
@@ -95,7 +95,7 @@ describe('studio/drift pure domain engine (r149)', () => {
 
     expect(rec.uncoveredTransitions.length).toBe(1);
     expect(rec.uncoveredTransitions[0]).toMatchObject({
-      machineKey: 'order/r12/审批主流程',
+      machineKey: 'r12#审批主流程',
       from: '待审批',
       event: '驳回',
       to: '已驳回',
@@ -122,7 +122,7 @@ describe('studio/drift pure domain engine (r149)', () => {
 
     const shadows = [
       {
-        machineKey: 'order/r12/审批主流程',
+        machineKey: 'r12#审批主流程',
         from: '待审批',
         event: '超额转审',
         to: '财务复核',
@@ -132,7 +132,7 @@ describe('studio/drift pure domain engine (r149)', () => {
     ];
 
     const drafts = buildDriftRevisionProposals(
-      { 'order/r12/审批主流程': extracted[0]!.machine },
+      { 'r12#审批主流程': extracted[0]!.machine },
       shadows,
     );
     expect(drafts.length).toBe(1);
@@ -145,7 +145,7 @@ describe('studio/drift pure domain engine (r149)', () => {
     expect(first.addedProposalIds.length).toBe(1);
     expect(first.doc.revisions[0]!.source).toBe('drift-trace');
     expect(first.doc.revisions[0]!.status).toBe('pending');
-    expect(first.doc.machines['order/r12/审批主流程']!.current!.states.length).toBe(3);
+    expect(first.doc.machines['r12#审批主流程']!.current!.states.length).toBe(3);
 
     // Repeating with identical shadows is idempotent
     const second = applyDriftProposalsToStateDoc(first.doc, shadows, '2026-11-27T00:06:00Z');
@@ -153,23 +153,64 @@ describe('studio/drift pure domain engine (r149)', () => {
     expect(second.doc.revisions.length).toBe(1);
   });
 
-  test('scans TS/Rust/Python @llmanspec: anchors and ignores bare llman comments', () => {
+  test('scans TS/Rust/Python @llmanspec:req: anchors and ignores legacy forms', () => {
     const tsCode = [
-      '// @llmanspec:r12',
-      '/* @llmanspec:machine:order/r12/审批主流程 */',
-      '// @llman:r99 should be ignored',
-      'const s = "@llmanspec:r88 not a comment";',
+      '// @llmanspec:req:r12',
+      '/* @llmanspec:req:r12#"审批 主流程" */',
+      '// @llmanspec:req:r12#审批主流程',
+      '// @llmanspec:machine:order/r12/审批主流程',
+      '// @llmanspec:r99',
+      'const s = "@llmanspec:req:r88 not a comment";',
     ].join('\n');
-    const rsCode = '/// @llmanspec:r12\nfn approve() {}';
-    const pyCode = '# @llmanspec:r12\ndef approve():\n    pass\n';
+    const rsCode = '/// @llmanspec:req:r12\nfn approve() {}';
+    const pyCode = '# @llmanspec:req:r12\ndef approve():\n    pass\n';
 
     const tsHits = scanLlmanspecAnchors('src/order.ts', tsCode);
     expect(tsHits.map((h) => `${h.kind}:${h.target}@${h.line}`)).toEqual([
       'req:r12@1',
-      'machine:order/r12/审批主流程@2',
+      'scenario:r12#"审批 主流程"@2',
+      'scenario:r12#审批主流程@3',
     ]);
     expect(scanLlmanspecAnchors('src/order.rs', rsCode).map((h) => h.target)).toEqual(['r12']);
     expect(scanLlmanspecAnchors('src/order.py', pyCode).map((h) => h.target)).toEqual(['r12']);
+  });
+
+  test('rejects malformed anchor targets instead of prefix-matching r12/r1', () => {
+    const malformed = [
+      '// @llmanspec:req:r12-sub',
+      '// @llmanspec:req:r12abc',
+      '// @llmanspec:req:r1#',
+      '// @llmanspec:req:r1# foo',
+      '// @llmanspec:req:r1#foo"bar',
+      '// @llmanspec:req:r1#"foo"bar',
+      '// @llmanspec:req:@req:r1',
+      '// @llmanspec:req:req:r1',
+      'const x = a * b; const s = "@llmanspec:req:r1";',
+    ].join('\n');
+    expect(scanLlmanspecAnchors('src/bad.ts', malformed)).toEqual([]);
+
+    // A valid anchor on the same line is still found after a malformed one.
+    const mixed = '// @llmanspec:req:r12-sub @llmanspec:req:r12';
+    expect(scanLlmanspecAnchors('src/mixed.ts', mixed).map((h) => h.target)).toEqual(['r12']);
+
+    // Tightly closed block/HTML comments and punctuation after quoted scenario names.
+    const tight = [
+      '/* @llmanspec:req:r1*/',
+      '<!-- @llmanspec:req:r2-->',
+      '/* @llmanspec:req:r3#待办*/',
+      '<!-- @llmanspec:req:r4#"带空格 场景"-->',
+      '// @llmanspec:req:r5#"带空格 场景", @llmanspec:req:r6',
+    ].join('\n');
+    expect(scanLlmanspecAnchors('src/tight.ts', tight).map((h) => `${h.kind}:${h.target}`)).toEqual(
+      [
+        'req:r1',
+        'req:r2',
+        'scenario:r3#待办',
+        'scenario:r4#"带空格 场景"',
+        'scenario:r5#"带空格 场景"',
+        'req:r6',
+      ],
+    );
   });
 
   test('intersects git diff hunks with @llmanspec: anchors to build minimal DriftSlicePacket', () => {
@@ -179,7 +220,7 @@ describe('studio/drift pure domain engine (r149)', () => {
       '--- a/src/order.ts',
       '+++ b/src/order.ts',
       '@@ -1,4 +1,5 @@',
-      ' // @llmanspec:r12',
+      ' // @llmanspec:req:r12',
       ' export function approve(amount: number) {',
       '+  if (amount > 5000) return "财务复核";',
       '   return "已通过";',
@@ -203,7 +244,7 @@ describe('studio/drift pure domain engine (r149)', () => {
         {
           file: 'src/order.ts',
           content:
-            '// @llmanspec:r12\nexport function approve(amount: number) {\n  if (amount > 5000) return "财务复核";\n  return "已通过";\n}\n',
+            '// @llmanspec:req:r12\nexport function approve(amount: number) {\n  if (amount > 5000) return "财务复核";\n  return "已通过";\n}\n',
           hunks: parsedDiff[0]!.hunks,
         },
         {
@@ -224,5 +265,69 @@ describe('studio/drift pure domain engine (r149)', () => {
       capability: 'order',
       reqId: 'r12',
     });
+  });
+
+  test('resolves scenario anchors to graph summaries and plain scenario excerpts', () => {
+    const entries = buildOrderEntries();
+    const auditDoc = parseCapability(
+      `# language: zh-CN
+# purpose: 审计日志
+功能: audit
+
+  @req:r20
+  规则: 审计
+    系统 MUST x
+
+    场景: 记录 日志
+      假如 提交
+      当 落盘
+      那么 存在日志
+`,
+      'llmanspec/specs/audit.feature',
+    );
+    const allEntries: SpecEntry[] = [
+      ...entries,
+      { specId: 'audit', fileName: 'llmanspec/specs/audit.feature', doc: auditDoc },
+    ];
+    const hunk = parseUnifiedDiffHunks(
+      [
+        'diff --git a/src/x.ts b/src/x.ts',
+        '--- a/src/x.ts',
+        '+++ b/src/x.ts',
+        '@@ -1,2 +1,3 @@',
+        ' // anchor',
+        '+const y = 1;',
+        ' const z = 2;',
+      ].join('\n'),
+    )[0]!;
+
+    const graphPacket = buildDriftSlicePacket({
+      specEntries: allEntries,
+      diffFiles: [
+        {
+          file: 'src/x.ts',
+          content: '// @llmanspec:req:r12#审批主流程\nconst z = 2;\n',
+          hunks: hunk.hunks,
+        },
+      ],
+    });
+    expect(graphPacket.impactedSpecs[0]).toMatchObject({
+      kind: 'machine',
+      machineKey: 'r12#审批主流程',
+      reqId: 'r12',
+    });
+
+    const plainPacket = buildDriftSlicePacket({
+      specEntries: allEntries,
+      diffFiles: [
+        {
+          file: 'src/x.ts',
+          content: '// @llmanspec:req:r20#"记录 日志"\nconst z = 2;\n',
+          hunks: hunk.hunks,
+        },
+      ],
+    });
+    expect(plainPacket.impactedSpecs[0]).toMatchObject({ kind: 'scenario', reqId: 'r20' });
+    expect(plainPacket.impactedSpecs[0]?.excerpt).toContain('提交');
   });
 });

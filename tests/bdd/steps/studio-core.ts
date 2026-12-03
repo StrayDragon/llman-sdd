@@ -4,6 +4,8 @@ import {
   STUDIO_VIEWS_REL,
   acceptRevisionProposal,
   applyDriftProposalsToStateDoc,
+  applyAllocatedReqIds,
+  allocateNextReqId,
   buildDemoReimbursementDraft,
   buildDemoStudioDrafts,
   buildDriftSlicePacket,
@@ -19,6 +21,7 @@ import {
   extractStudioMachines,
   formatSemanticDiff,
   hasBlockingDiagnostics,
+  makeMachineKey,
   parseCapability,
   parseRuntimeTraceJsonl,
   parseUnifiedDiffHunks,
@@ -32,6 +35,8 @@ import {
   renderUpdatedFeatureSource,
   rollbackTimeline,
   searchWorkspaceBm25,
+  scanLlmanspecAnchors,
+  splitMachineKey,
   validateCapability,
   validateForestIsolation,
   validateMachineGraph,
@@ -133,10 +138,33 @@ bdd.thenStep('提取结果保留原列族与稳定 uid 且新建草稿基线为�
   }
 });
 
+bdd.thenStep('machineKey 为 rN#场景名且含斜杠的 capability 仍取结构化字段', (ctx) => {
+  const { extracted } = ctx.fixtures['r128Result'] as {
+    extracted: ReturnType<typeof extractStudioMachines>;
+  };
+  const zh = extracted[0]!.machine;
+  if (zh.machineKey !== 'r1#订单主流程') {
+    throw new Error(`formal machineKey must be rN#场景名, got ${zh.machineKey}`);
+  }
+  const parts = splitMachineKey(zh.machineKey);
+  if (parts?.reqId !== 'r1' || parts.scenarioName !== '订单主流程') {
+    throw new Error(`splitMachineKey mismatch: ${JSON.stringify(parts)}`);
+  }
+  if (zh.capability !== 'zh-order') throw new Error('capability must stay a structured field');
+  const draftKey = makeMachineKey('spec/graph-validation', null, '主 流程');
+  if (draftKey !== 'draft:spec/graph-validation#主 流程') {
+    throw new Error(`draft machineKey mismatch: ${draftKey}`);
+  }
+  const draftParts = splitMachineKey(draftKey);
+  if (draftParts?.reqId !== null || draftParts.draftCapability !== 'spec/graph-validation') {
+    throw new Error(`draft split must keep slash capability whole: ${JSON.stringify(draftParts)}`);
+  }
+});
+
 // --- r129 ---
 bdd.given('一张同时包含重复冲突边、孤岛状态与占位命名的状态机图', (ctx) => {
   const machine: StudioMachineIR = {
-    machineKey: 'lint/r1/full',
+    machineKey: 'r1#full',
     capability: 'lint',
     reqId: 'r1',
     ruleTitle: 'Linter full scan',
@@ -471,9 +499,61 @@ bdd.thenStep(
   },
 );
 
+// --- r133 create-draft reqId allocation ---
+bdd.given('一份全仓已占用 r1 与 r5 的 specs 目录与一个无 reqId 的新建草稿', (ctx) => {
+  const draft = createMachineDraft({
+    capability: 'todo-app',
+    ruleTitle: '新建状态机',
+    scenarioName: '新建流程',
+    states: [{ name: '待办', initial: true }, { name: '完成' }],
+    transitions: [{ from: '待办', event: '勾选', to: '完成' }],
+  });
+  const doc = createStudioStateDoc({
+    id: 'alloc',
+    title: 'Alloc',
+    createdAt: '2026-12-03T00:00:00Z',
+    drafts: [draft],
+  });
+  ctx.fixtures['r133Alloc'] = { draft, doc, existingReqIds: ['r1', 'r5'] };
+});
+
+bdd.when('渲染写回源码并同步状态文档键', (ctx) => {
+  const { draft, doc, existingReqIds } = ctx.fixtures['r133Alloc'] as {
+    draft: MachineDraft;
+    doc: StudioStateDoc;
+    existingReqIds: string[];
+  };
+  const reqId = allocateNextReqId(existingReqIds);
+  const current = cloneMachineIR(draft.current!);
+  current.reqId = reqId;
+  current.machineKey = makeMachineKey(current.capability, reqId, current.scenarioName);
+  const written = renderUpdatedFeatureSource(null, { ...draft, current }, { existingReqIds });
+  const nextDoc = applyAllocatedReqIds(doc, [{ machineKey: draft.current!.machineKey, reqId }]);
+  ctx.fixtures['r133AllocRes'] = { written, nextDoc, reqId };
+});
+
+bdd.thenStep('写回源码带 @req:r6 且状态文档 machineKey 升级为 r6#场景名', (ctx) => {
+  const { written, nextDoc, reqId } = ctx.fixtures['r133AllocRes'] as {
+    written: string;
+    nextDoc: StudioStateDoc;
+    reqId: string;
+  };
+  if (reqId !== 'r6') throw new Error(`expected r6 (max+1), got ${reqId}`);
+  if (!written.includes('@req:r6')) throw new Error('write-back missing @req:r6');
+  if (written.includes('rTODO')) throw new Error('write-back must not carry rTODO');
+  const keys = Object.keys(nextDoc.machines);
+  if (!keys.includes('r6#新建流程')) {
+    throw new Error(`state doc key not upgraded: ${keys.join(',')}`);
+  }
+  const machine = nextDoc.machines['r6#新建流程']?.current;
+  if (machine?.reqId !== 'r6' || machine.machineKey !== 'r6#新建流程') {
+    throw new Error('state doc machine identity not upgraded');
+  }
+});
+
 // --- r149 ---
 bdd.given(
-  '一份状态机规范、含未登记后门转移与损坏行的 JSONL Trace 及带 @llmanspec: 注释的多语言代码改动',
+  '一份状态机规范、含未登记后门转移与损坏行的 JSONL Trace 及带 @llmanspec:req: 注释的多语言代码改动',
   (ctx) => {
     const specSrc = `# language: zh-CN
 # purpose: 订单审批状态流转规范
@@ -506,7 +586,7 @@ bdd.given(
       '--- a/src/order.py',
       '+++ b/src/order.py',
       '@@ -1,3 +1,4 @@',
-      ' # @llmanspec:r12',
+      ' # @llmanspec:req:r12',
       ' def approve(amount):',
       '+    if amount > 5000: return "财务复核"',
       '     return "已通过"',
@@ -516,7 +596,7 @@ bdd.given(
       traceText,
       diffText,
       pyContent:
-        '# @llmanspec:r12\ndef approve(amount):\n    if amount > 5000: return "财务复核"\n    return "已通过"\n',
+        '# @llmanspec:req:r12\ndef approve(amount):\n    if amount > 5000: return "财务复核"\n    return "已通过"\n',
     };
   },
 );
@@ -578,7 +658,7 @@ bdd.thenStep(
   },
 );
 
-bdd.thenStep('最小切片仅包含命中 @llmanspec: 锚点的 hunk 与对应规则原文', (ctx) => {
+bdd.thenStep('最小切片仅包含命中 @llmanspec:req: 锚点的 hunk 与对应规则原文', (ctx) => {
   const { slice } = ctx.fixtures['r149Result'] as {
     slice: ReturnType<typeof buildDriftSlicePacket>;
   };
@@ -588,6 +668,23 @@ bdd.thenStep('最小切片仅包含命中 @llmanspec: 锚点的 hunk 与对应�
     slice.impactedSpecs[0]?.reqId !== 'r12'
   ) {
     throw new Error(`unexpected drift slice packet: ${JSON.stringify(slice)}`);
+  }
+});
+
+bdd.thenStep('锚点扫描识别带双引号空格的场景名与裸规则引用', () => {
+  const content = [
+    '// @llmanspec:req:r12',
+    '/* @llmanspec:req:r12#"审批 主流程" */',
+    '// @llmanspec:req:r12#审批主流程',
+    '// @llmanspec:machine:order/r12/审批主流程',
+    '// @llmanspec:r12',
+    'const sample = "@llmanspec:req:r12";',
+  ].join('\n');
+  const anchors = scanLlmanspecAnchors('src/sample.ts', content);
+  const targets = anchors.map((anchor) => `${anchor.kind}:${anchor.target}`);
+  const expected = ['req:r12', 'scenario:r12#"审批 主流程"', 'scenario:r12#审批主流程'];
+  if (JSON.stringify(targets) !== JSON.stringify(expected)) {
+    throw new Error(`anchor scan mismatch: ${JSON.stringify(targets)}`);
   }
 });
 
@@ -999,7 +1096,7 @@ bdd.thenStep('抽出 graphKind 为 flow 且 nestKey 与 nodeKind 正确', (ctx) 
   const hostM = extracted.find((e) => e.machine.capability === 'host')!.machine;
   if (hostM.graphKind !== 'flow') throw new Error(`graphKind ${hostM.graphKind}`);
   const pending = hostM.states.find((s) => s.name === '待审');
-  if (pending?.nodeKind !== '判断' || pending.nestKey !== 'child/r20/审批流') {
+  if (pending?.nodeKind !== '判断' || pending.nestKey !== 'r20#审批流') {
     throw new Error(`bad nest/kind: ${JSON.stringify(pending)}`);
   }
 });
@@ -1026,7 +1123,7 @@ bdd.thenStep('无改动写回与原文逐字节相同，改名增删后再抽取
   if (hostM.states.find((s) => s.name === '审核中')?.nestKey !== undefined) {
     throw new Error('nest should have moved off 审核中');
   }
-  if (hostM.states.find((s) => s.name === '完成')?.nestKey !== 'child/r20/审批流') {
+  if (hostM.states.find((s) => s.name === '完成')?.nestKey !== 'r20#审批流') {
     throw new Error('nest should sit on 完成');
   }
 });
@@ -1047,9 +1144,9 @@ bdd.given('一份基线含引用链接的状态机及画布与磁盘两侧不同
   const extracted = extractStudioMachines(entries);
   const draft = extracted.find((e) => e.machine.capability === 'host')!.draft;
   const ours = cloneMachineIR(draft.current!);
-  ours.states.find((s) => s.name === '待审')!.nestKey = 'other/r1/alt';
+  ours.states.find((s) => s.name === '待审')!.nestKey = 'r1#alt';
   const theirs = cloneMachineIR(draft.current!);
-  theirs.states.find((s) => s.name === '待审')!.nestKey = 'third/r2/alt';
+  theirs.states.find((s) => s.name === '待审')!.nestKey = 'r2#alt';
   ctx.fixtures['r168Sync'] = { draft: { ...draft, current: ours }, theirs };
 });
 
@@ -1150,12 +1247,12 @@ const META_SRC = `# language: zh-CN
     @nodes
     场景大纲: 节点属性
       例子:
-        | 节点 | 人类说明 | 落地锚点 |
-        | A | sum-A | bind-A |
-        | B | sum-B | bind-B |
+        | 节点 | 人类说明 | 完成标准 |
+        | A | sum-A | done-A |
+        | B | sum-B | done-B |
 `;
 
-bdd.given('一份含条件动作边类型人类说明落地锚点的 @flow 与 @nodes 规格', (ctx) => {
+bdd.given('一份含条件动作边类型人类说明完成标准的 @flow 与 @nodes 规格', (ctx) => {
   ctx.fixtures['r168Meta'] = {
     src: META_SRC,
     entry: {

@@ -169,7 +169,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     expect(putStale.status).toBe(409);
 
     // 6) Cold layouts & edgeBends persistence + reload via GET /api/layouts and /api/bootstrap
-    const layRes = await req(`/api/layouts/${encodeURIComponent('order-flow/r1/订单主流程')}`, {
+    const layRes = await req(`/api/layouts/${encodeURIComponent('r1#订单主流程')}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
       body: JSON.stringify({
@@ -178,7 +178,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       }),
     });
     expect(layRes.status).toBe(200);
-    const getLayRes = await req(`/api/layouts/${encodeURIComponent('order-flow/r1/订单主流程')}`);
+    const getLayRes = await req(`/api/layouts/${encodeURIComponent('r1#订单主流程')}`);
     expect(getLayRes.status).toBe(200);
     const getLayJson = (await getLayRes.json()) as {
       positions: Record<string, { x: number; y: number }>;
@@ -190,11 +190,11 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const bootAfterLayout = bootstrapResponseSchema.parse(
       await (await req('/api/bootstrap')).json(),
     );
-    expect(bootAfterLayout.stateDoc.layouts['order-flow/r1/订单主流程']?.s1).toEqual({
+    expect(bootAfterLayout.stateDoc.layouts['r1#订单主流程']?.s1).toEqual({
       x: 100,
       y: 200,
     });
-    expect(bootAfterLayout.stateDoc.edgeBends?.['order-flow/r1/订单主流程']?.e1).toEqual({
+    expect(bootAfterLayout.stateDoc.edgeBends?.['r1#订单主流程']?.e1).toEqual({
       dx: 12,
       dy: -16,
     });

@@ -209,11 +209,17 @@ export function buildWorkspaceSearchDocuments(
     }
 
     for (const comment of stateDoc.comments ?? []) {
+      const anchor = comment.anchor;
+      // Capability is a structured IR field — never reverse-split out of machineKey.
+      const anchoredDraft =
+        'machineKey' in anchor ? stateDoc.machines[anchor.machineKey] : undefined;
       const capId =
-        'capability' in comment.anchor
-          ? comment.anchor.capability
-          : 'machineKey' in comment.anchor
-            ? (comment.anchor.machineKey.split('/')[0] ?? comment.anchor.machineKey)
+        'capability' in anchor
+          ? anchor.capability
+          : 'machineKey' in anchor
+            ? (anchoredDraft?.current?.capability ??
+              anchoredDraft?.baseline?.capability ??
+              anchor.machineKey)
             : 'workspace';
       const machineKey = 'machineKey' in comment.anchor ? comment.anchor.machineKey : undefined;
       const targetId =

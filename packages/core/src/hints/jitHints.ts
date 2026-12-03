@@ -51,7 +51,7 @@ const STUDIO_DIAGNOSTIC_HINTS: Readonly<Record<string, string>> = {
   E4: 'E4: ensure every terminal path reaches an explicit end state or `[结束:X]` node',
   F3: 'F3: ensure `@flow` outlines have 0 GWT steps and use `当前步骤 | 分支 | 下一步` columns',
   N6: 'N6: align subgraph `[结束:X]` terminal labels with the parent reference node outgoing branch names',
-  A1: 'A1: fix `@nodes` table columns (`节点 | 类型 | 执行方 | 人类说明 | 落地锚点`) and ensure referenced nodes exist',
+  A1: 'A1: a leaf node without a 引用 pointer must carry a non-empty 人类说明 — fill it in, or add `@req:<id>[#<场景名>]` to expand a child machine',
 };
 
 export function hintForStudioDiagnostic(code: string): CliHint | null {

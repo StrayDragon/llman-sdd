@@ -4,6 +4,7 @@
  */
 import { createTwoFilesPatch } from 'diff';
 
+import { REQ_ID_RE, allocateNextReqId, formatReqRef } from '../spec/reqRef.ts';
 import { computeMachineDiff, formatSemanticDiff } from './diff.ts';
 import {
   splitMachineKey,
@@ -24,7 +25,7 @@ const SCENARIO_HEADER_RE =
   /^(\s*)(?:场景大纲|场景模板|场景|Scenario Outline|Scenario Template|Scenario)\s*:\s*(.+?)\s*$/u;
 const EXAMPLES_HEADER_RE = /^(\s*)(?:例子|Examples|Scenarios)\s*:\s*.*$/u;
 
-const OPTIONAL_NODE_COLS = ['类型', '引用', '执行方', '人类说明', '落地锚点', '完成标准'] as const;
+const OPTIONAL_NODE_COLS = ['类型', '引用', '执行方', '人类说明', '完成标准'] as const;
 
 function formatTableLines(machine: StudioMachineIR, indent: string): string[] {
   const stateNameByUid = new Map(machine.states.map((s) => [s.uid, s.name]));
@@ -88,7 +89,6 @@ function attributedStates(machine: StudioMachineIR) {
       (s.nodeKind ?? '') !== '' ||
       (s.nestKey ?? '') !== '' ||
       (s.summary ?? '') !== '' ||
-      (s.bind ?? '') !== '' ||
       (s.done ?? '') !== '' ||
       (s.actor ?? '') !== '',
   );
@@ -96,8 +96,12 @@ function attributedStates(machine: StudioMachineIR) {
 
 function formatNestCell(machineKey: string): string {
   const parts = splitMachineKey(machineKey);
-  if (!parts) return machineKey;
-  return `@req:${parts.reqId}#${parts.scenarioName}`;
+  if (parts === null || parts.reqId === null) {
+    throw new StudioSyncError(
+      `cannot write a 引用 cell for a draft machine without @req: ${machineKey}`,
+    );
+  }
+  return formatReqRef(parts.reqId, parts.scenarioName);
 }
 
 function formatNodesTableLines(machine: StudioMachineIR, indent: string): string[] {
@@ -108,7 +112,6 @@ function formatNodesTableLines(machine: StudioMachineIR, indent: string): string
     s.nestKey ? formatNestCell(s.nestKey) : '',
     s.actor ?? '',
     s.summary ?? '',
-    s.bind ?? '',
     s.done ?? '',
   ]);
   const allRows = [headers, ...rows];
@@ -153,8 +156,27 @@ function lineHasTag(line: string, tag: string): boolean {
   return new RegExp(`(?:^|\\s)@${tag}(?:\\s|$)`, 'u').test(line.trim());
 }
 
-function buildRuleBlock(machine: StudioMachineIR): string[] {
-  const reqTag = machine.reqId && machine.reqId.trim() !== '' ? machine.reqId.trim() : 'rTODO';
+/**
+ * Resolve the `@req:` id a create draft will land with: an already-valid `rN`
+ * is kept, otherwise the repo-wide next `r<max+1>` is allocated. There is no
+ * placeholder fallback — a draft without ids and without `existingReqIds` fails.
+ */
+function resolveDraftReqId(
+  machine: StudioMachineIR,
+  existingReqIds: Iterable<string> | undefined,
+): string {
+  const current = machine.reqId?.trim() ?? '';
+  if (REQ_ID_RE.test(current)) return current;
+  if (existingReqIds === undefined) {
+    throw new StudioSyncError(
+      `create draft \`${machine.machineKey}\` has no @req id — pass existingReqIds to allocate r<max+1>`,
+    );
+  }
+  return allocateNextReqId(existingReqIds);
+}
+
+function buildRuleBlock(machine: StudioMachineIR, existingReqIds?: Iterable<string>): string[] {
+  const reqTag = resolveDraftReqId(machine, existingReqIds);
   return [
     `  @req:${reqTag}`,
     `  规则: ${machine.ruleTitle}`,
@@ -361,9 +383,18 @@ function syncEdgeDialectTag(lines: string[], span: ScenarioSpan, wantFlow: boole
  * Losslessly render updated `.feature` source for `modify`, `create`, or `remove` drafts.
  * Semantically locates the target `例子:` block — immune to line-number drift above or below.
  */
+export interface RenderFeatureOptions {
+  /**
+   * Repo-wide used `@req:` ids. Create drafts without a valid `reqId` allocate
+   * `r<max+1>` from this set; omitting it makes such a render fail loudly.
+   */
+  existingReqIds?: Iterable<string>;
+}
+
 export function renderUpdatedFeatureSource(
   originalText: string | null,
   draft: MachineDraft,
+  options: RenderFeatureOptions = {},
 ): string {
   if (draft.mode === 'create') {
     const machine = draft.current;
@@ -375,12 +406,12 @@ export function renderUpdatedFeatureSource(
         '',
         `功能: ${machine.capability}`,
         '',
-        ...buildRuleBlock(machine),
+        ...buildRuleBlock(machine, options.existingReqIds),
       ];
       return `${out.join('\n')}\n`;
     }
     const baseTrimmed = originalText.replace(/\s+$/u, '');
-    return `${baseTrimmed}\n\n${buildRuleBlock(machine).join('\n')}\n`;
+    return `${baseTrimmed}\n\n${buildRuleBlock(machine, options.existingReqIds).join('\n')}\n`;
   }
 
   if (originalText === null) {

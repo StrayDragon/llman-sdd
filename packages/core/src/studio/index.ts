@@ -20,3 +20,13 @@ export * from './sync.ts';
 export * from './time.ts';
 export * from './changeScope.ts';
 export { isJudgmentKind, parseNestRef, type NestRef } from '../validation/xstateTransitions.ts';
+export {
+  REQ_ID_RE,
+  allocateNextReqId,
+  formatReqRef,
+  parseReqRef,
+  quoteScenarioName,
+  reqIdFromTag,
+  tokenizeReqRefs,
+  type ReqRef,
+} from '../spec/reqRef.ts';

@@ -73,7 +73,7 @@ function docWithTimeline(timeline: MachineTimeline): StudioStateDoc {
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-11-30T00:00:00.000Z',
     machines: {},
-    timelines: { 'worldline/r1/主流程': timeline },
+    timelines: { 'r1#主流程': timeline },
     layouts: {},
     comments: [],
     revisions: [],
@@ -150,9 +150,7 @@ bdd.given('一组节点与边的注释字段和非注释字段', () => {});
 
 bdd.when('调用 isAnnotationField 与 isAnnotationOnlyPatch', (ctx) => {
   ctx.fixtures['r194Classification'] = {
-    nodeAnnotation: ['summary', 'bind', 'done', 'actor'].map((field) =>
-      isAnnotationField('node', field),
-    ),
+    nodeAnnotation: ['summary', 'done', 'actor'].map((field) => isAnnotationField('node', field)),
     edgeAnnotation: ['action', 'actor', 'meta'].map((field) => isAnnotationField('edge', field)),
     nodeSemantic: ['nodeKind', 'nestKey'].map((field) => isAnnotationField('node', field)),
     edgeSemantic: ['event', 'condition', 'edgeKind', 'verify'].map((field) =>
@@ -165,7 +163,7 @@ bdd.when('调用 isAnnotationField 与 isAnnotationOnlyPatch', (ctx) => {
   };
 });
 
-bdd.thenStep('节点 summary/bind/done/actor 与边 action/actor/meta 判为注释', (ctx) => {
+bdd.thenStep('节点 summary/done/actor 与边 action/actor/meta 判为注释', (ctx) => {
   const result = ctx.fixtures['r194Classification'] as {
     nodeAnnotation: boolean[];
     edgeAnnotation: boolean[];
@@ -535,7 +533,7 @@ bdd.given('一份含早于三十日的 head 祖先与无链分叉的 Studio 草�
       entry('#3', '2026-11-30T04:00:00.000Z', { parentId: '#1', seq: 3, label: 'head' }),
     ],
   };
-  ctx.fixtures['r198Load'] = { doc: docWithTimeline(timeline), key: 'worldline/r1/主流程' };
+  ctx.fixtures['r198Load'] = { doc: docWithTimeline(timeline), key: 'r1#主流程' };
 });
 
 bdd.when('载入 Studio 并执行 pruneStudioTimelines', (ctx) => {
@@ -564,7 +562,7 @@ bdd.given('一份含过期分叉与刚提交格子的 Studio 草稿', (ctx) => {
       entry('#2', '2026-11-30T04:00:00.000Z', { parentId: 'BASE', seq: 2, label: 'new-commit' }),
     ],
   };
-  ctx.fixtures['r198Save'] = { doc: docWithTimeline(timeline), key: 'worldline/r1/主流程' };
+  ctx.fixtures['r198Save'] = { doc: docWithTimeline(timeline), key: 'r1#主流程' };
 });
 
 bdd.when('保存前执行 pruneStudioTimelines', (ctx) => {
@@ -591,7 +589,7 @@ bdd.given('一份含过期分叉的 Studio 草稿经服务端写盘', (ctx) => {
       entry('#2', '2026-11-30T04:00:00.000Z', { parentId: 'BASE', seq: 2, label: 'new-head' }),
     ],
   };
-  ctx.fixtures['r198Server'] = { doc: docWithTimeline(timeline), key: 'worldline/r1/主流程' };
+  ctx.fixtures['r198Server'] = { doc: docWithTimeline(timeline), key: 'r1#主流程' };
 });
 
 bdd.when('服务端写入前执行回收', (ctx) => {

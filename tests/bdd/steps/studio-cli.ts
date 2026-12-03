@@ -469,13 +469,13 @@ bdd.given('一个含状态机规格、@llmanspec: 代码改动提交与 JSONL Tr
   mkdirSync(join(root, 'src'), { recursive: true });
   writeFileSync(
     join(root, 'src', 'expense.ts'),
-    '// @llmanspec:r10\nexport function approve(n: number) {\n  return n <= 5000;\n}\n',
+    '// @llmanspec:req:r10\nexport function approve(n: number) {\n  return n <= 5000;\n}\n',
   );
   spawnSync('git', ['add', '-A'], { cwd: root });
   spawnSync('git', ['commit', '-qm', 'add anchored source'], { cwd: root });
   writeFileSync(
     join(root, 'src', 'expense.ts'),
-    '// @llmanspec:r10\nexport function approve(n: number) {\n  if (n > 5000) return "财务复核";\n  return n <= 5000;\n}\n',
+    '// @llmanspec:req:r10\nexport function approve(n: number) {\n  if (n > 5000) return "财务复核";\n  return n <= 5000;\n}\n',
   );
   const tracePath = join(root, 'runtime-trace.jsonl');
   writeFileSync(

@@ -144,8 +144,8 @@
   @req:r169
   规则: @flow 与 @nodes 门禁及引用嵌套 N1–N6
     挂 `@flow` 的边表 MUST 施 E1/E2/E3、MUST NOT 施 E4，并 MAY 产出 F3/F4 级 WARNING。
-    `@nodes` 大纲 MUST NOT 当边表或决策表；MUST 为 0 步骤且 MUST NOT 写 Given/When/Then（残留占位步骤走 E1 ERROR）；列族为 节点(必填) 与可选 类型/引用/执行方/人类说明/落地锚点/完成标准。
-    引用单元格 MUST 为 `@req:<id>` 或 `@req:<id>#<场景名>`，经全局 req 注册表解析，anchor 为 `<cap>/transitions/<req_id>`：
+    `@nodes` 大纲 MUST NOT 当边表或决策表；MUST 为 0 步骤且 MUST NOT 写 Given/When/Then（残留占位步骤走 E1 ERROR）；列族为 节点(必填) 与可选 类型/引用/执行方/人类说明/完成标准，出现表外列（含已废弃的 `落地锚点`）MUST 判 ERROR 且消息含 unsupported column headers。
+    引用单元格 MUST 为 `@req:<id>`、`@req:<id>#<场景名>` 或 `@req:<id>#"带空格 场景"`，且 MUST 以 `@req:` 前缀开头；裸 `rN` 与 `@llmanspec:req:` 源码锚点形态 MUST 判非法（`@flow` 验证 列落 `verify pointer syntax` ERROR，`@nodes` 引用 列不解析为嵌套指针）。场景名含空白 MUST 用双引号包裹，双引号内不得含散落引号或换行；`#` 之后 MUST NOT 有前导空格，未加引号的空白场景名 MUST 判语法非法并落 N1。引用经全局 req 注册表解析，anchor 为 `<cap>/transitions/<req_id>`：
     N1 悬空引用（req 不存在或目标规则无边表）MUST ERROR；N2 嵌套成环 MUST ERROR 且消息含环路径；N3 宿主节点不在宿主边表 MUST ERROR；N4 同一宿主节点在同一规则内被映射两次 MUST ERROR；N5 节点名在同规则多张图出现 MUST ERROR。
     N6：子图声明了命名出口 `[结束:X]`/`[终止:Y]` 时，父节点出边的触发或分支集合 MUST 覆盖全部出口名 X/Y，缺漏 MUST ERROR 且消息含 nested exit。合法跨能力引用与多宿主共享同一引用目标 MUST 通过。不设嵌套深度上限。
 
@@ -209,6 +209,21 @@
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
+    场景: 引用列带引号空格场景名通过
+      假如 一个 @nodes 引用列使用双引号包裹带空格场景名的临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 通过且无状态流转 ERROR
+
+    场景: 引用列未加引号空格场景名被拒绝
+      假如 一个 @nodes 引用列场景名含空白且未加双引号的临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "dangling nested machine reference"
+
+    场景: 节点表出现落地锚点列被拒绝
+      假如 一个 @nodes 表含落地锚点列的临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "unsupported column headers"
+
     场景: @flow 陷阱态不施 E4
       假如 一个挂 @flow 且含回不到初始状态的环区的流转表临时仓库
       当 运行 validate --specs --json
@@ -217,6 +232,7 @@
   @req:r177
   规则: 显式决策表门禁
     挂 `@decision_table` 的例子表 MUST 纳入 D 系列：D1 表至少两列两行数据，否则 ERROR；D2 除缺省行外，条件列取值组合 MUST NOT 指向冲突结果，冲突 ERROR。无 `@decision_table` 的表 MUST NOT 再被抽成决策树。边表 `条件` 列 MAY 写 `@req:rN` 引用决策表规则。
+    `@decision_table` 出现 `验证` 列 MUST 判 ERROR 且消息含 unsupported column headers，与 `@state` 同口径（验证列只属 `@flow` 边表）。
 
     场景: 决策表过小被 D1 拒绝
       假如 一个挂 @decision_table 且只有一行的例子表临时仓库
@@ -233,12 +249,17 @@
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
+    场景: 决策表带验证列被拒绝
+      假如 一个挂 @decision_table 且含验证列的决策表临时仓库
+      当 运行 validate --specs --json
+      那么 该流转表判 ERROR 且消息含 "unsupported column headers"
+
   @req:r178
   规则: 叶子节点落地 Lint
-    无 `引用` 的叶子节点若同时缺少 `人类说明` 与 `落地锚点`，validate MUST 产出 WARNING（A1），MUST NOT 升 ERROR。
+    无 `引用` 的叶子节点若缺少 `人类说明`，validate MUST 产出 WARNING（A1），MUST NOT 升 ERROR。
 
-    场景: 叶子缺说明与锚点仅 WARNING
-      假如 一个 @nodes 叶子同时缺人类说明与落地锚点的临时仓库
+    场景: 叶子缺人类说明仅 WARNING
+      假如 一个 @nodes 叶子缺少人类说明的临时仓库
       当 运行 validate --specs --json
       那么 该 capability 通过且无状态流转 ERROR
 
@@ -267,3 +288,13 @@
       假如 一个挂 @state 且含验证列的流转表临时仓库
       当 运行 validate --specs --json
       那么 该流转表判 ERROR 且消息含 "unsupported column headers"
+
+  @req:r205
+  规则: 同规则场景名唯一性与引用场景名解析
+    同一 `规则:` 下存在两个同名嵌套 `场景:` MUST 判 ERROR，消息含 duplicate scenario name，MUST NOT 静默覆盖（`rN#<场景名>` 是 Studio 主键，重名会让两张图静默合并）。
+    `@req:<id>#<场景名>` 的场景名解析 MUST 走共享 `parseReqRef`：场景名含空白时 MUST 以双引号包裹，未加引号的空白场景名 MUST 判语法非法并落 N1。
+
+    场景: 同规则同名场景被判 ERROR
+      假如 一个同规则内含两个同名场景的临时仓库
+      当 运行 validate --specs --json
+      那么 该 capability 判 ERROR 且消息含 "duplicate scenario name"

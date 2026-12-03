@@ -27,7 +27,7 @@ export type TransitionChangedField =
   | 'edgeKind'
   | 'meta';
 
-export type NodeMetaField = 'summary' | 'actor' | 'bind' | 'done';
+export type NodeMetaField = 'summary' | 'actor' | 'done';
 
 export interface TransitionModifiedDiff {
   uid: string;
@@ -73,14 +73,9 @@ export interface MachineSemanticDiff {
   graphKindChanged: boolean;
 }
 
-const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'bind', 'done'];
+const NODE_META_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'done'];
 
-export const NODE_ANNOTATION_FIELDS: readonly NodeMetaField[] = [
-  'summary',
-  'actor',
-  'bind',
-  'done',
-];
+export const NODE_ANNOTATION_FIELDS: readonly NodeMetaField[] = ['summary', 'actor', 'done'];
 export const EDGE_ANNOTATION_FIELDS: readonly TransitionChangedField[] = [
   'action',
   'actor',
@@ -391,7 +386,6 @@ export function computeWorldlineOverlayDiff(
       (prev.nodeKind ?? '') !== (s.nodeKind ?? '') ||
       (prev.summary ?? '') !== (s.summary ?? '') ||
       (prev.actor ?? '') !== (s.actor ?? '') ||
-      (prev.bind ?? '') !== (s.bind ?? '') ||
       (prev.done ?? '') !== (s.done ?? '')
     ) {
       changedStateUids.push(s.uid);
@@ -493,7 +487,6 @@ export function formatSemanticDiff(diff: MachineSemanticDiff, draft: MachineDraf
   const metaLabel: Record<NodeMetaField, string> = {
     summary: '人类说明',
     actor: '执行方',
-    bind: '落地锚点',
     done: '完成标准',
   };
   for (const m of diff.nodeMetaChanged) {

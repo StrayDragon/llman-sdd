@@ -53,6 +53,16 @@ export {
   type ReqRegistry,
 } from './spec/reqRegistry.ts';
 export {
+  REQ_ID_RE,
+  allocateNextReqId,
+  formatReqRef,
+  parseReqRef,
+  quoteScenarioName,
+  reqIdFromTag,
+  tokenizeReqRefs,
+  type ReqRef,
+} from './spec/reqRef.ts';
+export {
   analyzeLegacy,
   hasNativeRules,
   migrateNativeSource,
@@ -97,7 +107,7 @@ export type {
 } from './validation/validate.ts';
 export { validateAllSpecs, validateCapability } from './validation/validate.ts';
 export { buildDuplicatesFor, formatTotals } from './validation/validate.ts';
-export { parseMachineKeyParts, validateFlowAndNesting } from './validation/flowAndNesting.ts';
+export { validateFlowAndNesting } from './validation/flowAndNesting.ts';
 export {
   TRANSITIONS_INTROSPECTION,
   extractTransitions,
@@ -200,6 +210,7 @@ export {
 export { ChangeIdResolveError, resolveChangeId, type ResolvedChangeId } from './change/resolve.ts';
 export {
   CHANGES_DIR,
+  SPECS_DIR,
   LifecycleError,
   attachChange,
   changeDiff,
@@ -278,6 +289,7 @@ export {
   nextReqId,
   scaffoldSpec,
   skeletonContent,
+  usedReqIds,
   type SpecHelperIo,
 } from './report/specHelpers.ts';
 export {
@@ -367,6 +379,7 @@ export {
   type MachineDraft,
   type MachineDraftMode,
   type MachineTimeline,
+  type ParsedMachineKey,
   type NodePosition,
   type RevisionOp,
   type SemanticAnchor,
@@ -444,7 +457,9 @@ export {
 export {
   STUDIO_STATES_REL,
   StudioStateError,
+  applyAllocatedReqIds,
   buildInitialTimeline,
+  planStudioApply,
   createStudioStateDoc,
   deleteStudioState,
   listStudioStates,
@@ -461,7 +476,9 @@ export {
   undoTimeline,
   validateStateId,
   writeStudioState,
+  type AllocatedReqId,
   type CreateStudioStateDocInput,
+  type StudioApplyPlan,
   type StudioStateIo,
   type StudioStateSummary,
 } from './studio/store.ts';
@@ -717,6 +734,7 @@ export {
   previewFeatureUnifiedDiff,
   renderUpdatedFeatureSource,
   type BuildProposalDraftInput,
+  type RenderFeatureOptions,
 } from './studio/featureSync.ts';
 export {
   applyDriftProposalsToStateDoc,

@@ -2,6 +2,9 @@
 depends_on: []
 title: 统一需求引用坐标系、精简图方言与补齐校验门禁
 needs_specs_change: true
+branch: sdd/unify-req-ref-and-clean-graph-dsl
+base_branch: main
+base_sha: 759835af918b5faec42e41db17e99d7f8c1d1b52
 ---
 
 # 统一需求引用坐标系、精简图方言与补齐校验门禁

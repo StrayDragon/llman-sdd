@@ -97,7 +97,7 @@ describe('studio flow dialect and nested machines', () => {
     const hostM = extracted.find((e) => e.machine.capability === 'host')!.machine;
     const pending = hostM.states.find((s) => s.name === '待审')!;
     expect(pending.nodeKind).toBe('判断');
-    expect(pending.nestKey).toBe('child/r20/审批流');
+    expect(pending.nestKey).toBe('r20#审批流');
   });
 
   test('A3: N1–N5 red and green via validateAllSpecs / validateFlowAndNesting', () => {
@@ -238,7 +238,7 @@ ${cycleRows('idle', 'other')}
     ]);
     const again = reextracted.find((e) => e.machine.capability === 'host')!.machine;
     expect(again.states.find((s) => s.name === '审核中')?.nodeKind).toBe('判断');
-    expect(again.states.find((s) => s.name === '完成')?.nestKey).toBe('child/r20/审批流');
+    expect(again.states.find((s) => s.name === '完成')?.nestKey).toBe('r20#审批流');
     expect(again.states.find((s) => s.name === '审核中')?.nestKey).toBeUndefined();
   });
 
@@ -262,9 +262,9 @@ ${cycleRows('idle', 'other')}
     ]);
     const draft = extracted.find((e) => e.machine.capability === 'host')!.draft;
     const ours = cloneMachineIR(draft.current!);
-    ours.states.find((s) => s.name === '待审')!.nestKey = 'other/r1/alt';
+    ours.states.find((s) => s.name === '待审')!.nestKey = 'r1#alt';
     const theirs = cloneMachineIR(draft.current!);
-    theirs.states.find((s) => s.name === '待审')!.nestKey = 'third/r2/alt';
+    theirs.states.find((s) => s.name === '待审')!.nestKey = 'r2#alt';
     const oursDraft = { ...draft, current: ours };
     const diff = computeMachineDiff(oursDraft);
     expect(diff.nestLinksChanged.length).toBe(1);
@@ -332,6 +332,6 @@ ${cycleRows('p', 'q')}
     const keys = extracted
       .filter((e) => e.machine.capability === 'shared')
       .map((e) => e.machine.states.find((s) => s.nestKey)?.nestKey);
-    expect(keys).toEqual(['child/r20/审批流', 'child/r20/审批流']);
+    expect(keys).toEqual(['r20#审批流', 'r20#审批流']);
   });
 });

@@ -160,7 +160,6 @@ function applyNodeAttributes(
           const kindIdx = cols.nodeKind === undefined ? -1 : block.headers.indexOf(cols.nodeKind);
           const nestIdx = cols.nestKey === undefined ? -1 : block.headers.indexOf(cols.nestKey);
           const sumIdx = cols.summary === undefined ? -1 : block.headers.indexOf(cols.summary);
-          const bindIdx = cols.bind === undefined ? -1 : block.headers.indexOf(cols.bind);
           const doneIdx = cols.done === undefined ? -1 : block.headers.indexOf(cols.done);
           const actorIdx = cols.actor === undefined ? -1 : block.headers.indexOf(cols.actor);
           for (const row of block.rows) {
@@ -182,10 +181,6 @@ function applyNodeAttributes(
             if (sumIdx !== -1) {
               const v = (row[sumIdx] ?? '').trim();
               if (v !== '') state.summary = v;
-            }
-            if (bindIdx !== -1) {
-              const v = (row[bindIdx] ?? '').trim();
-              if (v !== '') state.bind = v;
             }
             if (doneIdx !== -1) {
               const v = (row[doneIdx] ?? '').trim();
@@ -231,7 +226,6 @@ export interface CreateMachineDraftInput {
     nodeKind?: string;
     nestKey?: string;
     summary?: string;
-    bind?: string;
     done?: string;
     actor?: string;
   }>;
@@ -255,7 +249,6 @@ export function createMachineDraft(input: CreateMachineDraftInput): MachineDraft
       ...(s.nodeKind !== undefined && s.nodeKind !== '' ? { nodeKind: s.nodeKind } : {}),
       ...(s.nestKey !== undefined && s.nestKey !== '' ? { nestKey: s.nestKey } : {}),
       ...(s.summary !== undefined && s.summary !== '' ? { summary: s.summary } : {}),
-      ...(s.bind !== undefined && s.bind !== '' ? { bind: s.bind } : {}),
       ...(s.done !== undefined && s.done !== '' ? { done: s.done } : {}),
       ...(s.actor !== undefined && s.actor !== '' ? { actor: s.actor } : {}),
     });

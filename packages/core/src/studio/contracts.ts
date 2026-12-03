@@ -449,7 +449,7 @@ export const syncTransitionPayloadSchema = z.object({
   to: z.string().min(1),
 });
 
-export const nodeMetaFieldSchema = z.enum(['summary', 'actor', 'bind', 'done']);
+export const nodeMetaFieldSchema = z.enum(['summary', 'actor', 'done']);
 
 export const syncItemSchema = z.object({
   id: z.string().min(1),

@@ -1,12 +1,18 @@
 /**
  * Nest 引用 cell ↔ machineKey helpers for property panel (zh-Hans 引用列).
  */
-import { parseNestRef, splitMachineKey, type MachineDraft } from '@llman-sdd/core/studio';
+import {
+  formatReqRef,
+  parseNestRef,
+  splitMachineKey,
+  type MachineDraft,
+} from '@llman-sdd/core/studio';
 
 export function formatNestRefCell(machineKey: string): string {
   const parts = splitMachineKey(machineKey);
-  if (!parts) return machineKey;
-  return `@req:${parts.reqId}#${parts.scenarioName}`;
+  // Draft machines carry no @req handle yet — show the raw key so it round-trips.
+  if (parts === null || parts.reqId === null) return machineKey;
+  return formatReqRef(parts.reqId, parts.scenarioName);
 }
 
 export function resolveNestRefInput(

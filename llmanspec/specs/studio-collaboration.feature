@@ -40,7 +40,7 @@
 
   @req:r194
   规则: 备注字段注释提交与单窗口合并
-    纯域 MUST 导出注释字段分类：节点 `summary`/`bind`/`done`/`actor` 与边 `action`/`actor`/`meta` 为 annotation；`nodeKind`/`nestKey`/`event`/`condition`/`edgeKind`/`verify` 为非注释语义字段。`TimelineEntry` MUST 支持可选 `annotation` 标记；`recordWorldlineCommit` MUST 接受 `annotation` 输入并在条目上落标。同一编辑窗口内对同一图元的连续输入 MUST 只产生一格世界线：调用方在 blur 或空闲防抖后提交一次聚合 patch，提交前不得逐键调用提交函数。annotation-only 提交 MUST 标记 `annotation: true`；含任一非注释字段的提交 MUST 标记 `annotation: false` 或省略。纯域 MUST 导出 `isAnnotationField`、`isAnnotationOnlyPatch`、`isAnnotationOnlyEntry` 与 `isAnnotationOnlyDiff`；Diff MUST 能区分 annotation-only 变更与结构变更。
+    纯域 MUST 导出注释字段分类：节点 `summary`/`done`/`actor` 与边 `action`/`actor`/`meta` 为 annotation；`nodeKind`/`nestKey`/`event`/`condition`/`edgeKind`/`verify` 为非注释语义字段。`TimelineEntry` MUST 支持可选 `annotation` 标记；`recordWorldlineCommit` MUST 接受 `annotation` 输入并在条目上落标。同一编辑窗口内对同一图元的连续输入 MUST 只产生一格世界线：调用方在 blur 或空闲防抖后提交一次聚合 patch，提交前不得逐键调用提交函数。annotation-only 提交 MUST 标记 `annotation: true`；含任一非注释字段的提交 MUST 标记 `annotation: false` 或省略。纯域 MUST 导出 `isAnnotationField`、`isAnnotationOnlyPatch`、`isAnnotationOnlyEntry` 与 `isAnnotationOnlyDiff`；Diff MUST 能区分 annotation-only 变更与结构变更。
 
     场景: 注释提交落标且连续输入只留一格
       假如 一份含状态机草稿的 Studio 会话文档与一个连续输入窗口
@@ -57,7 +57,7 @@
     场景: 注释与语义字段分类稳定
       假如 一组节点与边的注释字段和非注释字段
       当 调用 isAnnotationField 与 isAnnotationOnlyPatch
-      那么 节点 summary/bind/done/actor 与边 action/actor/meta 判为注释
+      那么 节点 summary/done/actor 与边 action/actor/meta 判为注释
       而且 nodeKind/nestKey/event/condition/edgeKind/verify 判为非注释
 
   @req:r195

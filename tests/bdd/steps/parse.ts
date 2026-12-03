@@ -107,6 +107,17 @@ bdd.thenStep('规则块与其嵌套场景按结构进入 IR', (ctx) => {
   }
 });
 
+bdd.thenStep('历史角色标签原样透传到 tags', (ctx) => {
+  const doc = (ctx.fixtures['解析结果'] as ParseResult | undefined)?.doc;
+  const tags = doc?.rules[0]?.tags ?? [];
+  if (!tags.includes('human') || !tags.includes('executable')) {
+    throw new Error(`legacy role tags must pass through: ${JSON.stringify(tags)}`);
+  }
+  if (tags.some((tag) => tag.startsWith('req:'))) {
+    throw new Error(`@req handle must not leak into tags: ${JSON.stringify(tags)}`);
+  }
+});
+
 bdd.given('一个含 `规则:` 块与嵌套场景、且带历史 @human/@executable 标签的 feature 内容', (ctx) => {
   ctx.fixtures['feature'] = {
     源文本: `# language: zh-CN

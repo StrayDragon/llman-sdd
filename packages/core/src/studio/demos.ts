@@ -8,7 +8,7 @@ import type { MachineDraft } from './model.ts';
 export function buildDemoReimbursementDraft(): MachineDraft {
   return createMachineDraft({
     capability: 'demo-reimbursement',
-    reqId: 'demo-r1',
+    reqId: 'r1',
     ruleTitle: '报销审批状态流转',
     scenarioName: '报销审批主流程',
     sourceFile: 'llmanspec/specs/demo-reimbursement.feature',
@@ -32,7 +32,7 @@ export function buildDemoReimbursementDraft(): MachineDraft {
 export function buildDemoJobRunnerDraft(): MachineDraft {
   return createMachineDraft({
     capability: 'demo-job-runner',
-    reqId: 'demo-r2',
+    reqId: 'r2',
     ruleTitle: '任务执行与重试状态流转',
     scenarioName: '任务生命周期',
     sourceFile: 'llmanspec/specs/demo-job-runner.feature',
@@ -91,7 +91,7 @@ export function buildDemoStudioWebDrafts(): MachineDraft[] {
 
   const l2Edit = createMachineDraft({
     capability: 'studio-web',
-    reqId: 'r143-sub-edit',
+    reqId: 'r144',
     ruleTitle: '画布直编子机',
     scenarioName: '画布直编子流程',
     sourceFile: 'llmanspec/specs/studio-web.feature',
@@ -116,7 +116,7 @@ export function buildDemoStudioWebDrafts(): MachineDraft[] {
 
   const l3Wire = createMachineDraft({
     capability: 'studio-web',
-    reqId: 'r143-sub-wire',
+    reqId: 'r145',
     ruleTitle: '拖线连接与选建子机',
     scenarioName: '端口拖线微循环',
     sourceFile: 'llmanspec/specs/studio-web.feature',

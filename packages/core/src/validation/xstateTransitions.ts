@@ -6,6 +6,7 @@
 import { createGraph, addNode, addEdge, genBFS, hasPath } from '@statelyai/graph';
 
 import type { RuleIR, ScenarioIR } from '../spec/ir.ts';
+import { parseReqRef, tokenizeReqRefs, type ReqRef } from '../spec/reqRef.ts';
 import type { ValidationItem } from './validate.ts';
 
 export interface TransitionEdge {
@@ -34,7 +35,7 @@ const EDGE_OPTIONAL = ['条件', '动作', '执行方', '边类型', '元信息'
 const FLOW_EDGE_OPTIONAL = [...EDGE_OPTIONAL, '验证'] as const;
 
 const NODES_REQUIRED = ['节点'] as const;
-const NODES_OPTIONAL = ['类型', '引用', '执行方', '人类说明', '落地锚点', '完成标准'] as const;
+const NODES_OPTIONAL = ['类型', '引用', '执行方', '人类说明', '完成标准'] as const;
 
 const FORBIDDEN_HEADERS = new Set([
   'from',
@@ -78,7 +79,6 @@ export interface NodesColumnMap {
   nestKey?: string;
   actor?: string;
   summary?: string;
-  bind?: string;
   done?: string;
 }
 
@@ -132,7 +132,6 @@ export function resolveNodesColumns(headers: string[]): NodesColumnMap | null {
   if (headers.includes('引用')) map.nestKey = '引用';
   if (headers.includes('执行方')) map.actor = '执行方';
   if (headers.includes('人类说明')) map.summary = '人类说明';
-  if (headers.includes('落地锚点')) map.bind = '落地锚点';
   if (headers.includes('完成标准')) map.done = '完成标准';
   return map;
 }
@@ -183,30 +182,27 @@ function unsupportedHeadersMessage(scenarioName: string, bad: string[], expected
   return `scenario \`${scenarioName}\` has unsupported column headers [${bad.join(', ')}] — expected zh-Hans columns: ${expected}; migrate from legacy from/event/to or 初始状态/事件/目标状态`;
 }
 
-export interface NestRef {
-  reqId: string;
-  scenarioName: string | null;
-  raw: string;
-}
+/** Nest reference shape — the shared `reqRef` parser output. */
+export type NestRef = ReqRef;
 
-/** Parse `@req:<id>` or `@req:<id>#<scenario>`. Invalid / empty → null. */
+/**
+ * Parse `@req:<id>`, `@req:<id>#<场景名>` or `@req:<id>#"带空格 场景"`.
+ * The `@req:` prefix is mandatory in specs — a bare `r12` or a
+ * `@llmanspec:req:r12` source anchor is rejected. Invalid / empty → null.
+ */
 export function parseNestRef(cell: string): NestRef | null {
-  const raw = cell.trim();
-  if (raw === '') return null;
-  const m = /^@req:([A-Za-z0-9_-]+)(?:#(.+))?$/u.exec(raw);
-  if (!m?.[1]) return { reqId: '', scenarioName: null, raw };
-  return { reqId: m[1], scenarioName: m[2]?.trim() ? m[2].trim() : null, raw };
+  return parseReqRef(cell, 'spec');
 }
 
-/** Split a `验证` cell on whitespace into nest refs. Empty cell → []. Invalid token keeps reqId ''. */
+/**
+ * Split a `验证` cell into nest refs via the shared quote-aware tokenizer.
+ * Empty cell → []; a syntactically invalid token keeps `reqId: ''`.
+ */
 export function parseVerifyPointers(cell: string): NestRef[] {
-  const parts = cell
-    .trim()
-    .split(/\s+/u)
-    .filter((p) => p !== '');
   const out: NestRef[] = [];
-  for (const part of parts) {
-    out.push(parseNestRef(part) ?? { reqId: '', scenarioName: null, raw: part });
+  for (const token of tokenizeReqRefs(cell)) {
+    const ref = parseReqRef(token, 'spec');
+    if (ref !== null) out.push(ref);
   }
   return out;
 }
@@ -342,7 +338,7 @@ export const TRANSITIONS_INTROSPECTION = {
     'N1–N5 nested @req references via 引用 column',
     'N6 nested exit: parent edges must cover [结束:X]/[终止:Y] named in child',
     'D1/D2 decision table shape and consistency',
-    'A1 (warning) leaf lacking 引用 with empty 人类说明 and 落地锚点',
+    'A1 (warning) leaf lacking 引用 with empty 人类说明',
   ],
 } as const;
 
@@ -363,6 +359,12 @@ export function validateDecisionScenario(
   }
 
   const block = sc.examples?.[0];
+  if (block?.headers.includes('验证')) {
+    push(
+      `decision-table scenario \`${sc.name}\` has unsupported column headers [验证] — 验证 belongs to @flow edge tables only`,
+    );
+    return items;
+  }
   if (!block || block.headers.length < 2 || block.rows.length < 2) {
     push(
       `decision-table scenario \`${sc.name}\` decision table requires at least 2 columns and 2 data rows`,
@@ -590,7 +592,6 @@ export function validateNodesScenario(cap: string, rule: RuleIR, sc: ScenarioIR)
     cols.nestKey === undefined ? -1 : headerIndex(sc.examples[0]!.headers, cols.nestKey);
   const sumIdx =
     cols.summary === undefined ? -1 : headerIndex(sc.examples[0]!.headers, cols.summary);
-  const bindIdx = cols.bind === undefined ? -1 : headerIndex(sc.examples[0]!.headers, cols.bind);
 
   for (const block of sc.examples) {
     for (const row of block.rows) {
@@ -599,13 +600,9 @@ export function validateNodesScenario(cap: string, rule: RuleIR, sc: ScenarioIR)
       const hasNest = ref !== null && ref.reqId !== '';
       if (hasNest) continue;
       const summary = sumIdx === -1 ? '' : (row[sumIdx] ?? '').trim();
-      const bind = bindIdx === -1 ? '' : (row[bindIdx] ?? '').trim();
       const nodeName = (row[nodeIdx] ?? '').trim();
-      if (summary === '' && bind === '') {
-        push(
-          'WARNING',
-          `A1: leaf node \`${nodeName}\` in \`${sc.name}\` lacks 人类说明 and 落地锚点`,
-        );
+      if (summary === '') {
+        push('WARNING', `A1: leaf node \`${nodeName}\` in \`${sc.name}\` lacks 人类说明`);
       }
     }
   }

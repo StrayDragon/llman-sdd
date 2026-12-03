@@ -77,7 +77,7 @@ describe('nest subtree and parent context', () => {
 
   test('C1: DAG shared child yields distinct breadcrumbs and parent neighbors', () => {
     const child = ir(
-      'child/r1/c',
+      'r1#c',
       [
         { uid: 'c1', name: 'c-in' },
         { uid: 'c2', name: 'c-out' },
@@ -85,10 +85,10 @@ describe('nest subtree and parent context', () => {
       [{ uid: 'te', from: 'c1', event: 'go', to: 'c2' }],
     );
     const hostA = ir(
-      'hostA/r1/a',
+      'r1#a',
       [
         { uid: 'a0', name: 'a-in' },
-        { uid: 'ah', name: 'a-host', sub: 'child/r1/c' },
+        { uid: 'ah', name: 'a-host', sub: 'r1#c' },
         { uid: 'a1', name: 'a-out' },
       ],
       [
@@ -97,10 +97,10 @@ describe('nest subtree and parent context', () => {
       ],
     );
     const hostB = ir(
-      'hostB/r1/b',
+      'r1#b',
       [
         { uid: 'b0', name: 'b-in' },
-        { uid: 'bh', name: 'b-host', sub: 'child/r1/c' },
+        { uid: 'bh', name: 'b-host', sub: 'r1#c' },
         { uid: 'b1', name: 'b-out' },
       ],
       [
@@ -134,23 +134,23 @@ describe('nest subtree and parent context', () => {
   });
 
   test('subtree diff uses layered headers', () => {
-    const child = ir('child/r1/c', [{ uid: 'c1', name: 'c' }], []);
-    const host = ir('host/r1/h', [{ uid: 'h1', name: 'h', sub: 'child/r1/c' }], []);
+    const child = ir('r1#c', [{ uid: 'c1', name: 'c' }], []);
+    const host = ir('r1#h', [{ uid: 'h1', name: 'h', sub: 'r1#c' }], []);
     const drafts = {
       [host.machineKey]: draftOf(host, false),
       [child.machineKey]: draftOf(child, true),
     };
     const text = buildSubtreeDiffText(host.machineKey, drafts);
-    expect(text).toContain('# [子层: child/r1/c]');
+    expect(text).toContain('# [子层: r1#c]');
   });
 });
 
 describe('deep link parse/format', () => {
   test('C5: kind/target without nest/focus round-trips', () => {
-    const raw = 'kind=machine&target=studio-web/r143/Studio%20Web%20主态流转';
+    const raw = 'kind=machine&target=r143%23Studio%20Web%20主态流转';
     const parsed = parseStudioDeepLink(raw);
     expect(parsed.kind).toBe('machine');
-    expect(parsed.target).toContain('studio-web');
+    expect(parsed.target).toBe('r143#Studio Web 主态流转');
     expect(parsed.nest).toEqual([]);
     expect(parsed.focus).toBeNull();
     const again = parseStudioDeepLink(formatStudioDeepLinkQuery(parsed));

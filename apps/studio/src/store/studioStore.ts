@@ -389,7 +389,6 @@ export interface StudioStoreState {
       nodeKind?: string;
       nestKey?: string;
       summary?: string;
-      bind?: string;
       done?: string;
       actor?: string;
     },
@@ -1951,7 +1950,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         (ir) => {
           const st = ir.states.find((x) => x.uid === stateUid);
           if (!st) return;
-          const setOpt = (key: 'nodeKind' | 'nestKey' | 'summary' | 'bind' | 'done' | 'actor') => {
+          const setOpt = (key: 'nodeKind' | 'nestKey' | 'summary' | 'done' | 'actor') => {
             const v = patch[key];
             if (v === undefined) delete st[key];
             else if (typeof v === 'string' && v.trim() === '') delete st[key];
@@ -1960,7 +1959,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           if ('nodeKind' in patch) setOpt('nodeKind');
           if ('nestKey' in patch) setOpt('nestKey');
           if ('summary' in patch) setOpt('summary');
-          if ('bind' in patch) setOpt('bind');
           if ('done' in patch) setOpt('done');
           if ('actor' in patch) setOpt('actor');
         },

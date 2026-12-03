@@ -23,9 +23,9 @@ import {
   hasBlockingDiagnostics,
   hintForStudioDiagnostic,
   listStudioStates,
-  nextReqId,
   parseRuntimeTraceJsonl,
   parseUnifiedDiffHunks,
+  planStudioApply,
   previewFeatureUnifiedDiff,
   proposeRevision,
   readStudioState,
@@ -35,6 +35,7 @@ import {
   StudioSyncError,
   validateMachineGraph,
   validateStateId,
+  usedReqIds,
   writeStudioState,
   type DriftSlicePacket,
   type MachineDiagnostic,
@@ -450,8 +451,13 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       const stateId = resolveStateIdOrThrow(io, stateIdArg, EMPTY_DRAFT_NEXT.diff);
       const doc = readStudioStateOrThrow(io, stateId);
       const includeUnified = options.unified !== false;
+      const plan = planStudioApply(
+        doc,
+        usedReqIds(rctx.io, resolveRootSpecsDir(undefined, rctx.io)),
+      );
 
-      const machineDiffs = Object.entries(doc.machines).map(([machineKey, draft]) => {
+      const machineDiffs = Object.entries(doc.machines).map(([machineKey, originalDraft]) => {
+        const draft = plan.doc.machines[plan.keyMap[machineKey] ?? machineKey] ?? originalDraft;
         const semanticDiff = computeMachineDiff(draft);
         const semanticSummary = formatSemanticDiff(semanticDiff, draft);
         let unifiedDiff: string | null = null;
@@ -462,7 +468,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
             const beforeText = rctx.io.exists(draft.sourceFile)
               ? rctx.io.readText(draft.sourceFile)
               : null;
-            const afterText = renderUpdatedFeatureSource(beforeText, draft);
+            const afterText = renderUpdatedFeatureSource(beforeText, draft, {
+              existingReqIds: plan.usedReqIds,
+            });
             unifiedDiff = previewFeatureUnifiedDiff(draft.sourceFile, beforeText, afterText);
           } catch (error) {
             if (error instanceof StudioSyncError) {
@@ -938,38 +946,19 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       );
     }
 
-    // Step 2: Pure in-memory semantic rendering & Unified Diff preview
-    let nextReqCounter: number | null = null;
-    const allocateReqId = (): string => {
-      if (nextReqCounter === null) {
-        const specsDir = resolveRootSpecsDir(undefined, rctx.io);
-        const first = nextReqId(rctx.io, specsDir);
-        nextReqCounter = Math.trunc(Number(first.replace(/^r/u, '')));
-      }
-      const id = `r${String(nextReqCounter)}`;
-      nextReqCounter += 1;
-      return id;
-    };
+    // Step 2: Pre-allocate ids for every create draft, remap cross-draft nestKeys,
+    // then render in memory. Rendering must see the final `rN#场景名` identity so a
+    // sibling draft referenced from another draft's 引用 cell never throws.
+    const plan = planStudioApply(doc, usedReqIds(rctx.io, resolveRootSpecsDir(undefined, rctx.io)));
 
     const originalByFile = new Map<string, string | null>();
     const renderedByFile = new Map<string, string>();
-    const allocatedIds: Array<{ machineKey: string; reqId: string }> = [];
 
-    for (const [machineKey, rawDraft] of Object.entries(doc.machines)) {
+    for (const rawDraft of Object.values(plan.doc.machines)) {
       const diff = computeMachineDiff(rawDraft);
       if (!diff.hasChanges) continue;
 
       const draft = cloneMachineDraft(rawDraft);
-      if (
-        draft.mode === 'create' &&
-        draft.current !== null &&
-        (!draft.current.reqId || !/^r\d+$/u.test(draft.current.reqId.trim()))
-      ) {
-        const reqId = allocateReqId();
-        draft.current.reqId = reqId;
-        allocatedIds.push({ machineKey, reqId });
-      }
-
       if (!originalByFile.has(draft.sourceFile)) {
         const orig = rctx.io.exists(draft.sourceFile) ? rctx.io.readText(draft.sourceFile) : null;
         originalByFile.set(draft.sourceFile, orig);
@@ -977,7 +966,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       const baseText = renderedByFile.has(draft.sourceFile)
         ? renderedByFile.get(draft.sourceFile)!
         : originalByFile.get(draft.sourceFile)!;
-      const updated = renderUpdatedFeatureSource(baseText, draft);
+      const updated = renderUpdatedFeatureSource(baseText, draft, {
+        existingReqIds: plan.usedReqIds,
+      });
       renderedByFile.set(draft.sourceFile, updated);
     }
 
@@ -1011,11 +1002,22 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       rctx.io.writeText(p.file, p.nextText);
     }
 
+    // Step 5: carry the allocated rN identity (keys, reqId, nestKey, worldline
+    // snapshots) through the state doc so the next bootstrap re-extracts the same
+    // machineKey instead of a stale draft key.
+    if (plan.allocations.length > 0) {
+      writeStudioState(io, {
+        ...plan.doc,
+        updatedAt: new Date().toISOString(),
+        revision: (doc.revision ?? 0) + 1,
+      });
+    }
+
     console.log(`Applied studio state '${doc.id}' to ${String(patches.length)} file(s):`);
     for (const p of patches) {
       console.log(`  - ${p.file}`);
     }
-    for (const a of allocatedIds) {
+    for (const a of plan.allocations) {
       console.log(`  allocated @req:${a.reqId} for ${a.machineKey}`);
     }
     console.log("Next: run 'llman-sdd validate' and commit the updated specs.");

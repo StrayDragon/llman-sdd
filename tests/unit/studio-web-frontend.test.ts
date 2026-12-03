@@ -40,12 +40,11 @@ function collectFiles(dir: string): string[] {
 describe('studio-web property draft & confirm popover anchors (r196, r197)', () => {
   test('property draft aggregates dirty fields and skips no-op patches', () => {
     expect(
-      buildMetaPatch(['summary', 'bind', 'done'], {
+      buildMetaPatch(['summary', 'done'], {
         summary: ' 人类备注 ',
-        bind: '',
         done: '完成标准',
       }),
-    ).toEqual({ summary: '人类备注', bind: undefined, done: '完成标准' });
+    ).toEqual({ summary: '人类备注', done: '完成标准' });
     expect(buildMetaPatch(['event', 'condition'], { event: '', condition: ' 金额>0 ' })).toEqual({
       event: '流转',
       condition: '金额>0',

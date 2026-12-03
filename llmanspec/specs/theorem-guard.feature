@@ -78,16 +78,16 @@
     @nodes
     场景大纲: 人类定理主流程节点说明
       例子:
-        | 节点             | 类型 | 引用      | 执行方  | 人类说明                                                                 | 落地锚点                                   |
-        | 工作区定理诊断   |      | @req:r189 | CLI     | 运行 theorem status/doctor 识别 S0–S8 防护态，点入查看 9 态状态机        | apps/cli/src/theorems/diagnose.ts          |
-        | 人类维护定理     |      | @req:r190 | 人类    | 仅人类 TTY 可执行 add/edit/remove/migrate，点入查看副本事务与恢复子流程  | apps/cli/src/theorems/transaction.ts       |
-        | Git同步遇锁解锁  |      |           | 人类    | 仅当远端改动了已锁定理或切老分支报 EPERM 时执行 unlock --for-git→操作→lock | apps/cli/src/commands/theorem.ts           |
-        | Agent只读查定理  |      |           | Agent   | 执行 theorem list --for/--changed 按 scope 召回相关真理，严禁改写文件    | apps/cli/src/commands/theorem.ts           |
-        | 是否与定理冲突   | 判断 |           | Agent   | 对照 @req:r191 决策表判定是否与 severity=hard 定理冲突                   | packages/core/templates/zh-Hans/           |
-        | 停工并升级问人   |      |           | Agent   | 立刻停止改动，报告定理 id、原文、冲突点与选项，交由人类裁决              | packages/core/templates/zh-Hans/           |
-        | 按约束继续开发   |      |           | Agent   | 遵守全部命中定理继续推进实现与测试，不触碰 llmanspec/theorems/           | packages/core/templates/zh-Hans/           |
-        | 本地与CI纵深门禁 | 判断 |           | Git门禁 | 依次执行 lefthook theorem-guard、bun run qa、validate --check 与 change archive 门禁 | scripts/check-theorem-hook.ts              |
-        | [结束:安全合入]  |      |           | Git门禁 | 定理未被擅改且全部校验与门禁通过，变更安全合并                           | apps/cli/src/commands/change.ts            |
+        | 节点             | 类型 | 引用      | 执行方  | 人类说明                                                                 |
+        | 工作区定理诊断   |      | @req:r189 | CLI     | 运行 theorem status/doctor 识别 S0–S8 防护态，点入查看 9 态状态机        |
+        | 人类维护定理     |      | @req:r190 | 人类    | 仅人类 TTY 可执行 add/edit/remove/migrate，点入查看副本事务与恢复子流程  |
+        | Git同步遇锁解锁  |      |           | 人类    | 仅当远端改动了已锁定理或切老分支报 EPERM 时执行 unlock --for-git→操作→lock |
+        | Agent只读查定理  |      |           | Agent   | 执行 theorem list --for/--changed 按 scope 召回相关真理，严禁改写文件    |
+        | 是否与定理冲突   | 判断 |           | Agent   | 对照 @req:r191 决策表判定是否与 severity=hard 定理冲突                   |
+        | 停工并升级问人   |      |           | Agent   | 立刻停止改动，报告定理 id、原文、冲突点与选项，交由人类裁决              |
+        | 按约束继续开发   |      |           | Agent   | 遵守全部命中定理继续推进实现与测试，不触碰 llmanspec/theorems/           |
+        | 本地与CI纵深门禁 | 判断 |           | Git门禁 | 依次执行 lefthook theorem-guard、bun run qa、validate --check 与 change archive 门禁 |
+        | [结束:安全合入]  |      |           | Git门禁 | 定理未被擅改且全部校验与门禁通过，变更安全合并                           |
 
   @req:r189
   规则: 人类定理文件防护 9 态状态机
@@ -119,16 +119,16 @@
     @nodes
     场景大纲: 定理防护 9 态节点说明
       例子:
-        | 节点               | 人类说明                                                             | 落地锚点                          |
-        | 未启用(S0)         | 无 llmanspec/theorems/ 目录；缺省零报错，check --strict 要求存在     | apps/cli/src/theorems/diagnose.ts |
-        | 空目录(S1)         | 目录存在但无合法 .yaml；运行 llman-sdd theorem add 新增首条定理      | apps/cli/src/theorems/diagnose.ts |
-        | 已强锁(S2)         | 目标健康态：全部 .yaml 合法且 OS 强锁生效，日常不改定理的 git pull 顺畅 | apps/cli/src/theorems/os-lock.ts  |
-        | 弱只读降级(S3)     | 仅显式 --fallback-readonly 触发的弱只读态，同用户可绕需靠 Hook+CI    | apps/cli/src/theorems/os-lock.ts  |
-        | 未加锁(S4)         | 刚 clone/worktree/unlock 后可写态；主工作区建议运行 theorem lock     | apps/cli/src/theorems/diagnose.ts |
-        | 裂脑或野文件(S5)   | 锁态不一致或出现 untracked 野文件；高度疑似未授权写入，须人类审计    | apps/cli/src/theorems/diagnose.ts |
-        | 格式损坏(S6)       | YAML 语法错、Zod 失败、文件名与 id 不符或重 ID；即使强锁也阻断门禁   | packages/core/src/theorems/       |
-        | 旧版待迁(S7)       | 残留旧版 *.md 或 .theorems.lock.json；运行 theorem migrate 无损迁移  | apps/cli/src/commands/theorem.ts  |
-        | 环境不支持强锁(S8) | tmpfs/WSL1/缺权限容器等不支持强锁；不假装成功，须降级或换环境        | apps/cli/src/theorems/os-lock.ts  |
+        | 节点               | 人类说明                                                             |
+        | 未启用(S0)         | 无 llmanspec/theorems/ 目录；缺省零报错，check --strict 要求存在     |
+        | 空目录(S1)         | 目录存在但无合法 .yaml；运行 llman-sdd theorem add 新增首条定理      |
+        | 已强锁(S2)         | 目标健康态：全部 .yaml 合法且 OS 强锁生效，日常不改定理的 git pull 顺畅 |
+        | 弱只读降级(S3)     | 仅显式 --fallback-readonly 触发的弱只读态，同用户可绕需靠 Hook+CI    |
+        | 未加锁(S4)         | 刚 clone/worktree/unlock 后可写态；主工作区建议运行 theorem lock     |
+        | 裂脑或野文件(S5)   | 锁态不一致或出现 untracked 野文件；高度疑似未授权写入，须人类审计    |
+        | 格式损坏(S6)       | YAML 语法错、Zod 失败、文件名与 id 不符或重 ID；即使强锁也阻断门禁   |
+        | 旧版待迁(S7)       | 残留旧版 *.md 或 .theorems.lock.json；运行 theorem migrate 无损迁移  |
+        | 环境不支持强锁(S8) | tmpfs/WSL1/缺权限容器等不支持强锁；不假装成功，须降级或换环境        |
 
   @req:r190
   规则: 人类交互写入与事务故障恢复状态机
@@ -163,22 +163,22 @@
     @nodes
     场景大纲: 人类交互写入状态机节点说明
       例子:
-        | 节点                     | 类型 | 执行方 | 人类说明                                                               | 落地锚点                                      |
-        | [开始]                   |      | CLI    | 人类运行 theorem add / edit / remove / migrate                         | apps/cli/src/commands/theorem.ts              |
-        | TTY交互门禁检查          | 判断 | CLI    | 校验 stdin.isTTY && stdout.isTTY，无 --yes 绕过，阻断 Agent 脚本写入   | packages/core/src/theorems/transactionMachine.ts |
-        | 拒绝并输出升级提示       |      | CLI    | 明确告知 Agent 此为人类写入口，要求停工向人类汇报冲突                  | apps/cli/src/commands/theorem.ts              |
-        | 环境探针与预演           | 判断 | CLI    | 跑 probeLockCapability() 与 9 态诊断，提前暴露容器/WSL 限制            | apps/cli/src/theorems/os-lock.ts              |
-        | 报告S8并打印原生建议     |      | CLI    | 拒绝静默假锁，展示不支持原因与 --fallback-readonly / --print-commands  | apps/cli/src/theorems/os-lock.ts              |
-        | 副本编辑与向导录入       |      | 人类   | 使用 @inquirer/prompts 向导或临时副本 $EDITOR 编辑，原文件全程未解锁   | apps/cli/src/theorems/transaction.ts          |
-        | 纯域YAML与ID校验         | 判断 | CLI    | 校验 YAML 语法、Zod 字段、文件名与 id 一致及跨文件 ID 唯一性           | packages/core/src/theorems/                   |
-        | 放弃草稿原锁未动         |      | CLI    | 清理临时副本，磁盘原文件全程保持 S2 强锁零破坏                         | apps/cli/src/theorems/transaction.ts          |
-        | Diff与免责声明确认       | 判断 | 人类   | 展示 Unified Diff、引用影响面、Git 遇锁说明与原生解锁命令后请人类确认  | apps/cli/src/theorems/transaction.ts          |
-        | 提权解锁并原子覆写       | 判断 | CLI    | 毫秒级事务：提权解锁目标单文件并原子覆写（未确认前拓扑不可达）         | packages/core/src/theorems/transactionMachine.ts |
-        | 回滚自动重锁原文件       |      | CLI    | 写入失败时强制回滚重锁原文件并核对内容完好                             | packages/core/src/theorems/transactionMachine.ts |
-        | 立即重锁并复核锁态       | 判断 | CLI    | 写入后立刻重新加锁并调用 inspect() 二次确认强锁已生效                  | apps/cli/src/theorems/os-lock.ts              |
-        | 高危告警并打印原生锁命令 |      | CLI    | 内容已落盘但处于未锁态，退出码 1 并打印单行 sudo chattr/chflags/icacls | apps/cli/src/theorems/transaction.ts          |
-        | [结束:已安全重锁]        |      | CLI    | 定理更新落盘且强锁验证通过，同时打印脱离工具可用的原生解锁命令         | packages/core/src/theorems/transactionMachine.ts |
-        | [结束:取消或待人工恢复]  |      | 人类   | 操作中止或需人类按指引补锁，建议运行 theorem doctor 核验               | packages/core/src/theorems/transactionMachine.ts |
+        | 节点                     | 类型 | 执行方 | 人类说明                                                               |
+        | [开始]                   |      | CLI    | 人类运行 theorem add / edit / remove / migrate                         |
+        | TTY交互门禁检查          | 判断 | CLI    | 校验 stdin.isTTY && stdout.isTTY，无 --yes 绕过，阻断 Agent 脚本写入   |
+        | 拒绝并输出升级提示       |      | CLI    | 明确告知 Agent 此为人类写入口，要求停工向人类汇报冲突                  |
+        | 环境探针与预演           | 判断 | CLI    | 跑 probeLockCapability() 与 9 态诊断，提前暴露容器/WSL 限制            |
+        | 报告S8并打印原生建议     |      | CLI    | 拒绝静默假锁，展示不支持原因与 --fallback-readonly / --print-commands  |
+        | 副本编辑与向导录入       |      | 人类   | 使用 @inquirer/prompts 向导或临时副本 $EDITOR 编辑，原文件全程未解锁   |
+        | 纯域YAML与ID校验         | 判断 | CLI    | 校验 YAML 语法、Zod 字段、文件名与 id 一致及跨文件 ID 唯一性           |
+        | 放弃草稿原锁未动         |      | CLI    | 清理临时副本，磁盘原文件全程保持 S2 强锁零破坏                         |
+        | Diff与免责声明确认       | 判断 | 人类   | 展示 Unified Diff、引用影响面、Git 遇锁说明与原生解锁命令后请人类确认  |
+        | 提权解锁并原子覆写       | 判断 | CLI    | 毫秒级事务：提权解锁目标单文件并原子覆写（未确认前拓扑不可达）         |
+        | 回滚自动重锁原文件       |      | CLI    | 写入失败时强制回滚重锁原文件并核对内容完好                             |
+        | 立即重锁并复核锁态       | 判断 | CLI    | 写入后立刻重新加锁并调用 inspect() 二次确认强锁已生效                  |
+        | 高危告警并打印原生锁命令 |      | CLI    | 内容已落盘但处于未锁态，退出码 1 并打印单行 sudo chattr/chflags/icacls |
+        | [结束:已安全重锁]        |      | CLI    | 定理更新落盘且强锁验证通过，同时打印脱离工具可用的原生解锁命令         |
+        | [结束:取消或待人工恢复]  |      | 人类   | 操作中止或需人类按指引补锁，建议运行 theorem doctor 核验               |
 
   @req:r191
   规则: Agent 定理冲突与写入门禁决策表

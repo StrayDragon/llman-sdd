@@ -6,9 +6,9 @@ import { localeFallbacks } from '../locale.ts';
 import { assignSpecIds } from '../spec/assignSpecIds.ts';
 import { officialKeywords, officialKeywordsOrEn } from '../spec/keywords.ts';
 import { localeToGherkinLang, parseCapability } from '../spec/parser.ts';
+import { allocateNextReqId } from '../spec/reqRef.ts';
 import { buildReqRegistry } from '../spec/reqRegistry.ts';
 import { type FsPort } from '../util/fsPort.ts';
-import { nextNumber } from '../util/nextNumber.ts';
 import { discoverFeatureFiles } from '../validation/discover.ts';
 import type { SpecEntry } from '../validation/validate.ts';
 
@@ -29,6 +29,14 @@ function collectSpecEntries(io: SpecHelperIo, specsDir: string): SpecEntry[] {
 }
 
 /**
+ * Every `@req:` id occupied in the global registry (scan order) — the input
+ * for `allocateNextReqId` at every write-back surface.
+ */
+export function usedReqIds(io: SpecHelperIo, specsDir: string): string[] {
+  return [...buildReqRegistry(collectSpecEntries(io, specsDir)).byId.keys()];
+}
+
+/**
  * Max+1 over the requirement handles (`@req` on `规则:` headers) only — the id
  * set comes from the global req registry fed with the parsed specs. Deliberately
  * divergent from the predecessor's smallest-free semantics
@@ -37,13 +45,9 @@ function collectSpecEntries(io: SpecHelperIo, specsDir: string): SpecEntry[] {
  * reused. See change `align-next-req-id-max-plus-one` design for the trade-off.
  */
 export function nextReqId(io: SpecHelperIo, specsDir: string): string {
-  const entries = collectSpecEntries(io, specsDir);
-  const used = [...buildReqRegistry(entries).byId.keys()].map((reqId) =>
-    Math.trunc(Number(reqId.replace(/^r/u, ''))),
-  );
   // SSOT: the numeric-id allocator primitive (unify-numeric-id-allocation) —
   // never a second max+1 fold. Same source as change sequence numbers.
-  return `r${nextNumber(used)}`;
+  return allocateNextReqId(usedReqIds(io, specsDir));
 }
 
 export function skeletonContent(capability: string, reqId: string, locale: string): string {

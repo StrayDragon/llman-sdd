@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { parseCapability, resolveGraphScope, validateAllSpecs } from '@llman-sdd/core';
+import {
+  parseCapability,
+  parseNestRef,
+  resolveGraphScope,
+  validateAllSpecs,
+} from '@llman-sdd/core';
 
 const HEADER = `# language: zh-CN
 # purpose: t
@@ -158,5 +163,56 @@ describe('@decision_table D1/D2', () => {
     const { failed, text } = reportOf(body);
     expect(failed).toBe(true);
     expect(text).toContain('decision table');
+  });
+});
+
+describe('spec-side reference prefix is mandatory (strict @req:)', () => {
+  const flowTable = (verify: string) => `    @flow
+    场景大纲: flow
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 验证 |
+        | a | go | b | ${verify} |
+        | b | end | [结束:done] |  |
+`;
+
+  const nodesTable = (ref: string) => `    @nodes
+    场景大纲: nodes
+      例子:
+        | 节点 | 引用 |
+        | 子机 | ${ref} |
+`;
+
+  test('parseNestRef accepts only the @req: prefix', () => {
+    expect(parseNestRef('@req:r12')?.reqId).toBe('r12');
+    expect(parseNestRef('@req:r12#审批主流程')?.scenarioName).toBe('审批主流程');
+    expect(parseNestRef('@req:r12#"带空格 场景"')?.scenarioName).toBe('带空格 场景');
+    expect(parseNestRef('r12')?.reqId).toBe('');
+    expect(parseNestRef('@llmanspec:req:r12')?.reqId).toBe('');
+  });
+
+  test('parseNestRef rejects stray quotes and a leading space after #', () => {
+    for (const bad of [
+      '@req:r1#foo"bar',
+      '@req:r1# foo',
+      '@req:r1#',
+      '@req:r1# "x"',
+      '@req:r1#""',
+    ]) {
+      expect(parseNestRef(bad)?.reqId).toBe('');
+    }
+  });
+
+  test('@flow 验证 rejects bare rN and the source-anchor form', () => {
+    for (const bad of ['r12', '@llmanspec:req:r12', '@req:r1#foo"bar', '@req:r1# foo']) {
+      const { failed, text } = reportOf(flowTable(bad));
+      expect(failed).toBe(true);
+      expect(text).toContain('verify pointer syntax');
+    }
+  });
+
+  test('@nodes 引用 rejects malformed pointers by falling back to a leaf', () => {
+    expect(reportOf(nodesTable('r12')).text).toContain('A1');
+    expect(reportOf(nodesTable('@llmanspec:req:r12')).text).toContain('A1');
+    expect(reportOf(nodesTable('@req:r12')).text).not.toContain('A1');
   });
 });

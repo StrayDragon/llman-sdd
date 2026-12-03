@@ -6,6 +6,36 @@
 
 运行 `llman-sdd studio drift`（可结合项目变更范围）获取本次代码改动的最小漂移切片包，不要靠猜测通读全仓。
 
+漂移锚点统一写成 `@llmanspec:req:rN`（规则级）或 `@llmanspec:req:rN#<场景名>`（场景级）；场景名含空白时写成 `@llmanspec:req:rN#"带空格 场景"`。`rN` 必须匹配 `^r\d+$`，锚点 token 必须整体合法（`r12-sub`、`r12abc`、`r1#`、`r1# foo` 一律按普通注释忽略，不会回退成 `r12`/`r1`）。
+
+各语言注释写法示例：
+
+```ts
+// @llmanspec:req:r1
+// @llmanspec:req:r1#待办生命周期
+/* @llmanspec:req:r1#"带空格 场景" */
+```
+
+```python
+# @llmanspec:req:r1
+# @llmanspec:req:r1#待办生命周期
+```
+
+```rust
+// @llmanspec:req:r1
+/// @llmanspec:req:r1#待办生命周期
+```
+
+```sql
+-- @llmanspec:req:r1
+```
+
+```html
+<!-- @llmanspec:req:r1 -->
+```
+
+标注范围：**仅在核心状态机、流程与规则实现入口轻标注**（状态迁移、守卫、决策分支、对外命令入口）。胶水代码、DTO、测试夹具与自动生成文件不加锚点，避免注释噪音与维护回归。
+
 ## 第二步：四类直改代码分流法则
 
 逐条对照切片与既有规格、人类定理，严格按以下四类分流：
