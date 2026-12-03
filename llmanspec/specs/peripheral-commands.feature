@@ -27,7 +27,8 @@
   @req:r21
   规则: show 与 graph 合同
     `show <change> --output json` 字段集 MUST 覆盖
-    id/path/title/stage/artifacts/readyToImplement/specsLanded/needsSpecsChange/attached/gateChecks/matchedViaPrefix;`show <spec>`
+    id/path/title/stage/artifacts/readyToImplement/specsLanded/needsSpecsChange/attached/gateChecks/matchedViaPrefix;
+    结果导向门禁中 `design.md` 与 `tasks.md` 均为可选:缺席时 `stage-complete` 与 `tasks-done` 自动豁免通过,`tasks.md` 存在且含未勾项时 `tasks-done` 不通过;`show <spec>`
     MUST 直出头注释与 gherkin 原文;`graph --format mermaid` MUST 以 `flowchart TD` 开头,节点名 MUST 将 `-` 转为
     `_`,archived change MUST 标注 `✓ done` 与 archived class,依赖边 MUST 来自 frontmatter depends_on 且指向
     archived 节点时同样保留,报告 MUST 以 classDef archived 行收尾。`show` 与 `list` 元素的 `title` MUST 取 proposal

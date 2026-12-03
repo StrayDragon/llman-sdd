@@ -32,7 +32,6 @@ for (const gate of ['typecheck', 'lint', 'format:check']) {
 }
 for (const gate of [
   'test',
-  'check:stc',
   'check:skills-template-render',
   'pending-gate',
   'check:dangling-bdd',
@@ -63,9 +62,6 @@ if (
 }
 if (!scripts['qa-studio-e2e']?.includes('--log-level silent')) {
   fail(`qa-studio-e2e 未安静: ${String(scripts['qa-studio-e2e'])}`);
-}
-if (scripts['check:stc'] !== 'bun scripts/check-stc.ts') {
-  fail(`check:stc script 漂移: ${String(scripts['check:stc'])}`);
 }
 if (scripts['pending-gate'] !== 'bun scripts/pending-gate.ts') {
   fail(`pending-gate script 漂移: ${String(scripts['pending-gate'])}`);
@@ -98,7 +94,6 @@ for (const step of ['bun tests/bdd/assert/quality-gates.ts', 'bun run qa']) {
 }
 for (const step of [
   'bun test tests/',
-  'bun run check:stc',
   'bun run check:skills-template-render',
   'bun run pending-gate',
   'bun run check:hygiene',

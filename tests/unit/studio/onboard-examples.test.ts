@@ -13,7 +13,9 @@ const ONBOARD = join(
   'templates',
   'zh-Hans',
   'skills',
-  'llman-sdd-studio-onboard.md',
+  'llman-sdd-studio',
+  'playbooks',
+  'onboard.md',
 );
 
 function extractGherkinFences(src: string): string[] {

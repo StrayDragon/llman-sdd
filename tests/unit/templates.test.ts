@@ -61,37 +61,38 @@ describe('locale chain', () => {
 });
 
 describe('buildTemplateVars', () => {
-  test('specs vars and every optional skill flag', () => {
+  test('specs and review handoff vars', () => {
     const cfg = loadConfig(
-      `schema: spec-driven\nextra_skills:\n  - llman-sdd-arch-review\nspecs:\n  framework: ""\n  check_command: bun test\n`,
+      `schema: spec-driven\nspecs:\n  framework: ""\n  check_command: bun test\nreview:\n  handoff_mode: file\n  handoff_file: .llman-sdd/custom.md\n`,
     );
     const vars = buildTemplateVars(cfg, '9.9.9');
     expect(vars['llman_version']).toBe('9.9.9');
     expect(vars['specs_enabled']).toBe('true');
-    expect(vars['extra_skill_arch_review']).toBe('true');
-    expect(vars['extra_skill_continue']).toBe('true');
+    expect(vars['review_handoff_mode']).toBe('file');
+    expect(vars['review_handoff_file']).toBe('.llman-sdd/custom.md');
   });
 });
 
 describe('skills', () => {
-  test('candidates are every built-in skill', () => {
+  test('candidates are every built-in domain skill package', () => {
     const base = loadConfig(`schema: spec-driven\n`);
-    expect(skillCandidates(base)).toHaveLength(21);
-    expect(skillCandidates(base)).toContain('llman-sdd-continue.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-research.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-studio-drift.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-studio-onboard.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-studio-collab.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-specs-structure.md');
-    expect(skillCandidates(base)).toContain('llman-sdd-specs-doctor.md');
+    expect(skillCandidates(base)).toEqual([
+      'llman-sdd-specs',
+      'llman-sdd-studio',
+      'llman-sdd-change',
+      'llman-sdd-review',
+      'llman-sdd-autopilot',
+    ]);
   });
 
   test('ethics gate rejects products missing governance keys', () => {
-    expect(() => enforceEthicsGovernance([{ name: 'x.md', content: 'no keys here' }])).toThrow(
-      /ethics.risk_level/,
-    );
+    expect(() =>
+      enforceEthicsGovernance([{ name: 'llman-sdd-x', content: 'no keys here', files: [] }]),
+    ).toThrow(/ethics.risk_level/);
     const complete = ETHICS_SAMPLE;
-    expect(() => enforceEthicsGovernance([{ name: 'x.md', content: complete }])).not.toThrow();
+    expect(() =>
+      enforceEthicsGovernance([{ name: 'llman-sdd-x', content: complete, files: [] }]),
+    ).not.toThrow();
   });
 });
 

@@ -224,8 +224,8 @@ export function runInit(
   // outside the candidate set; un-prefixed custom skills stay untouched.
   const removed: string[] = [];
   if (opts.skills && opts.update && io.exists(SKILLS_BASE)) {
-    const candidates = new Set(skillCandidates(config).map((f) => f.replace(/\.md$/u, '')));
-    for (const entry of io.listDir(SKILLS_BASE)) {
+    const candidates = new Set(skillCandidates(config));
+    for (const entry of io.listDir(SKILLS_BASE).toSorted()) {
       if (entry.startsWith('llman-sdd-') && !candidates.has(entry)) {
         io.removeDir(`${SKILLS_BASE}/${entry}`);
         removed.push(entry);
@@ -241,16 +241,27 @@ export function runInit(
     return { skills: [], removed, configPath };
   }
   for (const t of skillTemplates) {
-    const dirName = t.name.replace(/\.md$/u, '');
-    io.mkdirp(`${SKILLS_BASE}/${dirName}`);
-    io.writeText(`${SKILLS_BASE}/${dirName}/SKILL.md`, `${t.content.trimEnd()}\n`);
+    const dirName = t.name;
+    const skillDir = `${SKILLS_BASE}/${dirName}`;
+    // Atomic subtree sync on --update: clear stale nested playbooks/references before rewriting.
+    if (opts.update && io.exists(skillDir)) {
+      io.removeDir(skillDir);
+    }
+    io.mkdirp(skillDir);
+    io.writeText(`${skillDir}/SKILL.md`, `${t.content.trimEnd()}\n`);
+    for (const nested of t.files) {
+      const target = `${skillDir}/${nested.relativePath}`;
+      const slashIdx = target.lastIndexOf('/');
+      if (slashIdx > 0) io.mkdirp(target.slice(0, slashIdx));
+      io.writeText(target, `${nested.content.trimEnd()}\n`);
+    }
     if (MANUAL_INVOCATION_SKILLS.includes(dirName)) {
-      io.mkdirp(`${SKILLS_BASE}/${dirName}/agents`);
-      io.writeText(`${SKILLS_BASE}/${dirName}/agents/openai.yaml`, OPENAI_EXPLICIT_POLICY);
+      io.mkdirp(`${skillDir}/agents`);
+      io.writeText(`${skillDir}/agents/openai.yaml`, OPENAI_EXPLICIT_POLICY);
     }
   }
 
-  return { skills: skillTemplates.map((t) => t.name.replace(/\.md$/u, '')), removed, configPath };
+  return { skills: skillTemplates.map((t) => t.name), removed, configPath };
 }
 
 /**

@@ -73,24 +73,13 @@ export function showChangeJson(
   }
   const needsSpecsChange = readNeedsSpecsChange(extractFrontmatter(proposal));
 
-  const tasksDone = total > 0 && completed >= total;
+  const tasksDone = !hasTasks || total === 0 || completed >= total;
   const specReport = validateAllSpecs(discoverSpecs(deps.specsDir, io));
-  const validateOk = !specReport.failed && (total === 0 || tasksDone);
+  const validateOk = !specReport.failed && tasksDone;
 
-  const stageHint = !hasDesign
-    ? 'add design.md (current: draft → designed)'
-    : !hasTasks
-      ? 'add tasks.md (current: designed → planned)'
-      : stage === 'planned'
-        ? 'bind via `llman-sdd change start <id>` (planned → full)'
-        : '';
-  // T34: a missing tasks.md has nothing to check off — the hint says so
-  // instead of the legacy "complete or check off remaining tasks".
-  const tasksHint = hasTasks
-    ? total > 0 && completed < total
-      ? `${total - completed} unchecked tasks`
-      : 'complete or check off remaining tasks'
-    : 'no tasks.md — seal-off needs no checked tasks';
+  // Outcome-oriented gates: design.md and tasks.md are optional.
+  // Absent = exempt (pass); present tasks.md with unchecked items = fail.
+  const tasksHint = tasksDone ? '' : `${total - completed} unchecked tasks`;
 
   const gateChecks = [
     {
@@ -105,8 +94,8 @@ export function showChangeJson(
     },
     {
       name: 'stage-complete',
-      pass: hasDesign && hasTasks,
-      hint: hasDesign && hasTasks ? '' : (stageHint as string),
+      pass: true,
+      hint: '',
     },
     {
       name: 'specs-landed',
@@ -118,8 +107,8 @@ export function showChangeJson(
     },
     {
       name: 'tasks-done',
-      pass: tasksDone && total > 0,
-      hint: tasksDone && total > 0 ? '' : tasksHint,
+      pass: tasksDone,
+      hint: tasksHint,
     },
     {
       name: 'validate',

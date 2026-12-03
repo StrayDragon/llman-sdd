@@ -9,8 +9,8 @@ import {
 } from '@llman-sdd/core';
 
 const TABLE: Record<string, string> = {
-  'en/skills/llman-sdd-explore.md': 'explore-en',
-  'zh-Hans/skills/llman-sdd-explore.md': 'explore-zh',
+  'zh-Hans/skills/llman-sdd-specs/SKILL.md': 'specs-zh',
+  'zh-Hans/skills/llman-sdd-specs/playbooks/doctor.md': 'doctor-zh',
   'shared/review.html': '<!DOCTYPE html><title>review</title>',
 };
 
@@ -35,10 +35,14 @@ describe('templateKeyFor', () => {
 describe('makeEmbeddedTemplateIo', () => {
   const io = makeEmbeddedTemplateIo(TABLE);
 
-  test('resolves exists/readText through the root-relative table', () => {
-    expect(io.exists(join('/templates', 'en/skills/llman-sdd-explore.md'))).toBe(true);
-    expect(io.readText(join('/templates', 'en/skills/llman-sdd-explore.md'))).toBe('explore-en');
-    expect(io.exists('/templates/zh-Hans/skills/llman-sdd-explore.md')).toBe(true);
+  test('resolves exists/readText through the root-relative table including nested playbooks', () => {
+    expect(io.exists(join('/templates', 'zh-Hans/skills/llman-sdd-specs/SKILL.md'))).toBe(true);
+    expect(io.readText(join('/templates', 'zh-Hans/skills/llman-sdd-specs/SKILL.md'))).toBe(
+      'specs-zh',
+    );
+    expect(io.readText('/templates/zh-Hans/skills/llman-sdd-specs/playbooks/doctor.md')).toBe(
+      'doctor-zh',
+    );
     expect(io.exists('/templates/en/units/ghost.md')).toBe(false);
   });
 

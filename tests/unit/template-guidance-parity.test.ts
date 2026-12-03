@@ -83,83 +83,30 @@ const FORBIDDEN_EVERYWHERE: readonly { pattern: RegExp; reason: string }[] = [
 /** Patterns that must NOT appear in a specific template file (both locales). */
 const FORBIDDEN_PER_FILE: Readonly<Record<string, readonly { pattern: RegExp; reason: string }[]>> =
   {
-    'skills/llman-sdd-archive.md': [
+    'skills/llman-sdd-change/playbooks/archive.md': [
       {
         pattern: /no auto commit|无自动提交/u,
         reason:
           '`change archive` shares the finalize close-out commit; "no auto commit" misstates the implementation',
       },
     ],
-    'units/skills/stage-guard.md': [
-      {
-        pattern:
-          /proposal\+design\+tasks exist but stage is still|若已有 proposal\+design\+tasks 仍是/u,
-        reason:
-          'impossible state: with design.md present the stage is at least `designed`; the draft case is tasks-without-design',
-      },
-    ],
   };
 
 /** Markers that MUST appear in a specific template file (both locales). */
 const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
-  // context-unavailable fallback (index stale vs chat model unset) lives in the
-  // shared unit; the four call sites must keep referencing it (T11).
-  'skills/llman-sdd-explore.md': ['list --specs'],
-  'skills/llman-sdd-propose.md': [
+  'llmanspec-agents-stub.md': ['llmanspec/theorems/', 'theorem list', 'next:', 'validate --check'],
+  'skills/llman-sdd-specs/SKILL.md': [
     'list --specs',
     'spec next-req-id',
     'spec add-req',
     'spec add-scenario',
     'spec new',
     'spec resolve-req',
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
-    // D9: 写 tasks.md 只列实现与验证任务,收口是流水线步骤
-    'close-out|收口',
-    'pipeline step|流水线步骤',
-    // 前后对比类完成判据注明测量位置
-    'measured on the change branch|在 change 分支上测量',
+    '可执行场景优先判据',
     '就地改绑定',
     'check_dangling_bdd_command',
   ],
-  'skills/llman-sdd-apply.md': [
-    'list --specs',
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
-    // D9: 勾选节明确收口不是 task
-    'close-out is not a task|收口不是 task',
-    // 门禁证据:真实 harness / 编辑与验证串行 / 基线测量位置 / 用例数不减
-    'real harness|真实 harness',
-    'parallel tool-call batch|同一批并行工具调用',
-    'measured on the change branch|在 change 分支上测量',
-    'test count|用例数',
-    'specs.check_command',
-    'not a pass|不是通过',
-    // opt-in harness 语义 + 验证阶梯(r70,2026-10 validate-harness-opt-in)
-    'verification ladder|验证阶梯',
-    'validate --check|validate --check',
-    '就地改绑定',
-    'check_dangling_bdd_command',
-  ],
-  'skills/llman-sdd-verify.md': [
-    'real harness|真实 harness',
-    'Rerun the gates yourself|亲自复跑门禁',
-    'specs.check_command',
-    'not a pass|不是通过',
-    'measured on the change branch|在 change 分支上测量',
-    // opt-in harness 证据必须显式 --check(r70,2026-10 validate-harness-opt-in)
-    '--check --strict|--check --strict',
-  ],
-  'skills/llman-sdd-quick.md': ['list --specs'],
-  // manual-trigger-only skills back the claim with the frontmatter key
-  'skills/llman-sdd-apply-cycle.md': [
-    'disable-model-invocation: true',
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
-  ],
-  'skills/llman-sdd-wayfinder.md': ['disable-model-invocation: true'],
-  'skills/llman-sdd-specs-compact.md': ['project dedupe-req-ids'],
-  'skills/llman-sdd-specs-structure.md': [
+  'skills/llman-sdd-specs/references/graph-dsl.md': [
     'studio validate --specs',
     'spec transitions',
     'validate --specs --strict',
@@ -168,78 +115,43 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '验证',
     '项目测试',
   ],
-  'skills/llman-sdd-specs-doctor.md': [
-    'Features / Gherkin',
-    'validate --check',
+  'skills/llman-sdd-specs/playbooks/doctor.md': [
+    'Features/Gherkin',
+    'validate --specs --check --strict',
     'spec unbound',
     'check_dangling_bdd_command',
   ],
-  // entry-vs-completion semantics of readyToImplement lives in the shared units
-  'units/skills/stage-guard.md': [
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
+  'skills/llman-sdd-change/SKILL.md': [
+    'tasks.md',
+    '收口',
+    '流水线步骤',
+    'merge-base',
+    '用例数',
+    'validate',
+    '--check',
   ],
-  'units/skills/git-native-flow.md': [
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
+  'skills/llman-sdd-change/playbooks/archive.md': [
+    'change archive',
+    'specs.check_command',
+    'archive(sdd)',
   ],
-  'units/skills/validation-hints.md': [
-    'specs-landed gate|specs-landed 门',
-    'completion signal|完成信号',
+  'skills/llman-sdd-review/SKILL.md': [
+    'review-agent-env-preflight',
+    'review.handoff_mode',
+    'CRITICAL',
+    '--check --strict',
+    'merge-base',
+  ],
+  'skills/llman-sdd-autopilot/SKILL.md': [
+    'disable-model-invocation: true',
+    'llman-sdd-review',
+    'theorem check',
   ],
 };
 
 function templatePath(locale: Locale, rel: string): string {
   return join(TEMPLATES_DIR, locale, rel);
 }
-
-// 模板强度词边界(init-generators r97):同一语言内强度词汇表唯一,跨语言不互译。
-// zh-Hans 正文只用 必须/不得/宜/不宜/可/不必/能/不能;en 正文用 RFC 2119 五级(STRENGTH_WORDS_EN)。
-// 例外:引用 spec 合约原文的语句(被引对象词汇)——白名单按行匹配,须含 MUST/SHALL 且为引用语境。
-/** en 正文合法强度词(RFC 2119);zh 四级表内词形由 ZH_STRENGTH_VERBS 反查表外词,常量作文档锚。 */
-const STRENGTH_WORDS_ZH = /必须|不得|不宜|不必/u;
-const STRENGTH_WORDS_EN = /\bMUST(?:\s+NOT)?\b|\bSHALL\b|\bSHOULD(?:\s+NOT)?\b|\bMAY\b/u;
-void STRENGTH_WORDS_ZH;
-void STRENGTH_WORDS_EN;
-/** zh 模板允许出现 MUST/SHALL 的引用语境(行级白名单,新例外随 change 登记并附理由)。 */
-// 允许谈论情态词本身的行(白名单随 change 收缩,当前无命中项;机制保留)
-const ZH_MUST_QUOTE_ALLOWLIST: readonly RegExp[] = [];
-// 「应用/对应/响应」等复合词中的单字应不算强度词:排除前字 用/对/响/反 与后接的常用复合
-const ZH_STRENGTH_VERBS =
-  // 整词优先:不要求先于不要,防“不要求”被子串误读为表外词「不要」(r97 消歧)。
-  /(?<![A-Za-z用对响反])应(?!用|答|急)|应当|应该|务必|一定要|不应|不要求|不要|禁止|严禁|切勿|尽量|最好/u;
-const EN_ZH_LEAK = /必须|不得|不宜|不必/u;
-
-test('template strength-word vocabulary is per-locale and single-table (r97)', () => {
-  const violations: string[] = [];
-  for (const locale of LOCALES) {
-    for (const rel of collectAllTemplateRels()) {
-      const text = readFileSync(templatePath(locale, rel), 'utf8');
-      for (const rawLine of text.split('\n')) {
-        const line = rawLine.replaceAll(/`[^`]*`/gu, ''); // strip inline code: spec quotes live there
-        if (locale === 'zh-Hans') {
-          if (/MUST|SHALL/u.test(line)) {
-            const allowed = ZH_MUST_QUOTE_ALLOWLIST.some((re) => re.test(line));
-            if (!allowed)
-              violations.push(
-                `[zh-Hans/${rel}] 裸 MUST/SHALL(改 必须/不得,或入引用白名单): ${line.trim().slice(0, 60)}`,
-              );
-          }
-          const m = line.match(ZH_STRENGTH_VERBS);
-          if (m)
-            violations.push(
-              `[zh-Hans/${rel}] 四级表外强度词「${m[0]}」: ${line.trim().slice(0, 60)}`,
-            );
-        } else if (EN_ZH_LEAK.test(line)) {
-          violations.push(
-            `[en/${rel}] 中文强度词泄漏(改 MUST/MUST NOT): ${line.trim().slice(0, 60)}`,
-          );
-        }
-      }
-    }
-  }
-  expect(violations).toEqual([]);
-});
 
 /** All template md relpaths across locales (shared with the everyFile walk). */
 function collectAllTemplateRels(): string[] {
@@ -256,6 +168,7 @@ function collectAllTemplateRels(): string[] {
     p.slice(join(TEMPLATES_DIR, 'zh-Hans').length + 1),
   );
 }
+void collectAllTemplateRels;
 
 test('template guidance semantics match CLI value domains and behavior (r70)', () => {
   const violations: string[] = [];

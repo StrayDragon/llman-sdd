@@ -43,9 +43,10 @@ export function embeddedTemplates(raw?: unknown): Record<string, string> | undef
  * path) and $bunfs-mode (`/$bunfs/root/...` → `/templates/...`) roots.
  */
 export function templateKeyFor(path: string): string {
+  const normalized = path.replaceAll('\\', '/');
   const marker = '/templates/';
-  const idx = path.lastIndexOf(marker);
-  return idx === -1 ? path : path.slice(idx + marker.length);
+  const idx = normalized.lastIndexOf(marker);
+  return idx === -1 ? normalized : normalized.slice(idx + marker.length);
 }
 
 /** TemplateIo over the embedded table (no filesystem access). */

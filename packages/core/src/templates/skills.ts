@@ -6,44 +6,43 @@ import type { SddConfig } from '../config/schema.ts';
 import { localeFallbacks } from '../locale.ts';
 import { renderTemplate, type UnitRegistry } from './engine.ts';
 
-export const DEFAULT_SKILL_FILES: readonly string[] = [
-  'llman-sdd-explore.md',
-  'llman-sdd-propose.md',
-  'llman-sdd-draft.md',
-  'llman-sdd-apply.md',
-  'llman-sdd-verify.md',
-  'llman-sdd-quick.md',
-  'llman-sdd-specs-compact.md',
-  'llman-sdd-archive.md',
-  'llman-sdd-graph.md',
-  'llman-sdd-apply-cycle.md',
+export interface SkillPackageSpec {
+  readonly name: string;
+  /** Relative paths under `skills/<name>/` (always includes `SKILL.md`). */
+  readonly files: readonly string[];
+  /** True for skills that must not be auto-invoked by the model. */
+  readonly manualOnly?: boolean;
+}
+
+export const SKILL_PACKAGES: readonly SkillPackageSpec[] = [
+  {
+    name: 'llman-sdd-specs',
+    files: ['SKILL.md', 'references/graph-dsl.md', 'playbooks/doctor.md', 'playbooks/compact.md'],
+  },
+  {
+    name: 'llman-sdd-studio',
+    files: ['SKILL.md', 'playbooks/onboard.md', 'playbooks/collab.md', 'playbooks/drift.md'],
+  },
+  {
+    name: 'llman-sdd-change',
+    files: ['SKILL.md', 'playbooks/draft.md', 'playbooks/archive.md'],
+  },
+  {
+    name: 'llman-sdd-review',
+    files: ['SKILL.md'],
+  },
+  {
+    name: 'llman-sdd-autopilot',
+    files: ['SKILL.md'],
+    manualOnly: true,
+  },
 ];
 
-export const OPTIONAL_SKILL_FILES: readonly string[] = [
-  'llman-sdd-continue.md',
-  'llman-sdd-ff.md',
-  'llman-sdd-validate.md',
-  'llman-sdd-arch-review.md',
-  'llman-sdd-wayfinder.md',
-  'llman-sdd-research.md',
-  'llman-sdd-studio-drift.md',
-  'llman-sdd-studio-onboard.md',
-  'llman-sdd-studio-collab.md',
-  'llman-sdd-specs-structure.md',
-  'llman-sdd-specs-doctor.md',
-];
+export const DEFAULT_SKILL_FILES: readonly string[] = SKILL_PACKAGES.map((p) => p.name);
 
-export const UNIT_FILES: readonly string[] = [
-  'skills/validation-hints.md',
-  'skills/human-readable-summary.md',
-  'skills/git-native-flow.md',
-  'skills/stage-guard.md',
-  'skills/ethics-governance.md',
-  'skills/version-drift.md',
-  'spec/feature-contract.md',
-  'skills/structured-protocol.md',
-  'skills/cli-footer.md',
-];
+export const OPTIONAL_SKILL_FILES: readonly string[] = [];
+
+export const UNIT_FILES: readonly string[] = ['skills/cli-footer.md'];
 
 export const ETHICS_KEYS: readonly string[] = [
   'ethics.risk_level',
@@ -53,14 +52,10 @@ export const ETHICS_KEYS: readonly string[] = [
   'ethics.escalation_policy',
 ];
 
-/** All-string globals (predecessor BTreeMap<String, String> semantics). */
 /** Skills the model must not load on its own. Init writes the Codex policy file for these. */
-export const MANUAL_INVOCATION_SKILLS: readonly string[] = [
-  'llman-sdd-apply-cycle',
-  'llman-sdd-wayfinder',
-  'llman-sdd-specs-compact',
-  'llman-sdd-ff',
-];
+export const MANUAL_INVOCATION_SKILLS: readonly string[] = SKILL_PACKAGES.filter(
+  (p) => p.manualOnly === true,
+).map((p) => p.name);
 
 export const OPENAI_EXPLICIT_POLICY = `policy:\n  allow_implicit_invocation: false\n`;
 
@@ -70,12 +65,11 @@ export function buildTemplateVars(config: SddConfig, version: string): Record<st
     vars['specs_enabled'] = 'true';
     if (config.specs.verify_prompt) vars['specs_verify_prompt'] = config.specs.verify_prompt;
   }
-  // Every optional skill is installed. Template conditionals that used to
-  // follow extra_skills therefore always see the skill as present.
-  for (const name of OPTIONAL_SKILL_FILES) {
-    const stem = name.replace(/\.md$/u, '');
-    const key = `extra_skill_${stem.replace(/^llman-sdd-/u, '').replaceAll('-', '_')}`;
-    vars[key] = 'true';
+  if (config.review?.handoff_mode) {
+    vars['review_handoff_mode'] = config.review.handoff_mode;
+  }
+  if (config.review?.handoff_file) {
+    vars['review_handoff_file'] = config.review.handoff_file;
   }
   return vars;
 }
@@ -113,13 +107,23 @@ export function loadUnitRegistry(
   return units;
 }
 
-export interface SkillTemplate {
-  name: string;
+export interface SkillTemplateFile {
+  /** Relative path inside the skill directory, e.g. 'playbooks/doctor.md'. */
+  relativePath: string;
   content: string;
 }
 
+export interface SkillTemplate {
+  /** Skill directory name, e.g. 'llman-sdd-specs'. */
+  name: string;
+  /** Rendered top-level SKILL.md content. */
+  content: string;
+  /** Rendered nested files inside the skill directory (excluding SKILL.md). */
+  files: SkillTemplateFile[];
+}
+
 export function skillCandidates(_config: SddConfig): string[] {
-  return [...DEFAULT_SKILL_FILES, ...OPTIONAL_SKILL_FILES];
+  return SKILL_PACKAGES.map((p) => p.name);
 }
 
 export function loadSkillTemplates(
@@ -131,12 +135,25 @@ export function loadSkillTemplates(
   const locales = localeFallbacks(config.locale);
   const units = loadUnitRegistry(io, templatesRoot, locales);
   const templates: SkillTemplate[] = [];
-  for (const skillFile of skillCandidates(config)) {
-    const raw = loadLocaleResource(io, templatesRoot, locales, `skills/${skillFile}`);
-    if (raw === null) {
-      throw new Error(`template not found: skills/${skillFile}`);
+  for (const pkg of SKILL_PACKAGES) {
+    const mainRaw = loadLocaleResource(io, templatesRoot, locales, `skills/${pkg.name}/SKILL.md`);
+    if (mainRaw === null) {
+      throw new Error(`template not found: skills/${pkg.name}/SKILL.md`);
     }
-    templates.push({ name: skillFile, content: renderTemplate(raw, units, vars) });
+    const nested: SkillTemplateFile[] = [];
+    for (const rel of pkg.files) {
+      if (rel === 'SKILL.md') continue;
+      const raw = loadLocaleResource(io, templatesRoot, locales, `skills/${pkg.name}/${rel}`);
+      if (raw === null) {
+        throw new Error(`template not found: skills/${pkg.name}/${rel}`);
+      }
+      nested.push({ relativePath: rel, content: renderTemplate(raw, units, vars) });
+    }
+    templates.push({
+      name: pkg.name,
+      content: renderTemplate(mainRaw, units, vars),
+      files: nested,
+    });
   }
   return templates;
 }

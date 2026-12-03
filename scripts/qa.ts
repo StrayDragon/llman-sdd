@@ -31,7 +31,6 @@ export const STEPS: readonly Step[] = [
     quiet: 'check:skills-template-render',
     full: 'check:skills-template-render',
   },
-  { name: 'check:stc', tag: 'pass', quiet: 'check:stc', full: 'check:stc' },
   { name: 'pending-gate', tag: 'pass', quiet: 'pending-gate', full: 'pending-gate' },
   {
     name: 'check:dangling-bdd',

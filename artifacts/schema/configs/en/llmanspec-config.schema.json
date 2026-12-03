@@ -156,6 +156,36 @@
           "type": "null"
         }
       ]
+    },
+    "review": {
+      "description": "Independent review handoff preferences for single-session environments.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "handoff_mode": {
+              "default": "ask",
+              "description": "Independent review prompt handoff mode when subagent dispatch is unavailable: \"ask\" (default), \"inline\", or \"file\".",
+              "type": "string",
+              "enum": [
+                "ask",
+                "inline",
+                "file"
+              ]
+            },
+            "handoff_file": {
+              "description": "Target file path written when review.handoff_mode is \"file\". Default: \".llman-sdd/review-handoff.md\".",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

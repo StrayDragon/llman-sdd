@@ -223,13 +223,16 @@ export {
 } from './templates/engine.ts';
 export {
   ETHICS_KEYS,
+  SKILL_PACKAGES,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadLocaleResource,
   loadSkillTemplates,
   loadUnitRegistry,
   skillCandidates,
+  type SkillPackageSpec,
   type SkillTemplate,
+  type SkillTemplateFile,
   type TemplateIo,
 } from './templates/skills.ts';
 export {

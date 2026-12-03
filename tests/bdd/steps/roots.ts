@@ -242,20 +242,15 @@ bdd.thenStep('stderr 无新建实例 WARNING 且实例正常创建', (ctx) => {
   if (r.out.includes('WARNING')) throw new Error(`unexpected WARNING:\n${r.out}`);
 });
 
-const MANUAL_SKILLS = [
-  'llman-sdd-apply-cycle',
-  'llman-sdd-wayfinder',
-  'llman-sdd-specs-compact',
-  'llman-sdd-ff',
-];
+const MANUAL_SKILLS = ['llman-sdd-autopilot'];
 
-bdd.thenStep('四个手动技能的描述以仅手动起句且带禁用自动调用与 openai.yaml', (ctx) => {
+bdd.thenStep('手动技能的描述以仅手动起句且带禁用自动调用与 openai.yaml', (ctx) => {
   const { root } = ctx.fixtures['空目录工作区'] as { root: string };
   const r = ctx.fixtures['空目录init结果'] as RunResult;
   if (r.code !== 0) throw new Error(`init failed: ${r.out}`);
   for (const name of MANUAL_SKILLS) {
     const md = readFileSync(join(root, '.agents', 'skills', name, 'SKILL.md'), 'utf8');
-    if (!md.includes('description: "仅手动。')) {
+    if (!/^description:\s*"?仅手动/mu.test(md)) {
       throw new Error(`${name} description does not start with 仅手动`);
     }
     if (!md.includes('disable-model-invocation: true')) {
@@ -273,7 +268,7 @@ bdd.thenStep('四个手动技能的描述以仅手动起句且带禁用自动调
 
 const workspaceBytes = (root: string): string =>
   readFileSync(join(root, 'llmanspec', 'config.yaml'), 'utf8') +
-  readFileSync(join(root, '.agents', 'skills', 'llman-sdd-apply', 'SKILL.md'), 'utf8');
+  readFileSync(join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'), 'utf8');
 
 bdd.given('一个已由 init 生成技能的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-skillcheck-'));
@@ -324,7 +319,7 @@ bdd.given('一个已由 init 生成技能且其中一个版本被改成 0.0.1 �
   const root = mkdtempSync(join(tmpdir(), 'llman-skillcheck-'));
   const proc = spawnSync('bun', [CLI, 'init'], { cwd: root, encoding: 'utf8' });
   if ((proc.status ?? 1) !== 0) throw new Error(`init failed: ${proc.stderr}`);
-  const skill = join(root, '.agents', 'skills', 'llman-sdd-apply', 'SKILL.md');
+  const skill = join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md');
   writeFileSync(
     skill,
     readFileSync(skill, 'utf8').replace(/version:\s*"[\d.]+"/u, 'version: "0.0.1"'),

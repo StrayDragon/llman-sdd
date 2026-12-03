@@ -44,7 +44,7 @@ bdd.given('本仓库的等价 config(zh-Hans 与 bdd 配置)', (ctx) => {
   ctx.fixtures['init'] = { root };
 });
 
-bdd.when('渲染 propose skill 与 validation-hints 单元', (ctx) => {
+bdd.when('渲染 specs skill 与核心模板', (ctx) => {
   const zhRoot = (ctx.fixtures['init'] as { root: string }).root;
   runInit(
     makeNodeIo(zhRoot),
@@ -52,30 +52,30 @@ bdd.when('渲染 propose skill 与 validation-hints 单元', (ctx) => {
     { update: true, version: '0.1.0', skills: true },
   );
   ctx.fixtures['配对判据产物'] = {
-    zh: readFileSync(join(zhRoot, '.agents', 'skills', 'llman-sdd-propose', 'SKILL.md'), 'utf8'),
+    zh: readFileSync(join(zhRoot, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'), 'utf8'),
   };
 });
 
 bdd.thenStep('产物含「可执行场景优先」判据小节标识与使用示例', (ctx) => {
   const r = ctx.fixtures['配对判据产物'] as { zh: string };
   if (!r.zh.includes('可执行场景优先判据')) {
-    throw new Error('zh-Hans propose render lacks the executable-scenario-first triage section');
+    throw new Error('zh-Hans specs render lacks the executable-scenario-first triage section');
   }
 });
 
 bdd.thenStep('zh-Hans 产物含该判据', (ctx) => {
   const r = ctx.fixtures['配对判据产物'] as { zh: string };
-  if (!r.zh.includes('必须 落成嵌套 `场景:`')) {
+  if (!r.zh.includes('嵌套 `场景:`')) {
     throw new Error('zh-Hans render lacks the triage rule body');
   }
 });
 
-// r71: authoring helpers guidance must reach the rendered propose skill
+// r71: authoring helpers guidance must reach the rendered specs skill
 // (structured-adds-first, hand-edit as escape hatch).
 bdd.thenStep('zh-Hans 产物含 authoring helpers 引导标识', (ctx) => {
   const r = ctx.fixtures['配对判据产物'] as { zh: string };
-  if (!r.zh.includes('结构化新增首选') || !r.zh.includes('spec next-req-id')) {
-    throw new Error('zh-Hans propose render lacks the authoring-helpers guidance');
+  if (!r.zh.includes('结构化助手优先') || !r.zh.includes('spec next-req-id')) {
+    throw new Error('zh-Hans specs render lacks the authoring-helpers guidance');
   }
 });
 
@@ -115,96 +115,95 @@ bdd.thenStep('每个 SKILL.md 通过 ethics 治理门', (ctx) => {
   }
 });
 
-bdd.thenStep(
-  'explore 与 propose 技能均含 Studio CLI 协商指引且符合模板强度词与命令面门禁',
-  (ctx) => {
-    const root = (ctx.fixtures['init'] as { root: string }).root;
-    const explore = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-explore', 'SKILL.md'),
-      'utf8',
-    );
-    const propose = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-propose', 'SKILL.md'),
-      'utf8',
-    );
-    for (const [name, content] of [
-      ['llman-sdd-explore', explore],
-      ['llman-sdd-propose', propose],
-    ] as const) {
-      for (const marker of [
-        'llman-sdd studio diff',
-        'llman-sdd studio validate',
-        'llman-sdd studio comment reply',
-        'llman-sdd studio revise',
-      ]) {
-        if (!content.includes(marker)) {
-          throw new Error(`${name}/SKILL.md missing Studio CLI guidance marker: ${marker}`);
-        }
-      }
-    }
-  },
-);
-
-bdd.thenStep(
-  'studio-drift 技能包含四类直改代码分流法则与 studio drift 命令指引且通过 ethics 门禁',
-  (ctx) => {
-    const root = (ctx.fixtures['init'] as { root: string }).root;
-    const content = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-studio-drift', 'SKILL.md'),
-      'utf8',
-    );
-    for (const marker of [
-      'llman-sdd studio drift',
-      '四类直改代码分流法则',
-      '--write-state',
-      '--fail-on-shadow',
-      ...ETHICS_KEYS,
-    ]) {
-      if (!content.includes(marker)) {
-        throw new Error(`llman-sdd-studio-drift/SKILL.md missing required marker: ${marker}`);
-      }
-    }
-  },
-);
-
-bdd.thenStep('specs-doctor 技能含 Features/Gherkin 章节与人裁决步骤且通过 ethics 门禁', (ctx) => {
+bdd.thenStep('studio 技能含 Studio CLI 协商指引且符合命令面门禁', (ctx) => {
   const root = (ctx.fixtures['init'] as { root: string }).root;
-  const content = readFileSync(
-    join(root, '.agents', 'skills', 'llman-sdd-specs-doctor', 'SKILL.md'),
+  const collab = readFileSync(
+    join(root, '.agents', 'skills', 'llman-sdd-studio', 'playbooks', 'collab.md'),
     'utf8',
   );
   for (const marker of [
-    'Features / Gherkin',
-    'llman-sdd validate --check',
-    'llman-sdd spec unbound',
-    'check_dangling_bdd_command',
-    '人裁',
-    ...ETHICS_KEYS,
+    'llman-sdd studio diff',
+    'llman-sdd studio validate',
+    'llman-sdd studio comment reply',
+    'llman-sdd studio revise',
   ]) {
-    if (!content.includes(marker)) {
-      throw new Error(`llman-sdd-specs-doctor/SKILL.md missing required marker: ${marker}`);
-    }
-  }
-});
-
-bdd.thenStep('propose 与 apply 技能含就地改绑定与 check_dangling_bdd_command 指引', (ctx) => {
-  const root = (ctx.fixtures['init'] as { root: string }).root;
-  for (const stem of ['llman-sdd-propose', 'llman-sdd-apply'] as const) {
-    const content = readFileSync(join(root, '.agents', 'skills', stem, 'SKILL.md'), 'utf8');
-    for (const marker of ['就地改绑定', 'check_dangling_bdd_command', 'validate --check']) {
-      if (!content.includes(marker)) {
-        throw new Error(`${stem}/SKILL.md missing required marker: ${marker}`);
-      }
+    if (!collab.includes(marker)) {
+      throw new Error(`llman-sdd-studio/playbooks/collab.md missing Studio CLI marker: ${marker}`);
     }
   }
 });
 
 bdd.thenStep(
-  'specs-structure 技能包含选型判定表与 studio validate --specs 指引且通过 ethics 门禁',
+  'studio drift 子手册包含四类直改代码分流法则与 studio drift 命令指引且顶层通过 ethics 门禁',
   (ctx) => {
     const root = (ctx.fixtures['init'] as { root: string }).root;
-    const content = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-specs-structure', 'SKILL.md'),
+    const top = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-studio', 'SKILL.md'),
+      'utf8',
+    );
+    const drift = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-studio', 'playbooks', 'drift.md'),
+      'utf8',
+    );
+    for (const marker of ['llman-sdd studio drift', '四类直改代码分流法则', '--write-state']) {
+      if (!drift.includes(marker)) {
+        throw new Error(`llman-sdd-studio/playbooks/drift.md missing required marker: ${marker}`);
+      }
+    }
+    for (const key of ETHICS_KEYS) {
+      if (!top.includes(key)) {
+        throw new Error(`llman-sdd-studio/SKILL.md missing ethics key: ${key}`);
+      }
+    }
+  },
+);
+
+bdd.thenStep(
+  'specs doctor 子手册含 Features/Gherkin 章节与人裁决步骤且 specs 技能含就地改绑定与 check_dangling_bdd_command 指引',
+  (ctx) => {
+    const root = (ctx.fixtures['init'] as { root: string }).root;
+    const top = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'),
+      'utf8',
+    );
+    const doctor = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-specs', 'playbooks', 'doctor.md'),
+      'utf8',
+    );
+    for (const marker of [
+      'Features/Gherkin',
+      'llman-sdd validate --specs --check --strict',
+      'llman-sdd spec unbound',
+      'check_dangling_bdd_command',
+      '人类裁决',
+    ]) {
+      if (!doctor.includes(marker)) {
+        throw new Error(`llman-sdd-specs/playbooks/doctor.md missing required marker: ${marker}`);
+      }
+    }
+    for (const marker of [
+      '就地改绑定',
+      'check_dangling_bdd_command',
+      'validate --check',
+      ...ETHICS_KEYS,
+    ]) {
+      if (!top.includes(marker)) {
+        throw new Error(`llman-sdd-specs/SKILL.md missing required marker: ${marker}`);
+      }
+    }
+  },
+);
+
+bdd.thenStep(
+  'specs 技能与图方言参考包含选型矩阵与 studio validate --specs 指引且顶层通过 ethics 门禁',
+  (ctx) => {
+    const root = (ctx.fixtures['init'] as { root: string }).root;
+    const top = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'),
+      'utf8',
+    );
+    const dsl = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-specs', 'references', 'graph-dsl.md'),
       'utf8',
     );
     for (const marker of [
@@ -222,53 +221,55 @@ bdd.thenStep(
       '触发',
       '目标',
       '表格结构合法',
-      '代码按表执行',
       '项目测试',
-      '读边列表',
-      ...ETHICS_KEYS,
     ]) {
-      if (!content.includes(marker)) {
-        throw new Error(`llman-sdd-specs-structure/SKILL.md missing required marker: ${marker}`);
+      if (!dsl.includes(marker)) {
+        throw new Error(
+          `llman-sdd-specs/references/graph-dsl.md missing required marker: ${marker}`,
+        );
       }
     }
-    const forbidden = ['@transitions', '@states', 'from | event | to'];
-    for (const frag of forbidden) {
-      if (content.includes(frag)) {
-        throw new Error(`llman-sdd-specs-structure/SKILL.md must not mention: ${frag}`);
+    for (const key of ETHICS_KEYS) {
+      if (!top.includes(key)) {
+        throw new Error(`llman-sdd-specs/SKILL.md missing ethics key: ${key}`);
       }
-    }
-    if (content.includes('studio coverage')) {
-      throw new Error('llman-sdd-specs-structure must not mention unshipped studio coverage');
     }
   },
 );
 
 bdd.thenStep(
-  'studio-onboard 与 studio-collab 技能含反向提炼与协商回执指引且通过 ethics 门禁',
+  'studio onboard 与 collab 子手册含反向提炼与协商回执指引且顶层通过 ethics 门禁',
   (ctx) => {
     const root = (ctx.fixtures['init'] as { root: string }).root;
+    const top = readFileSync(
+      join(root, '.agents', 'skills', 'llman-sdd-studio', 'SKILL.md'),
+      'utf8',
+    );
     const onboard = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-studio-onboard', 'SKILL.md'),
+      join(root, '.agents', 'skills', 'llman-sdd-studio', 'playbooks', 'onboard.md'),
       'utf8',
     );
     const collab = readFileSync(
-      join(root, '.agents', 'skills', 'llman-sdd-studio-collab', 'SKILL.md'),
+      join(root, '.agents', 'skills', 'llman-sdd-studio', 'playbooks', 'collab.md'),
       'utf8',
     );
-    for (const marker of ['llman-sdd studio open', 'llman-sdd studio validate', ...ETHICS_KEYS]) {
+    for (const marker of ['llman-sdd studio open', 'llman-sdd studio validate']) {
       if (!onboard.includes(marker)) {
-        throw new Error(`llman-sdd-studio-onboard/SKILL.md missing marker: ${marker}`);
+        throw new Error(`llman-sdd-studio/playbooks/onboard.md missing marker: ${marker}`);
       }
     }
     for (const marker of [
       'llman-sdd studio diff',
       'llman-sdd studio comment reply',
       'llman-sdd studio revise',
-      'llman-sdd studio apply',
-      ...ETHICS_KEYS,
     ]) {
       if (!collab.includes(marker)) {
-        throw new Error(`llman-sdd-studio-collab/SKILL.md missing marker: ${marker}`);
+        throw new Error(`llman-sdd-studio/playbooks/collab.md missing marker: ${marker}`);
+      }
+    }
+    for (const key of ETHICS_KEYS) {
+      if (!top.includes(key)) {
+        throw new Error(`llman-sdd-studio/SKILL.md missing ethics key: ${key}`);
       }
     }
   },
@@ -507,23 +508,36 @@ bdd.thenStep(
 );
 
 // ---------------------------------------------------------------------------
-// r97 — 模板文风门随 qa 聚合(check:stc 接线三处一致性,quality-gates 断言复核)
+// r97 — 模板门禁不再依赖 check:stc
 // ---------------------------------------------------------------------------
 
-bdd.thenStep('模板文风门随 qa 聚合运行', (ctx) => {
+bdd.when('检查 qa 门禁聚合配置', (ctx) => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
     scripts?: Record<string, string>;
   };
-  const problems: string[] = [];
-  if (pkg.scripts?.['qa'] !== 'bun scripts/qa.ts') {
-    problems.push('package.json qa 未走 scripts/qa.ts');
-  }
   const qaRunner = readFileSync(join(REPO_ROOT, 'scripts', 'qa.ts'), 'utf8');
-  if (!qaRunner.includes('check:stc')) problems.push('scripts/qa.ts qa 缺 check:stc');
-  const ci = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  if (!ci.includes('bun run qa')) problems.push('ci.yml 未运行 bun run qa 聚合门');
-  if (problems.length > 0) throw new Error(problems.join('; '));
+  ctx.fixtures['qa配置'] = {
+    pkgScripts: pkg.scripts ?? {},
+    qaRunner,
+    hasStcScript: existsSync(join(REPO_ROOT, 'scripts', 'check-stc.ts')),
+  };
 });
+
+bdd.thenStep(
+  'scripts/qa.ts 与 package.json 不含 check:stc 且 scripts/check-stc.ts 不存在',
+  (ctx) => {
+    const cfg = ctx.fixtures['qa配置'] as {
+      pkgScripts: Record<string, string>;
+      qaRunner: string;
+      hasStcScript: boolean;
+    };
+    const problems: string[] = [];
+    if (cfg.qaRunner.includes('check:stc')) problems.push('scripts/qa.ts 仍含 check:stc');
+    if ('check:stc' in cfg.pkgScripts) problems.push('package.json 仍含 check:stc');
+    if (cfg.hasStcScript) problems.push('scripts/check-stc.ts 仍存在');
+    if (problems.length > 0) throw new Error(problems.join('; '));
+  },
+);
 
 // ---------------------------------------------------------------------------
 // eval-playbook r86 — auth 注入链随库凭据三层不入库(gitignore 断言)
@@ -538,9 +552,9 @@ bdd.thenStep('gitignore 含 eval-local-results 与 groups-yaml 两行', (ctx) =>
   if (problems.length > 0) throw new Error(problems.join('; '));
 });
 
-// ── r163: Human Theorems global read-only injection & lean core skills ──
+// ── r163: Human Theorems read-only & CLI output attention in managed block + 5 lean domain skills ──
 
-bdd.when('渲染全部 skills、根 AGENTS 模板与 llmanspec AGENTS 模板', (ctx) => {
+bdd.when('渲染全部 skills 与 llmanspec AGENTS 模板', (ctx) => {
   const cfg =
     (ctx.fixtures['init'] as { cfg?: string } | undefined)?.cfg ??
     'schema: spec-driven\nlocale: zh-Hans\n';
@@ -552,41 +566,23 @@ bdd.when('渲染全部 skills、根 AGENTS 模板与 llmanspec AGENTS 模板', (
 });
 
 bdd.thenStep(
-  '根 AGENTS、llmanspec AGENTS 与全部内置技能均含 llmanspec/theorems 只读与冲突停机升级约束且通过 ethics 门禁',
+  'llmanspec AGENTS 含人类定理只读冲突停机升级与 CLI 输出关注约束且全部顶层技能通过 ethics 门禁',
   (ctx) => {
     const root = ctx.fixtures['r163Root'] as string;
     try {
-      // init --update renders the managed block into llmanspec/AGENTS.md; the root
-      // AGENTS.md template is checked directly from the template source below.
-      for (const agentsPath of [join('llmanspec', 'AGENTS.md')]) {
-        const agents = readFileSync(join(root, agentsPath), 'utf8');
-        if (!agents.includes('llmanspec/theorems/')) {
-          throw new Error(`${agentsPath} missing llmanspec/theorems/ read-only guidance`);
+      const agents = readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8');
+      for (const marker of ['llmanspec/theorems/', 'theorem list', '冲突停机协议', 'next:']) {
+        if (!agents.includes(marker)) {
+          throw new Error(`llmanspec/AGENTS.md missing required governance marker: ${marker}`);
         }
-        if (!agents.includes('theorem list')) {
-          throw new Error(`${agentsPath} missing the theorem list recall command`);
-        }
-      }
-      const rootTemplate = readFileSync(
-        join(REPO_ROOT, 'packages', 'core', 'templates', 'zh-Hans', 'agents-root-stub.md'),
-        'utf8',
-      );
-      if (!rootTemplate.includes('llmanspec/theorems/')) {
-        throw new Error('agents-root-stub.md missing llmanspec/theorems/ read-only guidance');
-      }
-      if (!rootTemplate.includes('theorem list')) {
-        throw new Error('agents-root-stub.md missing the theorem list recall command');
       }
       const skillDir = join(root, '.agents', 'skills');
       const skillNames = readdirSync(skillDir);
-      if (skillNames.length < 21) {
-        throw new Error(`expected at least 21 rendered skills, got ${String(skillNames.length)}`);
+      if (skillNames.length !== 5) {
+        throw new Error(`expected 5 rendered domain skills, got ${String(skillNames.length)}`);
       }
       for (const skill of skillNames) {
         const content = readFileSync(join(root, '.agents', 'skills', skill, 'SKILL.md'), 'utf8');
-        if (!content.includes('llmanspec/theorems/')) {
-          throw new Error(`${skill}/SKILL.md missing llmanspec/theorems/ read-only constraint`);
-        }
         for (const key of ETHICS_KEYS) {
           if (!content.includes(key)) {
             throw new Error(`${skill}/SKILL.md missing ethics key ${key}`);

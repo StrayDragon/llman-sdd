@@ -87,7 +87,7 @@ bdd.when('渲染样例模板并经 init 落盘临时工作区', (ctx) => {
     { update: true, version: '0.1.0', skills: true },
   );
   sample.written = readFileSync(
-    join(root, '.agents', 'skills', 'llman-sdd-explore', 'SKILL.md'),
+    join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'),
     'utf8',
   );
   ctx.fixtures['渲染样例'] = { sample };
@@ -146,10 +146,10 @@ interface LocaleSample {
 bdd.given('locale 输入集与双语资源桩', (ctx) => {
   // 资源桩:移除 en 模板树后只剩 zh-Hans 语言包——同一回退链下两个资源各自
   // 独立回退/首命中,且所有输入都归一为 zh-Hans。
-  // (UNIT_FILES 键含子目录,如 units/skills/validation-hints.md。)
+  // (UNIT_FILES 键含子目录,如 units/skills/cli-footer.md。)
   const files = new Set([
-    'templates/zh-Hans/units/skills/validation-hints.md',
-    'templates/zh-Hans/skills/llman-sdd-propose.md',
+    'templates/zh-Hans/units/skills/cli-footer.md',
+    'templates/zh-Hans/skills/llman-sdd-specs/SKILL.md',
   ]);
   const io = {
     exists: (p: string): boolean => files.has(p),
@@ -179,13 +179,13 @@ bdd.when('计算 locale 归一化、回退链与资源回退', (ctx) => {
     en: localeFallbacks('en'),
   };
   const locales = localeFallbacks('zh-CN');
-  const unitResource = loadLocaleResource(
+  const unitResource = loadLocaleResource(io, 'templates', locales, 'units/skills/cli-footer.md');
+  const skillResource = loadLocaleResource(
     io,
     'templates',
     locales,
-    'units/skills/validation-hints.md',
+    'skills/llman-sdd-specs/SKILL.md',
   );
-  const skillResource = loadLocaleResource(io, 'templates', locales, 'skills/llman-sdd-propose.md');
   const registry = loadUnitRegistry(io, 'templates', locales);
   ctx.fixtures['locale样例'] = {
     sample: {
@@ -193,7 +193,7 @@ bdd.when('计算 locale 归一化、回退链与资源回退', (ctx) => {
       chains,
       unitResource,
       skillResource,
-      registryHit: registry.get('skills/validation-hints') ?? null,
+      registryHit: registry.get('skills/cli-footer') ?? null,
     } satisfies LocaleSample,
   };
 });

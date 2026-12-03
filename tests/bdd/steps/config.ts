@@ -276,6 +276,30 @@ bdd.thenStep('加载成功且解析结果含 check_dangling_bdd_command', (ctx) 
   }
 });
 
+bdd.given('一个含 review.handoff_mode 与 review.handoff_file 的 config 内容', (ctx) => {
+  ctx.fixtures['config'] = {
+    源文本:
+      'schema: spec-driven\nreview:\n  handoff_mode: file\n  handoff_file: ".llman-sdd/custom-review.md"\n',
+  };
+  return ctx.fixtures['config'];
+});
+
+bdd.thenStep('加载成功且解析结果含 review.handoff_mode 与 review.handoff_file', (ctx) => {
+  const result = ctx.fixtures['加载结果'] as { error: string | null } | undefined;
+  if (!result) throw new Error('no 加载结果 — did the 当 step run?');
+  if (result.error !== null) {
+    throw new Error(`review config must load, got:\n${result.error}`);
+  }
+  const source = String(field(ctx.fixtures['config'], '源文本') ?? '');
+  const parsed = loadConfig(source);
+  if (parsed.review?.handoff_mode !== 'file') {
+    throw new Error(`review.handoff_mode mismatch: ${JSON.stringify(parsed.review)}`);
+  }
+  if (parsed.review?.handoff_file !== '.llman-sdd/custom-review.md') {
+    throw new Error(`review.handoff_file mismatch: ${JSON.stringify(parsed.review)}`);
+  }
+});
+
 bdd.thenStep('加载成功且未知字段宽松放行', (ctx) => {
   const result = ctx.fixtures['加载结果'] as { error: string | null } | undefined;
   if (!result) throw new Error('no 加载结果 — did the 当 step run?');

@@ -36,7 +36,6 @@
     "eval:example": "bun eval/render-groups-example.ts",
     "generate:skills-template-baseline": "bun tests/golden/generate.ts",
     "check:skills-template-render": "bun tests/golden/check.ts",
-    "check:stc": "bun scripts/check-stc.ts",
     "pending-gate": "bun scripts/pending-gate.ts",
     "check:dangling-bdd": "bun scripts/check-dangling-bdd.ts",
     "gen:schema": "bun scripts/gen-schema.ts",

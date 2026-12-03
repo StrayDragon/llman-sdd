@@ -71,6 +71,21 @@ export const changeIdSchema = z.object({
     .describe('Template rendered by `change new --from` with preset vars.'),
 });
 
+export const reviewSchema = z.object({
+  handoff_mode: z
+    .enum(['ask', 'inline', 'file'])
+    .default('ask')
+    .describe(
+      'Independent review prompt handoff mode when subagent dispatch is unavailable: "ask" (default), "inline", or "file".',
+    ),
+  handoff_file: z
+    .string()
+    .nullish()
+    .describe(
+      'Target file path written when review.handoff_mode is "file". Default: ".llman-sdd/review-handoff.md".',
+    ),
+});
+
 export const sddConfigSchema = z.object({
   schema: z.literal('spec-driven').describe('Schema identifier. Must be "spec-driven".'),
   locale: z.string().default(DEFAULT_LOCALE).describe('Locale used for SDD templates and skills.'),
@@ -88,6 +103,9 @@ export const sddConfigSchema = z.object({
   change_id: changeIdSchema
     .nullish()
     .describe('Optional machine-readable change id naming convention.'),
+  review: reviewSchema
+    .nullish()
+    .describe('Independent review handoff preferences for single-session environments.'),
 });
 
 export type SddConfig = z.output<typeof sddConfigSchema>;
