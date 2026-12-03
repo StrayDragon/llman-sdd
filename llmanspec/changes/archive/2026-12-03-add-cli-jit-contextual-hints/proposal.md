@@ -3,6 +3,9 @@ depends_on:
   - rearchitect-skills-to-orthogonal-hubs
 title: "为 CLI 关键跃迁与门禁报错补齐事件驱动动态提示"
 needs_specs_change: true
+branch: sdd/add-cli-jit-contextual-hints
+base_branch: main
+base_sha: d746aa04c02c22bd2070958f1307dbe63bdd20eb
 ---
 
 # 为 CLI 关键跃迁与门禁报错补齐事件驱动动态提示

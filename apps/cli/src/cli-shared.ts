@@ -12,6 +12,7 @@ import {
   collectChanges,
   discoverSpecs,
   embeddedTemplates,
+  formatCliHint,
   loadConfig,
   loadConfigDetail,
   makeEmbeddedTemplateIo,
@@ -20,7 +21,9 @@ import {
   resolveInstanceRoot,
   renderMachine,
   semverLt,
+  shouldEmitCliHint,
   specsPrefixOfInstance,
+  type CliHint,
   type TemplateIo,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
@@ -386,14 +389,23 @@ export function assertCompactJsonPairing(options: {
 }
 
 export const SKILL_DESCRIPTIONS: Record<string, string> = {
-  'llman-sdd-continue': 'Fill in missing change artifacts',
-  'llman-sdd-ff': 'Fast-forward propose: planning shell → Branch binding → Specs landing',
-  'llman-sdd-validate': 'Standalone validation skill',
-  'llman-sdd-arch-review': 'Scan shallow modules for deepening candidates',
-  'llman-sdd-wayfinder': 'Plan large foggy work as a decision map',
-  'llman-sdd-research': 'Delegate external research to a background agent',
+  'llman-sdd-specs': 'Author, evolve, and validate llmanspec/specs/*.feature behavior specs',
+  'llman-sdd-studio':
+    'Visual spec negotiation, onboarding, and code-drift reconciliation in Studio',
+  'llman-sdd-change': 'Optional cross-session change scaffolding, branch binding, and archiving',
+  'llman-sdd-review': 'Independent read-only multi-perspective review with preflight enforcement',
+  'llman-sdd-autopilot': 'Manual-only controlled implementation, gate, and independent review loop',
 };
 export const skillDesc = (name: string): string => SKILL_DESCRIPTIONS[name] ?? '';
+
+/**
+ * Emit a single-line JIT hint (`next:` / `fix:`) to stderr in non-JSON modes.
+ * Keeps stdout 100% pure for JSON / compact-json / TOON consumers (cli r203).
+ */
+export function emitCliHint(hint: CliHint | null | undefined, mode: OutMode = 'human'): void {
+  if (!hint || !shouldEmitCliHint(mode)) return;
+  console.error(formatCliHint(hint));
+}
 
 /**
  * Tolerant specs-dir half of the root fork (show gates trailer): bare

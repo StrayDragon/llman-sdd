@@ -10,6 +10,8 @@ import {
   defaultBranch,
   discoverRoots,
   formatTotals,
+  hintForValidateCheckPass,
+  hintForValidationIssue,
   renderMachine,
   runHarnessForSpecs,
   specIdOf,
@@ -29,6 +31,7 @@ import {
   assertCompactJsonPairing,
   CliError,
   cliMaxScanDepth,
+  emitCliHint,
   exitWith,
   loadCliConfig,
   loadRootSpecEntries,
@@ -515,17 +518,38 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           const shown = stripInfo(mine);
           if (outMode !== 'human') {
             renderValidateReport([shown], outMode);
+            if (shown.valid && options.check === true) {
+              emitCliHint(
+                hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+                outMode,
+              );
+            } else if (!shown.valid) {
+              const firstFix = shown.issues
+                .map((i) => hintForValidationIssue(i.message))
+                .find((h) => h !== null);
+              emitCliHint(firstFix, outMode);
+            }
             exitWith(shown.valid ? 0 : 1);
             return;
           }
           if (shown.valid) {
             console.log(`Specification '${item}' is valid`);
+            if (options.check === true) {
+              emitCliHint(
+                hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+                outMode,
+              );
+            }
           } else {
             console.error(`Specification '${item}' has issues`);
             for (const issue of shown.issues)
               console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
             console.error('Next steps:');
             for (const s of SPEC_NEXT_STEPS) console.error(s);
+            const firstFix = shown.issues
+              .map((i) => hintForValidationIssue(i.message))
+              .find((h) => h !== null);
+            emitCliHint(firstFix, outMode);
           }
           if (!shown.valid) console.error('Error: validation failed');
           exitWith(shown.valid ? 0 : 1);
@@ -568,17 +592,38 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             ],
             outMode,
           );
+          if (res.valid && options.check === true) {
+            emitCliHint(
+              hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+              outMode,
+            );
+          } else if (!res.valid) {
+            const firstFix = res.issues
+              .map((i) => hintForValidationIssue(i.message))
+              .find((h) => h !== null);
+            emitCliHint(firstFix, outMode);
+          }
           exitWith(res.valid ? 0 : 1);
           return;
         }
         if (res.valid) {
           console.log(`Change '${changeId}' is valid`);
+          if (options.check === true) {
+            emitCliHint(
+              hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+              outMode,
+            );
+          }
         } else {
           console.error(`Change '${changeId}' has issues`);
           for (const issue of res.issues.filter((i) => i.level !== 'INFO'))
             console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
           console.error('Next steps:');
           for (const s of CHANGE_NEXT_STEPS) console.error(s);
+          const firstFix = res.issues
+            .map((i) => hintForValidationIssue(i.message))
+            .find((h) => h !== null);
+          emitCliHint(firstFix, outMode);
         }
         if (keepInfo) {
           for (const info of infos) console.error(`[${info.level}] ${info.path}: ${info.message}`);
@@ -619,12 +664,26 @@ export function registerValidate(program: Command, ctx: CliContext): void {
 
       if (outMode !== 'human') {
         renderValidateReport(items, outMode);
-        if (items.some((i) => !i.valid)) console.error('Error: validation failed');
-        exitWith(items.some((i) => !i.valid) ? 1 : 0);
+        const anyFailed = items.some((i) => !i.valid);
+        if (anyFailed) {
+          console.error('Error: validation failed');
+          const firstFix = items
+            .flatMap((it) => it.issues)
+            .map((i) => hintForValidationIssue(i.message))
+            .find((h) => h !== null);
+          emitCliHint(firstFix, outMode);
+        } else if (options.check === true) {
+          emitCliHint(
+            hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+            outMode,
+          );
+        }
+        exitWith(anyFailed ? 1 : 0);
         return;
       }
       renderValidateText(items);
-      if (items.some((i) => !i.valid)) {
+      const anyFailed = items.some((i) => !i.valid);
+      if (anyFailed) {
         // r47: human mode carries the Next steps guidance for every failing
         // item kind (bulk path; the single-item path emits per-kind steps).
         const kinds = new Set(items.filter((i) => !i.valid).map((i) => i.type));
@@ -633,8 +692,18 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           for (const s of kind === 'spec' ? SPEC_NEXT_STEPS : CHANGE_NEXT_STEPS) console.error(s);
         }
         console.error('Error: validation failed');
+        const firstFix = items
+          .flatMap((it) => it.issues)
+          .map((i) => hintForValidationIssue(i.message))
+          .find((h) => h !== null);
+        emitCliHint(firstFix, outMode);
+      } else if (options.check === true) {
+        emitCliHint(
+          hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
+          outMode,
+        );
       }
-      exitWith(items.some((i) => !i.valid) ? 1 : 0);
+      exitWith(anyFailed ? 1 : 0);
     },
   );
 }

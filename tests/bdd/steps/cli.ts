@@ -305,3 +305,39 @@ bdd.when('在该目录运行 list', (ctx) => {
   const { root } = ctx.fixtures['空目录工作区'] as { root: string };
   recordResult(ctx, runCli(['list'], root));
 });
+
+// r203: CLI JIT contextual hints & JSON stdout purity
+bdd.when('运行 change new demo-jit-hint', (ctx) => {
+  const { root } = ctx.fixtures['dryrun工作区'] as { root: string };
+  recordResult(ctx, runCli(['change', 'new', 'demo-jit-hint'], root));
+});
+
+bdd.thenStep('stderr 含 "next:" 且含 "change start demo-jit-hint"', (ctx) => {
+  const r = ctx.fixtures['cli结果'] as CliRun;
+  if (
+    r.code !== 0 ||
+    !r.stderr.includes('next:') ||
+    !r.stderr.includes('change start demo-jit-hint')
+  ) {
+    throw new Error(
+      `expected JIT next hint on stderr, got code=${r.code} stderr=${JSON.stringify(r.stderr)}`,
+    );
+  }
+});
+
+bdd.when('以 json 模式运行 validate --specs', (ctx) => {
+  recordResult(ctx, runCli(['validate', '--specs', '--json']));
+});
+
+bdd.thenStep('stdout 为合法 JSON 且不含 "next:" 文本行', (ctx) => {
+  const r = ctx.fixtures['cli结果'] as CliRun;
+  if (r.code !== 0) {
+    throw new Error(`validate --specs --json exited ${r.code}: ${r.stderr}`);
+  }
+  JSON.parse(r.stdout);
+  if (r.stdout.includes('next:') || r.stderr.includes('next:')) {
+    throw new Error(
+      `JSON mode must not emit next: hint; stdout=${JSON.stringify(r.stdout)} stderr=${JSON.stringify(r.stderr)}`,
+    );
+  }
+});

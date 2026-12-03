@@ -12,6 +12,8 @@ import {
   defaultBranch,
   deriveChangeId,
   harvestAcrossWorktrees,
+  hintForChangeNew,
+  hintForChangeStart,
   isCleanTree,
   newChange,
   renderChangeIdTemplate,
@@ -37,6 +39,7 @@ import {
   resolveChangeIdOrExit,
   type CliContext,
   addReportOutputOptions,
+  emitCliHint,
   emitReport,
   resolveOutMode,
 } from '../cli-shared.ts';
@@ -297,10 +300,12 @@ export function registerChange(program: Command, ctx: CliContext): void {
         console.log(`derived change id: ${derived}`);
         const result = newChange(rctx.io, { id: derived, force: options.force });
         console.log(`./${result.path}`);
+        emitCliHint(hintForChangeNew(derived), 'human');
         return;
       }
       const result = newChange(rctx.io, { id, force: options.force });
       console.log(`./${result.path}`);
+      emitCliHint(hintForChangeNew(id as string), 'human');
     },
   );
 
@@ -351,6 +356,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         `started change \`${resolved.id}\` → branch \`${result.branch}\` base \`${result.baseSha}\` base-branch \`${result.baseBranch}\``,
       );
       if (result.worktreePath !== undefined) console.log(`worktree ${result.worktreePath}`);
+      emitCliHint(hintForChangeStart(resolved.id), 'human');
     },
   );
 

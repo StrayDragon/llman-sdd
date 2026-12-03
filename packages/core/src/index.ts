@@ -744,3 +744,15 @@ export {
   type UnifiedDiffHunk,
   type UnknownMachineFinding,
 } from './studio/drift.ts';
+export {
+  formatCliHint,
+  hintForChangeNew,
+  hintForChangeStart,
+  hintForStudioDiagnostic,
+  hintForValidateCheckPass,
+  hintForValidationIssue,
+  shouldEmitCliHint,
+  type CliHint,
+  type CliHintKind,
+  type HintOutputMode,
+} from './hints/jitHints.ts';

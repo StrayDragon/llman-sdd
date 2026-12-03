@@ -21,6 +21,7 @@ import {
   extractStudioMachines,
   formatSemanticDiff,
   hasBlockingDiagnostics,
+  hintForStudioDiagnostic,
   listStudioStates,
   nextReqId,
   parseRuntimeTraceJsonl,
@@ -48,6 +49,7 @@ import type { Command } from 'commander';
 
 import {
   addSpecDirOption,
+  emitCliHint,
   CliError,
   exitWith,
   formatNotFound,
@@ -615,7 +617,21 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           );
           return lines.join('\n');
         });
-        if (!valid) exitWith(1);
+        if (!valid) {
+          const isJson = options.json === true || options.compactJson === true;
+          if (!isJson) {
+            const allDiags = results.flatMap((m) => m.diagnostics);
+            const ordered = [
+              ...allDiags.filter((d) => d.severity === 'error'),
+              ...allDiags.filter((d) => d.severity !== 'error'),
+            ];
+            const firstFix = ordered
+              .map((d) => hintForStudioDiagnostic(d.code))
+              .find((h) => h !== null);
+            emitCliHint(firstFix, 'human');
+          }
+          exitWith(1);
+        }
         return;
       }
       const stateId = resolveStateIdOrThrow(io, stateIdArg);
@@ -700,7 +716,21 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         return lines.join('\n');
       });
 
-      if (!valid) exitWith(1);
+      if (!valid) {
+        const isJson = options.json === true || options.compactJson === true;
+        if (!isJson) {
+          const allDiags = results.flatMap((m) => m.diagnostics);
+          const ordered = [
+            ...allDiags.filter((d) => d.severity === 'error'),
+            ...allDiags.filter((d) => d.severity !== 'error'),
+          ];
+          const firstFix = ordered
+            .map((d) => hintForStudioDiagnostic(d.code))
+            .find((h) => h !== null);
+          emitCliHint(firstFix, 'human');
+        }
+        exitWith(1);
+      }
     },
   );
 

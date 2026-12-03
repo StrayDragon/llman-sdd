@@ -176,3 +176,27 @@
       当 运行 CLI 的 studio 分组不带子命令
       那么 stderr 含 "Usage:" 且不含空的 Error 行
       而且 退出码为 2
+
+  @req:r203
+  规则: CLI 事件驱动动态提示与机器格式纯净
+    CLI 在状态跃迁（`change new`、`change start`）、带 `--check` 门禁通过（`validate --check`）或高频校验失败（`studio validate`）时 MUST 经纯核心提示函数生成精炼的单行 `next:` / `fix:` 提示并在非 JSON 模式下经统一出口输出至 stderr；`--json` 与 `--compact-json` 模式下 MUST NOT 追加任何文本提示行，确保 stdout 保持纯净可解析 JSON；常规只读成功命令（如无 `--check` 的 `validate` 或 `list`）MUST 保持静默不输出多余提示。
+
+    场景: change new 与 start 输出单行 next 动态提示
+      假如 一个已初始化的临时 llmanspec 工作区
+      当 运行 change new demo-jit-hint
+      那么 stderr 含 "next:" 且含 "change start demo-jit-hint"
+
+    场景: JSON 模式不污染 stdout
+      假如 本仓库的真实 llmanspec 工作区
+      当 以 json 模式运行 validate --specs
+      那么 stdout 为合法 JSON 且不含 "next:" 文本行
+
+    @decision_table
+    场景大纲: CLI 事件驱动动态提示触发规则
+      例子:
+        | 输出模式 | 命令结果 | 是否状态跃迁 | 动态提示行为 |
+        | json 或 compact-json | 成功 | 是或否 | stdout 仅输出纯净 JSON，不追加文本提示 |
+        | json 或 compact-json | 失败 | 否 | 结构化字段携带 hint，不污染 stdout |
+        | default 或 human | 成功 | 否 | 静默，不输出多余提示 |
+        | default 或 human | 成功 | 是 | 输出 1 行 next 推荐下一步命令或独立裁判提示 |
+        | default 或 human | 失败或未过门禁 | 否 | 输出 1–2 行 fix 最小修复命令 |
