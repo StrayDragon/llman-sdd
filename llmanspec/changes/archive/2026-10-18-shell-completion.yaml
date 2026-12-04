@@ -1,0 +1,2 @@
+title: "新增 self completion 补全命令，支持生成与安装五类 shell 的补全脚本"
+depends_on: []

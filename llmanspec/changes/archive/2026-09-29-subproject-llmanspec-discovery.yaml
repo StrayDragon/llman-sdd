@@ -1,0 +1,2 @@
+title: "子项目（workspace 子包）llmanspec 的自动发现与验证"
+depends_on: [align-next-req-id-max-plus-one]

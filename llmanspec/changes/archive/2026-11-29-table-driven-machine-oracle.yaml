@@ -1,0 +1,2 @@
+title: "仅状态机与决策表可由项目自备 oracle；本工具不提供 SDK"
+depends_on: [pickle-vs-runner-codegen]

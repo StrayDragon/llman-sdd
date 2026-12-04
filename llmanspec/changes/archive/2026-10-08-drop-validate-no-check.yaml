@@ -1,0 +1,2 @@
+title: "移除 validate 的 --no-check 兼容旗标并修正模板侧 opt-in 语义残留"
+depends_on: []

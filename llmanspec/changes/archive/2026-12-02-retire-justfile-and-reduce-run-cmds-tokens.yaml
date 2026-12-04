@@ -1,0 +1,2 @@
+title: "退役 justfile 并将门禁收敛至 bun run，默认静默降低 token 消耗"
+depends_on: []

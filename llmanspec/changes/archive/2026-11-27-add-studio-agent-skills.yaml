@@ -1,0 +1,2 @@
+title: "[Post-MVP] 建立面向新项目接入、陌生仓库反向学习与 Agent 协作的 Studio Skill 套件"
+depends_on: [add-studio-web-workbench, add-studio-forest-tabs]

@@ -1,0 +1,2 @@
+title: "状态流转校验以 @transitions/@no-transitions 显式标记定界并移除配置开关"
+depends_on: []
