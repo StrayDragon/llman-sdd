@@ -3,6 +3,7 @@
 # llman-sdd
 
 [![CI](https://github.com/StrayDragon/llman-sdd/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/StrayDragon/llman-sdd/actions/workflows/ci.yml)
+[![NPM](https://img.shields.io/badge/npm-@llman--sdd%2F*-cb3837?style=flat-square)](https://www.npmjs.com/org/llman-sdd)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
 **s**pec-**d**riven development —— agent 管判断，CLI 管机械，git 管生命周期

@@ -62,6 +62,7 @@
 5. **源码旧锚点与本地 Studio 草稿**：
    - 若存在旧 `@llmanspec:machine:<key>` 或裸 `@llmanspec:rN`，按统一坐标改写为 `@llmanspec:req:rN` 或 `@llmanspec:req:rN#<场景名>`（场景名含空格写成 `@llmanspec:req:rN#"带空格 场景"`）。
    - 若 `.llman-sdd/studio/states/*.json` 存在旧三段式 key 草稿且确认无未提交人工编辑，询问我后执行 `llman-sdd studio state prune --all`。
+6. **检查新关键配置**: 有个新功能配置项目在 llmanspec/config.yaml - specs.check_dangling_bdd_command, 请参考 llman-sdd 的配置找到当前使用测试框架runner是否有提供方便检查方式, 进行集成并扫描, 报告结论情况, 大部分应该是无bind的坏case, 但是要关注其受影响关联的业务代码, 整理后询问用户建议
 
 ### Step 5：最终门禁验收与汇报
 串行执行以下门禁并如实汇报每个命令的真实退出码与关键输出：
