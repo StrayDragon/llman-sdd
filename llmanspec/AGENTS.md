@@ -62,7 +62,7 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 | 运行时 | Bun(`.bun-version`) + Node(`.node-version` / engines) | **运行时代码只准 `node:` / Web 标准 API**;Bun 专属 API 仅允许出现在构建/测试脚本。Node 下限以 engines 为准(`>= 24`) |
 | 语言 | TypeScript | 仅 typecheck,不参与构建 |
 | 布局 | Bun workspaces | `packages/core` 纯域逻辑;`apps/cli` 命令入口 |
-| 分发 | Bun 直跑 TS + `bun build --compile` | CLI 与二进制不经过打包器 |
+| 分发 | npm / Bun 包（TS 直跑）；本地可选 `bun build --compile` | CLI 不经过打包器；Release 只发布 npm 包 |
 | Web | `apps/studio/`(rsbuild + React + `@xyflow/react`) | 交互与设计真言以 `llmanspec/specs/studio-workbench.feature` 为核心真源;其余 Studio 面见同目录 `studio-*.feature` |
 | 工具链 | oxlint + oxfmt、tsc --noEmit、lefthook | oxfmt 忽略 `llmanspec/` 与 `AGENTS.md`(格式归 llman 管) |
 | 测试 | bun:test + `tests/bdd/` Gherkin runner | BDD 选型已终局 |
@@ -179,7 +179,7 @@ flowchart LR
 | --- | --- |
 | `packages/core/` | 纯域逻辑 |
 | `apps/cli/` | commander 入口;交互只在此层 |
-| `apps/cli/scripts/` | CLI 二进制构建 |
+| `apps/cli/scripts/` | CLI 构建脚本（含可选单文件编译） |
 | `tests/` | `unit/` 直接导入、`bdd/` Gherkin runner、`golden/` 快照、`integration/` 产物、`helpers/` 夹具 |
 | `scripts/` | 仓库级门禁与生成脚本,常与同目录 json 基线成对 |
 | `eval/` | 外部影响面剧本,不进 `bun run qa` |

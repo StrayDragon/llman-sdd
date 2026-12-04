@@ -101,7 +101,7 @@ sequenceDiagram
 
 ```bash
 llman-sdd studio open      # 启动或复用本地 Hub 并打开浏览器工作台
-llman-sdd studio serve     # 启动回环服务（默认 127.0.0.1:4710，单文件二进制与 npm 包均内置前端产物）
+llman-sdd studio serve     # 启动回环服务（默认 127.0.0.1:4710，npm 包内置前端产物）
 llman-sdd studio validate  # 校验本地草稿或从 specs 抽取的状态机/流程图
 llman-sdd studio drift     # 0-Token 离线 Runtime Trace 对账与 @llmanspec: 最小影响切片
 llman-sdd studio mcp       # 启动 Studio MCP 桥接服务
@@ -138,23 +138,10 @@ gitGraph
 
 ## 安装与升级
 
-```bash
-# 方式一：单文件二进制（推荐：零运行时依赖）
-# GitHub Releases：linux x64/arm64 · macOS x64/arm64 · windows x64（内置模板、7zz.wasm 与 Studio Web）
-
-# 方式二：npm / Bun 包安装（shebang 为 #!/usr/bin/env bun，运行需 PATH 具备 Bun >= 1.4.0）
-bun add -g @llman-sdd/cli
-# 或 npm install -g @llman-sdd/cli
-
-# 方式三：从源码构建或 Node >= 24 / Bun >= 1.4 双运行时直跑
-git clone https://github.com/StrayDragon/llman-sdd.git && cd llman-sdd
-bun install --frozen-lockfile
-bun run build    # Studio 构建 + 单文件二进制落在 apps/cli/dist/
-# 源码直跑示例：node apps/cli/src/main.ts --version
-
-# 方式四：开发跟随（贡献者）——PATH symlink 直指 apps/cli/src/main.ts，改码即时生效
-bun run link
-```
+- **npm / Bun 包**（推荐）：`bun add -g @llman-sdd/cli` 或 `npm install -g @llman-sdd/cli`；入口 shebang 为 `#!/usr/bin/env bun`，运行需 PATH 具备 Bun `>= 1.4.0`。
+- **源码直跑**：`git clone https://github.com/StrayDragon/llman-sdd.git && cd llman-sdd`，`bun install --frozen-lockfile`，`node apps/cli/src/main.ts --version`；兼容 Node `>= 24` 与 Bun `>= 1.4`。
+- **本地二进制（可选）**：`bun run build` 生成 `apps/cli/dist/llman-sdd`，不随 Release 分发。
+- **开发跟随（贡献者）**：`bun run link`，PATH symlink 直指 `apps/cli/src/main.ts`，改码即时生效。
 
 从更早版本渐进升级至最新：
 

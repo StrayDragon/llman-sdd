@@ -15,7 +15,7 @@
  * tables; source/npm/Node runs keep using the real filesystem
  * (see packages/core/src/templates/embedded.ts and archive/sevenzip.ts).
  *
- * Release-matrix hooks (used by .github/workflows/release.yml):
+ * Optional local/cross-compile hooks (release publishes npm packages only):
  *   BIN_NAME           — output filename (default llman-sdd)
  *   BUN_COMPILE_TARGET — bun cross-compile target, e.g. bun-linux-arm64
  *                        (default: host target)

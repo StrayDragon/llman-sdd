@@ -5,64 +5,17 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  binaries:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: bun-linux-x64
-            out: llman-sdd-linux-x64
-          - os: ubuntu-24.04-arm
-            target: bun-linux-arm64
-            out: llman-sdd-linux-arm64
-          # TODO: 因 GitHub Actions macOS/Windows runner 资源紧张，暂时仅发布 Linux ~keep
-          # - os: macos-latest
-          #   target: bun-darwin-x64
-          #   out: llman-sdd-darwin-x64
-          # - os: macos-latest
-          #   target: bun-darwin-arm64
-          #   out: llman-sdd-darwin-arm64
-          # - os: windows-latest
-          #   target: bun-windows-x64
-          #   out: llman-sdd-windows-x64.exe
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - run: bun run build
-        env:
-          BIN_NAME: ${{ matrix.out }}
-          BUN_COMPILE_TARGET: ${{ matrix.target }}
-      - run: ./apps/cli/dist/${{ matrix.out }} --version
-      - name: binary smoke test
-        run: bun test tests/integration/binary.test.ts
-        env:
-          LLMAN_SDD_TEST_BIN: ./apps/cli/dist/${{ matrix.out }}
-      - name: sha256
-        shell: bash
-        run: cd apps/cli/dist && sha256sum ${{ matrix.out }} > ${{ matrix.out }}.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.out }}
-          path: apps/cli/dist/${{ matrix.out }}*
-
   npm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
@@ -96,18 +49,3 @@ jobs:
           else
             bun publish
           fi
-
-  github-release:
-    needs: [binaries, npm]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-          path: dist
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
-          update_existing: true

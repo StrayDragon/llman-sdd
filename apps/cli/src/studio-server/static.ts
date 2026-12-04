@@ -146,7 +146,7 @@ const FALLBACK_SPA_HTML = `<!doctype html>
 bun --filter '@llman-sdd/studio' build
 
 # npm package installation:
-# Upgrade or reinstall @llman-sdd/cli (&gt;= 0.12.0), or download the standalone binary from GitHub Releases.</code></pre>
+# Upgrade or reinstall @llman-sdd/cli (&gt;= 0.12.0).</code></pre>
       </main>
     </div>
     <script type="application/json" id="studio-focus-context">{}</script>
