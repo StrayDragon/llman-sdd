@@ -4,9 +4,9 @@
 
 ## 概念解释
 
-- `llmanspec/`: 使用 llman-sdd 管理生成的特殊管理目录
-- `llman-sdd`: llman-sdd 项目的 cli 入口
-- `llman-sdd-*`: 专用技能组, 指导对操作流程的正确理解和应用以及生态工具的使用方式
+- `llman-sdd` 为 llman-sdd 项目的 cli 工具
+- `llmanspec/` 为使用 llman-sdd 管理生成的特殊管理目录
+- `llman-sdd-*` 技能指导对操作流程的正确理解和应用以及生态工具的使用方式
 
 ## 人类定理（只读硬不变量）
 

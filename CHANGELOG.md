@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.12.2 (2026-12-04)
+
+文档与提示词同步的补丁版本：
+
+- **托管块模板重排**：`packages/core/templates/zh-Hans/llmanspec-agents-stub.md` 移除 H1 与占位注释，新增「概念解释」段并统一术语；`llmanspec/AGENTS.md` 托管块随 `init --update` 同步。
+- **文档收敛**：README 去除过期版本锚点与旧称，迁移入口统一指向 `migrations/`；清理过期 release-notes 与研究文档，冻结过期 change 目录。
+- **测试断言同步**：`tests/unit/init.test.ts` 与 `tests/bdd/steps/init.ts` 按新托管块更新 zh-Hans 渲染标记与段数校验，修复 `qa` 的 7 个失败。
+- **发布流水线**：暂时停用 macOS 与 Windows 二进制构建，仅保留 Linux x64/arm64。
+
+> npm/Bun 包安装仍需 PATH 具备 `Bun >= 1.4.0`；源码直跑兼容 Bun `>= 1.4.0` 与 Node `>= 24.0.0`。
+
 ## 0.12.1 (2026-12-03)
 
 修复 `v0.12.0` 发布流水线在 Windows 与 macOS x64 二进制冒烟门禁中的阻塞问题：

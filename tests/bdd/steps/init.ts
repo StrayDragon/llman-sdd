@@ -410,7 +410,9 @@ bdd.thenStep('llmanspec/AGENTS.md 托管块仍为 zh-Hans 渲染且 config local
   };
   if (code !== 0) throw new Error(`update failed:\n${stderr}`);
   if (stderr.includes('WARNING')) throw new Error(`unexpected warning:\n${stderr}`);
-  if (!readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('llmanspec AGENTS.md')) {
+  if (
+    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('人类定理（只读硬不变量）')
+  ) {
     throw new Error('llmanspec managed block is not zh-Hans rendered');
   }
   if (!/^locale: zh-Hans$/mu.test(readFileSync(join(root, 'llmanspec', 'config.yaml'), 'utf8'))) {
@@ -428,7 +430,9 @@ bdd.thenStep('llmanspec/AGENTS.md 托管块为 zh-Hans 渲染且 stderr 含缺�
   if (!stderr.includes('WARNING') || !stderr.includes("'zh-Hans'")) {
     throw new Error(`missing fallback WARNING:\n${stderr}`);
   }
-  if (!readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('llmanspec AGENTS.md')) {
+  if (
+    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('人类定理（只读硬不变量）')
+  ) {
     throw new Error('llmanspec managed block is not zh-Hans rendered');
   }
 });
@@ -790,8 +794,13 @@ bdd.thenStep('llmanspec AGENTS 托管块含注释纪律提示且未新增独立�
       }
     }
     const headings = [...agents.matchAll(/^## .+$/gmu)].map((match) => match[0]);
-    if (headings.length !== 2) {
-      throw new Error(`unexpected section count: ${headings.join(' | ')}`);
+    const expectedHeadings = [
+      '## 概念解释',
+      '## 人类定理（只读硬不变量）',
+      '## 协作原则与全局治理底线',
+    ];
+    if (headings.join('|') !== expectedHeadings.join('|')) {
+      throw new Error(`unexpected sections: ${headings.join(' | ')}`);
     }
     for (const heading of headings) {
       if (heading.includes('注释')) {

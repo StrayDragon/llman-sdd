@@ -190,11 +190,11 @@ describe('init effective-locale precedence (r50)', () => {
   test('update: explicit config locale wins over --locale, no warning', () => {
     const root = seedZhWorkspace('llman-locprec-');
     expect(readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
-      'llmanspec AGENTS.md',
+      '人类定理（只读硬不变量）',
     );
     expect(runInit(root, ['--update', '--locale', 'en']).status).toBe(0);
     expect(readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
-      'llmanspec AGENTS.md',
+      '人类定理（只读硬不变量）',
     );
     expect(readFileSync(join(root, 'llmanspec', 'config.yaml'), 'utf8')).toContain(
       'locale: zh-Hans',
@@ -209,7 +209,7 @@ describe('init effective-locale precedence (r50)', () => {
     expect(proc.stderr).toContain('WARNING');
     expect(proc.stderr).toContain("'zh-Hans'");
     expect(readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
-      'llmanspec AGENTS.md',
+      '人类定理（只读硬不变量）',
     );
   });
 
@@ -221,7 +221,7 @@ describe('init effective-locale precedence (r50)', () => {
     expect(proc.stderr).toContain('WARNING');
     expect(proc.stderr).toContain("'zh-Hans'");
     expect(readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
-      'llmanspec AGENTS.md',
+      '人类定理（只读硬不变量）',
     );
   });
 });
