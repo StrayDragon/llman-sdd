@@ -34,7 +34,7 @@ sequenceDiagram
     participant agent as AI agent
     participant cli as llman-sdd CLI
 
-    you->>agent: 加个结账风控状态流（/llman-sdd-change）
+    you->>agent: 加个功能比如结账风控状态流（/llman-sdd-change）
     agent->>cli: change new · change start（绑定 sdd/<id> 分支）
     agent-->>you: 提案与 specs 草案（可在 studio open 可视化预览）
     you->>agent: 确认，动手
@@ -45,7 +45,10 @@ sequenceDiagram
     agent->>cli: change archive <id>（合并 + SSOT 归档）
 ```
 
-你只负责两件事：**出想法**，以及在关键点拍板。基础治理原则（人类定理只读协议、客观协作、必看 CLI 输出）一次性收敛在 `llmanspec/AGENTS.md` 托管块中；具体操作由 5 个正交领域技能按需加载，机械操作全部由 CLI 承担。想查看全部命令与参数，`llman-sdd --help` 与各子命令 `--help` 即为权威。
+你只负责两件事：**想法** 和 在**关键点拍板**
+
+- 基础治理原则（人类定理只读协议、客观协作、看 CLI 输出）一次性收敛在 `llmanspec/AGENTS.md` 托管块中；
+- 具体操作由领域技能按需加载，机械操作全部由 CLI 承担；
 
 ## 5 个正交领域技能
 
@@ -153,15 +156,14 @@ bun run build    # Studio 构建 + 单文件二进制落在 apps/cli/dist/
 bun run link
 ```
 
-从 `v0.11.0`（或更早版本）升级至 `v0.12.0`：
+从更早版本渐进升级至最新：
 
-- 人工文档：[migrations/v0.11-v0.12/README.md](migrations/v0.11-v0.12/README.md)
-- AI Coding Agent 一键升级提示词：[migrations/v0.11-v0.12/UPGRADE_PROMPT.md](migrations/v0.11-v0.12/UPGRADE_PROMPT.md)
-- 命令行迁移手册：`llman-sdd project migrate prompt --from-version 0.11.0 --to-version 0.12.0`
+- 在线阅读迁移文档 & 一键升级提示词：[migrations/](migrations/)
+- 直接使用命令行迁移参考：`llman-sdd project migrate prompt --from-version ... --to-version ...`
 
 ## 工程细节
 
-- **capture 契约**：结构化结果走 stdout，进度与动态 `next:` / `fix:` 提示走 stderr。`--json` / `--compact-json` 保持 stdout 100% 纯净。
+- **契约**：结构化结果走 stdout，进度与动态 `next:` / `fix:` 提示走 stderr。`--json` / `--compact-json` 保持 stdout 100% 纯净。
 - **输出格式**：报告型命令缺省 TOON，`--output` 可切 `toon`、`json`、`compact-json`、`human`。
 - **`.uncomment.toml` 协同**：若项目使用 `polylint/uncomment` 清理注释，`llman-sdd init --update` 会幂等保护 `@llmanspec:` 与 `LLMANSPEC:` 标记不被误删。
 - **本仓门禁**：`bun run qa` 与 CI 等价——聚合 `typecheck`、`lint`、`format:check`、`check:hygiene`、全量 `bun test`、skills 渲染基线门、pending 门、dangling-BDD 门、schema 漂移门、`check:comments`、`check:theorems` 与 Playwright 真实浏览器门（`qa-studio-e2e`）；默认静默，排障使用 `QA_VERBOSE=1 bun run qa`。预提交钩子由 `lefthook` 承担。
@@ -169,10 +171,10 @@ bun run link
 ## 文档
 
 - [llmanspec/specs/](llmanspec/specs/) —— 本仓自身的行为合约（27 个 DDD 有界上下文 capability）
-- [.agents/skills/](.agents/skills/) —— 5 个正交领域技能的渲染产物；模板在 [packages/core/templates](packages/core/templates)
+- [.agents/skills/](.agents/skills/) —— 领域技能的渲染产物；模板在 [packages/core/templates](packages/core/templates)
 - [llmanspec/AGENTS.md](llmanspec/AGENTS.md) —— 项目规则、技术栈与协作规范
 - [CHANGELOG.md](CHANGELOG.md) —— 版本历史与破坏性变更说明
-- [migrations/v0.11-v0.12/](migrations/v0.11-v0.12/) —— v0.12 迁移手册与 Agent 升级提示词
+- [migrations/](migrations/) —— 迁移手册与 Agent 升级提示词
 - [AGENTS.md](AGENTS.md) —— 工作区速览
 
 ## 许可证

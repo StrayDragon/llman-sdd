@@ -1,6 +1,10 @@
-# llmanspec AGENTS.md
+此托管块由 `llman-sdd init [--update]` 维护，不要手动修改此片段，避免被覆盖。
 
-此托管块由 `llman-sdd init` 维护，每会话仅加载一次；自定义项目约定请写在下方占位注释之后。
+## 概念解释
+
+- `llman-sdd` 为 llman-sdd 项目的 cli 工具
+- `llmanspec/` 为使用 llman-sdd 管理生成的特殊管理目录
+- `llman-sdd-*` 技能指导对操作流程的正确理解和应用以及生态工具的使用方式
 
 ## 人类定理（只读硬不变量）
 
@@ -17,5 +21,3 @@
 - **必看 CLI 输出**：每次执行 `llman-sdd` 子命令后，**必须完整阅读并响应输出中的提示字段**（包括 `next:`、`hint` 与 stderr `[NOTE]`），不要忽略命令给出的下一步或修复指引。
 - **注释保持克制**：不写叙事或废话注释，不滥用 `~keep` 与 lint 抑制；业务约束优先编码为类型、测试或人类定理。
 - **统一需求引用坐标**：规格内需求句柄只用 `@req:rN`（`rN` 匹配 `^r\d+$`）；源码轻标注只用 `@llmanspec:req:rN` 或 `@llmanspec:req:rN#<场景名>`（场景名含空白写成 `@llmanspec:req:rN#"带空格 场景"`）。Studio 主键 `machineKey` 为 `rN#<场景名>`，capability 是独立结构化字段，不得从键反拆。
-
-<!-- 在此行下方添加你的规则 -->
