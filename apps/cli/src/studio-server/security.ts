@@ -55,6 +55,24 @@ export interface StudioSecurityOptions {
   boundHost: string;
 }
 
+function isWildcardBind(host: string): boolean {
+  return host === '0.0.0.0' || host === '::' || host === '[::]';
+}
+
+function hasHostHeader(header: string | undefined): boolean {
+  return header !== undefined && header.trim() !== '';
+}
+
+function hasOrigin(originHeader: string | undefined): boolean {
+  if (originHeader === undefined || originHeader.trim() === '') return false;
+  try {
+    const parsed = new URL(originHeader);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function hostHeaderMatches(header: string | undefined, host: string): boolean {
   if (header === undefined) return false;
   const trimmed = header.trim().toLowerCase();
@@ -76,13 +94,14 @@ function originMatches(originHeader: string | undefined, host: string): boolean 
 }
 
 export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): MiddlewareHandler {
-  const loopbackBind = LOOPBACK_HOSTS.has(opts.boundHost.toLowerCase());
+  const boundHost = opts.boundHost.toLowerCase();
+  const wildcardBind = isWildcardBind(boundHost);
   return async (c, next) => {
     const host = c.req.header('host');
     const hostOk =
-      loopbackBind === true
-        ? isLoopbackHostHeader(host)
-        : isLoopbackHostHeader(host) || hostHeaderMatches(host, opts.boundHost.toLowerCase());
+      isLoopbackHostHeader(host) ||
+      hostHeaderMatches(host, boundHost) ||
+      (wildcardBind === true && hasHostHeader(host));
     if (!hostOk) {
       return c.json({ error: 'forbidden: non-loopback Host header rejected' }, 403);
     }
@@ -90,9 +109,9 @@ export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): M
     if (MUTATING_METHODS.has(c.req.method.toUpperCase())) {
       const origin = c.req.header('origin');
       const originOk =
-        loopbackBind === true
-          ? isLoopbackOriginHeader(origin)
-          : isLoopbackOriginHeader(origin) || originMatches(origin, opts.boundHost.toLowerCase());
+        isLoopbackOriginHeader(origin) ||
+        originMatches(origin, boundHost) ||
+        (wildcardBind === true && hasOrigin(origin));
       if (!originOk) {
         return c.json({ error: 'forbidden: non-loopback Origin header rejected' }, 403);
       }
