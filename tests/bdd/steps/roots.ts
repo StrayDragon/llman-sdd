@@ -351,6 +351,83 @@ bdd.thenStep('init check 与 update 同给时退出码非零', (ctx) => {
   if (r.code === 0) throw new Error('init --check --update should fail');
 });
 
+// @llmanspec:req:r208 版本漂移提示以技能元信息为准
+function setupDriftWorkspace(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'llman-drift-bdd-'));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = join(root, rel);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, content);
+  }
+  return root;
+}
+
+function driftSkillMarkdown(version: string): string {
+  return `---\nname: llman-sdd-change\nmetadata:\n  version: "${version}"\n---\n\nbody\n`;
+}
+
+function runDriftNoteProbe(root: string): RunResult {
+  const proc = spawnSync('bun', [CLI, 'change', 'new', '--from', 'demo change', '--dry-run'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  return {
+    code: proc.status ?? 1,
+    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
+  } satisfies RunResult;
+}
+
+const DRIFT_CFG = 'schema: spec-driven\nlocale: zh-Hans\n';
+
+bdd.given('一个 config 合法且技能版本为 0.10.0 且无 state 文件的临时工作区', (ctx) => {
+  const root = setupDriftWorkspace({
+    'llmanspec/config.yaml': DRIFT_CFG,
+    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown('0.10.0'),
+  });
+  ctx.fixtures['漂移工作区'] = { root };
+});
+
+bdd.given('一个 config 合法且无技能但 state 为 0.9.0 的临时工作区', (ctx) => {
+  const root = setupDriftWorkspace({
+    'llmanspec/config.yaml': DRIFT_CFG,
+    'llmanspec/.sdd-state.json': '{"cli_version":"0.9.0"}\n',
+  });
+  ctx.fixtures['漂移工作区'] = { root };
+});
+
+bdd.given('一个 config 合法且技能版本等于当前 CLI 的临时工作区', (ctx) => {
+  const cliVersion = spawnSync('bun', [CLI, '--version'], { encoding: 'utf8' }).stdout.trim();
+  const root = setupDriftWorkspace({
+    'llmanspec/config.yaml': DRIFT_CFG,
+    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown(cliVersion),
+  });
+  ctx.fixtures['漂移工作区'] = { root };
+});
+
+bdd.when('运行触发配置加载的 change new --from 派生', (ctx) => {
+  const { root } = ctx.fixtures['漂移工作区'] as { root: string };
+  ctx.fixtures['漂移结果'] = runDriftNoteProbe(root);
+});
+
+bdd.thenStep('stderr 含 NOTE 与 init --check 指引', (ctx) => {
+  const r = ctx.fixtures['漂移结果'] as RunResult;
+  if (r.code !== 0) throw new Error(`change new failed: ${r.out}`);
+  if (!r.out.includes('[NOTE]')) throw new Error(`missing NOTE:\n${r.out}`);
+  if (!r.out.includes('llman-sdd init --check')) throw new Error(`missing check hint:\n${r.out}`);
+});
+
+bdd.thenStep('stderr 含 NOTE 且版本为 0.9.0', (ctx) => {
+  const r = ctx.fixtures['漂移结果'] as RunResult;
+  if (!r.out.includes('[NOTE]')) throw new Error(`missing NOTE:\n${r.out}`);
+  if (!r.out.includes('llman-sdd 0.9.0')) throw new Error(`missing 0.9.0 version:\n${r.out}`);
+});
+
+bdd.thenStep('stderr 不含 NOTE', (ctx) => {
+  const r = ctx.fixtures['漂移结果'] as RunResult;
+  if (r.code !== 0) throw new Error(`change new failed: ${r.out}`);
+  if (r.out.includes('[NOTE]')) throw new Error(`unexpected NOTE:\n${r.out}`);
+});
+
 bdd.given('一个子根含 r5 规则的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   seedSubRoot(repo);

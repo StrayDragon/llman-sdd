@@ -79,6 +79,25 @@
       当 运行 init --check --update
       那么 init check 与 update 同给时退出码非零
 
+  @req:r208
+  规则: 版本漂移提示以技能元信息为准
+    CLI 命令加载项目配置时 MUST 输出至多一条 stderr 版本漂移 `[NOTE]`。脚手架版本 MUST 优先取 `.agents/skills` 下 `llman-sdd-*` 条目可读 metadata.version 中的最高版本(目录形态取 `<name>/SKILL.md`,遗留扁平 `<name>.md` 同纳);读不到任何技能版本时 MUST 回退 `llmanspec/.sdd-state.json` 的 cli_version;两者皆无 MUST 静默。该版本严格旧于当前 CLI 时 MUST 提示并指引 `llman-sdd init --check` 与 `llman-sdd init --update`;等于或新于当前 CLI 时 MUST 静默。被 gitignore 的 state 文件 MUST NOT 成为提示的必要条件。
+
+    场景: 技能版本旧于 CLI 触发提示
+      假如 一个 config 合法且技能版本为 0.10.0 且无 state 文件的临时工作区
+      当 运行触发配置加载的 change new --from 派生
+      那么 stderr 含 NOTE 与 init --check 指引
+
+    场景: 无技能时 state 回退仍提示
+      假如 一个 config 合法且无技能但 state 为 0.9.0 的临时工作区
+      当 运行触发配置加载的 change new --from 派生
+      那么 stderr 含 NOTE 且版本为 0.9.0
+
+    场景: 技能版本与 CLI 一致时静默
+      假如 一个 config 合法且技能版本等于当前 CLI 的临时工作区
+      当 运行触发配置加载的 change new --from 派生
+      那么 stderr 不含 NOTE
+
   @req:r123
   规则: 版本戳路径
     `init` 与 `init --update` MUST 把 CLI 版本写到 `llmanspec/.sdd-state.json`，且 MUST NOT 创建或改写 `llmanspec/.context/sdd-state.json`。读取 MUST 先读新路径；新路径不存在时 MUST 读旧路径。新路径存在但损坏时 MUST 视为没有记录，不得改读旧路径。旧文件 MUST NOT 被删除。

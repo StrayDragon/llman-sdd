@@ -271,7 +271,12 @@ export {
   patchUncommentConfig,
   type UncommentPatchResult,
 } from './init/uncommentConfig.ts';
-export { checkSkillVersions, readSkillVersion, skillVersionCompatible } from './init/skillCheck.ts';
+export {
+  checkSkillVersions,
+  detectInstalledSkillVersion,
+  readSkillVersion,
+  skillVersionCompatible,
+} from './init/skillCheck.ts';
 export {
   changeTitle,
   collectChanges,

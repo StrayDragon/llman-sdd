@@ -10,6 +10,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   ChangeIdResolveError,
   collectChanges,
+  detectInstalledSkillVersion,
   discoverSpecs,
   embeddedTemplates,
   formatCliHint,
@@ -236,11 +237,14 @@ export function warnLegacyBddOnce(source: string): void {
 }
 
 /**
- * Version-drift notice (version-awareness): when the project was scaffolded by
- * an older llman-sdd, surface one stderr line per process so humans and agents
- * see the update hint. Silent-OK when no/corrupt state; never load-bearing;
- * no override flags by design (noise is bounded by once-per-process + strict
- * older-than comparison).
+ * Version-drift notice (version-awareness): the scaffolded version comes from
+ * the installed `llman-sdd-*` skills' metadata.version (the same source
+ * `init --check` reads), so projects that gitignore
+ * `llmanspec/.sdd-state.json` — or predate that stamp — still surface drift.
+ * The state file is only a fallback for installs whose skills carry no
+ * readable version. One stderr line per process; silent-OK when nothing is
+ * readable; never load-bearing; no override flags by design (noise is bounded
+ * by once-per-process + strict older-than comparison).
  */
 let versionDriftShown = false;
 
@@ -248,11 +252,11 @@ export function noteVersionDriftOnce(root: string = process.cwd()): void {
   if (versionDriftShown) return;
   versionDriftShown = true;
   const io = makeIo(root);
-  const state = readSddState(io);
-  if (state === null) return;
-  if (!semverLt(state.cli_version, version)) return;
+  const scaffolded = detectInstalledSkillVersion(io) ?? readSddState(io)?.cli_version ?? null;
+  if (scaffolded === null) return;
+  if (!semverLt(scaffolded, version)) return;
   console.error(
-    `[NOTE] this project was scaffolded with llman-sdd ${state.cli_version}; installed CLI is ${version}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
+    `[NOTE] this project was scaffolded with llman-sdd ${scaffolded}; installed CLI is ${version}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
   );
 }
 
