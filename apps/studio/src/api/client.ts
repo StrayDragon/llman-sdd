@@ -66,8 +66,23 @@ function storeStudioToken(token: string): void {
   } catch {}
 }
 
+function consumeStudioTokenFromUrl(): string {
+  try {
+    const url = new URL(globalThis.location.href);
+    const token = url.searchParams.get('token');
+    if (token === null || token === '') return '';
+    url.searchParams.delete('token');
+    globalThis.history?.replaceState({}, '', url.toString());
+    return token;
+  } catch {
+    return '';
+  }
+}
+
+const urlStudioToken = consumeStudioTokenFromUrl();
+
 export class StudioApiClient {
-  private token = readStoredStudioToken();
+  private token = urlStudioToken !== '' ? urlStudioToken : readStoredStudioToken();
 
   setToken(token: string): void {
     this.token = token;
@@ -97,7 +112,7 @@ export class StudioApiClient {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`GET ${url} failed (${String(res.status)})`);
     const parsed = bootstrapResponseSchema.parse(await res.json());
-    if (parsed.token !== undefined) {
+    if (parsed.token !== undefined && this.token === '') {
       this.setToken(parsed.token);
     }
     return parsed;

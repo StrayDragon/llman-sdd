@@ -7,7 +7,7 @@
   规则: 单实例 Hub、Zod 端到端契约与三态令牌安全
     前置依赖 @req:r128 的核心状态机 IR 协议与 @req:r11 的全仓规格校验约束；后置协同输出面向 @req:r134 CLI 协商命令与 @req:r141 MCP 工具链的统一本地草稿与内容协商入口。
     `llman-sdd studio` MUST 提供基于纯 Web 标准 `Hono` 与 `@hono/node-server` 的本地服务（`studio open` / `studio serve --foreground` / `studio stop`），缺省监听 `127.0.0.1`，显式传入非回环 `--host`（如 `0.0.0.0`）时 MUST 放行绑定，且零 `Bun.*` 专属调用以遵守双运行时纪律。
-    写请求令牌 MUST 按三态决策：环境变量 `LLMAN_SDD_STUDIO_AUTH_TOKEN` 非空时无条件以该固定值启用令牌检查；未设且绑定回环 host 时关闭令牌检查；未设且绑定非回环 host 时 MUST 随机生成令牌、启用检查并打印到 stdout 告知（令牌不得写入日志文件）。启用检查时写接口 MUST 逐请求校验 `X-Studio-Token`，`/api/bootstrap` 是唯一免令牌领取通道且仅在启用检查时下发令牌；浏览器端 MUST 将领取的令牌存 sessionStorage，同一标签页会话内零重复输入。
+    写请求令牌 MUST 按三态决策：环境变量 `LLMAN_SDD_STUDIO_AUTH_TOKEN` 非空时无条件以该固定值启用令牌检查；未设且绑定回环 host 时关闭令牌检查；未设且绑定非回环 host 时 MUST 随机生成令牌、启用检查，并在 stdout 打印唯一一行含 `?token=` 入口 URL 供用户直接复制（令牌不得写入日志文件）。启用检查时写接口 MUST 逐请求校验 `X-Studio-Token`，免令牌领取通道为 `/api/bootstrap` 与入口 URL `?token=` 查询参数（仅启用检查时下发）；浏览器端 MUST 消费 URL 令牌后立即经 `history.replaceState` 从地址栏抹除并存 sessionStorage，同一标签页会话内零重复输入。
     前后端 REST、SSE 与 Hub 元数据 MUST 共享 `packages/core/src/studio/contracts.ts` 的 Zod v4 契约 SSOT；非法写请求 MUST 返回 HTTP 400 并附字段路径。
     服务 MUST 提供 `/api/health` 探活与 `~/.llman-sdd/studio-hub.json` 僵尸锁自愈；写接口 MUST 校验 `Host`/`Origin`（回环绑定时限回环地址，非回环绑定时放行绑定 host）与启用检查时的会话 `X-Studio-Token`；`/api/bootstrap` 仅下发轻量索引并由 `/api/specs/:capId` 按需懒加载正文；`PUT /api/states/:id` MUST 经 `If-Match`（`revision`）防多标签与并发 Agent 覆写并返回 `409`，且严禁直写 `llmanspec/specs/`。
 
@@ -17,7 +17,7 @@
       那么 健康检查与索引懒加载返回合法 Zod 契约数据
       而且 非法载荷返回 400、过期版本号返回 409 且 specs 目录零修改
 
-    场景: 非回环绑定按三态令牌决策启用检查并 stdout 打印随机令牌
+    场景: 非回环绑定按三态令牌决策启用检查并 stdout 打印含令牌入口 URL
       假如 以非回环 host 启动 Studio 服务且未设 LLMAN_SDD_STUDIO_AUTH_TOKEN
       当 携带 Host 为绑定地址的缺令牌写请求与 bootstrap 领取后重放
       那么 缺令牌写请求返回 403、bootstrap 下发随机令牌且携带该令牌的写请求通过

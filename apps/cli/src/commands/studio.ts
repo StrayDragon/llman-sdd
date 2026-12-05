@@ -1245,11 +1245,14 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       demo: options.demo === true,
     });
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
-    console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
     if (authEnabled && envToken === '' && hub.token !== null) {
-      console.log(`Studio auth token (random, session-only): ${hub.token}`);
+      const entryUrl = `${wsUrl}?token=${encodeURIComponent(hub.token)}`;
+      console.log(`Studio: ${entryUrl} (workspace ${hub.activeWsKey})`);
+      if (options.open !== false) openInBrowser(entryUrl);
+    } else {
+      console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
+      if (options.open !== false) openInBrowser(wsUrl);
     }
-    if (options.open !== false) openInBrowser(wsUrl);
     const shutdown = (): void => {
       void hub.close().finally(() => process.exit(0));
     };
@@ -1290,8 +1293,12 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         if (res.ok) {
           const payload = (await res.json()) as { activeWsKey: string };
           const wsUrl = `${liveBase}/p/${encodeURIComponent(payload.activeWsKey)}`;
-          console.log(`Studio: ${liveBase}/ (workspace ${payload.activeWsKey})`);
-          if (options.open !== false) openInBrowser(wsUrl);
+          const entryUrl =
+            live.info.token !== undefined
+              ? `${wsUrl}?token=${encodeURIComponent(live.info.token)}`
+              : wsUrl;
+          console.log(`Studio: ${entryUrl} (workspace ${payload.activeWsKey})`);
+          if (options.open !== false) openInBrowser(entryUrl);
           return;
         }
       } catch {}
