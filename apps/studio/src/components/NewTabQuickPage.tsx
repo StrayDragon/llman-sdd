@@ -108,7 +108,6 @@ export function NewTabQuickPage() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [showAllSpecs, setShowAllSpecs] = useState(false);
   const [deepHits, setDeepHits] = useState<StudioSearchHit[]>([]);
-  const [recallProvider, setRecallProvider] = useState<'local-bm25' | 'rag-serve'>('local-bm25');
 
   useEffect(() => {
     const q = query.trim();
@@ -123,7 +122,6 @@ export function NewTabQuickPage() {
         .then((res) => {
           if (cancelled) return;
           setDeepHits(res.hits);
-          setRecallProvider(res.provider);
         })
         .catch(() => {
           if (!cancelled) setDeepHits([]);
@@ -320,14 +318,12 @@ export function NewTabQuickPage() {
               <span
                 className="font-mono text-[10px] rounded-full border px-2 py-0.5"
                 style={{
-                  borderColor:
-                    recallProvider === 'rag-serve' ? 'var(--accent-border)' : 'var(--border)',
-                  background:
-                    recallProvider === 'rag-serve' ? 'var(--accent-soft)' : 'var(--surface-subtle)',
-                  color: recallProvider === 'rag-serve' ? 'var(--accent)' : 'var(--text-secondary)',
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface-subtle)',
+                  color: 'var(--text-secondary)',
                 }}
               >
-                {recallProvider === 'rag-serve' ? 'RAG 语义' : '本地全文'}
+                本地全文
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

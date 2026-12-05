@@ -37,7 +37,7 @@ export interface WorkspaceSearchHit {
   title: string;
   snippet: string;
   score: number;
-  source: 'local-bm25' | 'rag-serve';
+  source: 'local-bm25';
 }
 
 const ASCII_TOKEN_RE = /@req:[a-z0-9_-]+|[a-z0-9_@.-]{2,}/giu;

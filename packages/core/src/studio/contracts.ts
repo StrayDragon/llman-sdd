@@ -395,10 +395,9 @@ export const studioSearchTargetKindSchema = z.enum([
   'theorem',
 ]);
 
-export const studioSearchRequestSchema = z.object({
+export const studioSearchRequestSchema = z.strictObject({
   query: z.string().trim().min(1),
   topK: z.number().int().min(1).max(50).optional(),
-  endpoint: z.string().url().optional(),
 });
 export type StudioSearchRequest = z.infer<typeof studioSearchRequestSchema>;
 
@@ -411,14 +410,13 @@ export const studioSearchHitSchema = z.object({
   title: z.string().min(1),
   snippet: z.string(),
   score: z.number(),
-  source: z.enum(['local-bm25', 'rag-serve']),
+  source: z.enum(['local-bm25']),
 });
 export type StudioSearchHit = z.infer<typeof studioSearchHitSchema>;
 
 export const studioSearchResponseSchema = z.object({
-  provider: z.enum(['local-bm25', 'rag-serve']),
+  provider: z.enum(['local-bm25']),
   cached: z.boolean(),
-  degradedReason: z.string().optional(),
   totalIndexed: z.number().int().nonnegative(),
   hits: z.array(studioSearchHitSchema),
 });

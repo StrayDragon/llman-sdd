@@ -257,7 +257,7 @@ export class StudioApiClient {
 
   async searchWorkspace(
     query: string,
-    opts?: { wsKey?: string; topK?: number; endpoint?: string },
+    opts?: { wsKey?: string; topK?: number },
   ): Promise<StudioSearchResponse> {
     const url = opts?.wsKey ? `/api/p/${encodeURIComponent(opts.wsKey)}/search` : '/api/search';
     const res = await fetch(url, {
@@ -266,7 +266,6 @@ export class StudioApiClient {
       body: JSON.stringify({
         query,
         ...(opts?.topK ? { topK: opts.topK } : {}),
-        ...(opts?.endpoint ? { endpoint: opts.endpoint } : {}),
       }),
     });
     if (!res.ok) throw new Error(`POST ${url} failed (${String(res.status)})`);

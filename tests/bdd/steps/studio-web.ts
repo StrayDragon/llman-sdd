@@ -810,7 +810,7 @@ bdd.thenStep(
   },
 );
 
-bdd.when('先以中文关键词请求 /api/search，再传入非回环与不可达回环 RAG 地址', async (ctx) => {
+bdd.when('先以中文关键词请求 /api/search，再传入含未知 `endpoint` 字段的载荷', async (ctx) => {
   const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
   const dir = ctx.fixtures['r145Dir'] as string;
   try {
@@ -828,15 +828,11 @@ bdd.when('先以中文关键词请求 /api/search，再传入非回环与不可�
       );
     const localRes = await post({ query: '样例规则' });
     const localJson = studioSearchResponseSchema.parse(await localRes.json());
-    const ssrfRes = await post({ query: '样例规则', endpoint: 'https://evil.example.com' });
-    const fallbackRes = await post({ query: '样例规则', endpoint: 'http://127.0.0.1:1' });
-    const fallbackJson = studioSearchResponseSchema.parse(await fallbackRes.json());
+    const unknownFieldRes = await post({ query: '样例规则', endpoint: 'https://evil.example.com' });
     ctx.fixtures['r159Res'] = {
       localStatus: localRes.status,
       localJson,
-      ssrfStatus: ssrfRes.status,
-      fallbackStatus: fallbackRes.status,
-      fallbackJson,
+      unknownFieldStatus: unknownFieldRes.status,
     };
   } finally {
     hub.cleanup();
@@ -844,26 +840,18 @@ bdd.when('先以中文关键词请求 /api/search，再传入非回环与不可�
   }
 });
 
-bdd.thenStep(
-  '本地 BM25 返回带片段的排序命中、非回环 RAG 地址返回 400 且不可达回环 RAG 无感降级回 local-bm25',
-  (ctx) => {
-    const res = ctx.fixtures['r159Res'] as {
-      localStatus: number;
-      localJson: ReturnType<typeof studioSearchResponseSchema.parse>;
-      ssrfStatus: number;
-      fallbackStatus: number;
-      fallbackJson: ReturnType<typeof studioSearchResponseSchema.parse>;
-    };
-    expect(res.localStatus).toBe(200);
-    expect(res.localJson.provider).toBe('local-bm25');
-    expect(res.localJson.hits.length).toBeGreaterThan(0);
-    expect(res.localJson.hits[0]!.snippet.length).toBeGreaterThan(0);
-    expect(res.ssrfStatus).toBe(400);
-    expect(res.fallbackStatus).toBe(200);
-    expect(res.fallbackJson.provider).toBe('local-bm25');
-    expect(Boolean(res.fallbackJson.degradedReason)).toBe(true);
-  },
-);
+bdd.thenStep('本地 BM25 返回带片段的排序命中且含未知 `endpoint` 字段的载荷返回 400', (ctx) => {
+  const res = ctx.fixtures['r159Res'] as {
+    localStatus: number;
+    localJson: ReturnType<typeof studioSearchResponseSchema.parse>;
+    unknownFieldStatus: number;
+  };
+  expect(res.localStatus).toBe(200);
+  expect(res.localJson.provider).toBe('local-bm25');
+  expect(res.localJson.hits.length).toBeGreaterThan(0);
+  expect(res.localJson.hits[0]!.snippet.length).toBeGreaterThan(0);
+  expect(res.unknownFieldStatus).toBe(400);
+});
 
 bdd.given('一份含画布草稿与已前进磁盘哈希的 Studio 会话', (ctx) => {
   const created = buildDemoStudioWebDrafts()[0]!;

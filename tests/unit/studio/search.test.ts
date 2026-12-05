@@ -98,7 +98,7 @@ describe('studio search & recall (r158, r159)', () => {
     expect(matches.some((m) => m.machineKey === rootKey)).toBe(true);
   });
 
-  test('/api/search isolates workspace, blocks non-loopback RAG SSRF, and falls back gracefully', async () => {
+  test('/api/search isolates workspace and rejects unknown endpoint field', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-search-'));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
@@ -134,12 +134,5 @@ describe('studio search & recall (r158, r159)', () => {
 
     const r2 = await postSearch({ query: '超时退回', endpoint: 'https://evil.example.com' });
     expect(r2.status).toBe(400);
-
-    const r3 = await postSearch({ query: '超时退回', endpoint: 'http://127.0.0.1:1' });
-    expect(r3.status).toBe(200);
-    const d3 = studioSearchResponseSchema.parse(await r3.json());
-    expect(d3.provider).toBe('local-bm25');
-    expect(d3.degradedReason).toBeTruthy();
-    expect(d3.hits.length).toBeGreaterThan(0);
   });
 });

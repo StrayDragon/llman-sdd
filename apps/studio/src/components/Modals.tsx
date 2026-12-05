@@ -605,7 +605,6 @@ export function SearchPaletteModal() {
   const [scope, setScope] = useState<'all' | 'specs' | 'commands'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [deepHits, setDeepHits] = useState<StudioSearchHit[]>([]);
-  const [recallProvider, setRecallProvider] = useState<'local-bm25' | 'rag-serve'>('local-bm25');
 
   useEffect(() => {
     if (!cmdkOpen) return;
@@ -621,7 +620,6 @@ export function SearchPaletteModal() {
         .then((res) => {
           if (cancelled) return;
           setDeepHits(res.hits);
-          setRecallProvider(res.provider);
         })
         .catch(() => {
           if (!cancelled) setDeepHits([]);
@@ -687,9 +685,7 @@ export function SearchPaletteModal() {
             {scope !== 'commands' && (
               <>
                 {deepHits.length > 0 && (
-                  <Command.Group
-                    heading={`工作区深度召回 · ${recallProvider === 'rag-serve' ? 'RAG 语义' : '本地全文'}`}
-                  >
+                  <Command.Group heading="工作区深度召回 · 本地全文">
                     {deepHits.map((hit) => (
                       <Command.Item
                         key={hit.id}
@@ -705,15 +701,11 @@ export function SearchPaletteModal() {
                           <span
                             className="font-mono text-[10px] shrink-0 rounded px-1.5 py-0.5"
                             style={{
-                              background:
-                                hit.source === 'rag-serve'
-                                  ? 'var(--accent-soft)'
-                                  : 'var(--surface-subtle)',
-                              color:
-                                hit.source === 'rag-serve' ? 'var(--accent)' : 'var(--text-muted)',
+                              background: 'var(--surface-subtle)',
+                              color: 'var(--text-muted)',
                             }}
                           >
-                            {hit.source === 'rag-serve' ? 'RAG 语义' : '本地全文'}
+                            本地全文
                           </span>
                         </div>
                         {hit.snippet && (
