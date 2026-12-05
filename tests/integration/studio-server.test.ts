@@ -93,6 +93,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       host: '127.0.0.1',
       port: 4710,
       demo: true,
+      authEnabled: true,
       writeHubFile: false,
     });
     cleanups.push(() => hub.cleanup());
@@ -118,7 +119,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     expect(detail.decisionTables.length).toBe(1);
     expect(detail.foldLevels.length).toBe(5);
 
-    // 3) Loopback security: missing token & non-loopback Origin rejected with 403
+    // ~keep 3) 启用检查时：缺令牌与非回环 Origin 均 403
     const noTokRes = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
@@ -131,7 +132,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       headers: {
         'content-type': 'application/json',
         origin: 'https://evil.example.com',
-        'x-studio-token': hub.token,
+        'x-studio-token': hub.token ?? '',
       },
       body: JSON.stringify({ doc: boot.stateDoc }),
     });
@@ -139,7 +140,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
 
     const badZodRes = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ doc: { version: 999 } }),
     });
     expect(badZodRes.status).toBe(400);
@@ -148,7 +149,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
-        'x-studio-token': hub.token,
+        'x-studio-token': hub.token ?? '',
         'x-studio-client-id': 'tab-a',
       },
       body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
@@ -159,14 +160,14 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
 
     const putStale = await req(`/api/states/${boot.activeStateId}`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
     });
     expect(putStale.status).toBe(409);
 
     const layRes = await req(`/api/layouts/${encodeURIComponent('r1#订单主流程')}`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({
         positions: { s1: { x: 100, y: 200 } },
         edgeBends: { e1: { dx: 12, dy: -16 } },
@@ -199,19 +200,96 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
-        'x-studio-token': hub.token,
+        'x-studio-token': hub.token ?? '',
         'if-match': 'not-a-number',
       },
       body: JSON.stringify({ doc: boot.stateDoc }),
     });
     expect(badIfMatch.status).toBe(400);
 
-    expect(() =>
-      createStudioHubApp({ initialDirectory: repoDir, host: '0.0.0.0', writeHubFile: false }),
-    ).toThrow(/loopback/u);
+    // ~keep 非回环绑定放行：未设环境变量时随机令牌 + 启用检查（三态决策第三态）
+    const prevEnvToken = process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+    delete process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+    const remoteHub = createStudioHubApp({
+      initialDirectory: repoDir,
+      host: '0.0.0.0',
+      authEnabled: true,
+      writeHubFile: false,
+    });
+    cleanups.push(() => remoteHub.cleanup());
+    expect(remoteHub.token).not.toBeNull();
+    const remoteBoot = bootstrapResponseSchema.parse(
+      await (await remoteHub.app.request('http://10.0.0.8:4710/api/bootstrap')).json(),
+    );
+    expect(remoteBoot.token).toBe(remoteHub.token ?? '');
+    const remoteNoTok = await remoteHub.app.request('http://10.0.0.8:4710/api/health', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(remoteNoTok.status).toBe(403);
+    // ~keep 固定令牌态：环境变量非空时无条件启用检查且使用该固定值
+    process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN = 'fixed-token-for-test';
+    const fixedHub = createStudioHubApp({
+      initialDirectory: repoDir,
+      host: '127.0.0.1',
+      authEnabled: true,
+      authToken: process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN,
+      writeHubFile: false,
+    });
+    cleanups.push(() => fixedHub.cleanup());
+    expect(fixedHub.token).toBe('fixed-token-for-test');
+    const fixedBoot = bootstrapResponseSchema.parse(
+      await (await fixedHub.app.request('http://127.0.0.1:4710/api/bootstrap')).json(),
+    );
+    const fixedPut = await fixedHub.app.request(
+      `http://127.0.0.1:4710/api/states/${fixedBoot.activeStateId}`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'x-studio-token': 'fixed-token-for-test' },
+        body: JSON.stringify({
+          doc: fixedBoot.stateDoc,
+          expectedRevision: fixedBoot.stateDoc.revision ?? 0,
+        }),
+      },
+    );
+    expect(fixedPut.status).toBe(200);
+    const fixedNoTok = await fixedHub.app.request(
+      `http://127.0.0.1:4710/api/states/${fixedBoot.activeStateId}`,
+      { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' },
+    );
+    expect(fixedNoTok.status).toBe(403);
+    if (prevEnvToken === undefined) {
+      delete process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+    } else {
+      process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN = prevEnvToken;
+    }
+    // ~keep 回环缺省态：未设环境变量时关闭检查，写请求免令牌
+    const openHub = createStudioHubApp({
+      initialDirectory: repoDir,
+      host: '127.0.0.1',
+      writeHubFile: false,
+    });
+    cleanups.push(() => openHub.cleanup());
+    expect(openHub.token).toBeNull();
+    const openBoot = bootstrapResponseSchema.parse(
+      await (await openHub.app.request('http://127.0.0.1:4710/api/bootstrap')).json(),
+    );
+    expect(openBoot.token).toBeUndefined();
+    const openPut = await openHub.app.request(
+      `http://127.0.0.1:4710/api/states/${openBoot.activeStateId}`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          doc: openBoot.stateDoc,
+          expectedRevision: openBoot.stateDoc.revision ?? 0,
+        }),
+      },
+    );
+    expect(openPut.status).toBe(200);
     const ssrfRes = await req('/api/textfold/fold', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({
         content: 'fresh content for ssrf test',
         endpoint: 'https://evil.example.com/fold',
@@ -262,7 +340,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
 
     const tf1 = await req('/api/textfold/fold', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ content: SAMPLE_SPEC, capability: 'order-flow' }),
     });
     expect(tf1.status).toBe(200);
@@ -272,7 +350,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
 
     const tf2 = await req('/api/textfold/fold', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ content: SAMPLE_SPEC, capability: 'order-flow' }),
     });
     const tf2Data = textfoldResponseSchema.parse(await tf2.json());
@@ -280,7 +358,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
 
     const expRes = await req(`/api/states/${boot.activeStateId}/export-proposal`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({
         changeId: 'refine-order-flow',
         title: '优化订单状态流转',
@@ -330,7 +408,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
-        'x-studio-token': hub.token,
+        'x-studio-token': hub.token ?? '',
       },
       body: JSON.stringify({ doc, expectedRevision: doc.revision ?? 0 }),
     });

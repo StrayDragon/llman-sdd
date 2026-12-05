@@ -46,23 +46,61 @@ function tokensEqual(a: string, b: string): boolean {
 }
 
 /**
- * Enforces loopback Host on every request and Origin + X-Studio-Token on all mutating routes.
+ * Enforces Host/Origin on every request; X-Studio-Token on mutating routes only when auth is enabled.
+ * boundHost is the listen address; non-loopback binds allow Host/Origin matching it.
  */
-export function createLoopbackSecurityMiddleware(expectedToken: string): MiddlewareHandler {
+export interface StudioSecurityOptions {
+  authEnabled: boolean;
+  expectedToken: string;
+  boundHost: string;
+}
+
+function hostHeaderMatches(header: string | undefined, host: string): boolean {
+  if (header === undefined) return false;
+  const trimmed = header.trim().toLowerCase();
+  const hostname = trimmed.startsWith('[')
+    ? trimmed.slice(0, trimmed.indexOf(']') + 1)
+    : (trimmed.split(':')[0] ?? '');
+  return hostname === host;
+}
+
+function originMatches(originHeader: string | undefined, host: string): boolean {
+  if (originHeader === undefined) return true;
+  try {
+    const parsed = new URL(originHeader);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.hostname.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
+export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): MiddlewareHandler {
+  const loopbackBind = LOOPBACK_HOSTS.has(opts.boundHost.toLowerCase());
   return async (c, next) => {
     const host = c.req.header('host');
-    if (!isLoopbackHostHeader(host)) {
+    const hostOk =
+      loopbackBind === true
+        ? isLoopbackHostHeader(host)
+        : isLoopbackHostHeader(host) || hostHeaderMatches(host, opts.boundHost.toLowerCase());
+    if (!hostOk) {
       return c.json({ error: 'forbidden: non-loopback Host header rejected' }, 403);
     }
 
     if (MUTATING_METHODS.has(c.req.method.toUpperCase())) {
       const origin = c.req.header('origin');
-      if (!isLoopbackOriginHeader(origin)) {
+      const originOk =
+        loopbackBind === true
+          ? isLoopbackOriginHeader(origin)
+          : isLoopbackOriginHeader(origin) || originMatches(origin, opts.boundHost.toLowerCase());
+      if (!originOk) {
         return c.json({ error: 'forbidden: non-loopback Origin header rejected' }, 403);
       }
-      const provided = c.req.header('x-studio-token') ?? c.req.query('token') ?? '';
-      if (provided === '' || !tokensEqual(provided, expectedToken)) {
-        return c.json({ error: 'forbidden: missing or invalid X-Studio-Token' }, 403);
+      if (opts.authEnabled) {
+        const provided = c.req.header('x-studio-token') ?? c.req.query('token') ?? '';
+        if (provided === '' || !tokensEqual(provided, opts.expectedToken)) {
+          return c.json({ error: 'forbidden: missing or invalid X-Studio-Token' }, 403);
+        }
       }
     }
 

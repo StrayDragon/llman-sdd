@@ -1,6 +1,9 @@
 ---
-depends_on: [retire-studio-rag-proxy]
+depends_on: [ retire-studio-rag-proxy ]
 title: Studio 放开非回环绑定与 LLMAN_SDD_STUDIO_AUTH_TOKEN 透明令牌
+branch: sdd/studio-remote-bind-auth-token
+base_branch: main
+base_sha: 66a2cac3857280eab9cf53c5d915d7faccb6e9ff
 ---
 
 ## Why

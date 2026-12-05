@@ -23,7 +23,7 @@ export const hubInfoSchema = z.object({
   pid: z.number().int().positive(),
   port: z.number().int().min(1).max(65535),
   host: z.string().min(1),
-  token: z.string().min(1),
+  token: z.string().min(1).optional(),
   version: z.string().min(1),
   startedAt: z.string().min(1),
 });
@@ -186,7 +186,7 @@ export type StudioChangeScope = z.infer<typeof studioChangeScopeSchema>;
 export const bootstrapResponseSchema = z.object({
   workspace: workspaceItemSchema,
   demoMode: z.boolean(),
-  token: z.string().min(1),
+  token: z.string().min(1).optional(),
   activeStateId: z.string().min(1),
   stateDoc: studioStateDocSchema,
   specs: z.array(specIndexItemSchema),

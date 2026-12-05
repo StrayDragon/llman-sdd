@@ -574,7 +574,7 @@ bdd.when('依次请求 sync-preview、sync-apply 与 studio diff --json', async 
   const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
   const preview = await req('/api/states/sync-cli/sync-preview', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
   });
   const previewJson = (await preview.json()) as {
     stale: boolean;
@@ -586,7 +586,7 @@ bdd.when('依次请求 sync-preview、sync-apply 与 studio diff --json', async 
   const diffJson = runCliIn(['studio', 'diff', 'sync-cli', '--json'], root);
   const apply = await req('/api/states/sync-cli/sync-apply', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
     body: JSON.stringify({ picks }),
   });
   const applyJson = (await apply.json()) as {
@@ -670,14 +670,14 @@ bdd.when('请求 sync-apply 且全部勾选文件', async (ctx) => {
   const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
   const preview = await req('/api/states/sync-guard/sync-preview', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
   });
   const previewJson = (await preview.json()) as { items: Array<{ id: string }> };
   const picks = Object.fromEntries(previewJson.items.map((i) => [i.id, 'theirs']));
   const specBefore = readFileSync(join(root, specRel), 'utf8');
   const apply = await req('/api/states/sync-guard/sync-apply', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
     body: JSON.stringify({ picks }),
   });
   const applyJson = (await apply.json()) as {

@@ -143,7 +143,10 @@ const BDD_SPEC = `# language: zh-CN
       那么 校验通过
 `;
 
-function createTempStudioApp(): { dir: string; hub: CreatedStudioHubApp } {
+function createTempStudioApp(opts?: { host?: string; authEnabled?: boolean }): {
+  dir: string;
+  hub: CreatedStudioHubApp;
+} {
   const dir = mkdtempSync(join(tmpdir(), 'llman-bdd-studio-web-'));
   mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
   mkdirSync(join(dir, 'llmanspec', 'changes'), { recursive: true });
@@ -151,60 +154,49 @@ function createTempStudioApp(): { dir: string; hub: CreatedStudioHubApp } {
   writeFileSync(join(dir, 'llmanspec', 'specs', 'bdd-sample.feature'), BDD_SPEC, 'utf8');
   const hub = createStudioHubApp({
     initialDirectory: dir,
-    host: '127.0.0.1',
+    host: opts?.host ?? '127.0.0.1',
     port: 4710,
     demo: true,
+    authEnabled: opts?.authEnabled ?? false,
     writeHubFile: false,
   });
   return { dir, hub };
 }
 
 bdd.given('一个包含真实规格与本地草稿的临时仓库并启动随机端口 Studio 服务', (ctx) => {
-  const { dir, hub } = createTempStudioApp();
+  const { dir, hub } = createTempStudioApp({ authEnabled: true });
   ctx.fixtures['r144Dir'] = dir;
   ctx.fixtures['r144Hub'] = hub;
 });
-bdd.when(
-  '依次请求健康检查、索引与懒加载接口、非法 Zod 载荷、缺令牌写请求及过期版本号更新',
-  async (ctx) => {
-    const hub = ctx.fixtures['r144Hub'] as CreatedStudioHubApp;
-    const req = (p: string, init?: RequestInit) =>
-      hub.app.request(`http://127.0.0.1:4710${p}`, init);
-    const health = healthResponseSchema.parse(await (await req('/api/health')).json());
-    const boot = bootstrapResponseSchema.parse(await (await req('/api/bootstrap')).json());
-    const detail = specDetailResponseSchema.parse(
-      await (await req('/api/specs/bdd-sample')).json(),
-    );
-    const badZod = await req(`/api/states/${boot.activeStateId}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
-      body: JSON.stringify({ doc: { bad: true } }),
-    });
-    const noTok = await req(`/api/states/${boot.activeStateId}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ doc: boot.stateDoc }),
-    });
-    await req(`/api/states/${boot.activeStateId}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
-      body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
-    });
-    const conflict = await req(`/api/states/${boot.activeStateId}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
-      body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
-    });
-    ctx.fixtures['r144Result'] = {
-      health,
-      boot,
-      detail,
-      badZodStatus: badZod.status,
-      noTokStatus: noTok.status,
-      conflictStatus: conflict.status,
-    };
-  },
-);
+bdd.when('依次请求健康检查、索引与懒加载接口、非法 Zod 载荷及过期版本号更新', async (ctx) => {
+  const hub = ctx.fixtures['r144Hub'] as CreatedStudioHubApp;
+  const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
+  const health = healthResponseSchema.parse(await (await req('/api/health')).json());
+  const boot = bootstrapResponseSchema.parse(await (await req('/api/bootstrap')).json());
+  const detail = specDetailResponseSchema.parse(await (await req('/api/specs/bdd-sample')).json());
+  const badZod = await req(`/api/states/${boot.activeStateId}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
+    body: JSON.stringify({ doc: { bad: true } }),
+  });
+  await req(`/api/states/${boot.activeStateId}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
+    body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
+  });
+  const conflict = await req(`/api/states/${boot.activeStateId}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
+    body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
+  });
+  ctx.fixtures['r144Result'] = {
+    health,
+    boot,
+    detail,
+    badZodStatus: badZod.status,
+    conflictStatus: conflict.status,
+  };
+});
 bdd.thenStep('健康检查与索引懒加载返回合法 Zod 契约数据', (ctx) => {
   const res = ctx.fixtures['r144Result'] as {
     health: { ok: boolean };
@@ -215,26 +207,75 @@ bdd.thenStep('健康检查与索引懒加载返回合法 Zod 契约数据', (ctx
   expect(res.boot.specs.length).toBe(1);
   expect(res.detail.id).toBe('bdd-sample');
 });
-bdd.thenStep(
-  '非法载荷返回 400、缺令牌写请求被拒绝、过期版本号返回 409 且 specs 目录零修改',
-  (ctx) => {
-    const dir = ctx.fixtures['r144Dir'] as string;
-    const hub = ctx.fixtures['r144Hub'] as CreatedStudioHubApp;
-    const res = ctx.fixtures['r144Result'] as {
-      badZodStatus: number;
-      noTokStatus: number;
-      conflictStatus: number;
-    };
-    expect(res.badZodStatus).toBe(400);
-    expect(res.noTokStatus).toBe(403);
-    expect(res.conflictStatus).toBe(409);
-    expect(readFileSync(join(dir, 'llmanspec', 'specs', 'bdd-sample.feature'), 'utf8')).toBe(
-      BDD_SPEC,
-    );
-    hub.cleanup();
-    rmSync(dir, { recursive: true, force: true });
-  },
-);
+bdd.thenStep('非法载荷返回 400、过期版本号返回 409 且 specs 目录零修改', (ctx) => {
+  const dir = ctx.fixtures['r144Dir'] as string;
+  const hub = ctx.fixtures['r144Hub'] as CreatedStudioHubApp;
+  const res = ctx.fixtures['r144Result'] as {
+    badZodStatus: number;
+    conflictStatus: number;
+  };
+  expect(res.badZodStatus).toBe(400);
+  expect(res.conflictStatus).toBe(409);
+  expect(readFileSync(join(dir, 'llmanspec', 'specs', 'bdd-sample.feature'), 'utf8')).toBe(
+    BDD_SPEC,
+  );
+  hub.cleanup();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+bdd.given('以非回环 host 启动 Studio 服务且未设 LLMAN_SDD_STUDIO_AUTH_TOKEN', (ctx) => {
+  ctx.fixtures['r144PrevEnvToken'] = process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+  delete process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+  const { dir, hub } = createTempStudioApp({ host: '0.0.0.0', authEnabled: true });
+  ctx.fixtures['r144RemoteDir'] = dir;
+  ctx.fixtures['r144RemoteHub'] = hub;
+});
+bdd.when('携带 Host 为绑定地址的缺令牌写请求与 bootstrap 领取后重放', async (ctx) => {
+  const hub = ctx.fixtures['r144RemoteHub'] as CreatedStudioHubApp;
+  const req = (p: string, init?: RequestInit) => hub.app.request(`http://10.0.0.8:4710${p}`, init);
+  const boot = bootstrapResponseSchema.parse(await (await req('/api/bootstrap')).json());
+  const noTok = await req(`/api/states/${boot.activeStateId}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ doc: boot.stateDoc }),
+  });
+  const withTok = await req(`/api/states/${boot.activeStateId}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      'x-studio-token': boot.token ?? '',
+    },
+    body: JSON.stringify({ doc: boot.stateDoc, expectedRevision: 0 }),
+  });
+  ctx.fixtures['r144RemoteResult'] = {
+    bootToken: boot.token ?? '',
+    hubToken: hub.token ?? '',
+    noTokStatus: noTok.status,
+    withTokStatus: withTok.status,
+  };
+});
+bdd.thenStep('缺令牌写请求返回 403、bootstrap 下发随机令牌且携带该令牌的写请求通过', (ctx) => {
+  const dir = ctx.fixtures['r144RemoteDir'] as string;
+  const hub = ctx.fixtures['r144RemoteHub'] as CreatedStudioHubApp;
+  const res = ctx.fixtures['r144RemoteResult'] as {
+    bootToken: string;
+    hubToken: string;
+    noTokStatus: number;
+    withTokStatus: number;
+  };
+  expect(res.bootToken.length).toBeGreaterThan(0);
+  expect(res.bootToken).toBe(res.hubToken);
+  expect(res.noTokStatus).toBe(403);
+  expect(res.withTokStatus).toBe(200);
+  const prevEnv = ctx.fixtures['r144PrevEnvToken'] as string | undefined;
+  if (prevEnv === undefined) {
+    delete process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN;
+  } else {
+    process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN = prevEnv;
+  }
+  hub.cleanup();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 bdd.given('一个已启动的随机端口 Studio 本地服务', (ctx) => {
   const { dir, hub } = createTempStudioApp();
@@ -252,7 +293,7 @@ bdd.when('以不同 Accept 与 format 参数访问深链并调用 TextFold 折�
     await (
       await req('/api/textfold/fold', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
         body: JSON.stringify({ content: BDD_SPEC, capability: 'bdd-sample' }),
       })
     ).json(),
@@ -261,7 +302,7 @@ bdd.when('以不同 Accept 与 format 参数访问深链并调用 TextFold 折�
     await (
       await req('/api/textfold/fold', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
         body: JSON.stringify({ content: BDD_SPEC, capability: 'bdd-sample' }),
       })
     ).json(),
@@ -564,7 +605,7 @@ bdd.when(
     const v1 = viewsResponseSchema.parse(await (await req('/api/views')).json());
     const badRes = await req('/api/views', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ viewsDoc: { bad: true } }),
     });
     const nextDoc = defaultStudioViewsDoc('2026-11-27T02:00:00Z');
@@ -580,7 +621,7 @@ bdd.when(
     });
     await req('/api/views', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
       body: JSON.stringify({ viewsDoc: nextDoc }),
     });
     const v2 = viewsResponseSchema.parse(await (await req('/api/views')).json());
@@ -821,7 +862,7 @@ bdd.when('先以中文关键词请求 /api/search，再传入含未知 `endpoint
           headers: {
             host: '127.0.0.1:4710',
             'content-type': 'application/json',
-            'x-studio-token': hub.token,
+            'x-studio-token': hub.token ?? '',
           },
           body: JSON.stringify(body),
         }),
@@ -1472,7 +1513,7 @@ bdd.when('请求 /api/bootstrap 与以定理关键词请求 /api/search', async 
         headers: {
           host: '127.0.0.1:4710',
           'content-type': 'application/json',
-          'x-studio-token': hub.token,
+          'x-studio-token': hub.token ?? '',
         },
         body: JSON.stringify({ query: '静默改写' }),
       }),

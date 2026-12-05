@@ -119,7 +119,7 @@ describe('studio search & recall (r158, r159)', () => {
           headers: {
             host: '127.0.0.1:4710',
             'content-type': 'application/json',
-            'x-studio-token': hub.token,
+            'x-studio-token': hub.token ?? '',
           },
           body: JSON.stringify(body),
         }),

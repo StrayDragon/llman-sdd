@@ -1207,7 +1207,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
   const registerServeOpts = (cmd: Command): Command =>
     cmd
       .option('--port <port>', 'port to listen on', '4710')
-      .option('--host <addr>', 'loopback host address', '127.0.0.1')
+      .option('--host <addr>', 'bind host address (default 127.0.0.1)', '127.0.0.1')
       .option('--no-open', 'do not open browser automatically')
       .option('--foreground', 'run server in the foreground')
       .option('--demo', 'load built-in self-hosting studio-web and sample drafts')
@@ -1228,26 +1228,27 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       throw new CliError(`invalid --port value: ${String(options.port)}`, 2);
     }
     const host = options.host ?? '127.0.0.1';
-    if (!isLoopbackHost(host)) {
-      throw new CliError(
-        'studio server only binds to loopback addresses (127.0.0.1 / localhost)',
-        2,
-      );
-    }
     return { host, port, dir: options.directory ?? ctx.cwd };
   };
 
   const runStudioHubForeground = async (options: ServeCliOpts): Promise<void> => {
     const { host, port, dir } = parseServeBind(options);
+    const envToken = (process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN ?? '').trim();
+    const authEnabled = envToken !== '' || !isLoopbackHost(host);
     const hub = await startStudioHub({
       initialDirectory: dir,
       host,
       port,
+      ...(envToken !== '' ? { authToken: envToken } : {}),
+      authEnabled,
       version: cliVersion,
       demo: options.demo === true,
     });
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
     console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
+    if (authEnabled && envToken === '' && hub.token !== null) {
+      console.log(`Studio auth token (random, session-only): ${hub.token}`);
+    }
     if (options.open !== false) openInBrowser(wsUrl);
     const shutdown = (): void => {
       void hub.close().finally(() => process.exit(0));
@@ -1258,7 +1259,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
   };
 
   registerServeOpts(
-    studio.command('serve').description('Start the local Studio Web workbench server on 127.0.0.1'),
+    studio
+      .command('serve')
+      .description('Start the local Studio Web workbench server (loopback by default)'),
   ).action(async (options: ServeCliOpts) => {
     await runStudioHubForeground(options);
   });
@@ -1273,12 +1276,15 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     if (live) {
       const liveBase = formatLoopbackUrl(live.info.host, live.info.port);
       try {
+        const headers: Record<string, string> = {
+          'content-type': 'application/json',
+        };
+        if (live.info.token !== undefined) {
+          headers['x-studio-token'] = live.info.token;
+        }
         const res = await fetch(`${liveBase}/api/workspaces`, {
           method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-studio-token': live.info.token,
-          },
+          headers,
           body: JSON.stringify({ directory: dir }),
         });
         if (res.ok) {

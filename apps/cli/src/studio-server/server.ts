@@ -162,6 +162,8 @@ export interface StudioHubOptions {
   initialDirectory: string;
   host?: string;
   port?: number;
+  authEnabled?: boolean;
+  authToken?: string;
   demo?: boolean;
   version?: string;
   hubFilePath?: string;
@@ -174,7 +176,7 @@ export interface RunningStudioHub {
   host: string;
   port: number;
   url: string;
-  token: string;
+  token: string | null;
   activeWsKey: string;
   registerWorkspace: (directory: string) => WorkspaceItem;
   broadcastEvent: (event: StudioSseEvent) => void;
@@ -514,7 +516,7 @@ async function findAvailablePort(host: string, preferredPort: number): Promise<n
 export interface CreatedStudioHubApp {
   app: Hono;
   host: string;
-  token: string;
+  token: string | null;
   activeWsKey: string;
   registerWorkspace: (directory: string) => WorkspaceItem;
   broadcastEvent: (event: StudioSseEvent) => void;
@@ -524,11 +526,10 @@ export interface CreatedStudioHubApp {
 
 export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubApp {
   const host = options.host ?? '127.0.0.1';
-  if (!isLoopbackHost(host)) {
-    throw new Error(`studio server only binds to loopback addresses (got: ${host})`);
-  }
   const version = options.version ?? '0.12.0';
-  const token = generateStudioToken();
+  // ~keep 传入 authToken 即隐含启用检查，防止库级调用方漏传 authEnabled 时静默丢弃固定令牌
+  const authEnabled = options.authEnabled === true || options.authToken !== undefined;
+  const token = authEnabled ? (options.authToken ?? generateStudioToken()) : null;
   const demoDefault = options.demo === true;
   let boundPort = options.port ?? 4710;
 
@@ -654,7 +655,14 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   };
 
   const app = new Hono();
-  app.use('*', createLoopbackSecurityMiddleware(token));
+  app.use(
+    '*',
+    createLoopbackSecurityMiddleware({
+      authEnabled,
+      expectedToken: token ?? '',
+      boundHost: host,
+    }),
+  );
 
   app.get('/api/health', (c) => {
     const payload: HealthResponse = {
@@ -710,7 +718,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     return {
       workspace: { ...rec.item, specCount: specs.length },
       demoMode: rec.demoMode,
-      token,
+      ...(token !== null ? { token } : {}),
       activeStateId: stateDoc.id,
       stateDoc,
       specs,
@@ -1571,7 +1579,7 @@ export async function startStudioHub(options: StudioHubOptions): Promise<Running
       pid: process.pid,
       port: boundPort,
       host: created.host,
-      token: created.token,
+      ...(created.token !== null ? { token: created.token } : {}),
       version,
       startedAt: new Date().toISOString(),
     });

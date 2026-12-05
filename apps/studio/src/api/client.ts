@@ -50,11 +50,28 @@ export class StudioConflictError extends Error {
 
 export const STUDIO_CLIENT_ID = `studio-tab-${Math.random().toString(36).slice(2, 10)}`;
 
+const STUDIO_TOKEN_STORAGE_KEY = 'llman-sdd-studio-token';
+
+function readStoredStudioToken(): string {
+  try {
+    return globalThis.sessionStorage?.getItem(STUDIO_TOKEN_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function storeStudioToken(token: string): void {
+  try {
+    globalThis.sessionStorage?.setItem(STUDIO_TOKEN_STORAGE_KEY, token);
+  } catch {}
+}
+
 export class StudioApiClient {
-  private token = '';
+  private token = readStoredStudioToken();
 
   setToken(token: string): void {
     this.token = token;
+    storeStudioToken(token);
   }
 
   getToken(): string {
@@ -80,7 +97,9 @@ export class StudioApiClient {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`GET ${url} failed (${String(res.status)})`);
     const parsed = bootstrapResponseSchema.parse(await res.json());
-    this.token = parsed.token;
+    if (parsed.token !== undefined) {
+      this.setToken(parsed.token);
+    }
     return parsed;
   }
 

@@ -81,7 +81,7 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
 
         const badPut = await req('/api/views', {
           method: 'PUT',
-          headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+          headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
           body: JSON.stringify({ viewsDoc: { version: 99 } }),
         });
         expect(badPut.status).toBe(400);
@@ -99,7 +99,7 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
         });
         const putRes = await req('/api/views', {
           method: 'PUT',
-          headers: { 'content-type': 'application/json', 'x-studio-token': hub.token },
+          headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
           body: JSON.stringify({ viewsDoc: nextDoc }),
         });
         expect(putRes.status).toBe(200);
