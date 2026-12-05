@@ -116,7 +116,7 @@ export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): M
         return c.json({ error: 'forbidden: non-loopback Origin header rejected' }, 403);
       }
       if (opts.authEnabled) {
-        const provided = c.req.header('x-studio-token') ?? c.req.query('token') ?? '';
+        const provided = c.req.header('x-studio-token') ?? c.req.query('auth') ?? '';
         if (provided === '' || !tokensEqual(provided, opts.expectedToken)) {
           return c.json({ error: 'forbidden: missing or invalid X-Studio-Token' }, 403);
         }

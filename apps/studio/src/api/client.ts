@@ -69,9 +69,9 @@ function storeStudioToken(token: string): void {
 function consumeStudioTokenFromUrl(): string {
   try {
     const url = new URL(globalThis.location.href);
-    const token = url.searchParams.get('token');
+    const token = url.searchParams.get('auth');
     if (token === null || token === '') return '';
-    url.searchParams.delete('token');
+    url.searchParams.delete('auth');
     globalThis.history?.replaceState({}, '', url.toString());
     return token;
   } catch {

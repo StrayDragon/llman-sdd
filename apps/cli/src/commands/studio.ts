@@ -1246,7 +1246,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     });
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
     if (authEnabled && envToken === '' && hub.token !== null) {
-      const entryUrl = `${wsUrl}?token=${encodeURIComponent(hub.token)}`;
+      const entryUrl = `${wsUrl}?auth=${encodeURIComponent(hub.token)}`;
       console.log(`Studio: ${entryUrl} (workspace ${hub.activeWsKey})`);
       if (options.open !== false) openInBrowser(entryUrl);
     } else {
@@ -1295,7 +1295,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           const wsUrl = `${liveBase}/p/${encodeURIComponent(payload.activeWsKey)}`;
           const entryUrl =
             live.info.token !== undefined
-              ? `${wsUrl}?token=${encodeURIComponent(live.info.token)}`
+              ? `${wsUrl}?auth=${encodeURIComponent(live.info.token)}`
               : wsUrl;
           console.log(`Studio: ${entryUrl} (workspace ${payload.activeWsKey})`);
           if (options.open !== false) openInBrowser(entryUrl);
