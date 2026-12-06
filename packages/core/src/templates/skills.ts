@@ -6,6 +6,16 @@ import type { SddConfig } from '../config/schema.ts';
 import { localeFallbacks } from '../locale.ts';
 import { renderTemplate, type UnitRegistry } from './engine.ts';
 
+/**
+ * Skills bundle version — an axis independent of the CLI version. Bumped only
+ * when skill templates change; the CLI may ship many releases with the same
+ * bundle version. Downstream projects read it from `SKILL.md` frontmatter.
+ */
+export const SKILLS_VERSION = '1.0.0';
+
+/** CLI range the bundled skills declare in `metadata.requires_cli`. */
+export const SKILLS_REQUIRES_CLI = '>=0.12.0';
+
 export interface SkillPackageSpec {
   readonly name: string;
   /** Relative paths under `skills/<name>/` (always includes `SKILL.md`). */
@@ -59,8 +69,11 @@ export const MANUAL_INVOCATION_SKILLS: readonly string[] = SKILL_PACKAGES.filter
 
 export const OPENAI_EXPLICIT_POLICY = `policy:\n  allow_implicit_invocation: false\n`;
 
-export function buildTemplateVars(config: SddConfig, version: string): Record<string, string> {
-  const vars: Record<string, string> = { llman_version: version };
+export function buildTemplateVars(config: SddConfig): Record<string, string> {
+  const vars: Record<string, string> = {
+    skills_version: SKILLS_VERSION,
+    skills_requires_cli: SKILLS_REQUIRES_CLI,
+  };
   if (config.specs) {
     vars['specs_enabled'] = 'true';
     if (config.specs.verify_prompt) vars['specs_verify_prompt'] = config.specs.verify_prompt;

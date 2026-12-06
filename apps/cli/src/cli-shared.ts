@@ -10,19 +10,20 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   ChangeIdResolveError,
   collectChanges,
-  detectInstalledSkillVersion,
+  compareSemver,
   discoverSpecs,
   embeddedTemplates,
   formatCliHint,
   loadConfig,
   loadConfigDetail,
   makeEmbeddedTemplateIo,
-  readSddState,
   resolveChangeId,
   resolveInstanceRoot,
   renderMachine,
-  semverLt,
+  satisfiesCliRange,
+  scanInstalledSkills,
   shouldEmitCliHint,
+  SKILLS_VERSION,
   specsPrefixOfInstance,
   type CliHint,
   type TemplateIo,
@@ -237,27 +238,67 @@ export function warnLegacyBddOnce(source: string): void {
 }
 
 /**
- * Version-drift notice (version-awareness): the scaffolded version comes from
- * the installed `llman-sdd-*` skills' metadata.version (the same source
- * `init --check` reads), so projects that gitignore
- * `llmanspec/.sdd-state.json` — or predate that stamp — still surface drift.
- * The state file is only a fallback for installs whose skills carry no
- * readable version. One stderr line per process; silent-OK when nothing is
- * readable; never load-bearing; no override flags by design (noise is bounded
- * by once-per-process + strict older-than comparison).
+ * Skill-surface notice (version-awareness): the installed `llman-sdd-*` skills'
+ * frontmatter is the only version source — the retired local stamp
+ * (`llmanspec/.sdd-state.json`) is never read. The surface lives at the git
+ * toplevel so sub-root instances share it; the instance root is the fallback
+ * when the toplevel carries no readable skills. One stderr line per process
+ * per signal; silent-OK when the surface is present and current.
  */
-let versionDriftShown = false;
+let skillSurfaceShown = false;
 
-export function noteVersionDriftOnce(root: string = process.cwd()): void {
-  if (versionDriftShown) return;
-  versionDriftShown = true;
-  const io = makeIo(root);
-  const scaffolded = detectInstalledSkillVersion(io) ?? readSddState(io)?.cli_version ?? null;
-  if (scaffolded === null) return;
-  if (!semverLt(scaffolded, version)) return;
-  console.error(
-    `[NOTE] this project was scaffolded with llman-sdd ${scaffolded}; installed CLI is ${version}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
-  );
+export function skillSurfaceRoot(root: string): string {
+  const toplevel = makeCliGit(root).runOpt(['rev-parse', '--show-toplevel']);
+  return toplevel === null ? root : resolve(toplevel);
+}
+
+const MANAGED_BLOCK_START = '<!-- LLMANSPEC:START -->';
+
+/**
+ * An instance is "initialized" when `init` wrote the managed AGENTS block.
+ * Bare `llmanspec/` directories (config only, hand-made fixtures) never had a
+ * skill surface to lose, so they stay silent instead of nagging every command.
+ */
+function hasManagedBlock(root: string): boolean {
+  try {
+    const io = makeIo(root);
+    return (
+      io.exists('llmanspec/AGENTS.md') &&
+      io.readText('llmanspec/AGENTS.md').includes(MANAGED_BLOCK_START)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function noteSkillSurfaceOnce(root: string = process.cwd()): void {
+  if (skillSurfaceShown) return;
+  skillSurfaceShown = true;
+  const surfaceRoot = skillSurfaceRoot(root);
+  let scan = scanInstalledSkills(makeIo(surfaceRoot));
+  if (scan.readable === 0 && surfaceRoot !== root) {
+    scan = scanInstalledSkills(makeIo(root));
+  }
+  if (scan.readable === 0) {
+    if (!hasManagedBlock(root)) return;
+    const subRootHint = root === surfaceRoot ? '' : ' (sub-root instances need `init --skills`)';
+    console.error(
+      `[WARNING] no readable llman-sdd skills under ${surfaceRoot}/.agents/skills; run \`llman-sdd init --update\`${subRootHint}.`,
+    );
+    return;
+  }
+  const installed = scan.version ?? '';
+  if (compareSemver(installed, SKILLS_VERSION) < 0) {
+    console.error(
+      `[NOTE] installed llman-sdd skills ${installed} are older than bundled ${SKILLS_VERSION}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
+    );
+  }
+  const unmet = scan.requiresCli.filter((expr) => !satisfiesCliRange(version, expr));
+  if (unmet.length > 0) {
+    console.error(
+      `[WARNING] llman-sdd skills require CLI ${unmet.join(' and ')}; installed CLI is ${version}. Upgrade the CLI or install a matching skills bundle.`,
+    );
+  }
 }
 
 export function loadCliConfig(root: string = process.cwd()): ReturnType<typeof loadConfig> | null {
@@ -266,7 +307,7 @@ export function loadCliConfig(root: string = process.cwd()): ReturnType<typeof l
   const detail = loadConfigDetail(readFileSync(configPath, 'utf8'));
   warnLegacyBdd(detail.legacyBddElevated);
   warnLegacyCheckTransitions(detail.legacyCheckTransitionsStripped);
-  if (root === process.cwd()) noteVersionDriftOnce();
+  if (root === process.cwd()) noteSkillSurfaceOnce();
   return detail.config;
 }
 

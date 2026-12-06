@@ -2,7 +2,8 @@
 name: llman-sdd-studio
 description: 使用 llman-sdd Studio 进行可视化规格协商、新项目反向提炼图谱、处理 Studio 导出 Prompt/评论或核对直改代码漂移时使用。
 metadata:
-  version: "0.1.0"
+  version: "1.0.0"
+  requires_cli: ">=0.12.0"
   ethics.risk_level: medium
   ethics.prohibited_actions: 禁止在默认分支直接改写 llmanspec/specs/；禁止编造不存在的 studio 子命令；禁止跳过漂移分流直接覆盖人类真源。
   ethics.required_evidence: 任何草稿或图规格落盘前须经 `llman-sdd studio validate` 校验通过。
@@ -31,4 +32,4 @@ metadata:
 | 直改代码后核对 Runtime Trace 或 `@llmanspec:` 漂移切片（四类分流法则） | 读取 `playbooks/drift.md` |
 
 ---
-> 版本与输出提示：本技能随 `llman-sdd 0.1.0` 生成。若 CLI 报版本漂移，请运行 `llman-sdd init --update` 同步最新技能与托管块；执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
+> 版本与输出提示：本技能包为 `1.0.0`，要求 `llman-sdd` CLI `>=0.12.0`。若 CLI 报技能版本落后，请运行 `llman-sdd init --update` 同步技能与托管块；若报不兼容，请升级 CLI 或安装匹配的技能包；若技能包超前于内置版本，`init --update` 会保留它，需要降级时显式加 `--force`。执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。

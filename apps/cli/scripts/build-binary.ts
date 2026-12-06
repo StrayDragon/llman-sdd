@@ -3,7 +3,8 @@
  * Version SSOT is the git tag (vX.Y.Z); falls back to the package version for
  * local/dev builds. The value (leading `v` stripped) is injected as
  * process.env.LLMAN_SDD_DEV_BUILD_VERSION at build time (see apps/cli/src/main.ts), so
- * `--version` and init-rendered llman_version match the npm package version.
+ * `--version` matches the npm package version; rendered skill frontmatter versions
+ * come from the template constants, not from the build tag.
  *
  * Templates are embedded the same way: Bun <= 1.4.x offers no embedding that
  * survives our Node >= 24 dual-runtime constraint (`with { type: "text" }`

@@ -235,6 +235,8 @@ export {
 export {
   ETHICS_KEYS,
   SKILL_PACKAGES,
+  SKILLS_REQUIRES_CLI,
+  SKILLS_VERSION,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadLocaleResource,
@@ -274,8 +276,18 @@ export {
 export {
   checkSkillVersions,
   detectInstalledSkillVersion,
+  parseCliRange,
+  readInstalledSkillEntries,
+  readSkillMeta,
   readSkillVersion,
-  skillVersionCompatible,
+  satisfiesCliRange,
+  scanInstalledSkills,
+  type CliConstraint,
+  type InstalledSkillEntry,
+  type SkillMeta,
+  type SkillSurfaceScan,
+  type SkillVersionCheck,
+  type SkillVersionState,
 } from './init/skillCheck.ts';
 export {
   changeTitle,
@@ -359,14 +371,7 @@ export {
   type ReviewResult,
   type ReviewSignal,
 } from './review/review.ts';
-export {
-  LEGACY_SDD_STATE_REL,
-  SDD_STATE_REL,
-  readSddState,
-  semverLt,
-  writeSddState,
-  type SddState,
-} from './context/sddState.ts';
+export { compareSemver, semverLt } from './util/semver.ts';
 export { maxUsedNumber, nextNumber } from './util/nextNumber.ts';
 export {
   COMPLETION_BIN,

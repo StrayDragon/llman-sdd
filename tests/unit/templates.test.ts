@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  SKILLS_REQUIRES_CLI,
+  SKILLS_VERSION,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadConfig,
@@ -65,8 +67,9 @@ describe('buildTemplateVars', () => {
     const cfg = loadConfig(
       `schema: spec-driven\nspecs:\n  framework: ""\n  check_command: bun test\nreview:\n  handoff_mode: file\n  handoff_file: .llman-sdd/custom.md\n`,
     );
-    const vars = buildTemplateVars(cfg, '9.9.9');
-    expect(vars['llman_version']).toBe('9.9.9');
+    const vars = buildTemplateVars(cfg);
+    expect(vars['skills_version']).toBe(SKILLS_VERSION);
+    expect(vars['skills_requires_cli']).toBe(SKILLS_REQUIRES_CLI);
     expect(vars['specs_enabled']).toBe('true');
     expect(vars['review_handoff_mode']).toBe('file');
     expect(vars['review_handoff_file']).toBe('.llman-sdd/custom.md');

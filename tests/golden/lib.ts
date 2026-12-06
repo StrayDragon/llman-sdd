@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { loadConfig, runInit, type TemplateIo } from '@llman-sdd/core';
+import { SKILLS_VERSION, loadConfig, runInit, type TemplateIo } from '@llman-sdd/core';
 
 import { makeNodeIo } from '../helpers/nodeIo.ts';
 import { REPO_ROOT } from '../helpers/spawn.ts';
@@ -53,13 +53,12 @@ export function renderSkills(): RenderResult {
   const tmpRoot = mkdtempSync(join(tmpdir(), 'llman-sdd-golden-'));
   mkdirSync(join(tmpRoot, 'llmanspec'), { recursive: true });
   writeFileSync(join(tmpRoot, 'llmanspec', 'config.yaml'), CONFIG_YAML);
-  const version = '0.1.0';
-  runInit(makeNodeIo(tmpRoot), templateIo, { update: true, version, skills: true });
+  runInit(makeNodeIo(tmpRoot), templateIo, { update: true, skills: true });
   const skillsDir = join(tmpRoot, '.agents', 'skills');
   if (!existsSync(skillsDir)) {
     throw new Error(`runInit did not render skills into ${skillsDir}`);
   }
-  return { tmpRoot, skillsDir, version };
+  return { tmpRoot, skillsDir, version: SKILLS_VERSION };
 }
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/gu;

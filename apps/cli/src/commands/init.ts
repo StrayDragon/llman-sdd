@@ -1,17 +1,21 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import {
+  SKILL_PACKAGES,
+  SKILLS_VERSION,
+  checkSkillVersions,
   discoverRoots,
   isValidRoot,
+  readInstalledSkillEntries,
   refreshSubRootBlocks,
   resolveInstanceRoot,
   runInit,
-  checkSkillVersions,
+  scanInstalledSkills,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
-import { CliError, templateIo, version, type CliContext } from '../cli-shared.ts';
+import { CliError, skillSurfaceRoot, templateIo, version, type CliContext } from '../cli-shared.ts';
 import { makeCliGit, makeIo } from '../io.ts';
 import { progressNote } from '../progress.ts';
 
@@ -41,6 +45,10 @@ export function registerInit(program: Command, _ctx: CliContext): void {
     )
     .option('--lang <locale>', 'alias of --locale')
     .option('--check', 'check installed llman-sdd skill versions against this CLI (no writes)')
+    .option(
+      '--force',
+      'with --update, overwrite a skill surface newer than the bundled version (also removes extra llman-sdd-* entries)',
+    )
     .action(
       (
         path: string | undefined,
@@ -50,6 +58,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           locale?: string;
           lang?: string;
           check?: boolean;
+          force?: boolean;
         },
       ) => {
         if (options.locale !== undefined && options.lang !== undefined) {
@@ -64,18 +73,21 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           if (options.check !== true) mkdirSync(root, { recursive: true });
         }
         if (options.check === true) {
-          const skillsDir = join(root, '.agents', 'skills');
-          const skills: { name: string; markdown: string }[] = [];
-          try {
-            for (const name of readdirSync(skillsDir)) {
-              if (!name.startsWith('llman-sdd-')) continue;
-              skills.push({
-                name,
-                markdown: readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'),
-              });
-            }
-          } catch {}
-          const result = checkSkillVersions(skills, version);
+          const surfaceRoot = skillSurfaceRoot(root);
+          const scanRoot =
+            scanInstalledSkills(makeIo(surfaceRoot)).readable === 0 && surfaceRoot !== root
+              ? root
+              : surfaceRoot;
+          const skills = readInstalledSkillEntries(makeIo(scanRoot)).map((entry) => ({
+            name: entry.name,
+            markdown: entry.markdown ?? '',
+          }));
+          const result = checkSkillVersions(
+            skills,
+            version,
+            SKILLS_VERSION,
+            SKILL_PACKAGES.map((pkg) => pkg.name),
+          );
           if (!result.ok) throw new CliError(result.message, 1);
           console.log(result.message);
           return;
@@ -97,8 +109,8 @@ export function registerInit(program: Command, _ctx: CliContext): void {
         const result = runInit(io, templateIo, {
           update: options.update ?? false,
           locale: options.locale ?? options.lang,
-          version,
           skills: options.skills === true || repoRootInstance,
+          force: options.force === true,
           uncomment: repoRootInstance,
           onWarning: warn,
         });
@@ -111,7 +123,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           );
           const refreshed: string[] = [];
           for (const sub of subRoots) {
-            if (refreshSubRootBlocks(makeIo(sub.rootDir), templateIo, version, warn)) {
+            if (refreshSubRootBlocks(makeIo(sub.rootDir), templateIo, warn)) {
               refreshed.push(sub.rootDir);
             }
           }
@@ -122,9 +134,11 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           result.uncomment?.changed === true
             ? `, ${result.uncomment.path} patched (+${String(result.uncomment.addedPreserve.length)} preserve, +${String(result.uncomment.addedExclude.length)} exclude)`
             : '';
-        console.log(
-          `initialized llmanspec (${result.skills.length} skills${removed}${swept}${uncommentNote})`,
-        );
+        const skillNote =
+          result.skillsSkipped === undefined
+            ? `${result.skills.length} skills`
+            : `skills unchanged at ${result.skillsSkipped.installed} (newer than bundled ${result.skillsSkipped.bundled}; use --force to downgrade)`;
+        console.log(`initialized llmanspec (${skillNote}${removed}${swept}${uncommentNote})`);
       },
     );
 }

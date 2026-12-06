@@ -309,6 +309,27 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
       },
     ],
   },
+  {
+    version: '0.13.0',
+    items: [
+      {
+        title: 'Version stamp retired — skill frontmatter is the only version source',
+        steps: [
+          'Delete `llmanspec/.sdd-state.json` and `llmanspec/.context/sdd-state.json` by hand; keep the `llmanspec/.context/` directory for other derived caches.',
+          'This supersedes the 0.10.0 version-stamp step: neither path is read or written any more, so an old stamp left on disk is harmless.',
+          'Run `llman-sdd init --update` to refresh managed blocks and the skill surface.',
+          'Sub-root instances keep sharing the repo-root skill surface; run `llman-sdd init --skills` only if you deliberately want a sub-root surface.',
+          'Run `llman-sdd init --check` — it must exit 0.',
+        ],
+        checks: [
+          'Neither `llmanspec/.sdd-state.json` nor `llmanspec/.context/sdd-state.json` exists.',
+          '`llman-sdd init --check` exits 0.',
+          '`init --update` preserves a skill surface newer than the bundled version unless `--force` is passed.',
+          'Subsequent commands print no version NOTE and no skill-surface WARNING.',
+        ],
+      },
+    ],
+  },
 ];
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/u;

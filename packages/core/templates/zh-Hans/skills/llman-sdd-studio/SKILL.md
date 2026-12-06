@@ -2,7 +2,8 @@
 name: llman-sdd-studio
 description: 使用 llman-sdd Studio 进行可视化规格协商、新项目反向提炼图谱、处理 Studio 导出 Prompt/评论或核对直改代码漂移时使用。
 metadata:
-  version: "{{ llman_version }}"
+  version: "{{ skills_version }}"
+  requires_cli: "{{ skills_requires_cli }}"
   ethics.risk_level: medium
   ethics.prohibited_actions: 禁止在默认分支直接改写 llmanspec/specs/；禁止编造不存在的 studio 子命令；禁止跳过漂移分流直接覆盖人类真源。
   ethics.required_evidence: 任何草稿或图规格落盘前须经 `llman-sdd studio validate` 校验通过。

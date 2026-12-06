@@ -18,6 +18,25 @@ function runPrompt(repo: TempRepo, extra: string[]): RunResult {
   return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
+bdd.when('运行 project migrate prompt --from-version 0.12.0 --to-version 0.13.0', (ctx) => {
+  const { repo } = ctx.fixtures['playbook仓库'] as StripFixture;
+  ctx.fixtures['版本戳清理结果'] = runPrompt(repo, [
+    '--from-version',
+    '0.12.0',
+    '--to-version',
+    '0.13.0',
+  ]);
+});
+
+bdd.thenStep('输出含删除两个版本戳路径的步骤', (ctx) => {
+  const hit = ctx.fixtures['版本戳清理结果'] as RunResult;
+  if (hit.code !== 0) throw new Error(`prompt failed:\n${hit.stdout}${hit.stderr}`);
+  const text = `${hit.stdout}${hit.stderr}`;
+  for (const needle of ['llmanspec/.sdd-state.json', 'llmanspec/.context/sdd-state.json']) {
+    if (!text.includes(needle)) throw new Error(`missing ${needle} in playbook:\n${text}`);
+  }
+});
+
 bdd.given('一个已安装本 CLI 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   ctx.fixtures['playbook仓库'] = { repo, specRel: '' } satisfies StripFixture;

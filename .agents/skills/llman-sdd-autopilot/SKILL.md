@@ -3,7 +3,8 @@ name: llman-sdd-autopilot
 description: 仅手动触发：在已明确规格与人类定理的前提下，驱动选手实现、真实门禁校验与独立只读裁判交叉核验的自治闭环。
 disable-model-invocation: true
 metadata:
-  version: "0.12.2"
+  version: "1.0.0"
+  requires_cli: ">=0.12.0"
   ethics.risk_level: high
   ethics.prohibited_actions: 禁止未经用户显式调用擅自启动自治循环；禁止绕过独立裁判自审放行；禁止突破重试上限无限循环；禁止修改 llmanspec/theorems/。
   ethics.required_evidence: 每轮闭环均须具备 `llman-sdd validate --check --strict`、`llman-sdd theorem check` 与独立只读裁判（llman-sdd-review）无 CRITICAL 的真实结果。
@@ -32,4 +33,4 @@ metadata:
    - 存在 `CRITICAL` 且达到重试上限、或遇人类定理冲突/需求歧义：**立即停机**，完整报告现场与阻塞点，交由人类裁决。
 
 ---
-> 版本与输出提示：本技能随 `llman-sdd 0.12.2` 生成。若 CLI 报版本漂移，请运行 `llman-sdd init --update` 同步最新技能与托管块；执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
+> 版本与输出提示：本技能包为 `1.0.0`，要求 `llman-sdd` CLI `>=0.12.0`。若 CLI 报技能版本落后，请运行 `llman-sdd init --update` 同步技能与托管块；若报不兼容，请升级 CLI 或安装匹配的技能包；若技能包超前于内置版本，`init --update` 会保留它，需要降级时显式加 `--force`。执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。

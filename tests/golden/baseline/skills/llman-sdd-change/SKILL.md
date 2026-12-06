@@ -2,7 +2,8 @@
 name: llman-sdd-change
 description: 需要跨会话立项追踪、绑定特性分支、规划多步骤变更或归档收口时使用；清晰的小改动可直接实施，不必强走本流程。
 metadata:
-  version: "0.1.0"
+  version: "1.0.0"
+  requires_cli: ">=0.12.0"
   ethics.risk_level: medium
   ethics.prohibited_actions: 禁止在默认分支直接改写 specs；禁止把 change archive 写成 tasks.md 任务项；禁止跳过真实 harness 宣称验证通过。
   ethics.required_evidence: 收口前须具备干净工作区、specs 已在绑定分支落地（或显式设 needs_specs_change 为 false）及 `llman-sdd validate <id> --check --strict` 真实通过证据。
@@ -42,4 +43,4 @@ metadata:
 | 独立审查通过后执行合并与归档收口 | 读取 `playbooks/archive.md` |
 
 ---
-> 版本与输出提示：本技能随 `llman-sdd 0.1.0` 生成。若 CLI 报版本漂移，请运行 `llman-sdd init --update` 同步最新技能与托管块；执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
+> 版本与输出提示：本技能包为 `1.0.0`，要求 `llman-sdd` CLI `>=0.12.0`。若 CLI 报技能版本落后，请运行 `llman-sdd init --update` 同步技能与托管块；若报不兼容，请升级 CLI 或安装匹配的技能包；若技能包超前于内置版本，`init --update` 会保留它，需要降级时显式加 `--force`。执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。

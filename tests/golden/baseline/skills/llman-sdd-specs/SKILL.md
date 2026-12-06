@@ -2,7 +2,8 @@
 name: llman-sdd-specs
 description: 编写、修改、校验或维护 llmanspec/specs/*.feature 行为规格时使用，涵盖五类建模选型、Studio 图方言与规格体检。
 metadata:
-  version: "0.1.0"
+  version: "1.0.0"
+  requires_cli: ">=0.12.0"
   ethics.risk_level: medium
   ethics.prohibited_actions: 禁止在默认分支静默改写 llmanspec/specs/；禁止为过测试倒改规格；禁止伪造可执行场景或平行注册重复绑定。
   ethics.required_evidence: 结构变更需通过 `llman-sdd validate --specs --strict`；含图大纲时需通过 `llman-sdd studio validate --specs`。
@@ -68,4 +69,4 @@ metadata:
 - 完整验收（含已配置 `specs.check_command` 与 `check_dangling_bdd_command`）：`llman-sdd validate --specs --check --strict`
 
 ---
-> 版本与输出提示：本技能随 `llman-sdd 0.1.0` 生成。若 CLI 报版本漂移，请运行 `llman-sdd init --update` 同步最新技能与托管块；执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
+> 版本与输出提示：本技能包为 `1.0.0`，要求 `llman-sdd` CLI `>=0.12.0`。若 CLI 报技能版本落后，请运行 `llman-sdd init --update` 同步技能与托管块；若报不兼容，请升级 CLI 或安装匹配的技能包；若技能包超前于内置版本，`init --update` 会保留它，需要降级时显式加 `--force`。执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
