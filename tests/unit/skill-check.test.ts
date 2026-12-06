@@ -1,81 +1,51 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
-  SKILLS_VERSION,
   checkSkillVersions,
-  parseCliRange,
+  majorMinor,
   readInstalledSkillEntries,
   readSkillMeta,
-  satisfiesCliRange,
   scanInstalledSkills,
 } from '@llman-sdd/core';
 
-const skillMarkdown = (version: string, requiresCli?: string): string =>
-  `---\nname: llman-sdd-demo\nmetadata:\n  version: "${version}"${
-    requiresCli === undefined ? '' : `\n  requires_cli: "${requiresCli}"`
-  }\n---\n\nbody\n`;
+const skillMarkdown = (version: string): string =>
+  `---\nname: llman-sdd-demo\nmetadata:\n  version: "${version}"\n---\n\nbody\n`;
 
 describe('readSkillMeta', () => {
-  test('reads metadata.version and metadata.requires_cli', () => {
-    expect(readSkillMeta(skillMarkdown('1.0.0', '>=0.12.0'))).toEqual({
-      version: '1.0.0',
-      requiresCli: '>=0.12.0',
-    });
+  test('reads metadata.version', () => {
+    expect(readSkillMeta(skillMarkdown('0.12.2'))).toEqual({ version: '0.12.2' });
   });
 
-  test('missing frontmatter or metadata yields nulls', () => {
-    expect(readSkillMeta('# no frontmatter\n')).toEqual({ version: null, requiresCli: null });
-    expect(readSkillMeta('---\nname: x\n---\n\nbody\n')).toEqual({
-      version: null,
-      requiresCli: null,
-    });
+  test('missing frontmatter or metadata yields null', () => {
+    expect(readSkillMeta('# no frontmatter\n')).toEqual({ version: null });
+    expect(readSkillMeta('---\nname: x\n---\n\nbody\n')).toEqual({ version: null });
   });
 
-  test('malformed YAML yields nulls instead of throwing', () => {
-    expect(readSkillMeta('---\nname: [unclosed\n---\n\nbody\n')).toEqual({
-      version: null,
-      requiresCli: null,
-    });
+  test('malformed YAML yields null instead of throwing', () => {
+    expect(readSkillMeta('---\nname: [unclosed\n---\n\nbody\n')).toEqual({ version: null });
   });
 
   test('non-semver version is rejected', () => {
     expect(readSkillMeta(skillMarkdown('1.x')).version).toBeNull();
     expect(readSkillMeta(skillMarkdown('v1.2.3')).version).toBeNull();
+    expect(readSkillMeta(skillMarkdown('01.2.0')).version).toBeNull();
   });
 
   test('a version-like string outside metadata is not mistaken for the version', () => {
     const markdown = '---\nname: x\ndescription: "version: 1.2.3"\n---\n\nbody\n';
     expect(readSkillMeta(markdown).version).toBeNull();
   });
+
+  test('a leading BOM is tolerated', () => {
+    expect(readSkillMeta(`\uFEFF${skillMarkdown('0.12.2')}`)).toEqual({ version: '0.12.2' });
+  });
 });
 
-describe('parseCliRange / satisfiesCliRange', () => {
-  test('parses a whitespace-separated constraint list', () => {
-    expect(parseCliRange('>=0.12.0 <1.0.0')).toEqual([
-      { op: '>=', version: '0.12.0' },
-      { op: '<', version: '1.0.0' },
-    ]);
-  });
-
-  test('a bare version means equality', () => {
-    expect(parseCliRange('0.12.2')).toEqual([{ op: '=', version: '0.12.2' }]);
-  });
-
-  test('unparsable ranges fail closed', () => {
-    expect(parseCliRange('~1.2')).toBeNull();
-    expect(satisfiesCliRange('0.12.2', '~1.2')).toBe(false);
-  });
-
-  test('empty range means no constraint', () => {
-    expect(satisfiesCliRange('0.12.2', null)).toBe(true);
-    expect(satisfiesCliRange('0.12.2', '  ')).toBe(true);
-  });
-
-  test('evaluates lower and upper bounds', () => {
-    expect(satisfiesCliRange('0.12.2', '>=0.12.0')).toBe(true);
-    expect(satisfiesCliRange('0.11.9', '>=0.12.0')).toBe(false);
-    expect(satisfiesCliRange('0.13.0', '>=0.12.0 <1.0.0')).toBe(true);
-    expect(satisfiesCliRange('1.0.0', '>=0.12.0 <1.0.0')).toBe(false);
+describe('majorMinor', () => {
+  test('drops the patch component', () => {
+    expect(majorMinor('0.12.2')).toBe('0.12');
+    expect(majorMinor('0.12')).toBe('0.12');
+    expect(majorMinor('1.0.0')).toBe('1.0');
   });
 });
 
@@ -87,66 +57,53 @@ describe('checkSkillVersions', () => {
     }));
 
   test('missing surface fails', () => {
-    expect(checkSkillVersions([], '0.12.2', SKILLS_VERSION)).toMatchObject({
-      ok: false,
-      state: 'missing',
-    });
+    expect(checkSkillVersions([], '0.12.2')).toMatchObject({ ok: false, state: 'missing' });
   });
 
   test('unreadable version fails', () => {
     const result = checkSkillVersions(
       [{ name: 'llman-sdd-a', markdown: '---\nname: a\n---\n\nbody\n' }],
       '0.12.2',
-      SKILLS_VERSION,
     );
     expect(result).toMatchObject({ ok: false, state: 'unreadable' });
     expect(result.message).toContain('init --update');
   });
 
-  test('matching bundle passes', () => {
-    expect(checkSkillVersions(skills(SKILLS_VERSION), '0.12.2', SKILLS_VERSION)).toMatchObject({
-      ok: true,
-      state: 'ok',
-    });
+  test('same major.minor passes despite patch drift', () => {
+    expect(checkSkillVersions(skills('0.12.0'), '0.12.2')).toMatchObject({ ok: true, state: 'ok' });
   });
 
-  test('older bundle is stale', () => {
-    expect(checkSkillVersions(skills('0.0.1'), '0.12.2', SKILLS_VERSION)).toMatchObject({
+  test('older major.minor is stale', () => {
+    expect(checkSkillVersions(skills('0.11.9'), '0.12.2')).toMatchObject({
       ok: false,
       state: 'stale',
     });
   });
 
-  test('newer bundle is allowed', () => {
-    expect(checkSkillVersions(skills('9.9.9'), '0.12.2', SKILLS_VERSION)).toMatchObject({
-      ok: true,
-      state: 'ahead',
+  test('newer major.minor is ahead and rejected', () => {
+    const result = checkSkillVersions(skills('1.0.0'), '0.12.2');
+    expect(result).toMatchObject({ ok: false, state: 'ahead' });
+    expect(result.message).toContain('newer than CLI');
+  });
+
+  test('disagreeing major.minor is mixed', () => {
+    expect(checkSkillVersions(skills('0.12.2', '0.11.0'), '0.12.2')).toMatchObject({
+      ok: false,
+      state: 'mixed',
     });
   });
 
-  test('disagreeing skill versions are mixed', () => {
-    expect(
-      checkSkillVersions(skills(SKILLS_VERSION, '0.0.1'), '0.12.2', SKILLS_VERSION),
-    ).toMatchObject({ ok: false, state: 'mixed' });
+  test('same major.minor with different patches is not mixed', () => {
+    expect(checkSkillVersions(skills('0.12.0', '0.12.2'), '0.12.2')).toMatchObject({
+      ok: true,
+      state: 'ok',
+    });
   });
 
-  test('CLI outside requires_cli is incompatible', () => {
-    const result = checkSkillVersions(
-      [{ name: 'llman-sdd-a', markdown: skillMarkdown(SKILLS_VERSION, '>=99.0.0') }],
-      '0.12.2',
-      SKILLS_VERSION,
-    );
-    expect(result).toMatchObject({ ok: false, state: 'incompatible' });
-    expect(result.message).toContain('Upgrade the CLI');
-  });
-});
-
-describe('expected skill set', () => {
   test('a missing bundled package is incomplete', () => {
     const result = checkSkillVersions(
-      [{ name: 'llman-sdd-specs', markdown: skillMarkdown(SKILLS_VERSION) }],
+      [{ name: 'llman-sdd-specs', markdown: skillMarkdown('0.12.2') }],
       '0.12.2',
-      SKILLS_VERSION,
       ['llman-sdd-specs', 'llman-sdd-change'],
     );
     expect(result).toMatchObject({ ok: false, state: 'incomplete' });
@@ -155,42 +112,11 @@ describe('expected skill set', () => {
 
   test('legacy flat .md entries match their package name', () => {
     const result = checkSkillVersions(
-      [{ name: 'llman-sdd-specs.md', markdown: skillMarkdown(SKILLS_VERSION) }],
+      [{ name: 'llman-sdd-specs.md', markdown: skillMarkdown('0.12.2') }],
       '0.12.2',
-      SKILLS_VERSION,
       ['llman-sdd-specs'],
     );
     expect(result.ok).toBe(true);
-  });
-
-  test('equivalent version spellings are not mixed', () => {
-    const result = checkSkillVersions(
-      [
-        { name: 'llman-sdd-a', markdown: skillMarkdown('1.0') },
-        { name: 'llman-sdd-b', markdown: skillMarkdown('1.0.0') },
-      ],
-      '0.12.2',
-      '1.0.0',
-    );
-    expect(result).toMatchObject({ ok: true, state: 'ok' });
-  });
-
-  test('ok message reports the declared range', () => {
-    const result = checkSkillVersions(
-      [{ name: 'llman-sdd-a', markdown: skillMarkdown(SKILLS_VERSION, '>=0.11.0') }],
-      '0.12.2',
-      SKILLS_VERSION,
-    );
-    expect(result.message).toContain('>=0.11.0');
-  });
-});
-
-describe('readSkillMeta BOM handling', () => {
-  test('a leading BOM is tolerated', () => {
-    expect(readSkillMeta(`\uFEFF${skillMarkdown('1.0.0')}`)).toEqual({
-      version: '1.0.0',
-      requiresCli: null,
-    });
   });
 });
 
@@ -209,9 +135,9 @@ describe('readInstalledSkillEntries / scanInstalledSkills', () => {
   test('hub directories and legacy flat files are both listed', () => {
     const entries = readInstalledSkillEntries(
       fakeIo({
-        'llman-sdd-a': skillMarkdown('1.0.0'),
-        'llman-sdd-b.md': skillMarkdown('1.0.0'),
-        unrelated: skillMarkdown('1.0.0'),
+        'llman-sdd-a': skillMarkdown('0.12.2'),
+        'llman-sdd-b.md': skillMarkdown('0.12.2'),
+        unrelated: skillMarkdown('0.12.2'),
       }),
     );
     expect(entries.map((entry) => entry.name)).toEqual(['llman-sdd-a', 'llman-sdd-b.md']);
@@ -219,18 +145,37 @@ describe('readInstalledSkillEntries / scanInstalledSkills', () => {
 
   test('an unreadable entry is reported, not skipped silently', () => {
     const entries = readInstalledSkillEntries(
-      fakeIo({ 'llman-sdd-a': null, 'llman-sdd-b': skillMarkdown('1.0.0') }),
+      fakeIo({ 'llman-sdd-a': null, 'llman-sdd-b': skillMarkdown('0.12.2') }),
     );
     expect(entries).toEqual([
       { name: 'llman-sdd-a', markdown: null },
-      { name: 'llman-sdd-b', markdown: skillMarkdown('1.0.0') },
+      { name: 'llman-sdd-b', markdown: skillMarkdown('0.12.2') },
     ]);
   });
 
-  test('requires_cli is collected even when the version is unreadable', () => {
+  test('scan reports the highest readable version and distinct minors', () => {
     const scan = scanInstalledSkills(
-      fakeIo({ 'llman-sdd-a': '---\nname: a\nmetadata:\n  requires_cli: ">=99.0.0"\n---\n' }),
+      fakeIo({
+        'llman-sdd-a': skillMarkdown('0.12.0'),
+        'llman-sdd-b': skillMarkdown('0.12.2'),
+        'llman-sdd-c': '---\nname: c\n---\n',
+      }),
     );
-    expect(scan).toEqual({ version: null, entries: 1, readable: 0, requiresCli: ['>=99.0.0'] });
+    expect(scan).toEqual({
+      version: '0.12.2',
+      minorVersions: ['0.12'],
+      entries: 3,
+      readable: 2,
+    });
+  });
+
+  test('scan reports every distinct minor for mixed surfaces', () => {
+    const scan = scanInstalledSkills(
+      fakeIo({
+        'llman-sdd-a': skillMarkdown('0.12.0'),
+        'llman-sdd-b': skillMarkdown('0.11.3'),
+      }),
+    );
+    expect(scan.minorVersions).toEqual(['0.11', '0.12']);
   });
 });

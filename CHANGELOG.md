@@ -2,6 +2,11 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 未发布
+
+- **回收未发布的技能版本双轴试验（单轴为最新行为）**：上一轮把技能版本拆成独立轴（`SKILLS_VERSION` + `requires_cli`）的改动从未对外发布，本项将其回收，0.12.2 用户的技能版本行为不变。当前行为：技能包随 CLI 分发，`SKILL.md` 的 `metadata.version` 即渲染它的 CLI 版本，无 `requires_cli` 声明；`init --check` 按主次版本（major.minor）判等（补丁漂移放行），主次落后/超前、技能间不一致、缺包或读不出版本均非零并提示 `llman-sdd init --update`（超前额外提示升级 CLI）；未发布的 `init --force` 一并移除；提示面收敛为落后 `[NOTE]`、同代静默、超前与混合 `[WARNING]`。
+- **版本戳退役**：`init` 与 `init --update` 不再创建、读取或改写 `llmanspec/.sdd-state.json` 与 `llmanspec/.context/sdd-state.json`；升级手册改为提示手动删除这两个文件并保留 `llmanspec/.context/` 目录。
+
 ## 0.12.2 (2026-12-04)
 
 文档与提示词同步的补丁版本：

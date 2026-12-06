@@ -1,9 +1,9 @@
 /**
  * Skill-surface version checks (`init --check` and the version notice).
- * The installed `llman-sdd-*` skills' YAML frontmatter is the only version
- * source: `metadata.version` carries the skills bundle version and
- * `metadata.requires_cli` the CLI range the bundle needs. No local stamp is
- * read — `llmanspec/.sdd-state.json` is retired.
+ * A skill bundle ships with the CLI, so its `SKILL.md` frontmatter
+ * `metadata.version` is the CLI version it was rendered from — one version
+ * axis, compared at major.minor granularity so patch releases stay quiet.
+ * No local stamp is read — `llmanspec/.sdd-state.json` is retired.
  *
  * `readInstalledSkillEntries` walks `.agents/skills` for every `llman-sdd-*`
  * entry (hub directories and legacy flat `.md` files), reading each in
@@ -11,29 +11,26 @@
  */
 import { parse as parseYaml } from 'yaml';
 
-import { SKILLS_REQUIRES_CLI } from '../templates/skills.ts';
 import { compareSemver } from '../util/semver.ts';
 
-const VERSION_RE = /^\d+\.\d+(?:\.\d+)?$/u;
-const CONSTRAINT_RE = /^(>=|<=|>|<|=)?(\d+\.\d+(?:\.\d+)?)$/u;
+const VERSION_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*))?$/u;
 const FRONTMATTER_START = '---';
 const BOM = '\uFEFF';
 
 export interface SkillMeta {
   version: string | null;
-  requiresCli: string | null;
 }
 
-const EMPTY_META: SkillMeta = { version: null, requiresCli: null };
+const EMPTY_META: SkillMeta = { version: null };
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
 /**
- * Parse the YAML frontmatter block and read `metadata.version` /
- * `metadata.requires_cli`. Missing block, malformed YAML, or a non-semver
- * version all yield nulls rather than throwing. A leading BOM is tolerated.
+ * Parse the YAML frontmatter block and read `metadata.version`. Missing block,
+ * malformed YAML, or a non-semver version all yield null rather than throwing.
+ * A leading BOM is tolerated.
  */
 export function readSkillMeta(markdown: string): SkillMeta {
   const text = markdown.startsWith(BOM) ? markdown.slice(1) : markdown;
@@ -51,68 +48,26 @@ export function readSkillMeta(markdown: string): SkillMeta {
   if (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata)) {
     return EMPTY_META;
   }
-  const meta = metadata as Record<string, unknown>;
-  const rawVersion = asString(meta['version']);
+  const rawVersion = asString((metadata as Record<string, unknown>)['version']);
   const version = rawVersion !== null && VERSION_RE.test(rawVersion) ? rawVersion : null;
-  return { version, requiresCli: asString(meta['requires_cli']) };
+  return { version };
 }
 
-/** Back-compat view of {@link readSkillMeta}: just the bundle version. */
+/** Back-compat view of {@link readSkillMeta}: just the version. */
 export function readSkillVersion(markdown: string): string | null {
   return readSkillMeta(markdown).version;
 }
 
-export interface CliConstraint {
-  op: '>=' | '<=' | '>' | '<' | '=';
-  version: string;
-}
-
-/**
- * Parse a whitespace-separated constraint list (`">=0.12.0 <1.0.0"`). A bare
- * version means equality. Returns null when any token is not understood.
- */
-export function parseCliRange(expr: string): CliConstraint[] | null {
-  const tokens = expr
-    .trim()
-    .split(/\s+/u)
-    .filter((token) => token !== '');
-  if (tokens.length === 0) return null;
-  const constraints: CliConstraint[] = [];
-  for (const token of tokens) {
-    const match = CONSTRAINT_RE.exec(token);
-    if (match === null) return null;
-    constraints.push({ op: (match[1] ?? '=') as CliConstraint['op'], version: match[2]! });
-  }
-  return constraints;
-}
-
-/** True when `cliVersion` satisfies every constraint; unparsable ranges fail closed. */
-export function satisfiesCliRange(cliVersion: string, expr: string | null): boolean {
-  if (expr === null || expr.trim() === '') return true;
-  const constraints = parseCliRange(expr);
-  if (constraints === null) return false;
-  return constraints.every(({ op, version: bound }) => {
-    const cmp = compareSemver(cliVersion, bound);
-    switch (op) {
-      case '>=':
-        return cmp >= 0;
-      case '>':
-        return cmp > 0;
-      case '<':
-        return cmp < 0;
-      case '<=':
-        return cmp <= 0;
-      case '=':
-        return cmp === 0;
-    }
-  });
+/** `"0.12.2"` → `"0.12"`: the comparison granularity for bundle versions. */
+export function majorMinor(version: string): string {
+  const [major = '0', minor = '0'] = version.split('.');
+  return `${String(Number(major))}.${String(Number(minor))}`;
 }
 
 export type SkillVersionState =
   | 'ok'
   | 'ahead'
   | 'stale'
-  | 'incompatible'
   | 'mixed'
   | 'missing'
   | 'incomplete'
@@ -127,14 +82,13 @@ export interface SkillVersionCheck {
 const UPDATE_HINT = 'run `llman-sdd init --update`';
 
 /**
- * Judge the installed skill set against `cliVersion` and the bundled skills
- * version. Stale, mixed, incomplete, incompatible, missing and unreadable sets
- * fail; a set newer than the bundle is allowed (independent installation).
+ * Judge the installed skill set against the running CLI version. Bundles from
+ * the same major.minor pass; older or newer ones fail (an older CLI cannot
+ * consume a bundle rendered by a newer one).
  */
 export function checkSkillVersions(
   skills: readonly { name: string; markdown: string }[],
   cliVersion: string,
-  bundledVersion: string,
   expectedNames?: readonly string[],
 ): SkillVersionCheck {
   if (skills.length === 0) {
@@ -154,19 +108,11 @@ export function checkSkillVersions(
       message: `${names}: metadata.version missing; ${UPDATE_HINT}`,
     };
   }
-  const versions: string[] = [];
+  const minors: string[] = [];
   for (const entry of metas) {
-    const version = entry.meta.version!;
-    if (!versions.some((known) => compareSemver(known, version) === 0)) versions.push(version);
+    const minor = majorMinor(entry.meta.version!);
+    if (!minors.includes(minor)) minors.push(minor);
   }
-  const highest = versions.reduce(
-    (best, version) => (compareSemver(version, best) > 0 ? version : best),
-    versions[0]!,
-  );
-  const aheadOfBundle = compareSemver(highest, bundledVersion) > 0;
-  const updateHint = aheadOfBundle
-    ? 'run `llman-sdd init --update --force` to downgrade, or align the skills manually'
-    : UPDATE_HINT;
   if (expectedNames !== undefined) {
     const present = new Set(skills.map((skill) => skill.name.replace(/\.md$/u, '')));
     const missing = expectedNames.filter((name) => !present.has(name));
@@ -174,52 +120,36 @@ export function checkSkillVersions(
       return {
         ok: false,
         state: 'incomplete',
-        message: `missing bundled skills: ${missing.join(', ')}; ${updateHint}`,
+        message: `missing bundled skills: ${missing.join(', ')}; ${UPDATE_HINT}`,
       };
     }
   }
-  if (versions.length > 1) {
+  if (minors.length > 1) {
+    const ordered = minors.toSorted((a, b) => compareSemver(`${a}.0`, `${b}.0`));
     return {
       ok: false,
       state: 'mixed',
-      message: `skills disagree on version (${versions.join(', ')}); ${updateHint}`,
+      message: `skills disagree on version (${ordered.join(', ')}); ${UPDATE_HINT}`,
     };
   }
-  const installed = versions[0]!;
-  const ranges = [
-    ...new Set(
-      metas.flatMap((entry) => (entry.meta.requiresCli === null ? [] : [entry.meta.requiresCli])),
-    ),
-  ];
-  const unmet = ranges.filter((expr) => !satisfiesCliRange(cliVersion, expr));
-  if (unmet.length > 0) {
-    return {
-      ok: false,
-      state: 'incompatible',
-      message: `skills ${installed} require CLI ${unmet.join(' and ')}; installed CLI is ${cliVersion}. Upgrade the CLI or install a matching skills bundle`,
-    };
-  }
-  const cmp = compareSemver(installed, bundledVersion);
+  const installed = minors[0]!;
+  const cli = majorMinor(cliVersion);
+  const cmp = compareSemver(`${installed}.0`, `${cli}.0`);
   if (cmp < 0) {
     return {
       ok: false,
       state: 'stale',
-      message: `skills ${installed} are older than bundled ${bundledVersion}; ${UPDATE_HINT}`,
+      message: `skills ${installed}.x are older than CLI ${cliVersion}; ${UPDATE_HINT}`,
     };
   }
   if (cmp > 0) {
     return {
-      ok: true,
+      ok: false,
       state: 'ahead',
-      message: `skills ${installed} are newer than bundled ${bundledVersion} (allowed)`,
+      message: `skills ${installed}.x are newer than CLI ${cliVersion}; upgrade the CLI or run \`llman-sdd init --update\` to downgrade`,
     };
   }
-  const declared = ranges.length > 0 ? ranges.join(' and ') : SKILLS_REQUIRES_CLI;
-  return {
-    ok: true,
-    state: 'ok',
-    message: `skills ${installed} match bundled (requires CLI ${declared})`,
-  };
+  return { ok: true, state: 'ok', message: `skills ${installed}.x match CLI ${cliVersion}` };
 }
 
 /** Minimal listing + read port; satisfied by CliIo and makeNodeIo. */
@@ -263,37 +193,34 @@ export function readInstalledSkillEntries(io: SkillScanIo): InstalledSkillEntry[
 export interface SkillSurfaceScan {
   /** Highest readable `metadata.version`, or null when none is readable. */
   version: string | null;
+  /** Distinct major.minor values across readable entries, ascending. */
+  minorVersions: string[];
   /** `llman-sdd-*` entries found (directories and legacy flat files). */
   entries: number;
   /** Entries whose frontmatter carried a readable version. */
   readable: number;
-  /** Every distinct `requires_cli` range declared by readable skills. */
-  requiresCli: string[];
 }
 
-/**
- * Scan the skill surface. `requires_cli` is collected even from entries whose
- * version is unreadable, so a broken version field cannot hide a range
- * violation.
- */
+/** Scan the skill surface for the version notice. */
 export function scanInstalledSkills(io: SkillScanIo): SkillSurfaceScan {
   const entries = readInstalledSkillEntries(io);
   let version: string | null = null;
   let readable = 0;
-  const requiresCli = new Set<string>();
+  const minors: string[] = [];
   for (const entry of entries) {
     if (entry.markdown === null) continue;
     const meta = readSkillMeta(entry.markdown);
-    if (meta.requiresCli !== null) requiresCli.add(meta.requiresCli);
     if (meta.version === null) continue;
     readable += 1;
+    const minor = majorMinor(meta.version);
+    if (!minors.includes(minor)) minors.push(minor);
     if (version === null || compareSemver(meta.version, version) > 0) version = meta.version;
   }
   return {
     version,
+    minorVersions: minors.toSorted((a, b) => compareSemver(`${a}.0`, `${b}.0`)),
     entries: entries.length,
     readable,
-    requiresCli: [...requiresCli].toSorted(),
   };
 }
 

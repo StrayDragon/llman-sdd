@@ -3,8 +3,7 @@ name: llman-sdd-autopilot
 description: 仅手动触发：在已明确规格与人类定理的前提下，驱动选手实现、真实门禁校验与独立只读裁判交叉核验的自治闭环。
 disable-model-invocation: true
 metadata:
-  version: "{{ skills_version }}"
-  requires_cli: "{{ skills_requires_cli }}"
+  version: "{{ llman_version }}"
   ethics.risk_level: high
   ethics.prohibited_actions: 禁止未经用户显式调用擅自启动自治循环；禁止绕过独立裁判自审放行；禁止突破重试上限无限循环；禁止修改 llmanspec/theorems/。
   ethics.required_evidence: 每轮闭环均须具备 `llman-sdd validate --check --strict`、`llman-sdd theorem check` 与独立只读裁判（llman-sdd-review）无 CRITICAL 的真实结果。

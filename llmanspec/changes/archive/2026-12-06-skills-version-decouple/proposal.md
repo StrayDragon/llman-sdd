@@ -6,6 +6,8 @@ base_branch: main
 base_sha: d9b5acf8d7fa9158f836f5125e121658d96a02a2
 ---
 
+> 已被 `skills-single-version-axis` 回收：双轴从未对外发布，当前行为为单一 CLI 版本轴。
+
 ## Why
 
 当前技能版本由 CLI 版本渲染而来（`SKILL.md` 的 `metadata.version` 取 `{{ llman_version }}`），三处判断各用一套口径：`init --check` 要求主次版本相等、漂移提示按严格小于比较、`init --update` 无条件重写。由此产生三类问题：

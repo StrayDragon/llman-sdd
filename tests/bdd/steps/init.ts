@@ -44,7 +44,7 @@ bdd.when('渲染 specs skill 与核心模板', (ctx) => {
   runInit(
     makeNodeIo(zhRoot),
     { exists: (p) => existsSync(p), readText: (p) => readFileSync(p, 'utf8') },
-    { update: true, skills: true },
+    { update: true, skills: true, version: '0.1.0' },
   );
   ctx.fixtures['配对判据产物'] = {
     zh: readFileSync(join(zhRoot, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'), 'utf8'),
@@ -77,7 +77,7 @@ bdd.when('渲染全部 skills', (ctx) => {
   runInit(
     makeNodeIo(root),
     { exists: (p) => existsSync(p), readText: (p) => readFileSync(p, 'utf8') },
-    { update: true, skills: true },
+    { update: true, skills: true, version: '0.1.0' },
   );
 });
 

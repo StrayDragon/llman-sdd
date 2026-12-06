@@ -2,8 +2,7 @@
 name: llman-sdd-review
 description: 实施完成后需要独立核验代码、规格、人类定理与测试门禁时使用；强制执行选手与裁判分离及多侧面只读审查。
 metadata:
-  version: "{{ skills_version }}"
-  requires_cli: "{{ skills_requires_cli }}"
+  version: "{{ llman_version }}"
   ethics.risk_level: high
   ethics.prohibited_actions: 禁止刚写完代码的选手直接自审放行；禁止向独立裁判传入选手推理历史；禁止采信实现者口头报告而不亲自复跑 `--check --strict`。
   ethics.required_evidence: 独立只读裁判亲自复跑 `llman-sdd validate --check --strict`（或指定 change 的 `--check --strict`）与 `llman-sdd theorem check` 取得的真实输出，并按 CRITICAL/WARNING/SUGGESTION 输出中立结论。

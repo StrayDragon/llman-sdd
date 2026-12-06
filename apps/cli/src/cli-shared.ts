@@ -16,14 +16,13 @@ import {
   formatCliHint,
   loadConfig,
   loadConfigDetail,
+  majorMinor,
   makeEmbeddedTemplateIo,
   resolveChangeId,
   resolveInstanceRoot,
   renderMachine,
-  satisfiesCliRange,
   scanInstalledSkills,
   shouldEmitCliHint,
-  SKILLS_VERSION,
   specsPrefixOfInstance,
   type CliHint,
   type TemplateIo,
@@ -287,16 +286,26 @@ export function noteSkillSurfaceOnce(root: string = process.cwd()): void {
     );
     return;
   }
-  const installed = scan.version ?? '';
-  if (compareSemver(installed, SKILLS_VERSION) < 0) {
+  if (scan.minorVersions.length > 1) {
     console.error(
-      `[NOTE] installed llman-sdd skills ${installed} are older than bundled ${SKILLS_VERSION}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
+      `[WARNING] installed llman-sdd skills disagree on version (${scan.minorVersions.join(', ')}); run \`llman-sdd init --update\`.`,
     );
+    return;
   }
-  const unmet = scan.requiresCli.filter((expr) => !satisfiesCliRange(version, expr));
-  if (unmet.length > 0) {
+  if (scan.version === null) return;
+  const installed = scan.version;
+  const installedMinor = majorMinor(installed);
+  const cliMinor = majorMinor(version);
+  const cmp = compareSemver(`${installedMinor}.0`, `${cliMinor}.0`);
+  if (cmp < 0) {
     console.error(
-      `[WARNING] llman-sdd skills require CLI ${unmet.join(' and ')}; installed CLI is ${version}. Upgrade the CLI or install a matching skills bundle.`,
+      `[NOTE] installed llman-sdd skills are ${installedMinor}.x, older than CLI ${version}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
+    );
+    return;
+  }
+  if (cmp > 0) {
+    console.error(
+      `[WARNING] installed llman-sdd skills are ${installedMinor}.x, newer than CLI ${version}. Upgrade the CLI or run \`llman-sdd init --update\` to downgrade.`,
     );
   }
 }

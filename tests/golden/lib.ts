@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SKILLS_VERSION, loadConfig, runInit, type TemplateIo } from '@llman-sdd/core';
+import { loadConfig, runInit, type TemplateIo } from '@llman-sdd/core';
 
 import { makeNodeIo } from '../helpers/nodeIo.ts';
 import { REPO_ROOT } from '../helpers/spawn.ts';
@@ -25,6 +25,10 @@ export const GOLDEN_DIR = import.meta.dirname;
 export const BASELINE_DIR = join(GOLDEN_DIR, 'baseline');
 /** The repo's own committed skills (dogfooding agents read these directly). */
 export const REPO_SKILLS_DIR = join(REPO_ROOT, '.agents', 'skills');
+/** CLI version — skill bundles are rendered from it (single version axis). */
+export const CLI_VERSION: string = (
+  JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }
+).version;
 const MANAGED_PREFIX = 'llman-sdd-';
 
 /** Real-filesystem adapter for template resources. */
@@ -53,12 +57,12 @@ export function renderSkills(): RenderResult {
   const tmpRoot = mkdtempSync(join(tmpdir(), 'llman-sdd-golden-'));
   mkdirSync(join(tmpRoot, 'llmanspec'), { recursive: true });
   writeFileSync(join(tmpRoot, 'llmanspec', 'config.yaml'), CONFIG_YAML);
-  runInit(makeNodeIo(tmpRoot), templateIo, { update: true, skills: true });
+  runInit(makeNodeIo(tmpRoot), templateIo, { update: true, skills: true, version: CLI_VERSION });
   const skillsDir = join(tmpRoot, '.agents', 'skills');
   if (!existsSync(skillsDir)) {
     throw new Error(`runInit did not render skills into ${skillsDir}`);
   }
-  return { tmpRoot, skillsDir, version: SKILLS_VERSION };
+  return { tmpRoot, skillsDir, version: CLI_VERSION };
 }
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/gu;

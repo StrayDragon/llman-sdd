@@ -235,8 +235,6 @@ export {
 export {
   ETHICS_KEYS,
   SKILL_PACKAGES,
-  SKILLS_REQUIRES_CLI,
-  SKILLS_VERSION,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadLocaleResource,
@@ -276,13 +274,11 @@ export {
 export {
   checkSkillVersions,
   detectInstalledSkillVersion,
-  parseCliRange,
+  majorMinor,
   readInstalledSkillEntries,
   readSkillMeta,
   readSkillVersion,
-  satisfiesCliRange,
   scanInstalledSkills,
-  type CliConstraint,
   type InstalledSkillEntry,
   type SkillMeta,
   type SkillSurfaceScan,

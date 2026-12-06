@@ -62,10 +62,15 @@
 
   @req:r122
   规则: init --check 核对技能版本
-    `init --check` MUST 读取技能面下 `llman-sdd-*` 条目的 frontmatter `metadata.version` 与 `metadata.requires_cli`，技能面位置与 r208 一致（优先 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根），且 MUST NOT 写入文件。内置技能包齐备、全部技能版本等于 CLI 内置技能版本、且当前 CLI 满足每个技能的 `requires_cli` 时退出码 MUST 为 0。技能版本落后于内置版本、技能之间版本不一致、缺少任一内置技能包、任一技能 `requires_cli` 不满足当前 CLI、没有 llman-sdd 技能或读不出版本时退出码 MUST 非零。技能版本超前于内置版本但 CLI 满足 `requires_cli` 时退出码 MUST 为 0（允许独立安装更新的技能包）。非零输出 MUST 包含 `llman-sdd init --update`；不兼容时 MUST 改为指引升级 CLI 或安装匹配的技能包；技能面含超前版本、`--update` 无法修复时 MUST 改为指引 `--force` 降级或手工对齐。`--check` 与 `--update` 同给 MUST 报错且退出码非零。
+    `init --check` MUST 读取技能面下 `llman-sdd-*` 条目的 frontmatter `metadata.version`，技能面位置与 r208 一致（优先 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根），且 MUST NOT 写入文件。内置技能包齐备、且全部技能版本的主次版本（major.minor）等于当前 CLI 版本的主次版本时退出码 MUST 为 0。技能主次版本落后于 CLI、技能之间主次版本不一致、缺少任一内置技能包、没有 llman-sdd 技能或读不出版本时退出码 MUST 非零；技能主次版本超前于 CLI 时 MUST 非零并指引升级 CLI 或 `init --update` 降级。非零输出 MUST 包含 `llman-sdd init --update`（超前时 MUST 同时指引升级 CLI）。`--check` 与 `--update` 同给 MUST 报错且退出码非零。
 
     场景: 版本匹配的技能通过检查
       假如 一个已由 init 生成技能的临时工作区
+      当 运行 init --check
+      那么 init check 退出码为 0 且工作区未被改写
+
+    场景: 补丁版本不同但主次相同通过检查
+      假如 一个已由 init 生成技能且补丁版本不同但主次版本相同的临时工作区
       当 运行 init --check
       那么 init check 退出码为 0 且工作区未被改写
 
@@ -79,20 +84,10 @@
       当 运行 init --check
       那么 init check 退出码非零且报出版本不一致
 
-    场景: 混合且含超前版本时指引 --force
-      假如 一个已由 init 生成技能且其中一个版本高于内置版本的临时工作区
-      当 运行 init --check
-      那么 init check 退出码非零且报出版本不一致并指引 --force
-
-    场景: 超前技能包通过检查
+    场景: 超前技能包被拒绝
       假如 一个已由 init 生成技能且版本被改成高于内置版本的临时工作区
       当 运行 init --check
-      那么 init check 退出码为 0
-
-    场景: 不兼容技能包被拒绝
-      假如 一个已由 init 生成技能且 requires_cli 被改成要求更高 CLI 的临时工作区
-      当 运行 init --check
-      那么 init check 退出码非零且输出指引升级 CLI
+      那么 init check 退出码非零且报出技能版本超前
 
     场景: 缺少内置技能包被拒绝
       假如 一个已由 init 生成技能且删除了一个内置技能包的临时工作区
@@ -111,7 +106,7 @@
 
   @req:r208
   规则: 版本提示以技能面 frontmatter 为准
-    CLI 命令加载项目配置时 MUST 至多输出一条版本 `[NOTE]` 与一条技能面 `[WARNING]`（每进程各至多一次）。技能面位置 MUST 优先取 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根；不在 git 仓库内时取实例根；子根实例 MUST 共享顶层技能面而不是自建。已初始化实例（`llmanspec/AGENTS.md` 含 `LLMANSPEC:START` 托管块）的技能面没有可读的 `llman-sdd-*` `metadata.version` 时 MUST 输出 `[WARNING]` 指引 `llman-sdd init --update`；未初始化的裸 `llmanspec/` MUST 静默。技能版本严格旧于 CLI 内置技能版本时 MUST 输出 `[NOTE]` 指引 `llman-sdd init --check` 与 `llman-sdd init --update`；等于或新于内置版本时 MUST 静默；任一技能 `metadata.requires_cli` 不满足当前 CLI 时 MUST 输出 `[WARNING]` 指引升级 CLI 或安装匹配的技能包。MUST NOT 读取 `llmanspec/.sdd-state.json` 与 `llmanspec/.context/sdd-state.json`。
+    CLI 命令加载项目配置时 MUST 至多输出一条版本 `[NOTE]` 与一条技能面 `[WARNING]`（每进程各至多一次）。技能面位置 MUST 优先取 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根；不在 git 仓库内时取实例根；子根实例 MUST 共享顶层技能面而不是自建。已初始化实例（`llmanspec/AGENTS.md` 含 `LLMANSPEC:START` 托管块）的技能面没有可读的 `llman-sdd-*` `metadata.version` 时 MUST 输出 `[WARNING]` 指引 `llman-sdd init --update`；未初始化的裸 `llmanspec/` MUST 静默。技能主次版本落后于 CLI 时 MUST 输出 `[NOTE]` 指引 `llman-sdd init --check` 与 `llman-sdd init --update`；主次版本相同 MUST 静默；主次版本超前于 CLI 时 MUST 输出 `[WARNING]` 指引升级 CLI 或 `init --update` 降级；技能面同时存在多个主次版本时 MUST 输出 `[WARNING]` 指引 `llman-sdd init --update`。MUST NOT 读取 `llmanspec/.sdd-state.json` 与 `llmanspec/.context/sdd-state.json`。
 
     场景: 技能版本旧于内置触发提示
       假如 一个 config 合法且技能版本为 0.10.0 的临时工作区
@@ -123,20 +118,20 @@
       当 运行触发配置加载的 change new --from 派生
       那么 stderr 不含 NOTE
 
-    场景: 技能版本超前时静默
+    场景: 技能版本超前触发 WARNING
       假如 一个 config 合法且技能版本高于内置技能版本的临时工作区
       当 运行触发配置加载的 change new --from 派生
-      那么 stderr 不含 NOTE
+      那么 stderr 含 WARNING 与升级 CLI 指引
+
+    场景: 技能版本混合触发 WARNING
+      假如 一个 config 合法且技能版本混合的临时工作区
+      当 运行触发配置加载的 change new --from 派生
+      那么 stderr 含 WARNING 与 init --update 指引
 
     场景: 技能面缺失触发 WARNING
       假如 一个 config 合法且无任何 llman-sdd 技能的临时工作区
       当 运行触发配置加载的 change new --from 派生
       那么 stderr 含 WARNING 与 init --update 指引
-
-    场景: CLI 不满足技能范围触发 WARNING
-      假如 一个 config 合法且技能 requires_cli 要求更高 CLI 的临时工作区
-      当 运行触发配置加载的 change new --from 派生
-      那么 stderr 含 WARNING 与升级 CLI 指引
 
     场景: 子根共享顶层技能面时静默
       假如 一个根实例已注入技能且含子根实例的临时仓库
@@ -164,23 +159,23 @@
 
   @req:r209
   规则: 技能面版本判断生命周期
-    技能面从注入到落后、缺失、不兼容与再同步的迁移，以及单次命令内的版本判断分支，MUST 以 Studio 可解析的 0 步 `@state` 与 `@flow` 场景大纲落盘于本规格。
+    技能面从注入到落后、缺失、超前与再同步的迁移，以及单次命令内的版本判断分支，MUST 以 Studio 可解析的 0 步 `@state` 与 `@flow` 场景大纲落盘于本规格。
 
     @state
     场景大纲: 技能面生命周期
       例子:
         | 当前 | 触发 | 目标 |
         | 未注入 | repo-root 实例运行 init | 已注入 |
-        | 已注入 | CLI 内置技能版本递增 | 落后 |
+        | 已注入 | CLI 版本递增（主次变化） | 落后 |
         | 落后 | init --update | 已注入 |
         | 已注入 | 技能目录被删除 | 缺失 |
         | 缺失 | init --update | 已注入 |
-        | 已注入 | 技能包要求更高的 CLI | 不兼容 |
-        | 不兼容 | 升级 CLI | 已注入 |
-        | 已注入 | 版本一致且无异常 | [结束:技能面就绪] |
+        | 已注入 | CLI 版本回退（技能超前） | 超前 |
+        | 超前 | 升级 CLI 或 init --update 降级 | 已注入 |
+        | 已注入 | 主次版本一致且无异常 | [结束:技能面就绪] |
         | 落后 | 暂不更新 | [结束:继续旧技能] |
         | 缺失 | 接受降级运行 | [结束:无技能运行] |
-        | 不兼容 | 暂不升级 CLI | [结束:阻断提示] |
+        | 超前 | 暂不处理 | [结束:阻断提示] |
 
     @flow
     场景大纲: 单次命令的版本判断分支
@@ -188,15 +183,14 @@
         | 当前步骤 | 分支 | 下一步 |
         | 定位技能面 | 未初始化实例 | 静默 |
         | 定位技能面 | 已初始化但无可读技能 | 输出 WARNING 并指引 init --update |
-        | 定位技能面 | 版本可读 | 校验 requires_cli |
-        | 校验 requires_cli | CLI 不满足 | 输出 WARNING 并指引升级 CLI |
-        | 校验 requires_cli | CLI 满足 | 与内置技能版本比较 |
-        | 与内置技能版本比较 | 落后 | 输出 NOTE 并指引 init --check |
-        | 与内置技能版本比较 | 相等或超前 | 静默 |
+        | 定位技能面 | 版本可读 | 与 CLI 主次版本比较 |
+        | 与 CLI 主次版本比较 | 落后 | 输出 NOTE 并指引 init --check |
+        | 与 CLI 主次版本比较 | 相同 | 静默 |
+        | 与 CLI 主次版本比较 | 超前 | 输出 WARNING 并指引升级 CLI |
         | 输出 WARNING 并指引 init --update | 人类或 Agent 执行 | init --update 重写技能面 |
         | 输出 NOTE 并指引 init --check | 人类或 Agent 执行 | init --update 重写技能面 |
         | init --update 重写技能面 | 完成 | [结束:已注入] |
-        | 输出 WARNING 并指引升级 CLI | 人类升级 CLI | 重新检查版本 |
+        | 输出 WARNING 并指引升级 CLI | 人类升级 CLI 或 init --update 降级 | 重新检查版本 |
         | 重新检查版本 | 重新定位 | 定位技能面 |
         | 静默 | 继续命令 | [结束:放行] |
 
@@ -205,24 +199,10 @@
       例子:
         | 节点 | 类型 | 执行方 | 人类说明 |
         | 定位技能面 | 动作 | CLI | 优先取 git toplevel 的 .agents/skills；读不到可读技能时回退实例根；不在仓库内时取实例根 |
-        | 校验 requires_cli | 判断 | CLI | 技能声明的 CLI 范围必须包含当前 CLI |
-        | 与内置技能版本比较 | 判断 | CLI | 落后提示更新，相等与超前静默 |
+        | 与 CLI 主次版本比较 | 判断 | CLI | 主次版本相同放行；落后提示更新；超前提示升级 CLI |
         | 输出 WARNING 并指引 init --update | 动作 | CLI | 仅已初始化实例（AGENTS 托管块存在）且技能面无可读版本时触发，每进程至多一次 |
-        | 输出 NOTE 并指引 init --check | 动作 | CLI | 技能版本严格旧于内置版本时每进程至多一次 |
-
-  @req:r210
-  规则: init --update 不静默降级超前技能包
-    技能面最高版本高于 CLI 内置技能版本时，`init --update` MUST NOT 重写技能目录、MUST NOT 删除不在内置集合中的 `llman-sdd-*` 条目，除非显式传入 `--force`；跳过时 MUST 输出提示说明保留了超前技能包。`init`（非 `--update`）MUST 照常写入内置技能。
-
-    场景: 超前技能包在 update 时被保留
-      假如 一个已由 init 生成技能且版本被改成高于内置版本的临时工作区
-      当 在工作区运行 init --update
-      那么 技能版本仍为超前版本且输出含保留提示
-
-    场景: --force 显式降级超前技能包
-      假如 一个已由 init 生成技能且版本被改成高于内置版本的临时工作区
-      当 在工作区运行 init --update --force
-      那么 技能版本回到内置版本
+        | 输出 NOTE 并指引 init --check | 动作 | CLI | 技能主次版本落后于 CLI 时每进程至多一次 |
+        | 输出 WARNING 并指引升级 CLI | 动作 | CLI | 技能主次版本超前于 CLI 时每进程至多一次 |
 
   @req:r138
   规则: Studio CLI 协商技能指引与基线同步

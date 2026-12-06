@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 
 import {
   SKILL_PACKAGES,
-  SKILLS_VERSION,
   checkSkillVersions,
   discoverRoots,
   isValidRoot,
@@ -45,10 +44,6 @@ export function registerInit(program: Command, _ctx: CliContext): void {
     )
     .option('--lang <locale>', 'alias of --locale')
     .option('--check', 'check installed llman-sdd skill versions against this CLI (no writes)')
-    .option(
-      '--force',
-      'with --update, overwrite a skill surface newer than the bundled version (also removes extra llman-sdd-* entries)',
-    )
     .action(
       (
         path: string | undefined,
@@ -58,7 +53,6 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           locale?: string;
           lang?: string;
           check?: boolean;
-          force?: boolean;
         },
       ) => {
         if (options.locale !== undefined && options.lang !== undefined) {
@@ -85,7 +79,6 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           const result = checkSkillVersions(
             skills,
             version,
-            SKILLS_VERSION,
             SKILL_PACKAGES.map((pkg) => pkg.name),
           );
           if (!result.ok) throw new CliError(result.message, 1);
@@ -110,7 +103,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           update: options.update ?? false,
           locale: options.locale ?? options.lang,
           skills: options.skills === true || repoRootInstance,
-          force: options.force === true,
+          version,
           uncomment: repoRootInstance,
           onWarning: warn,
         });
@@ -123,7 +116,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           );
           const refreshed: string[] = [];
           for (const sub of subRoots) {
-            if (refreshSubRootBlocks(makeIo(sub.rootDir), templateIo, warn)) {
+            if (refreshSubRootBlocks(makeIo(sub.rootDir), templateIo, version, warn)) {
               refreshed.push(sub.rootDir);
             }
           }
@@ -134,11 +127,9 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           result.uncomment?.changed === true
             ? `, ${result.uncomment.path} patched (+${String(result.uncomment.addedPreserve.length)} preserve, +${String(result.uncomment.addedExclude.length)} exclude)`
             : '';
-        const skillNote =
-          result.skillsSkipped === undefined
-            ? `${result.skills.length} skills`
-            : `skills unchanged at ${result.skillsSkipped.installed} (newer than bundled ${result.skillsSkipped.bundled}; use --force to downgrade)`;
-        console.log(`initialized llmanspec (${skillNote}${removed}${swept}${uncommentNote})`);
+        console.log(
+          `initialized llmanspec (${String(result.skills.length)} skills${removed}${swept}${uncommentNote})`,
+        );
       },
     );
 }

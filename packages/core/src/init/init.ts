@@ -16,7 +16,6 @@ import { renderTemplate } from '../templates/engine.ts';
 import {
   MANUAL_INVOCATION_SKILLS,
   OPENAI_EXPLICIT_POLICY,
-  SKILLS_VERSION,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadLocaleResource,
@@ -25,9 +24,7 @@ import {
   type TemplateIo,
 } from '../templates/skills.ts';
 import { type FsPort } from '../util/fsPort.ts';
-import { compareSemver } from '../util/semver.ts';
 import { DEFAULT_CONFIGS, LLMANSPEC_SCHEMA_URL, prependSchemaHeader } from './defaultConfig.ts';
-import { scanInstalledSkills } from './skillCheck.ts';
 import {
   findUncommentConfig,
   patchUncommentConfig,
@@ -154,8 +151,6 @@ export interface InitResult {
   /** llman-sdd-* directories removed by --update namespace cleanup. */
   removed: string[];
   configPath: string;
-  /** Set when --update kept a newer-than-bundled skill surface untouched. */
-  skillsSkipped?: { installed: string; bundled: string };
   /** Outcome of the idempotent uncomment-config patch (absent when no config file exists). */
   uncomment?: UncommentConfigOutcome;
 }
@@ -171,8 +166,13 @@ export interface UncommentConfigOutcome {
 const SKILLS_BASE = '.agents/skills';
 
 /** Managed llmanspec/AGENTS.md block, plus removal of a root AGENTS.md block. */
-function writeManagedBlocks(io: InitIo, templates: TemplateIo, config: SddConfig): void {
-  const vars = buildTemplateVars(config);
+function writeManagedBlocks(
+  io: InitIo,
+  templates: TemplateIo,
+  config: SddConfig,
+  version: string,
+): void {
+  const vars = buildTemplateVars(config, version);
   const locales = localeFallbacks(config.locale);
   const stubRaw = loadLocaleResource(
     templates,
@@ -199,8 +199,7 @@ export function runInit(
     update: boolean;
     locale?: string;
     skills: boolean;
-    /** Allow --update to overwrite a skill surface newer than the bundle. */
-    force?: boolean;
+    version: string;
     uncomment?: boolean;
     onWarning?: (message: string) => void;
   },
@@ -227,18 +226,13 @@ export function runInit(
     io.writeText(`${CHANGES_DIR}/archive/.gitkeep`, '');
   }
 
-  writeManagedBlocks(io, templates, config);
-  const vars = buildTemplateVars(config);
+  writeManagedBlocks(io, templates, config, opts.version);
+  const vars = buildTemplateVars(config, opts.version);
   const skillTemplates = loadSkillTemplates(templates, TEMPLATES_ROOT, config, vars);
   enforceEthicsGovernance(skillTemplates);
 
-  const installedSkills = scanInstalledSkills(io);
-  const skillsAhead =
-    installedSkills.version !== null && compareSemver(installedSkills.version, SKILLS_VERSION) > 0;
-  const keepInstalledSkills = opts.skills && opts.update && skillsAhead && opts.force !== true;
-
   const removed: string[] = [];
-  if (opts.skills && opts.update && !keepInstalledSkills && io.exists(SKILLS_BASE)) {
+  if (opts.skills && opts.update && io.exists(SKILLS_BASE)) {
     const candidates = new Set(skillCandidates(config));
     for (const entry of io.listDir(SKILLS_BASE).toSorted()) {
       if (entry.startsWith('llman-sdd-') && !candidates.has(entry)) {
@@ -250,15 +244,6 @@ export function runInit(
 
   if (!opts.skills) {
     return { skills: [], removed, configPath, ...(uncomment === undefined ? {} : { uncomment }) };
-  }
-  if (keepInstalledSkills) {
-    return {
-      skills: [],
-      removed,
-      configPath,
-      skillsSkipped: { installed: installedSkills.version!, bundled: SKILLS_VERSION },
-      ...(uncomment === undefined ? {} : { uncomment }),
-    };
   }
   for (const t of skillTemplates) {
     const dirName = t.name;
@@ -314,6 +299,7 @@ function patchExistingUncommentConfig(
 export function refreshSubRootBlocks(
   io: InitIo,
   templates: TemplateIo,
+  version: string,
   onWarning?: (message: string) => void,
 ): boolean {
   const configPath = 'llmanspec/config.yaml';
@@ -324,6 +310,6 @@ export function refreshSubRootBlocks(
     true,
     onWarning,
   );
-  writeManagedBlocks(io, templates, config);
+  writeManagedBlocks(io, templates, config, version);
   return true;
 }

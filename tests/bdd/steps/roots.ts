@@ -11,8 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SKILLS_VERSION } from '@llman-sdd/core';
-
+import { REPO_ROOT } from '../../helpers/spawn.ts';
 import { bdd } from '../runner.ts';
 import {
   CLI,
@@ -29,6 +28,11 @@ interface RunResult {
   code: number;
   out: string;
 }
+
+/** Skill bundles are rendered from the CLI version (single axis). */
+const CLI_VERSION: string = (
+  JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }
+).version;
 
 bdd.given('一个含根与子根双 llmanspec 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
@@ -303,27 +307,18 @@ bdd.given('一个已由 init 生成技能且其中一个版本被改成 0.0.1 �
   ctx.fixtures['空目录工作区'] = ws;
 });
 
-bdd.given('一个已由 init 生成技能且其中一个版本高于内置版本的临时工作区', (ctx) => {
+bdd.given('一个已由 init 生成技能且补丁版本不同但主次版本相同的临时工作区', (ctx) => {
   const ws = initWorkspace();
-  const major = Number(SKILLS_VERSION.split('.')[0] ?? '0') + 1;
-  const skill = join(ws.root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md');
-  writeFileSync(
-    skill,
-    readFileSync(skill, 'utf8').replace(/version:\s*"[\d.]+"/u, `version: "${major}.0.0"`),
-  );
+  const [major = '0', minor = '0'] = CLI_VERSION.split('.');
+  rewriteSkillField(ws.root, /version:\s*"[\d.]+"/u, `version: "${major}.${minor}.0"`);
+  ws.before = workspaceBytes(ws.root);
   ctx.fixtures['空目录工作区'] = ws;
 });
 
 bdd.given('一个已由 init 生成技能且版本被改成高于内置版本的临时工作区', (ctx) => {
   const ws = initWorkspace();
-  const major = Number(SKILLS_VERSION.split('.')[0] ?? '0') + 1;
+  const major = Number(CLI_VERSION.split('.')[0] ?? '0') + 1;
   rewriteSkillField(ws.root, /version:\s*"[\d.]+"/u, `version: "${major}.0.0"`);
-  ctx.fixtures['空目录工作区'] = ws;
-});
-
-bdd.given('一个已由 init 生成技能且 requires_cli 被改成要求更高 CLI 的临时工作区', (ctx) => {
-  const ws = initWorkspace();
-  rewriteSkillField(ws.root, /requires_cli:\s*"[^"]*"/u, 'requires_cli: ">=99.0.0"');
   ctx.fixtures['空目录工作区'] = ws;
 });
 
@@ -345,27 +340,6 @@ bdd.when('运行 init --check', (ctx) => {
 bdd.when('运行 init --check --update', (ctx) => {
   const { root } = ctx.fixtures['空目录工作区'] as { root: string };
   const proc = spawnSync('bun', [CLI, 'init', '--check', '--update'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  ctx.fixtures['空目录init结果'] = {
-    code: proc.status ?? 1,
-    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
-  } satisfies RunResult;
-});
-
-bdd.when('在工作区运行 init --update', (ctx) => {
-  const { root } = ctx.fixtures['空目录工作区'] as { root: string };
-  const proc = spawnSync('bun', [CLI, 'init', '--update'], { cwd: root, encoding: 'utf8' });
-  ctx.fixtures['空目录init结果'] = {
-    code: proc.status ?? 1,
-    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
-  } satisfies RunResult;
-});
-
-bdd.when('在工作区运行 init --update --force', (ctx) => {
-  const { root } = ctx.fixtures['空目录工作区'] as { root: string };
-  const proc = spawnSync('bun', [CLI, 'init', '--update', '--force'], {
     cwd: root,
     encoding: 'utf8',
   });
@@ -401,26 +375,15 @@ bdd.thenStep('init check 退出码非零且报出版本不一致', (ctx) => {
   }
 });
 
-bdd.thenStep('init check 退出码非零且报出版本不一致并指引 --force', (ctx) => {
-  const r = ctx.fixtures['空目录init结果'] as RunResult;
-  if (r.code === 0) throw new Error('mixed ahead skill versions were accepted');
-  if (!r.out.includes('disagree on version')) {
-    throw new Error(`missing mixed-version report:\n${r.out}`);
-  }
-  if (!r.out.includes('init --update --force')) {
-    throw new Error(`missing --force hint:\n${r.out}`);
-  }
-});
-
 bdd.thenStep('init check 退出码为 0', (ctx) => {
   const r = ctx.fixtures['空目录init结果'] as RunResult;
   if (r.code !== 0) throw new Error(`ahead skill bundle was rejected: ${r.out}`);
 });
 
-bdd.thenStep('init check 退出码非零且输出指引升级 CLI', (ctx) => {
+bdd.thenStep('init check 退出码非零且报出技能版本超前', (ctx) => {
   const r = ctx.fixtures['空目录init结果'] as RunResult;
-  if (r.code === 0) throw new Error('incompatible skill bundle was accepted');
-  if (!r.out.includes('Upgrade the CLI')) throw new Error(`missing upgrade-CLI hint:\n${r.out}`);
+  if (r.code === 0) throw new Error('ahead skill bundle was accepted');
+  if (!r.out.includes('newer than CLI')) throw new Error(`missing ahead report:\n${r.out}`);
 });
 
 bdd.thenStep('init check 退出码非零且报出缺失技能包', (ctx) => {
@@ -428,26 +391,6 @@ bdd.thenStep('init check 退出码非零且报出缺失技能包', (ctx) => {
   if (r.code === 0) throw new Error('missing skill package was accepted');
   if (!r.out.includes('missing bundled skills')) {
     throw new Error(`missing incomplete report:\n${r.out}`);
-  }
-});
-
-bdd.thenStep('技能版本仍为超前版本且输出含保留提示', (ctx) => {
-  const { root } = ctx.fixtures['空目录工作区'] as { root: string };
-  const r = ctx.fixtures['空目录init结果'] as RunResult;
-  if (r.code !== 0) throw new Error(`init --update failed: ${r.out}`);
-  if (!r.out.includes('skills unchanged at')) throw new Error(`missing keep notice:\n${r.out}`);
-  const major = Number(SKILLS_VERSION.split('.')[0] ?? '0') + 1;
-  const md = readFileSync(join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'), 'utf8');
-  if (!md.includes(`version: "${major}.0.0"`)) throw new Error('ahead skills were overwritten');
-});
-
-bdd.thenStep('技能版本回到内置版本', (ctx) => {
-  const { root } = ctx.fixtures['空目录工作区'] as { root: string };
-  const r = ctx.fixtures['空目录init结果'] as RunResult;
-  if (r.code !== 0) throw new Error(`init --update --force failed: ${r.out}`);
-  const md = readFileSync(join(root, '.agents', 'skills', 'llman-sdd-specs', 'SKILL.md'), 'utf8');
-  if (!md.includes(`version: "${SKILLS_VERSION}"`)) {
-    throw new Error('--force did not restore bundled skills');
   }
 });
 
@@ -471,8 +414,8 @@ function setupDriftWorkspace(files: Record<string, string>): string {
   return root;
 }
 
-function driftSkillMarkdown(version: string, requiresCli = '>=0.0.0'): string {
-  return `---\nname: llman-sdd-change\nmetadata:\n  version: "${version}"\n  requires_cli: "${requiresCli}"\n---\n\nbody\n`;
+function driftSkillMarkdown(version: string): string {
+  return `---\nname: llman-sdd-change\nmetadata:\n  version: "${version}"\n---\n\nbody\n`;
 }
 
 function runDriftNoteProbe(root: string): RunResult {
@@ -499,16 +442,25 @@ bdd.given('一个 config 合法且技能版本为 0.10.0 的临时工作区', (c
 bdd.given('一个 config 合法且技能版本等于内置技能版本的临时工作区', (ctx) => {
   const root = setupDriftWorkspace({
     'llmanspec/config.yaml': DRIFT_CFG,
-    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown(SKILLS_VERSION),
+    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown(CLI_VERSION),
   });
   ctx.fixtures['漂移工作区'] = { root };
 });
 
 bdd.given('一个 config 合法且技能版本高于内置技能版本的临时工作区', (ctx) => {
-  const major = Number(SKILLS_VERSION.split('.')[0] ?? '0') + 1;
+  const major = Number(CLI_VERSION.split('.')[0] ?? '0') + 1;
   const root = setupDriftWorkspace({
     'llmanspec/config.yaml': DRIFT_CFG,
     '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown(`${major}.0.0`),
+  });
+  ctx.fixtures['漂移工作区'] = { root };
+});
+
+bdd.given('一个 config 合法且技能版本混合的临时工作区', (ctx) => {
+  const root = setupDriftWorkspace({
+    'llmanspec/config.yaml': DRIFT_CFG,
+    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown('0.12.0'),
+    '.agents/skills/llman-sdd-specs/SKILL.md': driftSkillMarkdown('0.11.0'),
   });
   ctx.fixtures['漂移工作区'] = { root };
 });
@@ -517,14 +469,6 @@ bdd.given('一个 config 合法且无任何 llman-sdd 技能的临时工作区',
   const root = setupDriftWorkspace({
     'llmanspec/config.yaml': DRIFT_CFG,
     'llmanspec/AGENTS.md': '<!-- LLMANSPEC:START -->\n\nbody\n<!-- LLMANSPEC:END -->\n',
-  });
-  ctx.fixtures['漂移工作区'] = { root };
-});
-
-bdd.given('一个 config 合法且技能 requires_cli 要求更高 CLI 的临时工作区', (ctx) => {
-  const root = setupDriftWorkspace({
-    'llmanspec/config.yaml': DRIFT_CFG,
-    '.agents/skills/llman-sdd-change/SKILL.md': driftSkillMarkdown(SKILLS_VERSION, '>=99.0.0'),
   });
   ctx.fixtures['漂移工作区'] = { root };
 });

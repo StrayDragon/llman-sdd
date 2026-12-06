@@ -2,8 +2,7 @@
 name: llman-sdd-specs
 description: 编写、修改、校验或维护 llmanspec/specs/*.feature 行为规格时使用，涵盖五类建模选型、Studio 图方言与规格体检。
 metadata:
-  version: "{{ skills_version }}"
-  requires_cli: "{{ skills_requires_cli }}"
+  version: "{{ llman_version }}"
   ethics.risk_level: medium
   ethics.prohibited_actions: 禁止在默认分支静默改写 llmanspec/specs/；禁止为过测试倒改规格；禁止伪造可执行场景或平行注册重复绑定。
   ethics.required_evidence: 结构变更需通过 `llman-sdd validate --specs --strict`；含图大纲时需通过 `llman-sdd studio validate --specs`。
