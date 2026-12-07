@@ -26,6 +26,7 @@ metadata:
 
 - **定位与写保护**：运行 `llman-sdd list --specs` 定位能力并直读 `.feature`；在非默认特性分支上编辑并提交。
 - **结构化助手优先（手改作逃生门）**：`spec next-req-id`、`spec new <capability>`（capability 即 `功能:` 标题）、`spec add-req`、`spec add-scenario`、`spec resolve-req <rN>`。
+- **稳定锚点引用**：规格正文、`@nodes` 说明与定位线索优先指向包/目录级粗粒度边界、能力 `@req` 锚点或稳定命令入口，避免硬编码易碎的内部实现叶子文件名，防止代码重构受文档阻力拖累。
 - **可执行场景优先判据与就地改绑定**：项目配置了可执行 BDD 时，可自动化判定的行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；修改场景标题或步骤时须**就地改绑定**并经 `llman-sdd validate --check` 确认 `check_dangling_bdd_command` 无残留。
 
 ## 按需查阅

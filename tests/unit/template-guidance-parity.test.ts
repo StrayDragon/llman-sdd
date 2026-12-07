@@ -81,6 +81,9 @@ const FORBIDDEN_PER_FILE: Readonly<Record<string, readonly { pattern: RegExp; re
 const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
   'llmanspec-agents-stub.md': [
     'llmanspec/theorems/',
+    'llmanspec/glossary/',
+    'llmanspec/**/AGENTS.md',
+    '[[术语]]',
     'theorem list',
     '[hint]',
     'validate --check',
@@ -98,6 +101,7 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '@flow',
     '@nodes',
     '引用',
+    '稳定锚点引用',
     '可执行场景优先判据',
     '就地改绑定',
     'check_dangling_bdd_command',
