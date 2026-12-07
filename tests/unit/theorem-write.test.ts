@@ -437,6 +437,39 @@ describe('transaction driver (C1)', () => {
       rmSync(fixture.root, { recursive: true, force: true });
     }
   });
+
+  test('adding a new theorem with an initially empty targetFile does not read the root directory or unlock a missing file', async () => {
+    const fixture = transactionFixture();
+    const interactiveCalls: string[][] = [];
+    fixture.context.interactiveRun = (bin, args) => {
+      interactiveCalls.push([bin, ...args]);
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    const plan = {
+      targetFile: '',
+      yaml: '',
+      deleteInstead: false,
+    };
+    try {
+      const written = await runWriteTransaction(fixture.context, {
+        plan,
+        summary: 'Write the new theorem',
+        collectDraft: async (draftPlan) => {
+          draftPlan.targetFile = 'llmanspec/theorems/architecture/brand-new.yaml';
+          draftPlan.yaml = theoremBody('Brand New').replace('id: guard', 'id: brand-new');
+          return [];
+        },
+      });
+      expect(written).toBe(true);
+      expect(
+        fixture.context.io.readText('llmanspec/theorems/architecture/brand-new.yaml'),
+      ).toContain('title: Brand New');
+      expect(interactiveCalls.some((call) => call.includes('-i'))).toBe(false);
+      expect(interactiveCalls.some((call) => call.includes('+i'))).toBe(true);
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('write guard surface (C1/W1)', () => {

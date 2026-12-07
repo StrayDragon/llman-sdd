@@ -114,10 +114,12 @@ export async function runWriteTransaction(
 ): Promise<boolean> {
   const { theoremTransactionMachine } = await import('@llman-sdd/core');
   const plan = args.plan;
-  const exists = !plan.deleteInstead && context.io.exists(plan.targetFile);
-  const original = exists ? context.io.readText(plan.targetFile) : '';
   const out = context.out ?? console.log;
   const err = context.err ?? console.error;
+  const resolveTarget = (): string | null =>
+    plan.targetFile === '' ? null : join(context.root, plan.targetFile);
+  let existedBeforeWrite = false;
+  let original = '';
 
   const actors = {
     checkTty: async () =>
@@ -135,6 +137,13 @@ export async function runWriteTransaction(
       }
     },
     confirmDiff: async () => {
+      const target = resolveTarget();
+      existedBeforeWrite =
+        target !== null && context.io.exists(target) && !context.io.isDirectory(target);
+      original =
+        !plan.deleteInstead && existedBeforeWrite && target !== null
+          ? context.io.readText(target)
+          : '';
       out('');
       out(plan.deleteInstead ? renderDeleteNotice(plan.targetFile) : renderDiff(plan, original));
       out('');
@@ -151,14 +160,20 @@ export async function runWriteTransaction(
       }
     },
     unlockAndWrite: async () => {
-      const target = join(context.root, plan.targetFile);
-      const unlock = removeStrongLock([target], {
-        platform: context.platform,
-        run: context.interactiveRun,
-      });
-      if (!unlock.ok && exists) {
-        err('unlock failed: ' + unlock.detail);
+      const target = resolveTarget();
+      if (target === null) {
+        err('unlock failed: missing target file path');
         return false;
+      }
+      if (existedBeforeWrite) {
+        const unlock = removeStrongLock([target], {
+          platform: context.platform,
+          run: context.interactiveRun,
+        });
+        if (!unlock.ok) {
+          err('unlock failed: ' + unlock.detail);
+          return false;
+        }
       }
       if (plan.deleteInstead) {
         context.io.remove(target);
@@ -168,15 +183,16 @@ export async function runWriteTransaction(
       return true;
     },
     rollbackAndRelock: async () => {
-      const target = join(context.root, plan.targetFile);
-      if (context.io.exists(plan.targetFile)) {
+      const target = resolveTarget();
+      if (target !== null && context.io.exists(target) && !context.io.isDirectory(target)) {
         applyStrongLock([target], { platform: context.platform, run: context.interactiveRun });
       }
       return true;
     },
     relockAndInspect: async () => {
       if (plan.deleteInstead) return true;
-      const target = join(context.root, plan.targetFile);
+      const target = resolveTarget();
+      if (target === null) return false;
       const locked = applyStrongLock([target], {
         platform: context.platform,
         run: context.interactiveRun,
