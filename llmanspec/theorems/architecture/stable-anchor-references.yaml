@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../../../artifacts/schema/theorems/llmanspec-theorem.schema.json
+id: stable-anchor-references
+title: 控制面资产仅绑定稳定锚点，不阻断代码重构
+statement: |-
+  长期控制面资产（`llmanspec/theorems/**`、`llmanspec/specs/**`、`llmanspec/glossary/**` 与引导面模板）中的路径或定位引用，MUST 优先指向包/目录级粗粒度边界、能力规格锚点（如 `@req`）或稳定命令入口，MUST NOT 硬编码易碎的内部实现叶子文件名；非强门禁类导航引用（如术语表定位线索）的校验级别 MUST 仅为 `warning`，不得因文件重命名或目录重构阻断日常迭代与 CI。
+rationale: |-
+  遵循稳定依赖原则：领域概念、不变量与高层行为锚点的生命周期远长于具体源码文件名。若将长期文档硬绑定到短期叶子文件并设为硬门禁，会把控制面异化为高摩擦重构税；现代 Coding Agent 结合粗粒度边界与语义线索即可快速定位最新实现。
+severity: hard
+status: active
+scope:
+  - llmanspec/**
+  - packages/core/templates/**
+  - packages/core/src/theorems/**
+tags:
+  - architecture
+  - anti-fragile
+  - governance
