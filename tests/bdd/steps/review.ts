@@ -46,45 +46,6 @@ bdd.thenStep('summary 含 criticalCount 与 warningCount', (ctx) => {
   }
 });
 
-bdd.given('一个含已归档目录的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  const archiveDir = join(repo.root, 'llmanspec', 'changes', 'archive');
-  mkdirSync(join(archiveDir, '2026-01-01-old-demo'), { recursive: true });
-  writeFileSync(join(archiveDir, '2026-01-01-old-demo', 'proposal.md'), '# frozen demo\n');
-  repo.run('git', ['add', '-A']);
-  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'archive dir']);
-  ctx.fixtures['冻结仓库'] = { root: repo.root, repo };
-});
-
-bdd.when('运行 freeze 后再 thaw 回置该目录', (ctx) => {
-  const repo = (ctx.fixtures['冻结仓库'] as { repo: TempRepo }).repo;
-  const freeze = repo.run('bun', [CLI, 'freeze', '--before', '2026-02-01']);
-  if (freeze.code !== 0) {
-    throw new Error(`freeze failed:\n${freeze.stdout}`);
-  }
-  const thaw = repo.run('bun', [CLI, 'thaw', '--change', '2026-01-01-old-demo']);
-  ctx.fixtures['thaw结果'] = {
-    exitCode: thaw.code,
-    stdout: thaw.stdout,
-  } satisfies CliResult;
-});
-
-bdd.thenStep('目录完整回到 changes/archive 下', (ctx) => {
-  const repo = (ctx.fixtures['冻结仓库'] as { repo: TempRepo }).repo;
-  if (!existsSync(join(repo.root, 'llmanspec/changes/archive/2026-01-01-old-demo/proposal.md'))) {
-    throw new Error('thawed dir missing proposal.md');
-  }
-});
-
-bdd.thenStep('内容与冻结前一致', (ctx) => {
-  const repo = (ctx.fixtures['冻结仓库'] as { repo: TempRepo }).repo;
-  const content = readFileSync(
-    join(repo.root, 'llmanspec/changes/archive/2026-01-01-old-demo/proposal.md'),
-    'utf8',
-  );
-  if (!content.includes('# frozen demo')) throw new Error(`content drifted: ${content}`);
-});
-
 bdd.thenStep('退出码与 criticalCount 一致', (ctx) => {
   const review = ctx.fixtures['review'] as
     | {
@@ -153,40 +114,6 @@ bdd.thenStep('导出 HTML 报告存在且自包含', (ctx) => {
   }
   if (html.includes('src=') && !html.includes('data:')) {
     throw new Error('exported HTML must be self-contained (no external src)');
-  }
-});
-
-bdd.given('一个含冻结归档条目与冷备的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  const archiveDir = join(repo.root, 'llmanspec', 'changes', 'archive');
-  mkdirSync(join(archiveDir, '2026-01-01-old-demo'), { recursive: true });
-  writeFileSync(join(archiveDir, '2026-01-01-old-demo', 'proposal.md'), '# frozen demo\n');
-  repo.run('git', ['add', '-A']);
-  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'archive dir']);
-  const freeze = repo.run('bun', [CLI, 'freeze', '--before', '2026-02-01']);
-  if (freeze.code !== 0) throw new Error(`freeze setup failed:\n${freeze.stdout}`);
-  ctx.fixtures['冻结仓库'] = { root: repo.root, repo };
-});
-
-bdd.when('运行 thaw --change "{name}"', (ctx, name: string) => {
-  const repo = (ctx.fixtures['冻结仓库'] as { repo: TempRepo }).repo;
-  const thaw = repo.run('bun', [CLI, 'thaw', '--change', name]);
-  ctx.fixtures['thaw结果'] = {
-    exitCode: thaw.code,
-    stdout: thaw.stdout,
-    stderr: thaw.stderr,
-  } satisfies CliResult;
-});
-
-bdd.thenStep('thaw 未知名报错并列出可用条目', (ctx) => {
-  const r = ctx.fixtures['thaw结果'] as CliResult;
-  const out = `${r.stdout}${r.stderr ?? ''}`;
-  if (r.exitCode === 0) throw new Error('thaw of an unknown change must fail');
-  if (!out.includes('archived change(s) not found') && !out.includes('available')) {
-    throw new Error(`unknown-name error must list availability:\n${out}`);
-  }
-  if (!out.includes('2026-01-01-old-demo')) {
-    throw new Error(`available entries must be listed:\n${out}`);
   }
 });
 

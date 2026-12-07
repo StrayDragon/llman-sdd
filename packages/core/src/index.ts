@@ -172,6 +172,7 @@ export type { ChangeBinding } from './change/frontmatter.ts';
 export {
   readBinding,
   writeBinding,
+  pruneChangeRef,
   extractFrontmatter,
   readFrontmatterTitle,
   readNeedsSpecsChange,
@@ -185,12 +186,9 @@ export {
   makeSpawnGit,
   currentBranch,
   worktreeList,
-  probeMainCheckout,
   probeForkSource,
-  nonMainCheckoutWarning,
   type GitLike,
   type WorktreeEntry,
-  type MainCheckoutProbe,
   type ForkSource,
 } from './git/spawnGit.ts';
 export { DRAFT_PROPOSAL_TEMPLATE, deriveChangeId } from './change/id.ts';
@@ -211,12 +209,17 @@ export { ChangeIdResolveError, resolveChangeId, type ResolvedChangeId } from './
 export {
   CHANGES_DIR,
   SPECS_DIR,
+  ArchiveConflictError,
   LifecycleError,
   attachChange,
+  buildArchiveCommitMessage,
   changeDiff,
-  finalizeChange,
   newChange,
+  planArchiveCloseOut,
   startChange,
+  type ArchiveCommitMeta,
+  type ArchiveConflictContext,
+  type ArchiveDryRunPlan,
   type AttachBaseSource,
   type AttachResult,
   type FinalizeResult,
@@ -322,43 +325,6 @@ export {
   type SpecMorphology,
   type SpecSummary,
 } from './report/specs.ts';
-export {
-  SevenZipError,
-  makeWasmSevenZip,
-  resolveEmbeddedWasmB64,
-  type SevenZipPort,
-  type WasmSevenZipDeps,
-} from './archive/sevenzip.ts';
-export {
-  ARCHIVE_DIR_REL,
-  FREEZE_ARCHIVE_NAME,
-  freezeCandidates,
-  runFreeze,
-  runList,
-  runThaw,
-  unfenceLegacyCards,
-  planUnfenceLegacyCards,
-  type FreezeIo,
-  type FreezeOpts,
-  type FreezeRunResult,
-  type ThawResult,
-} from './archive/freeze.ts';
-export {
-  FROZEN_CARD_EXT,
-  composeFrozenCard,
-  frozenCardIdOf,
-  frozenCardName,
-  isFrozenCard,
-  unfenceFrozenCard,
-} from './archive/frozenCard.ts';
-export {
-  IgnoreChainError,
-  collectFilteredEntries,
-  discoverIgnoreRoot,
-  type CollectFilteredOpts,
-  type FilteredCandidate,
-  type IgnoreChainIo,
-} from './archive/ignoreChain.ts';
 export {
   buildReview,
   renderReviewHtml,
@@ -784,6 +750,7 @@ export {
 } from './studio/drift.ts';
 export {
   formatCliHint,
+  hintForArchiveMergeConflict,
   hintForChangeNew,
   hintForChangeStart,
   hintForStudioDiagnostic,

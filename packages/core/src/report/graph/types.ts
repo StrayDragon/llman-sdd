@@ -3,8 +3,7 @@ export type GraphFsIo = Pick<FsPort, 'exists' | 'readText' | 'listDir' | 'isDire
 
 export interface GraphNode {
   id: string;
-  archived: boolean;
-  /** true = directory on disk; false = phantom (frozen/removed dependency). */
+  /** true = active directory on disk; false = missing dependency reference. */
   present: boolean;
 }
 
@@ -15,7 +14,7 @@ export interface DepEdge {
 
 export class GraphError extends Error {}
 
-export type ScopeKind = 'active' | 'archived';
+export type ScopeKind = 'active';
 
 export interface GraphOptions {
   scope?: string;
@@ -27,7 +26,6 @@ export interface GraphOptions {
 
 export interface GraphNodeIr {
   id: string;
-  archived: boolean;
   present: boolean;
 }
 

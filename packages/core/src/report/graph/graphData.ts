@@ -11,16 +11,12 @@ import {
 } from './types.ts';
 
 export function parseScope(scope: string): ScopeKind[] {
-  if (scope === 'all') return ['active', 'archived'];
   const kinds: ScopeKind[] = [];
   for (const part of scope.split(',')) {
     const t = part.trim();
     if (t === 'active') kinds.push('active');
-    else if (t === 'archived') kinds.push('archived');
     else {
-      throw new GraphError(
-        `Unknown scope: '${t}'. Supported: active, archived, all (or comma-separated like active,archived)`,
-      );
+      throw new GraphError(`Unknown scope: '${t}'. Supported: active`);
     }
   }
   if (kinds.length === 0) throw new GraphError('Scope cannot be empty');
@@ -42,7 +38,6 @@ export function graphData(io: GraphFsIo, root: string, opts: GraphOptions = {}):
   }
   const irNodes: GraphNodeIr[] = nodes.map((n) => ({
     id: n.id,
-    archived: n.archived,
     present: n.present,
   }));
   const irEdges: GraphEdgeIr[] =

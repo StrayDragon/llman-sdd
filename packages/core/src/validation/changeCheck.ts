@@ -16,20 +16,6 @@ import { CLOSE_OUT_TASK_HINT, closeOutTaskLines, parseTaskCheckboxes } from '../
  * INFO, pattern gate and task gates. IO + git injected (pure).
  */
 import type { GitLike } from '../git/spawnGit.ts';
-import { datedCardIdOf, datedIdOf } from '../util/datedId.ts';
-
-/**
- * r87/r91 single archive-entry grammar: a dated directory `YYYY-MM-DD-<id>` or
- * a flattened card `YYYY-MM-DD-<id>.yaml` yields its id; anything else is null.
- * The uniqueness gate, the archived-membership probe and the per-root value
- * collection MUST agree on this split (predecessor hand-rolled `slice(11)` /
- * `.yaml` stripping in three places).
- */
-function archivedEntryId(name: string): string | null {
-  const card = datedCardIdOf(name, '.yaml');
-  if (card !== null) return card;
-  return datedIdOf(name.endsWith('.yaml') ? name.slice(0, -'.yaml'.length) : name);
-}
 
 export type ChangeIssueLevel = 'ERROR' | 'WARNING' | 'INFO';
 
@@ -62,14 +48,6 @@ export interface ChangeFsIoLite {
 
 export const STAGE_ORDER = ['draft', 'designed', 'planned', 'full'] as const;
 
-/**
- * r73 dependency-reference resolution: `active` matches a leaf change dir by
- * name (nested groups included — same caliber as the CLI change scan),
- * `archived` matches an `archive/<YYYY-MM-DD>-<id>` dir OR a flat frozen card
- * `archive/<YYYY-MM-DD>-<id>.yaml` exactly (a suffix like
- * `2026-01-01-the-other` must NOT satisfy id `other`). A missing
- * `archive/` dir reads as empty and never throws.
- */
 /**
  * T29 shared change-id pattern gate: one compile+match+diagnostic pair for the
  * structural issue list and the streaming push form (same wording, same
@@ -104,37 +82,23 @@ function resolveChangeRef(
   io: ChangeFsIoLite,
   changesRoot: string,
   id: string,
-): 'active' | 'archived' | 'unknown' {
+): 'active' | 'unknown' {
   let active = false;
   walkActiveChangeDirs(io, changesRoot, (_dir, name) => {
     if (name === id) active = true;
   });
-  if (active) return 'active';
-  const archive = `${changesRoot}/archive`;
-  const entries = io.exists(archive) && io.isDirectory(archive) ? io.listDir(archive) : [];
-  const archived = entries.some((name) => archivedEntryId(name) === id);
-  return archived ? 'archived' : 'unknown';
+  return active ? 'active' : 'unknown';
 }
 
 /**
- * r87: global change-id uniqueness gate. Enumerates active change ids (leaf
- * dir names), archived dir ids and frozen-card ids, and returns every id that
- * appears more than once across the whole set. This is the cheap, enumerable
- * form of the uniqueness contract: frozen ids are no longer hidden inside the
- * cold backup, so collisions are checkable without thawing.
+ * r87: global change-id uniqueness gate across active change directories.
+ * Archived changes are removed on close-out and recorded in git history.
  */
 export function checkGlobalChangeIdUniqueness(io: ChangeFsIoLite, changesRoot: string): string[] {
-  const archive = `${changesRoot}/archive`;
-  const entries = io.exists(archive) && io.isDirectory(archive) ? io.listDir(archive) : [];
   const counts = new Map<string, number>();
   walkActiveChangeDirs(io, changesRoot, (_dir, name) => {
     counts.set(name, (counts.get(name) ?? 0) + 1);
   });
-  for (const name of entries) {
-    const id = archivedEntryId(name);
-    if (id === null || id === '') continue;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
   return [...counts]
     .filter(([, n]) => n > 1)
     .map(([id]) => id)
@@ -142,11 +106,8 @@ export function checkGlobalChangeIdUniqueness(io: ChangeFsIoLite, changesRoot: s
 }
 
 /**
- * r87/r91: the change-id domain of one instance root — active leaf dir names
- * plus the ids split out of archived `<YYYY-MM-DD>-<id>` entries (dirs and
- * flattened `.yaml` cards). De-duplicated and sorted (`checkGlobalChangeIdUniqueness`
- * above stays the in-root counting gate); the cross-root observation consumes
- * one list per root.
+ * r87/r91: active change-id domain of one instance root, de-duplicated and
+ * sorted; cross-root collision observation consumes one list per root.
  */
 export function collectChangeIdValues(
   io: ChangeFsIoLite,
@@ -155,13 +116,6 @@ export function collectChangeIdValues(
 ): string[] {
   const values = new Set<string>();
   walkActiveChangeDirs(io, changesRoot, (_dir, name) => values.add(name), opts);
-  const archive = `${changesRoot}/archive`;
-  if (io.exists(archive) && io.isDirectory(archive)) {
-    for (const name of io.listDir(archive)) {
-      const id = archivedEntryId(name);
-      if (id !== null && id !== '') values.add(id);
-    }
-  }
   return [...values].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 

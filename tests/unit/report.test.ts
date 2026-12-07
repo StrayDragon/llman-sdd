@@ -94,27 +94,23 @@ describe('collectChanges', () => {
 });
 
 describe('graphMermaid', () => {
-  test('sanitizes ids, annotates referenced archived only, keeps edges', () => {
+  test('sanitizes ids, annotates missing deps, keeps active edges', () => {
     const io: GraphFsIo = {
       exists: () => true,
       readText: (p) =>
         p.includes('add-alpha')
-          ? '---\ndepends_on:\n  - add-beta\n  - add-old\n---\n\nx\n'
+          ? '---\ndepends_on:\n  - add-beta\n  - add-missing\n---\n\nx\n'
           : '---\ndepends_on: []\n---\n\nx\n',
-      listDir: (p) =>
-        p.endsWith('archive')
-          ? ['2026-09-01-add-old', '2026-09-01-add-unreferenced']
-          : ['add-alpha', 'add-beta', 'archive'],
+      listDir: () => ['add-alpha', 'add-beta'],
       isDirectory: () => true,
     };
     const lines = graphMermaid(io, '.');
     expect(lines[0]).toBe('flowchart TD');
     expect(lines).toContain('    add_alpha["add-alpha"]');
-    expect(lines).toContain('    add_old["add-old ✓ done"]:::archived');
-    expect(lines.some((l) => l.includes('add_unreferenced'))).toBe(false);
+    expect(lines).toContain('    add_missing["add-missing ⚠ missing"]:::missing');
     expect(lines).toContain('    add_alpha -->|depends on| add_beta');
-    expect(lines).toContain('    add_alpha -->|depends on| add_old');
-    expect(lines.at(-1)).toContain('classDef archived');
+    expect(lines).toContain('    add_alpha -->|depends on| add_missing');
+    expect(lines.at(-1)).toContain('classDef missing');
   });
 
   test('parses flow-style depends_on identically to block style (r30)', () => {
@@ -124,15 +120,14 @@ describe('graphMermaid', () => {
         p.includes('add-alpha')
           ? `---\n${depsLine}\n---\n\nx\n`
           : '---\ndepends_on: []\n---\n\nx\n',
-      listDir: (p) =>
-        p.endsWith('archive') ? ['2026-09-01-add-old'] : ['add-alpha', 'add-beta', 'archive'],
+      listDir: () => ['add-alpha', 'add-beta', 'add-gamma'],
       isDirectory: () => true,
     });
-    const flow = graphMermaid(mkIo('depends_on: [add-beta, add-old]'), '.');
-    expect(flow).toContain('    add_old["add-old ✓ done"]:::archived');
+    const flow = graphMermaid(mkIo('depends_on: [add-beta, add-gamma]'), '.');
+    expect(flow).toContain('    add_gamma["add-gamma"]');
     expect(flow).toContain('    add_alpha -->|depends on| add_beta');
-    expect(flow).toContain('    add_alpha -->|depends on| add_old');
-    const block = graphMermaid(mkIo('depends_on:\n  - add-beta\n  - add-old'), '.');
+    expect(flow).toContain('    add_alpha -->|depends on| add_gamma');
+    const block = graphMermaid(mkIo('depends_on:\n  - add-beta\n  - add-gamma'), '.');
     expect(flow).toEqual(block);
   });
 
@@ -140,7 +135,7 @@ describe('graphMermaid', () => {
     const mkIo = (proposal: string): GraphFsIo => ({
       exists: () => true,
       readText: () => proposal,
-      listDir: (p) => (p.endsWith('archive') ? [] : ['add-alpha', 'archive']),
+      listDir: () => ['add-alpha'],
       isDirectory: () => true,
     });
     const emptyFlow = graphMermaid(mkIo('---\ndepends_on: []\n---\n\nx\n'), '.');
@@ -148,41 +143,6 @@ describe('graphMermaid', () => {
     const malformed = graphMermaid(mkIo('---\ndepends_on: [add-\n---\n\nx\n'), '.');
     expect(malformed[0]).toBe('flowchart TD');
     expect(malformed.some((l) => l.includes('-->'))).toBe(false);
-  });
-
-  test('frozen flat cards are archived nodes and keep dependency edges (r54)', () => {
-    const io: GraphFsIo = {
-      exists: () => true,
-      readText: (p) =>
-        p.endsWith('add-alpha/proposal.md')
-          ? '---\ndepends_on:\n  - add-beta\n  - add-old\n  - add-flat\n---\n\nx\n'
-          : '---\ndepends_on: []\n---\n\nx\n',
-      listDir: (p) =>
-        p.endsWith('archive')
-          ? ['2026-09-01-add-old', '2026-09-02-add-flat.yaml']
-          : ['add-alpha', 'add-beta', 'archive'],
-      isDirectory: (p) => !p.endsWith('.yaml'),
-    };
-    const lines = graphMermaid(io, '.');
-    expect(lines[0]).toBe('flowchart TD');
-    expect(lines).toContain('    add_flat["add-flat ✓ done"]:::archived');
-    expect(lines).toContain('    add_alpha -->|depends on| add_flat');
-    expect(lines.at(-1)).toContain('classDef archived');
-  });
-
-  test('proposalFor prefers a real dir proposal over a same-id frozen card', () => {
-    const io: GraphFsIo = {
-      exists: (p) => p.endsWith('2026-09-01-add-old/proposal.md') || p.includes('archive'),
-      readText: (p) =>
-        p.endsWith('2026-09-01-add-old/proposal.md') ? '---\ndepends_on: [x]\n---\n' : '',
-      listDir: (p) =>
-        p.endsWith('archive')
-          ? ['2026-09-01-add-old', '2026-09-01-add-old.yaml']
-          : ['add-alpha', 'add-beta', 'archive'],
-      isDirectory: (p) => !p.endsWith('.yaml'),
-    };
-    const lines = graphMermaid(io, '.', { scope: 'archived' });
-    expect(lines.some((l) => l.includes('add_old["add-old ✓ done"]:::archived'))).toBe(true);
   });
 });
 
@@ -274,38 +234,28 @@ describe('graph scope/depth/seed (r54)', () => {
     exists: () => true,
     readText: (p) => {
       if (p.includes('seeded')) return '---\ndepends_on: [mid]\n---\n\nx\n';
-      if (p.includes('mid')) return '---\ndepends_on:\n  - old-a\n  - old-b\n---\n\nx\n';
+      if (p.includes('mid')) return '---\ndepends_on:\n  - leaf-a\n  - leaf-b\n---\n\nx\n';
       return '---\ndepends_on: []\n---\n\nx\n';
     },
     listDir: (dir) => {
-      if (dir.endsWith('archive')) return ['2026-09-01-old-a', '2026-09-01-old-b'];
-      if (dir.endsWith('changes')) return ['seeded', 'mid', 'archive'];
+      if (dir.endsWith('changes')) return ['seeded', 'mid', 'leaf-a', 'leaf-b'];
       return [];
     },
     isDirectory: () => true,
   });
 
-  test('scope archived shows only archived nodes', () => {
-    const lines = graphMermaid(mkIo(), '.', { scope: 'archived' });
-    expect(lines.some((l) => l.includes('old_a'))).toBe(true);
-    expect(lines.some((l) => l.includes('mid'))).toBe(false);
-    expect(lines.some((l) => l.includes('seeded'))).toBe(false);
-  });
-
-  test('scope all shows everything', () => {
-    const lines = graphMermaid(mkIo(), '.', { scope: 'all' });
-    for (const id of ['seeded', 'mid', 'old_a', 'old_b']) {
-      expect(lines.some((l) => l.includes(id))).toBe(true);
-    }
+  test('unknown scope rejects archived/all cleanly', () => {
+    expect(() => graphMermaid(mkIo(), '.', { scope: 'archived' })).toThrow(/Unknown scope/u);
+    expect(() => graphMermaid(mkIo(), '.', { scope: 'all' })).toThrow(/Unknown scope/u);
   });
 
   test('seed with depth 1 keeps seed and direct deps only', () => {
     const lines = graphMermaid(mkIo(), '.', { seed: 'seeded', depth: 1 });
     expect(lines.some((l) => l.includes('seeded'))).toBe(true);
     expect(lines.some((l) => l.includes('mid'))).toBe(true);
-    expect(lines.some((l) => l.includes('old_a'))).toBe(false);
+    expect(lines.some((l) => l.includes('leaf_a'))).toBe(false);
     const deep = graphMermaid(mkIo(), '.', { seed: 'seeded', depth: 2 });
-    expect(deep.some((l) => l.includes('old_a'))).toBe(true);
+    expect(deep.some((l) => l.includes('leaf_a'))).toBe(true);
   });
 
   const mkChainIo = (): GraphFsIo => ({
@@ -316,45 +266,33 @@ describe('graph scope/depth/seed (r54)', () => {
       return '---\ndepends_on: []\n---\n\nx\n';
     },
     listDir: (dir) => {
-      if (dir.endsWith('archive')) return ['2026-09-01-b-mid', '2026-09-02-c-tail'];
-      if (dir.endsWith('changes')) return ['a-front', 'archive'];
+      if (dir.endsWith('changes')) return ['a-front', 'b-mid', 'c-tail'];
       return [];
     },
     isDirectory: () => true,
   });
 
-  test('full-graph default equals depth 1 and pulls direct deps only (r54)', () => {
-    const def = graphMermaid(mkChainIo(), '.');
-    const d1 = graphMermaid(mkChainIo(), '.', { depth: 1 });
-    expect(def).toEqual(d1);
-    expect(def.some((l) => l.includes('a_front'))).toBe(true);
-    expect(def.some((l) => l.includes('b_mid'))).toBe(true);
-    expect(def.some((l) => l.includes('c_tail'))).toBe(false);
-  });
-
-  test('full-graph depth 0 keeps scope nodes only (r54)', () => {
-    const lines = graphMermaid(mkChainIo(), '.', { depth: 0 });
-    expect(lines.some((l) => l.includes('a_front'))).toBe(true);
-    expect(lines.some((l) => l.includes('b_mid'))).toBe(false);
-    expect(lines.some((l) => l.includes('c_tail'))).toBe(false);
-  });
-
-  test('full-graph depth 2 expands recursively along depends_on (r54)', () => {
-    const lines = graphMermaid(mkChainIo(), '.', { depth: 2 });
-    for (const id of ['a_front', 'b_mid', 'c_tail']) {
-      expect(lines.some((l) => l.includes(id))).toBe(true);
-    }
-    const wide = graphMermaid(mkChainIo(), '.', { depth: 3 });
-    expect(wide).toEqual(lines);
-  });
-
-  test('graphData honors depth in no-seed mode (r54)', () => {
-    const d0 = graphData(mkChainIo(), '.', { scope: 'active', depth: 0 });
+  test('seed depth 0/1/2 expands progressively along depends_on (r54)', () => {
+    const d0 = graphData(mkChainIo(), '.', { seed: 'a-front', depth: 0 });
     expect(d0.nodes.map((n) => n.id)).toEqual(['a-front']);
-    const d1 = graphData(mkChainIo(), '.', { scope: 'active', depth: 1 });
+    const d1 = graphData(mkChainIo(), '.', { seed: 'a-front', depth: 1 });
     expect(d1.nodes.map((n) => n.id).toSorted()).toEqual(['a-front', 'b-mid']);
-    const d2 = graphData(mkChainIo(), '.', { scope: 'active', depth: 2 });
+    const d2 = graphData(mkChainIo(), '.', { seed: 'a-front', depth: 2 });
     expect(d2.nodes.map((n) => n.id).toSorted()).toEqual(['a-front', 'b-mid', 'c-tail']);
+  });
+
+  test('full-graph depth 0 keeps active scope nodes only without pulling missing deps (r54)', () => {
+    const missingIo: GraphFsIo = {
+      exists: () => true,
+      readText: () => '---\ndepends_on: [missing-dep]\n---\n\nx\n',
+      listDir: (dir) => (dir.endsWith('changes') ? ['a-front'] : []),
+      isDirectory: () => true,
+    };
+    const d0 = graphMermaid(missingIo, '.', { depth: 0 });
+    expect(d0.some((l) => l.includes('a_front'))).toBe(true);
+    expect(d0.some((l) => l.includes('missing_dep'))).toBe(false);
+    const d1 = graphMermaid(missingIo, '.', { depth: 1 });
+    expect(d1.some((l) => l.includes('missing_dep'))).toBe(true);
   });
 });
 

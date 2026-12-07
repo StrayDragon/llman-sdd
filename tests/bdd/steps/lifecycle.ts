@@ -90,19 +90,169 @@ bdd.thenStep('目标分支获得单条 archive(sdd) 提交', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
   const subjects = repo.run('git', ['log', '--format=%s', 'main']).stdout.trim().split('\n');
-  if (subjects[0] !== `archive(sdd): ${id}`) {
+  if (!(subjects[0] ?? '').startsWith(`archive(sdd): ${id}`)) {
     throw new Error(`expected archive close-out commit, got: ${subjects.join(' | ')}`);
   }
 });
 
-bdd.thenStep('changes 目录下只剩 archive 改名产物', (ctx) => {
+bdd.thenStep('change 目录已自 changes 删除且无 archive 子目录', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
-  const entries = readdirSync(join(repo.root, 'llmanspec', 'changes')).toSorted();
-  if (entries.length !== 1 || entries[0] !== 'archive') {
-    throw new Error(`expected only archive/ under changes/, got ${entries.join(', ')}`);
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  if (existsSync(join(repo.root, 'llmanspec', 'changes', id))) {
+    throw new Error(`change dir ${id} was not removed on archive`);
   }
-  if (!existsSync(join(repo.root, 'llmanspec', 'changes', 'archive'))) {
-    throw new Error('archive dir missing');
+  if (existsSync(join(repo.root, 'llmanspec', 'changes', 'archive'))) {
+    throw new Error('archive subdir must not be created on close-out');
+  }
+});
+
+bdd.given('一个含活跃下游依赖的已 start 临时仓库', (ctx) => {
+  const repo = makeTempRepo();
+  const id = 'base-change';
+  seedChange(repo, id, {
+    proposal: '---\ndepends_on: []\ntitle: 基础能力\n---\n\n## Why\nx\n',
+    commit: 'draft base',
+  });
+  seedChange(repo, 'downstream-change', {
+    proposal: `---\ndepends_on: [${id}]\ntitle: 下游依赖\n---\n\n## Why\ny\n`,
+    commit: 'draft downstream',
+  });
+  repo.run('bun', [CLI, 'change', 'start', id]);
+  writeFileSync(
+    join(repo.root, 'llmanspec', 'specs', 'base.feature'),
+    '# language: zh-CN\n# purpose: p\n\n功能: base\n\n  @req:r99\n  规则: r99\n    系统 MUST x\n',
+  );
+  repo.run('git', ['add', '-A']);
+  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'feat base']);
+  ctx.fixtures['仓库'] = { root: repo.root, repo };
+  ctx.fixtures['change'] = { id };
+});
+
+bdd.when('对前置 change 运行 change archive', (ctx) => {
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const result = repo.run('bun', [CLI, 'change', 'archive', id]);
+  ctx.fixtures['finalize结果'] = {
+    exitCode: result.code,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  } satisfies CliResult;
+});
+
+bdd.thenStep('目标分支获得含结构化 trailer 的 archive(sdd) 提交', (ctx) => {
+  const r = ctx.fixtures['finalize结果'] as CliResult;
+  if (r.exitCode !== 0) throw new Error(`archive failed: ${r.stdout}${r.stderr ?? ''}`);
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const body = repo.run('git', ['log', '-1', '--format=%B', 'main']).stdout;
+  for (const marker of [
+    `archive(sdd): ${id}`,
+    `Change-Id: ${id}`,
+    'Specs: base',
+    'Reqs: @req:r99',
+    'Unblocked: downstream-change',
+  ]) {
+    if (!body.includes(marker)) throw new Error(`missing trailer "${marker}" in:\n${body}`);
+  }
+});
+
+bdd.thenStep('下游活跃 change 的 depends_on 已自动剪除前置 id', (ctx) => {
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const text = readFileSync(
+    join(repo.root, 'llmanspec', 'changes', 'downstream-change', 'proposal.md'),
+    'utf8',
+  );
+  if (!text.includes('depends_on: []')) {
+    throw new Error(`downstream depends_on was not pruned:\n${text}`);
+  }
+});
+
+bdd.given('一个已 start 且任务全勾的临时仓库', (ctx) => {
+  const repo = makeTempRepo();
+  const id = 'demo-arch';
+  seedChange(repo, id, { files: { 'tasks.md': '# Tasks\n- [x] done\n' }, commit: 'draft' });
+  repo.run('bun', [CLI, 'change', 'start', id]);
+  writeFileSync(
+    join(repo.root, 'llmanspec', 'specs', 'demo.feature'),
+    '# language: zh-CN\n# capability: demo\n# purpose: p\n# scope: llmanspec/\n\n功能: demo\n\n  @req:r9\n  规则: r9\n    系统 MUST x\n',
+  );
+  writeFileSync(join(repo.root, 'feature.txt'), 'hello\n');
+  repo.run('git', ['add', '-A']);
+  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'feat']);
+  ctx.fixtures['仓库'] = { root: repo.root, repo };
+  ctx.fixtures['change'] = { id };
+});
+
+bdd.when('运行 change archive', (ctx) => {
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const result = repo.run('bun', [CLI, 'change', 'archive', id]);
+  ctx.fixtures['archive结果'] = {
+    code: result.code,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+});
+
+bdd.thenStep('目标分支获得 archive(sdd) 提交且 change 目录已删除', (ctx) => {
+  const r = ctx.fixtures['archive结果'] as { code: number; stdout: string; stderr?: string };
+  if (r.code !== 0) throw new Error(`archive failed: ${r.stdout}${r.stderr ?? ''}`);
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const log = repo.run('git', ['log', '--oneline', '-1']).stdout;
+  if (!log.includes(`archive(sdd): ${id}`)) throw new Error(`close-out commit missing: ${log}`);
+  if (existsSync(join(repo.root, 'llmanspec', 'changes', id))) {
+    throw new Error('change dir not deleted on archive');
+  }
+  if (existsSync(join(repo.root, 'llmanspec', 'changes', 'archive'))) {
+    throw new Error('archive subdir should not exist');
+  }
+});
+
+bdd.given('一个带未勾任务的已绑定 change 仓库', (ctx) => {
+  const repo = makeTempRepo();
+  const id = 'demo-gate';
+  seedChange(repo, id, {
+    files: { 'tasks.md': '# Tasks\n- [ ] pending-one\n- [x] ok\n' },
+    commit: 'draft',
+  });
+  repo.run('bun', [CLI, 'change', 'start', id]);
+  ctx.fixtures['仓库'] = { root: repo.root, repo };
+  ctx.fixtures['change'] = { id };
+});
+
+bdd.thenStep('报错列出未勾任务且不产生归档', (ctx) => {
+  const r = ctx.fixtures['archive结果'] as { code: number; stdout: string; stderr?: string };
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  if (r.code === 0) throw new Error(`archive should be blocked: ${r.stdout}`);
+  if (!`${r.stdout}${r.stderr ?? ''}`.includes('pending-one')) {
+    throw new Error(`pending item not listed: ${r.stdout}${r.stderr ?? ''}`);
+  }
+  if (!existsSync(join(repo.root, 'llmanspec', 'changes', 'demo-gate'))) {
+    throw new Error('change dir removed despite task gate');
+  }
+});
+
+bdd.when('运行 change archive 并附加遗留兼容旗标', (ctx) => {
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const legacy = ['--skip-', 'specs'].join('');
+  const result = repo.run('bun', [CLI, 'change', 'archive', id, legacy]);
+  ctx.fixtures['archive结果'] = {
+    code: result.code,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+});
+
+bdd.thenStep('报 unknown option 且归档未产生', (ctx) => {
+  const r = ctx.fixtures['archive结果'] as { code: number; stdout: string; stderr?: string };
+  if (r.code === 0 || !`${r.stderr ?? ''}`.toLowerCase().includes('unknown option')) {
+    throw new Error(`expected unknown option, got code=${r.code} stderr=${r.stderr}`);
+  }
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  if (!existsSync(join(repo.root, 'llmanspec', 'changes', 'demo-arch'))) {
+    throw new Error('archive ran despite unknown legacy flag');
   }
 });
 
@@ -270,10 +420,14 @@ bdd.when('运行 change archive --no-commit', (ctx) => {
   ctx.fixtures['finalize结果'] = { code: result.code, stdout: result.stdout };
 });
 
-bdd.thenStep('目录改名完成且工作区留有未提交改动', (ctx) => {
+bdd.thenStep('目录删盘完成且工作区留有未提交改动', (ctx) => {
   const r = ctx.fixtures['finalize结果'] as { code: number; stdout: string };
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
-  if (r.code !== 0) throw new Error(`no-commit finalize failed: ${r.stdout}`);
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  if (r.code !== 0) throw new Error(`no-commit archive failed: ${r.stdout}`);
+  if (existsSync(join(repo.root, 'llmanspec', 'changes', id))) {
+    throw new Error('change dir was not deleted after --no-commit');
+  }
   const status = repo.run('git', ['status', '--porcelain']).stdout;
   if (status === '') throw new Error('expected uncommitted close-out changes after --no-commit');
 });
@@ -718,13 +872,13 @@ bdd.thenStep('输出含 "{text}"', (ctx, text: string) => {
   }
 });
 
-bdd.thenStep('持有 worktree 内完成归档改名与内容合并', (ctx) => {
+bdd.thenStep('持有 worktree 内完成删盘收口与内容合并', (ctx) => {
   const fx = ctx.fixtures['持有仓库'] as HoldFixture;
-  if (!existsSync(join(fx.holderPath, 'llmanspec', 'changes', 'archive'))) {
-    throw new Error(`archive rename missing in holder worktree ${fx.holderPath}`);
-  }
   if (existsSync(join(fx.holderPath, 'llmanspec', 'changes', fx.id))) {
-    throw new Error(`changes/${fx.id} should have been renamed away in the holder worktree`);
+    throw new Error(`changes/${fx.id} should have been removed in the holder worktree`);
+  }
+  if (existsSync(join(fx.holderPath, 'llmanspec', 'changes', 'archive'))) {
+    throw new Error(`archive dir must not be created in holder worktree ${fx.holderPath}`);
   }
   if (!existsSync(join(fx.holderPath, 'feature.txt'))) {
     throw new Error(`feature content did not land in holder worktree ${fx.holderPath}`);
@@ -913,11 +1067,11 @@ bdd.thenStep('报错含 "{text}" 且目标分支无新提交', (ctx, text) => {
   }
 });
 
-bdd.thenStep('change 目录未被改名', (ctx) => {
+bdd.thenStep('change 目录未被删除', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
   if (!existsSync(join(repo.root, 'llmanspec', 'changes', id))) {
-    throw new Error('change dir was renamed despite the failure path');
+    throw new Error('change dir was deleted despite the failure path');
   }
 });
 
@@ -946,14 +1100,26 @@ bdd.given('一个目标分支与特性分支修改同一文件同一行的已 st
   ctx.fixtures['change'] = { id };
 });
 
-bdd.thenStep('输出含合并冲突 WARNING 与手工命令提示', (ctx) => {
+bdd.thenStep('报错且输出含冲突文件与修复 hint', (ctx) => {
   const r = ctx.fixtures['finalize结果'] as CliResult;
   const out = `${r.stdout}${r.stderr ?? ''}`;
-  if (!out.includes('[WARNING]') || !out.includes('merge squash failed')) {
-    throw new Error(`merge-conflict WARNING + manual command hint missing:\n${out}`);
+  if (r.exitCode === 0) throw new Error(`merge conflict must exit non-zero:\n${out}`);
+  if (!out.includes('shared.txt') || !out.includes('[hint] fix:')) {
+    throw new Error(`conflict files or fix hint missing:\n${out}`);
   }
-  if (!out.includes('git merge')) {
-    throw new Error(`manual merge command hint missing:\n${out}`);
+});
+
+bdd.thenStep('目标分支无新提交且保持干净且 change 目录未被删除', (ctx) => {
+  const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
+  const id = (ctx.fixtures['change'] as { id: string }).id;
+  const subject = repo.run('git', ['log', '-1', '--format=%s', 'main']).stdout.trim();
+  if (subject.startsWith('archive(sdd):')) {
+    throw new Error(`target branch must not receive archive commit on conflict: ${subject}`);
+  }
+  const status = repo.run('git', ['status', '--porcelain']).stdout.trim();
+  if (status !== '') throw new Error(`working tree must stay clean after rollback:\n${status}`);
+  if (!existsSync(join(repo.root, 'llmanspec', 'changes', id, 'proposal.md'))) {
+    throw new Error(`changes/${id} must remain intact on conflict`);
   }
 });
 
@@ -1140,20 +1306,20 @@ bdd.when('运行 change archive --dry-run', (ctx) => {
   };
 });
 
-bdd.thenStep('输出改名计划且目标分支无新提交且 change 目录未被改名', (ctx) => {
+bdd.thenStep('输出收口计划且目标分支无新提交且 change 目录未被删除', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
   const r = ctx.fixtures['archive结果'] as { code: number; stdout: string; stderr: string };
   if (r.code !== 0) throw new Error(`archive --dry-run failed: ${r.stdout}${r.stderr}`);
-  if (!r.stdout.includes(`llmanspec/changes/${id} -> llmanspec/changes/archive/`)) {
-    throw new Error(`rename plan missing:\n${r.stdout}`);
+  if (!r.stdout.includes(`remove llmanspec/changes/${id}`)) {
+    throw new Error(`close-out plan missing:\n${r.stdout}`);
   }
   const subjects = repo.run('git', ['log', '--format=%s', 'main']).stdout.trim().split('\n');
   if ((subjects[0] ?? '').startsWith('archive(sdd):')) {
     throw new Error(`dry-run must not commit: ${subjects[0]}`);
   }
   if (!existsSync(join(repo.root, 'llmanspec', 'changes', id))) {
-    throw new Error('dry-run must not rename the change dir');
+    throw new Error('dry-run must not remove the change dir');
   }
 });
 
@@ -1521,7 +1687,7 @@ bdd.thenStep('报错列出未勾任务且含 "finalize is a pipeline step"', (ct
   }
 });
 
-bdd.thenStep('目标分支无新提交且 change 目录未被改名', (ctx) => {
+bdd.thenStep('目标分支无新提交且 change 目录未被删除', (ctx) => {
   const repo = (ctx.fixtures['仓库'] as { repo: TempRepo }).repo;
   const id = (ctx.fixtures['change'] as { id: string }).id;
   const subjects = repo.run('git', ['log', '--format=%s', 'main']).stdout.trim().split('\n');

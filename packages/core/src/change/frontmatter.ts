@@ -3,7 +3,7 @@
  * comment-preserving read/upsert of the git binding keys via the `yaml`
  * package's document model. Pure string-in/string-out.
  */
-import { parseDocument } from 'yaml';
+import { isSeq, parseDocument } from 'yaml';
 
 import type { GitLike } from '../git/spawnGit.ts';
 
@@ -45,9 +45,8 @@ export function extractFrontmatter(proposal: string): string | null {
 
 /**
  * r99: frontmatter `title` value ('' when absent/empty/non-string) — the
- * authoritative change title; freeze prefers it over the proposal H1.
- * Internal whitespace (incl. YAML folded newlines) collapses to single
- * spaces so the frozen card stays a single-line YAML scalar.
+ * authoritative change title used by list/show and close-out commit trailers.
+ * Internal whitespace (incl. YAML folded newlines) collapses to single spaces.
  */
 export function readFrontmatterTitle(frontmatter: string | null): string {
   if (frontmatter === null) return '';
@@ -139,4 +138,45 @@ export function writeBinding(proposal: string, binding: ChangeBinding): string {
   doc.set('base_branch', binding.baseBranch);
   doc.set('base_sha', binding.baseSha);
   return `---\n${String(doc).replace(/\n$/u, '')}\n---\n${body}`;
+}
+
+/**
+ * Remove `targetId` from `depends_on` and `blocks` in a proposal frontmatter
+ * while preserving comments and all other keys. Returns `changed: false` when
+ * the proposal does not reference `targetId`.
+ */
+export function pruneChangeRef(
+  proposal: string,
+  targetId: string,
+): { content: string; changed: boolean } {
+  const { body, frontmatter } = splitFrontmatter(proposal);
+  if (frontmatter === null || frontmatter.trim() === '') {
+    return { content: proposal, changed: false };
+  }
+  const doc = parseDocument(frontmatter);
+  if (doc.errors.length > 0) return { content: proposal, changed: false };
+
+  let changed = false;
+  for (const key of ['depends_on', 'blocks'] as const) {
+    const node = doc.get(key, true);
+    if (!isSeq(node)) continue;
+    const before = node.items.length;
+    const kept = node.items.filter((item) => {
+      const jsVal =
+        typeof item === 'object' && item !== null && 'value' in item
+          ? (item as { value: unknown }).value
+          : item;
+      return String(jsVal) !== targetId;
+    });
+    if (kept.length !== before) {
+      node.items = kept;
+      if (kept.length === 0) node.flow = true;
+      changed = true;
+    }
+  }
+  if (!changed) return { content: proposal, changed: false };
+  return {
+    content: `---\n${String(doc).replace(/\n$/u, '')}\n---\n${body}`,
+    changed: true,
+  };
 }

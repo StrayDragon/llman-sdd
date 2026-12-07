@@ -13,10 +13,13 @@ import {
   type GitLike,
 } from '../git/spawnGit.ts';
 import { type FsPort } from '../util/fsPort.ts';
+import { readDepsStrict } from './deps.ts';
 import {
   extractFrontmatter,
   instanceDirRelOf,
+  pruneChangeRef,
   readBinding,
+  readFrontmatterTitle,
   readNeedsSpecsChange,
   DEFAULT_SPECS_PREFIX,
   specsLanded,
@@ -25,17 +28,40 @@ import {
 } from './frontmatter.ts';
 /**
  * Change lifecycle (change-lifecycle capability): new / start / attach /
- * finalize with the predecessor git-native contract (r14-r16). All effects flow
- * through the injected GitLike and FsIo ports — this module stays pure.
- * FsIo paths are ROOT-RELATIVE (e.g. `llmanspec/changes/<id>/proposal.md`);
- * the git cwd binding lives in the GitLike adapter.
+ * archive with git-native close-out (delete on close-out + downstream prune +
+ * structured git trailers). All effects flow through the injected GitLike and
+ * FsIo ports — this module stays pure. FsIo paths are ROOT-RELATIVE (e.g.
+ * `llmanspec/changes/<id>/proposal.md`); the git cwd binding lives in GitLike.
  */
 import { DRAFT_PROPOSAL_TEMPLATE, deriveChangeId } from './id.ts';
 import { CLOSE_OUT_TASK_HINT, closeOutTaskLines, parseTaskCheckboxes } from './tasks.ts';
 
-export type FsIo = Pick<FsPort, 'exists' | 'readText' | 'writeText' | 'rename' | 'listDir'>;
+export type FsIo = Pick<
+  FsPort,
+  'exists' | 'readText' | 'writeText' | 'rename' | 'listDir' | 'isDirectory' | 'removeDir'
+>;
 
 export class LifecycleError extends Error {}
+
+export interface ArchiveConflictContext {
+  readonly id: string;
+  readonly featureBranch: string;
+  readonly targetBranch: string;
+  readonly method: 'squash' | 'ff';
+  readonly worktreePath: string;
+  readonly conflictFiles: readonly string[];
+  readonly touchesSpecs: boolean;
+}
+
+export class ArchiveConflictError extends LifecycleError {
+  readonly context: ArchiveConflictContext;
+
+  constructor(message: string, context: ArchiveConflictContext) {
+    super(message);
+    this.name = 'ArchiveConflictError';
+    this.context = context;
+  }
+}
 
 const detachedHead = (cmd: string): string =>
   `\`${cmd}\` refuses a detached HEAD; check out a branch first`;
@@ -297,13 +323,63 @@ export function attachChange(
   return { branch, baseBranch: fork.branch, baseSource: fork.source, baseSha };
 }
 
+export interface ArchiveCommitMeta {
+  readonly id: string;
+  readonly title: string;
+  readonly branch: string;
+  readonly base: string;
+  readonly specs: readonly string[];
+  readonly reqs: readonly string[];
+  readonly dependsOn: readonly string[];
+  readonly unblocked: readonly string[];
+}
+
+export interface ArchiveDryRunPlan {
+  readonly id: string;
+  readonly branch: string;
+  readonly target: string;
+  readonly method: 'squash' | 'ff';
+  readonly removeDir: string;
+  readonly unblocked: readonly string[];
+  readonly commitSubject: string;
+  readonly commitMessage: string;
+}
+
 export interface FinalizeResult {
   target: string;
-  archiveDir: string;
+  removedDir: string;
+  unblocked: string[];
+  branchDeleted: boolean;
   warnings: string[];
   commitSubject: string;
+  commitMessage: string;
   /** r69: absolute worktree path the close-out executed in; null on the classic path. */
   executedIn: string | null;
+}
+
+/** Format the fixed structured close-out commit message with standard git trailers. */
+export function buildArchiveCommitMessage(meta: ArchiveCommitMeta): {
+  subject: string;
+  message: string;
+} {
+  const cleanTitle = meta.title.trim();
+  const useTitle = cleanTitle !== '' && cleanTitle !== 'TODO' && cleanTitle !== meta.id;
+  const subject = useTitle
+    ? `archive(sdd): ${meta.id} — ${cleanTitle}`
+    : `archive(sdd): ${meta.id}`;
+  const listOrNone = (items: readonly string[]): string =>
+    items.length > 0 ? items.join(', ') : 'none';
+  const trailers = [
+    `Change-Id: ${meta.id}`,
+    `Title: ${useTitle ? cleanTitle : meta.id}`,
+    `Branch: ${meta.branch}`,
+    `Base: ${meta.base}`,
+    `Specs: ${listOrNone(meta.specs)}`,
+    `Reqs: ${listOrNone(meta.reqs)}`,
+    `Depends-On: ${listOrNone(meta.dependsOn)}`,
+    `Unblocked: ${listOrNone(meta.unblocked)}`,
+  ];
+  return { subject, message: `${subject}\n\n${trailers.join('\n')}` };
 }
 
 export interface ArchiveTaskGate {
@@ -372,62 +448,132 @@ export function closeOutGate(change: {
   return { ok: true, reason: null };
 }
 
-/** `change finalize`: merge (squash default) + archive rename + close-out commit. */
-export function finalizeChange(
+/** Walk active change dirs recursively (depth <= 8) under `changesRoot`. */
+function walkActiveProposals(
+  io: FsIo,
+  changesRoot: string,
+  visit: (dir: string, id: string) => void,
+): void {
+  if (!io.exists(changesRoot) || !io.isDirectory(changesRoot)) return;
+  const walk = (dir: string, depth: number): void => {
+    if (depth > 8) return;
+    for (const name of io.listDir(dir).toSorted()) {
+      if (name === 'archive' || name.startsWith('.')) continue;
+      const child = `${dir}/${name}`;
+      if (!io.isDirectory(child)) continue;
+      if (io.exists(`${child}/proposal.md`)) visit(child, name);
+      else walk(child, depth + 1);
+    }
+  };
+  walk(changesRoot, 1);
+}
+
+/** Collect touched spec capabilities and added/changed @req:rN handles vs target. */
+function collectSpecSummary(
+  git: GitLike,
+  target: string,
+  featureBranch: string,
+  specsPrefix: string,
+): { specs: string[]; reqs: string[] } {
+  if (target === featureBranch) return { specs: [], reqs: [] };
+  const touched = git.runOpt(['diff', '--name-only', `${target}...${featureBranch}`]) ?? '';
+  const specsSet = new Set<string>();
+  for (const raw of touched.split('\n')) {
+    const line = raw.trim();
+    if (!line.startsWith(specsPrefix) || !line.endsWith('.feature')) continue;
+    const cap = line.slice(specsPrefix.length, -'.feature'.length);
+    if (cap !== '') specsSet.add(cap);
+  }
+  const specs = [...specsSet].toSorted();
+  if (specs.length === 0) return { specs, reqs: [] };
+
+  const pathspec =
+    specsPrefix.startsWith('/') || specsPrefix.startsWith(':') ? specsPrefix : `:/${specsPrefix}`;
+  const diff = git.runOpt(['diff', '-U0', `${target}...${featureBranch}`, '--', pathspec]) ?? '';
+  const reqSet = new Set<string>();
+  for (const line of diff.split('\n')) {
+    if (!line.startsWith('+') || line.startsWith('+++')) continue;
+    for (const match of line.matchAll(/@req:(r\d+)\b/gu)) {
+      if (match[1] !== undefined) reqSet.add(`@req:${match[1]}`);
+    }
+  }
+  const reqs = [...reqSet].toSorted((a, b) => {
+    const na = Number.parseInt(a.slice('@req:r'.length), 10);
+    const nb = Number.parseInt(b.slice('@req:r'.length), 10);
+    return na - nb;
+  });
+  return { specs, reqs };
+}
+
+/** Prune `archivedId` from active downstream proposals' depends_on / blocks. */
+function pruneDownstreamDeps(io: FsIo, archivedId: string, apply: boolean): string[] {
+  const unblocked: string[] = [];
+  walkActiveProposals(io, CHANGES_DIR, (dir, otherId) => {
+    if (otherId === archivedId) return;
+    const pPath = `${dir}/proposal.md`;
+    const raw = io.readText(pPath);
+    const pruned = pruneChangeRef(raw, archivedId);
+    if (!pruned.changed) return;
+    if (apply) io.writeText(pPath, pruned.content);
+    unblocked.push(otherId);
+  });
+  return unblocked.toSorted();
+}
+
+/** Read metadata from a change proposal for commit template / dry-run preview. */
+function readProposalCloseOutMeta(io: FsIo, id: string): { title: string; dependsOn: string[] } {
+  const pPath = proposalPath(id);
+  const raw = io.exists(pPath) ? io.readText(pPath) : '';
+  const fm = extractFrontmatter(raw);
+  const title = readFrontmatterTitle(fm);
+  const deps = readDepsStrict(raw);
+  return { title, dependsOn: deps.kind === 'list' ? deps.items : [] };
+}
+
+/** Pure dry-run preview for `change archive --dry-run`. */
+export function planArchiveCloseOut(
   git: GitLike,
   io: FsIo,
   id: string,
   opts: {
     into?: string;
     method?: 'squash' | 'ff';
-    today: string;
-    noCommit?: boolean;
-    /** r119: instance-relative specs prefix of the change's own root. */
     specsPrefix?: string;
-  },
-): FinalizeResult {
-  const path = proposalPath(id);
-  const binding = readBinding(io.readText(path));
-  if (binding === null) {
-    throw new LifecycleError(`change \`${id}\` has no branch binding — run \`change start\` first`);
-  }
-  const closeOut = closeOutGate({ git, io, id, binding, specsPrefix: opts.specsPrefix });
-  if (!closeOut.ok) {
-    throw new LifecycleError(closeOut.reason as string);
-  }
-  const tasksPath = `${CHANGES_DIR}/${id}/tasks.md`;
-  const gate = archiveTaskGate(io.exists(tasksPath) ? io.readText(tasksPath) : null);
-  if (gate.blocked) {
-    const closeOutLines = closeOutTaskLines(gate.pendingLines);
-    throw new LifecycleError(
-      [
-        `finalize blocked by unchecked tasks (${gate.pendingLines.length} pending)`,
-        ...gate.pendingLines,
-        ...(closeOutLines.length > 0
-          ? [
-              `task "${closeOutLines[0]?.replace(/^-\s+\[ \]\s*/u, '').trim() ?? ''}" looks like a close-out step; ${CLOSE_OUT_TASK_HINT}`,
-            ]
-          : []),
-      ].join('\n'),
-    );
-  }
-  const current = currentBranch(git);
-  if (current !== binding.branch) {
-    throw new LifecycleError(notOnBoundBranch('change archive', binding.branch, current));
-  }
+  } = {},
+): ArchiveDryRunPlan {
+  const pPath = proposalPath(id);
+  const proposalRaw = io.exists(pPath) ? io.readText(pPath) : '';
+  const binding = readBinding(proposalRaw);
+  const branch = binding?.branch ?? currentBranch(git) ?? '(unbound)';
+  const target = opts.into ?? binding?.baseBranch ?? defaultBranch(git);
   const method = opts.method ?? 'squash';
-  const target = opts.into ?? binding.baseBranch ?? defaultBranch(git);
-  return mergeRenameCommit(
-    git,
-    io,
+  const specsPrefix = opts.specsPrefix ?? DEFAULT_SPECS_PREFIX;
+  const meta = readProposalCloseOutMeta(io, id);
+  const { specs, reqs } =
+    binding !== null
+      ? collectSpecSummary(git, target, binding.branch, specsPrefix)
+      : { specs: [], reqs: [] };
+  const unblocked = pruneDownstreamDeps(io, id, false);
+  const { subject, message } = buildArchiveCommitMessage({
     id,
-    binding.branch,
+    title: meta.title,
+    branch,
+    base: target,
+    specs,
+    reqs,
+    dependsOn: meta.dependsOn,
+    unblocked,
+  });
+  return {
+    id,
+    branch,
     target,
     method,
-    opts.today,
-    opts.noCommit,
-    instanceDirRelOf(opts.specsPrefix ?? DEFAULT_SPECS_PREFIX),
-  );
+    removeDir: `${CHANGES_DIR}/${id}`,
+    unblocked,
+    commitSubject: subject,
+    commitMessage: message,
+  };
 }
 
 /** r69: GitLike view bound to another worktree via `git -C <path>` prefixing. */
@@ -447,6 +593,8 @@ function ioAt(io: FsIo, root: string): FsIo {
     writeText: (p, content) => io.writeText(at(p), content),
     rename: (from, to) => io.rename(at(from), at(to)),
     listDir: (p) => io.listDir(at(p)),
+    isDirectory: (p) => io.isDirectory(at(p)),
+    removeDir: (p) => io.removeDir(at(p)),
   };
 }
 
@@ -458,20 +606,20 @@ function holderOfWorktree(git: GitLike, branch: string): string | null {
   return null;
 }
 
-/** Shared close-out: merge → archive rename → single archive(sdd) commit. */
-function mergeRenameCommit(
+/** Close-out: merge (abort cleanly on conflict) → delete change dir → prune downstream deps → commit → cleanup branch. */
+function mergeCloseOutCommit(
   git: GitLike,
   io: FsIo,
   id: string,
   featureBranch: string,
   target: string,
   method: 'squash' | 'ff',
-  today: string,
+  specsPrefix: string,
   noCommit?: boolean,
-  /** r119: instance dir relative to the git toplevel ('' at the repo root). */
-  instanceDirRel = '',
+  keepBranch?: boolean,
 ): FinalizeResult {
   const warnings: string[] = [];
+  const instanceDirRel = instanceDirRelOf(specsPrefix);
   const here = git.runOpt(['rev-parse', '--show-toplevel']);
   const holder = holderOfWorktree(git, target);
   let execGit = git;
@@ -486,13 +634,17 @@ function mergeRenameCommit(
       throw new LifecycleError(
         `target branch \`${target}\` is held by a dirty worktree at \`${holder}\` — nothing written; ` +
           `either clean that worktree (commit/stash, or \`git worktree remove ${holder}\`) ` +
-          `or merge manually: git -C ${holder} merge ${method === 'ff' ? '--ff-only' : '--squash'} ${featureBranch} && git -C ${holder} add -A && git -C ${holder} commit -m "archive(sdd): ${id}"`,
+          `or merge manually: git -C ${holder} merge ${method === 'ff' ? '--ff-only' : '--squash'} ${featureBranch}`,
       );
     }
     execGit = gitAt(git, holder);
     execIo = ioAt(io, instanceDirRel === '' ? holder : `${holder}/${instanceDirRel}`);
     executedIn = holder;
   }
+
+  const proposalMeta = readProposalCloseOutMeta(io, id);
+  const { specs, reqs } = collectSpecSummary(git, target, featureBranch, specsPrefix);
+
   execGit.run(['switch', target]);
   if (target === featureBranch) {
     warnings.push('in-place close-out: merge target is the bound branch itself; merge skipped');
@@ -502,30 +654,88 @@ function mergeRenameCommit(
         ? ['merge', '--ff-only', featureBranch]
         : ['merge', '--squash', featureBranch];
     if (execGit.runOpt(mergeArgs) === null) {
-      execGit.runOpt(['merge', '--abort']);
-      warnings.push(
-        `merge ${method} failed — resolve manually, e.g. \`git merge ${method === 'ff' ? '--ff-only' : '--squash'} ${featureBranch}\``,
-      );
+      const conflictOut = execGit.runOpt(['diff', '--name-only', '--diff-filter=U']) ?? '';
+      const conflictFiles = conflictOut
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+      execGit.runOpt(['reset', '--merge']);
+      if (executedIn === null) {
+        execGit.runOpt(['switch', featureBranch]);
+      }
+      const touchesSpecs = conflictFiles.some((file) => file.startsWith(specsPrefix));
+      const worktreePath = executedIn ?? here ?? '.';
+      const detail =
+        conflictFiles.length > 0
+          ? `merge ${method} into \`${target}\` conflicted in ${conflictFiles.length} file(s); rolled back cleanly`
+          : `merge ${method} into \`${target}\` failed (branch diverged); rolled back cleanly`;
+      throw new ArchiveConflictError(detail, {
+        id,
+        featureBranch,
+        targetBranch: target,
+        method,
+        worktreePath,
+        conflictFiles,
+        touchesSpecs,
+      });
     }
   }
 
-  const date = today;
-  const archiveDir = `${CHANGES_DIR}/archive/${date}-${id}`;
-  execIo.rename(`${CHANGES_DIR}/${id}`, archiveDir);
+  const removedDir = `${CHANGES_DIR}/${id}`;
+  if (execIo.exists(removedDir)) {
+    execIo.removeDir(removedDir);
+  }
+  const unblocked = pruneDownstreamDeps(execIo, id, true);
+  const { subject: commitSubject, message: commitMessage } = buildArchiveCommitMessage({
+    id,
+    title: proposalMeta.title,
+    branch: featureBranch,
+    base: target,
+    specs,
+    reqs,
+    dependsOn: proposalMeta.dependsOn,
+    unblocked,
+  });
 
-  if (noCommit) return { target, archiveDir, warnings, commitSubject: '', executedIn };
+  if (noCommit) {
+    return {
+      target,
+      removedDir,
+      unblocked,
+      branchDeleted: false,
+      warnings,
+      commitSubject,
+      commitMessage,
+      executedIn,
+    };
+  }
   execGit.run(['add', '-A']);
-  const commitSubject = `archive(sdd): ${id}`;
-  execGit.run(['commit', '-m', commitSubject]);
+  execGit.run(['commit', '-m', commitMessage]);
+
+  let branchDeleted = false;
+  if (keepBranch !== true && target !== featureBranch) {
+    if (holderOfWorktree(execGit, featureBranch) === null) {
+      branchDeleted = execGit.runOpt(['branch', '-D', featureBranch]) !== null;
+    }
+  }
   if (executedIn !== null) {
     warnings.push(
-      `this worktree still shows the pre-archive \`llmanspec/changes/${id}\` checkout (expected) — clean up with \`git worktree remove\` / \`wt remove\` when done`,
+      `this worktree still holds \`${featureBranch}\` (expected) — clean up with \`git worktree remove\` / \`wt remove\` when done`,
     );
   }
-  return { target, archiveDir, warnings, commitSubject, executedIn };
+  return {
+    target,
+    removedDir,
+    unblocked,
+    branchDeleted,
+    warnings,
+    commitSubject,
+    commitMessage,
+    executedIn,
+  };
 }
 
-/** `change archive`: task gates, clean tree, merge, rename, optional close-out commit. */
+/** `change archive`: task gates, clean tree, merge, delete change dir, prune downstream deps, commit. */
 export function archiveChange(
   git: GitLike,
   io: FsIo,
@@ -535,11 +745,11 @@ export function archiveChange(
     method?: 'squash' | 'ff';
     /** CLI already enforced a clean tree before the acceptance command ran. */
     skipCleanTree?: boolean;
-    today: string;
     noCommit?: boolean;
+    keepBranch?: boolean;
     /** r119: instance-relative specs prefix of the change's own root. */
     specsPrefix?: string;
-  },
+  } = {},
 ): FinalizeResult {
   const path = proposalPath(id);
   const binding = readBinding(io.readText(path));
@@ -560,16 +770,16 @@ export function archiveChange(
     throw new LifecycleError(dirtyTree('change archive'));
   const method = opts.method ?? 'squash';
   const target = opts.into ?? binding.baseBranch ?? defaultBranch(git);
-  return mergeRenameCommit(
+  return mergeCloseOutCommit(
     git,
     io,
     id,
     binding.branch,
     target,
     method,
-    opts.today,
+    opts.specsPrefix ?? DEFAULT_SPECS_PREFIX,
     opts.noCommit,
-    instanceDirRelOf(opts.specsPrefix ?? DEFAULT_SPECS_PREFIX),
+    opts.keepBranch,
   );
 }
 

@@ -114,8 +114,8 @@
       那么 out/change.patch 含特性提交的 diff 且 stdout 不含 diff 正文
 
   @req:r118
-  规则: change/archive 命令的实例根解析
-    `change`(new/start/attach/next-id/diff/finalize)与 `archive`(freeze/thaw)命令 MUST 经 cli-surface r109 的同一根发现算子解析实例根,不得以 cwd 字面量为根:在向上存在有效实例的子目录调用时 MUST 归位最近实例根,落盘与读写目标随之锚定该根;向上无有效实例时 MUST 报域错误(消息形如 `no llmanspec root at or above <path>`,退出码 1),MUST NOT 就地新建 `llmanspec/`。命中实例根后的输出文本 MUST 与单根时代逐字节一致(cwd 字面量归位到实例根属有意修正,随迁移窗口提示)。change 分支的创建、合并与归档仍是 git 级操作,不因 per-root 的 `changes/` 树而拆分。
+  规则: change 命令的实例根解析
+    `change`(new/start/next-id/diff/archive)命令 MUST 经 cli-surface r109 的同一根发现算子解析实例根,不得以 cwd 字面量为根:在向上存在有效实例的子目录调用时 MUST 归位最近实例根,落盘与读写目标随之锚定该根;向上无有效实例时 MUST 报域错误(消息形如 `no llmanspec root at or above <path>`,退出码 1),MUST NOT 就地新建 `llmanspec/`。change 分支的创建、合并与收口仍是 git 级操作,不因 per-root 的 `changes/` 树而拆分。
 
     场景: 子包源码子目录下 change new 归位最近实例根
       假如 一个含根与子根双 llmanspec 的临时仓库
@@ -144,20 +144,10 @@
       那么 两次 change new 派生输出逐字节一致
       而且 在子目录真实落盘的 change 归位仓库根的 llmanspec
 
-    场景: 子包源码子目录下 freeze 归位子根归档目录
-      假如 一个根与子根各含归档 change 的临时仓库
-      当 在子包源码子目录运行 freeze --dry-run
-      那么 只列出子根实例的归档目录名
-
-    场景: 子包源码子目录下 freeze/thaw 归位子根实例
-      假如 一个根与子根各含归档 change 的临时仓库
-      当 在子包源码子目录运行 freeze 与 thaw --dest restored
-      那么 冷备与被解冻条目都只落在子根实例且根实例零新增
-
     场景: 子根 change 在持有其分支的链接 worktree 内 finalize 归档成功
       假如 一个根与子根双实例且子根 change 分支由链接 worktree 持有并已在该 worktree 落地子根 specs 的临时仓库
       当 在该 worktree 的子包目录运行 change archive 该 change
-      那么 退出码为 0 且归档目录落在主检出的子根实例而不再报 ENOENT
+      那么 退出码为 0 且主检出的子根实例已完成删盘收口而不再报 ENOENT
 
   @req:r119
   规则: specs-landed 判据按 change 所属实例根

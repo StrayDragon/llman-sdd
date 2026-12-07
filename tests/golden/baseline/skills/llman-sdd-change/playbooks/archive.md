@@ -1,4 +1,4 @@
-# Playbook：变更合并与归档收口（Archive）
+# Playbook：变更合并与删盘收口（Archive）
 
 在独立审查通过（无 CRITICAL）且准备合并回基准分支时执行。
 
@@ -10,6 +10,6 @@
 
 ## 执行收口
 
-- `llman-sdd change archive <id>` 是唯一收口命令：合并前会自动执行校验 sweep、已配置的 `specs.check_command` 与 `specs.check_dangling_bdd_command`（因此收口前不必额外重复跑一遍 `specs.check_command`），随后将特性分支合并到目标分支、重命名目录到 `llmanspec/changes/archive/<YYYY-MM-DD>-<id>` 并自动生成单条 `archive(sdd): <id>` 提交。
-- 如需预览改名计划，先运行 `llman-sdd change archive <id> --dry-run`。
-- 若遇到合并冲突，按输出提示手工解决冲突后再完成收尾，不得强行丢弃目标分支改动。
+- `llman-sdd change archive <id>` 是唯一收口命令：合并前自动执行校验 sweep、定理改动门禁与已配置的 `specs.check_command` / `specs.check_dangling_bdd_command`；随后将特性分支合并到目标分支、直接删除 `llmanspec/changes/<id>/`、自动剪除其余活跃 change 中对 `<id>` 的 `depends_on`/`blocks` 引用，并以固定 Git Trailer 模板提交 `archive(sdd): <id>`（默认清理未被引用的已合并分支，传 `--keep-branch` 可保留）。历史回溯统一经 `git log --grep="Change-Id:"` 完成。
+- 如需预览收口与剪枝计划，先运行 `llman-sdd change archive <id> --dry-run`。
+- 若遇到合并冲突，命令会自动回滚目标分支保持干净并输出冲突文件清单与 `[hint] fix:` 指引：请在特性分支合并或变基目标分支解决冲突、重跑全量验收与独立审查后，再重新执行 `llman-sdd change archive <id>`（若冲突涉及 `llmanspec/specs/` 语义漂移或硬项目定理，先停工向人类汇报）。

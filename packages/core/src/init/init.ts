@@ -220,11 +220,8 @@ export function runInit(
     opts.uncomment === false ? undefined : patchExistingUncommentConfig(io, opts.onWarning);
 
   io.mkdirp(SPECS_DIR);
-  io.mkdirp(`${CHANGES_DIR}/archive`);
+  io.mkdirp(CHANGES_DIR);
   if (!io.exists('llmanspec/specs/.gitkeep')) io.writeText('llmanspec/specs/.gitkeep', '');
-  if (!io.exists(`${CHANGES_DIR}/archive/.gitkeep`)) {
-    io.writeText(`${CHANGES_DIR}/archive/.gitkeep`, '');
-  }
 
   writeManagedBlocks(io, templates, config, opts.version);
   const vars = buildTemplateVars(config, opts.version);

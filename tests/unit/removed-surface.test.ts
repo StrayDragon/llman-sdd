@@ -9,7 +9,6 @@ const cliRequire = createRequire(
 );
 const CommandRuntime = cliRequire('commander').Command as typeof Command;
 
-const registerArchive = (await import('../../apps/cli/src/commands/archive.ts')).registerArchive;
 const registerChange = (await import('../../apps/cli/src/commands/change.ts')).registerChange;
 const registerConfig = (await import('../../apps/cli/src/commands/config.ts')).registerConfig;
 const registerGraph = (await import('../../apps/cli/src/commands/graph.ts')).registerGraph;
@@ -45,7 +44,6 @@ function buildProgram(): Command {
   registerGraph(program, ctx);
   registerSpec(program, ctx);
   registerProject(program, ctx);
-  registerArchive(program, ctx);
   registerReview(program, ctx);
   registerConfig(program, ctx);
   registerStudio(program, ctx);
@@ -109,6 +107,8 @@ test('removed commands do not exist anywhere (D2)', () => {
     'project import',
     'index',
     'context',
+    'freeze',
+    'thaw',
   ]) {
     expect(allNames).not.toContain(removed);
   }

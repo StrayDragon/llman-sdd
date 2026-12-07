@@ -58,20 +58,20 @@ interface GraphDepsResult {
   ok: boolean;
 }
 
-bdd.given('一个含流式 depends_on 指向已归档 change 的临时工作区', (ctx) => {
+bdd.given('一个含流式 depends_on 指向活跃 change 的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-graph-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   const changes = join(root, 'llmanspec', 'changes');
-  mkdirSync(join(changes, 'archive', '2026-01-01-dep-old'), { recursive: true });
+  mkdirSync(join(changes, 'dep-base'), { recursive: true });
   writeFileSync(
-    join(changes, 'archive', '2026-01-01-dep-old', 'proposal.md'),
-    '---\ndepends_on: []\n---\n\n## Why\nx\n',
+    join(changes, 'dep-base', 'proposal.md'),
+    '---\ndepends_on: []\ntitle: 基础\n---\n\n## Why\nx\n',
   );
   mkdirSync(join(changes, 'main-feat'), { recursive: true });
   writeFileSync(
     join(changes, 'main-feat', 'proposal.md'),
-    '---\ndepends_on: [dep-old]\n---\n\n## Why\nx\n',
+    '---\ndepends_on: [dep-base]\ntitle: 主特性\n---\n\n## Why\nx\n',
   );
   ctx.fixtures['graph工作区'] = { root };
 });
@@ -85,12 +85,12 @@ bdd.when('运行 graph', (ctx) => {
   } satisfies GraphDepsResult;
 });
 
-bdd.thenStep('archived 节点被标注 done 且依赖边保留', (ctx) => {
+bdd.thenStep('活跃依赖边被解析且两节点均出现', (ctx) => {
   const { out } = ctx.fixtures['graph输出'] as GraphDepsResult;
-  if (!out.includes('dep_old["dep-old ✓ done"]:::archived')) {
-    throw new Error(`archived node missing from graph output:\n${out}`);
+  if (!out.includes('dep_base["dep-base"]')) {
+    throw new Error(`active dep node missing from graph output:\n${out}`);
   }
-  if (!out.includes('main_feat -->|depends on| dep_old')) {
+  if (!out.includes('main_feat -->|depends on| dep_base')) {
     throw new Error(`depends-on edge missing from graph output:\n${out}`);
   }
 });
@@ -160,85 +160,37 @@ bdd.thenStep('该 change 的 stage 为 draft', (ctx) => {
   }
 });
 
-bdd.given('一个含活跃与归档 change 的临时工作区', (ctx) => {
+bdd.given('一个含活跃依赖链的临时工作区', (ctx) => {
   const root = mkdtempSync(join(tmpdir(), 'llman-scope-'));
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
-  const activeDir = join(root, 'llmanspec', 'changes', 'live-one');
-  const archivedDir = join(root, 'llmanspec', 'changes', 'archive', '2026-01-01-done-one');
-  mkdirSync(activeDir, { recursive: true });
-  mkdirSync(archivedDir, { recursive: true });
-  writeFileSync(join(activeDir, 'proposal.md'), '---\ndepends_on: [done-one]\n---\n\n## Why\nx\n');
-  writeFileSync(join(archivedDir, 'proposal.md'), '---\ndepends_on: []\n---\n\n## Why\nx\n');
+  const mk = (id: string, deps: string) => {
+    const dir = join(root, 'llmanspec', 'changes', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'proposal.md'),
+      `---\ndepends_on: ${deps}\ntitle: ${id}\n---\n\n## Why\nx\n`,
+    );
+  };
+  mk('live-one', '[mid-one]');
+  mk('mid-one', '[]');
+  mk('unrelated-one', '[]');
   ctx.fixtures['graph工作区'] = { root };
 });
 
-bdd.when('运行 graph --scope archived', (ctx) => {
+bdd.when('运行 graph 指定种子节点', (ctx) => {
   const { root } = ctx.fixtures['graph工作区'] as { root: string };
-  const proc = runCli(['graph', '--scope', 'archived'], root);
+  const proc = runCli(['graph', 'live-one', '--depth', '1'], root);
   ctx.fixtures['scope结果'] = { out: proc.stdout ?? '' };
 });
 
-bdd.thenStep('仅归档节点出现', (ctx) => {
+bdd.thenStep('仅种子邻域节点出现', (ctx) => {
   const { out } = ctx.fixtures['scope结果'] as { out: string };
-  if (!out.includes('done_one')) throw new Error(`archived node missing: ${out}`);
-  if (out.includes('live_one')) throw new Error(`active node leaked into archived scope: ${out}`);
-});
-
-bdd.given('一个含纯 YAML 平铺冻结卡且卡内 depends_on 指向另一冻结卡的临时工作区', (ctx) => {
-  const root = mkdtempSync(join(tmpdir(), 'llman-freeze-card-'));
-  mkdirSync(join(root, 'llmanspec'), { recursive: true });
-  writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
-  const changes = join(root, 'llmanspec', 'changes');
-  mkdirSync(join(changes, 'archive'), { recursive: true });
-  writeFileSync(
-    join(changes, 'archive', '2026-01-01-card-a.yaml'),
-    'title: "card a"\ndepends_on: [card-b]\n',
-  );
-  writeFileSync(
-    join(changes, 'archive', '2026-01-02-card-b.yaml'),
-    'title: "card b"\ndepends_on: []\n',
-  );
-  ctx.fixtures['graph工作区'] = { root };
-});
-
-bdd.given('一个含 --- 围栏式存量冻结卡且卡内 depends_on 指向另一冻结卡的临时工作区', (ctx) => {
-  const root = mkdtempSync(join(tmpdir(), 'llman-freeze-legacy-'));
-  mkdirSync(join(root, 'llmanspec'), { recursive: true });
-  writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
-  const changes = join(root, 'llmanspec', 'changes');
-  mkdirSync(join(changes, 'archive'), { recursive: true });
-  writeFileSync(
-    join(changes, 'archive', '2026-01-01-card-a.yaml'),
-    '---\ndepends_on: [card-b]\n---\n\n## Why\nx\n',
-  );
-  writeFileSync(
-    join(changes, 'archive', '2026-01-02-card-b.yaml'),
-    '---\ndepends_on: []\n---\n\n## Why\nx\n',
-  );
-  ctx.fixtures['graph工作区'] = { root };
-});
-
-bdd.thenStep('冻结卡节点被标注 done 且依赖边保留', (ctx) => {
-  const { out } = ctx.fixtures['scope结果'] as { out: string };
-  if (!out.includes('card_a["card-a ✓ done"]:::archived')) {
-    throw new Error(`frozen card node missing from graph output:\n${out}`);
+  if (!out.includes('live_one') || !out.includes('mid_one')) {
+    throw new Error(`seed neighborhood missing: ${out}`);
   }
-  if (!out.includes('card_b["card-b ✓ done"]:::archived')) {
-    throw new Error(`frozen card dependency node missing from graph output:\n${out}`);
-  }
-  if (!out.includes('card_a -->|depends on| card_b')) {
-    throw new Error(`frozen-card dependency edge missing from graph output:\n${out}`);
-  }
-});
-
-bdd.thenStep('围栏卡节点依赖边保留', (ctx) => {
-  const { out } = ctx.fixtures['scope结果'] as { out: string };
-  if (!out.includes('card_a["card-a ✓ done"]:::archived')) {
-    throw new Error(`legacy fenced card node missing from graph output:\n${out}`);
-  }
-  if (!out.includes('card_a -->|depends on| card_b')) {
-    throw new Error(`legacy fenced-card dependency edge missing from graph output:\n${out}`);
+  if (out.includes('unrelated_one')) {
+    throw new Error(`unrelated node leaked into seed graph: ${out}`);
   }
 });
 
@@ -247,28 +199,30 @@ bdd.given('一个含活跃 change A 依赖 change B、B 依赖 change C 的临�
   mkdirSync(join(root, 'llmanspec'), { recursive: true });
   writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
   const changes = join(root, 'llmanspec', 'changes');
-  const aDir = join(changes, 'a-change');
-  mkdirSync(aDir, { recursive: true });
-  writeFileSync(join(aDir, 'proposal.md'), '---\ndepends_on: [b-change]\n---\n\n## Why\nx\n');
-  const bDir = join(changes, 'archive', '2026-01-01-b-change');
-  mkdirSync(bDir, { recursive: true });
-  writeFileSync(join(bDir, 'proposal.md'), '---\ndepends_on: [c-change]\n---\n\n## Why\nx\n');
-  const cDir = join(changes, 'archive', '2026-01-02-c-change');
-  mkdirSync(cDir, { recursive: true });
-  writeFileSync(join(cDir, 'proposal.md'), '---\ndepends_on: []\n---\n\n## Why\nx\n');
+  const mk = (id: string, deps: string) => {
+    const dir = join(changes, id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'proposal.md'),
+      `---\ndepends_on: ${deps}\ntitle: ${id}\n---\n\n## Why\nx\n`,
+    );
+  };
+  mk('a-change', '[b-change]');
+  mk('b-change', '[c-change]');
+  mk('c-change', '[]');
   ctx.fixtures['depth工作区'] = { root };
 });
 
 bdd.when('运行 graph --depth 0', (ctx) => {
   const { root } = ctx.fixtures['depth工作区'] as { root: string };
-  const proc = runCli(['graph', '--depth', '0'], root);
+  const proc = runCli(['graph', 'a-change', '--depth', '0'], root);
   ctx.fixtures['depth0结果'] = { out: proc.stdout ?? '', code: proc.status ?? 1 };
 });
 
 bdd.when('运行 graph --depth 1 与 graph 缺省', (ctx) => {
   const { root } = ctx.fixtures['depth工作区'] as { root: string };
-  const d1 = runCli(['graph', '--depth', '1'], root);
-  const def = runCli(['graph'], root);
+  const d1 = runCli(['graph', 'a-change', '--depth', '1'], root);
+  const def = runCli(['graph', 'a-change'], root);
   ctx.fixtures['depth1结果'] = {
     d1: d1.stdout ?? '',
     def: def.stdout ?? '',
@@ -279,7 +233,7 @@ bdd.when('运行 graph --depth 1 与 graph 缺省', (ctx) => {
 
 bdd.when('运行 graph --depth 2', (ctx) => {
   const { root } = ctx.fixtures['depth工作区'] as { root: string };
-  const proc = runCli(['graph', '--depth', '2'], root);
+  const proc = runCli(['graph', 'a-change', '--depth', '2'], root);
   ctx.fixtures['depth2结果'] = { out: proc.stdout ?? '', code: proc.status ?? 1 };
 });
 
@@ -343,43 +297,6 @@ bdd.thenStep('覆盖成功且 JSON 形状正确', (ctx) => {
   if (r.forcedCode !== 0) throw new Error('--force overwrite failed');
   const parsed = JSON.parse(r.jsonOut) as { reqId: string };
   if (!/^r\d+$/u.test(parsed.reqId)) throw new Error(`bad json shape: ${r.jsonOut}`);
-});
-
-bdd.given('一个含冻结归档的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  const dir = join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-frozen');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'proposal.md'), '---\ndepends_on: []\n---\nx\n');
-  repo.run('bun', [CLI, 'freeze']);
-  repo.run('git', ['add', '-A']);
-  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'frozen']);
-  ctx.fixtures['freeze仓库'] = { root: repo.root, repo };
-});
-
-bdd.when('运行 thaw --dest', (ctx) => {
-  const { repo } = ctx.fixtures['freeze仓库'] as { repo: TempRepo };
-  const result = repo.run('bun', [
-    CLI,
-    'thaw',
-    '--change',
-    '2026-01-01-frozen',
-    '--dest',
-    'restored',
-  ]);
-  ctx.fixtures['thawdest结果'] = {
-    code: result.code,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
-});
-
-bdd.thenStep('条目完整落到指定目录', (ctx) => {
-  const r = ctx.fixtures['thawdest结果'] as { code: number; stdout: string; stderr: string };
-  const { repo } = ctx.fixtures['freeze仓库'] as { repo: TempRepo };
-  if (r.code !== 0) throw new Error(`thaw --dest failed: ${r.stdout}${r.stderr}`);
-  if (!existsSync(join(repo.root, 'restored', '2026-01-01-frozen', 'proposal.md'))) {
-    throw new Error('restored entry missing in --dest directory');
-  }
 });
 
 bdd.given('一个嵌套 change 的临时仓库', (ctx) => {

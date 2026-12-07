@@ -1,5 +1,5 @@
 import { parseDeps } from './deps.ts';
-import { collectActiveNodes, collectArchivedNodes, collectNodes, proposalFor } from './nodes.ts';
+import { collectActiveNodes, collectNodes, proposalFor } from './nodes.ts';
 import {
   GraphError,
   type DepEdge,
@@ -40,7 +40,7 @@ export function buildDefaultNodes(
   if (depth <= 0) return nodes;
 
   const nodeIds = new Set(nodes.map((n) => n.id));
-  const all = collectNodes(io, root, ['active', 'archived'], maxScanDepth);
+  const all = collectNodes(io, root, ['active'], maxScanDepth);
   const allMap = new Map(all.map((n) => [n.id, n]));
 
   let frontier = nodes.filter((n) => n.present).map((n) => n.id);
@@ -55,7 +55,7 @@ export function buildDefaultNodes(
         next.push(dep);
         const existing = allMap.get(dep);
         if (existing !== undefined) nodes.push(existing);
-        else nodes.push({ id: dep, archived: false, present: false });
+        else nodes.push({ id: dep, present: false });
       }
     }
     frontier = next;
@@ -106,7 +106,7 @@ export function buildSeedNeighborhood(
   maxScanDepth?: number,
 ): GraphNode[] {
   const resolved = resolveSeedId(io, root, seedId, maxScanDepth);
-  const allNodes = collectNodes(io, root, ['active', 'archived'], maxScanDepth);
+  const allNodes = collectNodes(io, root, ['active'], maxScanDepth);
   const nodeMap = new Map(allNodes.map((n) => [n.id, n]));
   if (!nodeMap.has(resolved)) {
     const prefix = resolved.split('-')[0] ?? '';
@@ -136,13 +136,9 @@ export function buildSeedNeighborhood(
 }
 
 function resolveSeedId(io: GraphFsIo, root: string, seedId: string, maxScanDepth?: number): string {
-  const active = collectActiveNodes(io, root, maxScanDepth);
-  const archived = collectArchivedNodes(io, root);
-  const all = [...active.map((n) => n.id), ...archived.map((n) => n.id)];
-  if (all.includes(seedId)) return seedId;
-  const viaPrefix = all.filter((id) => id.startsWith(seedId));
+  const active = collectActiveNodes(io, root, maxScanDepth).map((n) => n.id);
+  if (active.includes(seedId)) return seedId;
+  const viaPrefix = active.filter((id) => id.startsWith(seedId));
   if (viaPrefix.length === 1) return viaPrefix[0] ?? seedId;
-  const viaArchivedPrefix = archived.map((n) => n.id).filter((id) => id.startsWith(seedId));
-  if (viaArchivedPrefix.length === 1) return viaArchivedPrefix[0] ?? seedId;
   return seedId;
 }

@@ -30,8 +30,7 @@
   @req:r64
   规则: proposal frontmatter 合法字段集
     proposal frontmatter 合法字段 MUST 为 depends_on/blocks/branch/base_branch/base_sha/needs_specs_change/title
-    七个;合法集外字段(如 status/priority/author)MUST 报 ERROR 且错误消息 MUST 列出该字段名与合法字段集;title 的必填与占位约束见 @req:r99;`changes/archive/` 下的
-    proposal MUST 免检;stage MUST 由磁盘工件与绑定实时推断,MUST NOT 引入任何 frontmatter 字段影响 stage。
+    七个;合法集外字段(如 status/priority/author)MUST 报 ERROR 且错误消息 MUST 列出该字段名与合法字段集;title 的必填与占位约束见 @req:r99;stage MUST 由磁盘工件与绑定实时推断,MUST NOT 引入任何 frontmatter 字段影响 stage。
 
     场景: frontmatter 非法字段被拒
       假如 一个 proposal frontmatter 含未知字段 "status" 的临时仓库
@@ -39,12 +38,6 @@
       那么 输出含未知字段 "status" 与合法字段集提示
       当 把 frontmatter 改写为七个合法字段后再次运行 validate
       那么 退出码为 0
-
-
-    场景: 归档 proposal 免检
-      假如 一个 changes/archive 下 proposal 含未知字段 "status" 的临时仓库
-      当 运行 validate --changes --json
-      那么 输出不含 unknown field 相关 issue
 
   @req:r78
   规则: tasks.md 收口伪任务 WARNING
@@ -67,20 +60,13 @@
 
   @req:r73
   规则: frontmatter 依赖引用解析与单一解析口径
-    proposal frontmatter 的 `depends_on` 与 `blocks` 每项 MUST 命中活跃 change(叶子目录名)、`changes/archive/`
-    下目录名精确为 `<YYYY-MM-DD>-<id>` 的归档条目或 `changes/archive/` 下平铺冻结卡 `<YYYY-MM-DD>-<id>.yaml`(以文件名去 `.yaml`
-    后缀并取日期前缀之后部分精确匹配 id),均未命中 MUST 报 ERROR(消息含 `references unknown change: <id>`),命中归档或平铺卡 MUST NOT 产出
-    issue;`changes/archive/` 目录是否存在 MUST NOT 影响该判定;frontmatter 块 MUST 以单一口径切分(首行 `---`,闭合为独占一行的
-    `---`,其后为换行或文件结束),依赖、绑定与 `needs_specs_change` 的读取 MUST 共用该口径;`needs_specs_change` MUST 仅从
-    frontmatter 读取,正文同名文本 MUST NOT 影响判定。
+    proposal frontmatter 的 `depends_on` 与 `blocks` 每项 MUST 命中当前活跃 change（叶子目录名，已收口 change 在 `change archive` 时自动自下游剪枝，零 Git 历史反向依赖），未命中 MUST 报 ERROR（消息含 `references unknown change: <id>`）并在非 JSON 模式下附中文 `[hint] fix:` 指引；frontmatter 块 MUST 以单一口径切分（首行 `---`，闭合为独占一行的 `---`，其后为换行或文件结束），依赖、绑定与 `needs_specs_change` 的读取 MUST 共用该口径；`needs_specs_change` MUST 仅从 frontmatter 读取，正文同名文本 MUST NOT 影响判定。
 
-    场景: 未知依赖与平铺卡依赖解析
-      假如 一个含归档目录 "2026-01-01-other" 与平铺冻结卡 "2026-01-02-flat.yaml" 的临时仓库
+    场景: 未知依赖与活跃依赖解析
+      假如 一个含活跃 change "other" 的临时仓库
       当 对 depends_on 为 "ghost" 的 change 运行 validate --json
       那么 输出含 "references unknown change: ghost" 的 ERROR
       当 对 depends_on 为 "other" 的 change 运行 validate --json
-      那么 该 change 无依赖相关 issue
-      当 对 depends_on 为 "flat" 的 change 运行 validate --json
       那么 该 change 无依赖相关 issue
 
 
@@ -91,12 +77,10 @@
 
   @req:r87
   规则: change id 全局唯一性门禁
-    validate MUST 枚举活跃 change id(叶子目录名)、归档目录 `<YYYY-MM-DD>-<id>` 与平铺冻结卡 `<YYYY-MM-DD>-<id>.yaml` 拆解出的
-    id,任一 id 同时以活跃与归档/冻结形态存在或重复出现于归档/冻结集合 MUST 报 ERROR(消息含 `duplicate change id: <id>`);仅活跃存在 MUST NOT
-    产出 issue。
+    validate MUST 枚举当前实例根全部活跃 change id（叶子目录名，含嵌套子目录），任一 id 重复出现 MUST 报 ERROR（消息含 `duplicate change id: <id>`）；唯一活跃存在 MUST NOT 产出 issue。
 
-    场景: 活跃与冻结 id 冲突报错
-      假如 一个含活跃 change "demo" 与归档目录 "2026-01-01-demo" 的临时仓库
+    场景: 重复活跃 change id 报错
+      假如 一个含两处嵌套同名活跃 change "demo" 的临时仓库
       当 运行 validate --changes --json
       那么 输出含 "duplicate change id: demo" 的 ERROR
       假如 一个仅含活跃 change "demo" 的临时仓库
@@ -106,7 +90,7 @@
   @req:r99
   规则: proposal title 必填门
     活跃 change 的 proposal frontmatter MUST 携带非空 `title` 字段(一句话概念式人类可读标题,不复读 change id):缺字段或值为空串时
-    validate MUST 报 ERROR 且错误消息 MUST 引导补写;`changes/archive/` 下的 proposal 免检;CLI 生成的 proposal 骨架 MUST 预填非空
+    validate MUST 报 ERROR 且错误消息 MUST 引导补写;CLI 生成的 proposal 骨架 MUST 预填非空
     title 占位,使新起草的 change 直接通过本门。
 
 

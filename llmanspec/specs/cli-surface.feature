@@ -157,11 +157,6 @@
       当 在该仓库运行 show 该 change 并在同一目录以 --directory 显式限定
       那么 缺省形态读出该 change 而显式 --directory 形态与 list 都报域错误
 
-    场景: 缺实例链接 worktree 中 freeze 报域错误且可显式重定向
-      假如 一个根实例含归档条目且挂有缺 llmanspec 链接 worktree 的临时仓库
-      当 在该 worktree 内运行 freeze --dry-run 并再以 --directory 指向主检出运行一次
-      那么 缺省调用报域错误退出 1,显式重定向可用且输出非主检出 WARNING
-
   @req:r171
   规则: not-found 错误列出确定性候选
     `show`、`studio` 各子命令及 `change` 系命令中找不到 id 的域错误 MUST 在 `Error: <kind> not found: <query>` 后附最多五个候选（有则 `Available: a, b, c`），排序 MUST 为前缀匹配、再子串匹配、再编辑距离小于等于 2，并列按字典序，同输入同输出；无候选时 MUST NOT 附加 Available。纯父分组缺子命令 MUST 报用法到 stderr 且退出码 2，MUST NOT 输出空的 `Error:` 行。

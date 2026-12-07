@@ -125,22 +125,20 @@ function changeIoFrom(dirs: string[], files: string[]): ChangeFsIoLite {
 }
 
 describe('collectChangeIdValues (r87/r91 change-id domain)', () => {
-  test('active leaf names plus archived dir/card base ids, deduped and sorted', () => {
+  test('active leaf names deduped and sorted', () => {
     const dirs = [
       '/r/llmanspec/changes',
       '/r/llmanspec/changes/demo',
-      '/r/llmanspec/changes/archive',
-      '/r/llmanspec/changes/archive/2026-01-01-old',
+      '/r/llmanspec/changes/group',
+      '/r/llmanspec/changes/group/nested-one',
     ];
     const files = [
       '/r/llmanspec/changes/demo/proposal.md',
-      '/r/llmanspec/changes/archive/2026-01-01-old/proposal.md',
-      '/r/llmanspec/changes/archive/2026-02-02-card.yaml',
+      '/r/llmanspec/changes/group/nested-one/proposal.md',
     ];
     expect(collectChangeIdValues(changeIoFrom(dirs, files), '/r/llmanspec/changes')).toEqual([
-      'card',
       'demo',
-      'old',
+      'nested-one',
     ]);
   });
 });

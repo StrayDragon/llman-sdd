@@ -1,2 +1,0 @@
-title: "[Post-MVP] 增强 Studio 可视化三方冲突校准与多 Agent 实时协作流"
-depends_on: [add-studio-web-workbench, add-studio-drift-trace]

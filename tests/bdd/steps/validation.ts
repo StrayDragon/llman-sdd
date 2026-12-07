@@ -774,26 +774,21 @@ bdd.thenStep(
   },
 );
 
-bdd.given('一个含归档目录 "{entry}" 与平铺冻结卡 "{card}" 的临时仓库', (ctx, entry, card) => {
+bdd.given('一个含活跃 change "{other}" 的临时仓库', (ctx, other) => {
   const repo = makeTempRepo();
   const writeProposal = (id: string, frontmatter: string): void => {
     const dir = join(repo.root, 'llmanspec', 'changes', id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'proposal.md'), frontmatter);
   };
-  writeProposal(`archive/${entry}`, '---\ndepends_on: []\n---\nx\n');
-  writeFileSync(
-    join(repo.root, 'llmanspec', 'changes', 'archive', card),
-    '---\ndepends_on: []\n---\n',
-  );
-  writeProposal('demo-ghost', '---\ndepends_on: [ghost]\n---\n\n## Why\nx\n');
-  writeProposal('demo-arch', '---\ndepends_on: [other]\n---\n\n## Why\nx\n');
-  writeProposal('demo-flat', '---\ndepends_on: [flat]\n---\n\n## Why\nx\n');
+  writeProposal(other, '---\ndepends_on: []\ntitle: 其他活跃\n---\n\n## Why\nx\n');
+  writeProposal('demo-ghost', '---\ndepends_on: [ghost]\ntitle: 未知依赖\n---\n\n## Why\nx\n');
+  writeProposal('demo-active', `---\ndepends_on: [${other}]\ntitle: 活跃依赖\n---\n\n## Why\nx\n`);
   repo.run('git', ['add', '-A']);
   repo.run('git', [...gitCommit, 'seed deps']);
   ctx.fixtures['依赖仓库'] = {
     repo,
-    changes: { ghost: 'demo-ghost', other: 'demo-arch', flat: 'demo-flat' },
+    changes: { ghost: 'demo-ghost', [other]: 'demo-active' },
   };
 });
 
@@ -1023,42 +1018,20 @@ bdd.thenStep('items 仅含 type 为 {type} 的条目', (ctx, type: string) => {
   }
 });
 
-bdd.given('一个 changes/archive 下 proposal 含未知字段 "status" 的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  const dir = join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-arch');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, 'proposal.md'),
-    '---\ndepends_on: []\nstatus: shipped\n---\n\n## Why\nx\n',
-  );
-  repo.run('git', ['add', '-A']);
-  repo.run('git', [...gitCommit, 'archived proposal']);
-  ctx.fixtures['验证仓库'] = { repo, id: '2026-01-01-arch' } satisfies ValidateRepoFixture;
-});
-
 bdd.when('运行 validate --changes --json', (ctx) => {
   const { repo } = requireValidateRepo(ctx);
   ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', '--changes', '--json']);
 });
 
-bdd.thenStep('输出不含 unknown field 相关 issue', (ctx) => {
-  const hits = requireIssues(ctx).filter((x) => x.message.includes('unknown field'));
-  if (hits.length > 0) {
-    throw new Error(
-      `archived proposal must be exempt from the frontmatter field gate:\n${JSON.stringify(hits)}`,
-    );
-  }
-});
-
-bdd.given('一个含活跃 change "{id}" 与归档目录 "{entry}" 的临时仓库', (ctx, id, entry) => {
+bdd.given('一个含两处嵌套同名活跃 change "{id}" 的临时仓库', (ctx, id) => {
   const repo = makeTempRepo();
   const mk = (rel: string, frontmatter: string): void => {
     const dir = join(repo.root, 'llmanspec', 'changes', rel);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'proposal.md'), frontmatter);
   };
-  mk(id, '---\ndepends_on: []\n---\n\n## Why\nx\n');
-  mk(`archive/${entry}`, '---\ndepends_on: []\n---\nx\n');
+  mk(`group-a/${id}`, '---\ndepends_on: []\ntitle: 重复一\n---\n\n## Why\nx\n');
+  mk(`group-b/${id}`, '---\ndepends_on: []\ntitle: 重复二\n---\n\n## Why\ny\n');
   repo.run('git', ['add', '-A']);
   repo.run('git', [...gitCommit, 'seed duplicate']);
   ctx.fixtures['验证仓库'] = { repo, id } satisfies ValidateRepoFixture;

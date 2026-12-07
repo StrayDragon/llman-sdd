@@ -22,14 +22,6 @@ const NOTES: Record<string, Record<Locale, string>> = {
     zh: '正在初始化 llmanspec/ 与 skills...',
     en: 'Initializing llmanspec/ and skills...',
   },
-  'freeze.pack': {
-    zh: '正在压缩冻结归档(7z)...',
-    en: 'Packing freeze archive (7z)...',
-  },
-  'thaw.unpack': {
-    zh: '正在解包冻结归档(7z)...',
-    en: 'Unpacking freeze archive (7z)...',
-  },
 };
 
 /** Resolve the note text for a locale (pure; exported for unit tests). */

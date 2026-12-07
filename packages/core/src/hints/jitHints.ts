@@ -59,6 +59,21 @@ export function hintForTheoremCheckFailure(): CliHint {
   };
 }
 
+export function hintForArchiveMergeConflict(opts: {
+  id: string;
+  featureBranch: string;
+  targetBranch: string;
+  touchesSpecs: boolean;
+}): CliHint {
+  const specNote = opts.touchesSpecs
+    ? '冲突涉及 llmanspec/specs/，若存在高层规格语义漂移或硬项目定理冲突，先停工向人类汇报；'
+    : '';
+  return {
+    kind: 'fix',
+    text: `已自动回滚目标分支 \`${opts.targetBranch}\` 保持干净，\`llmanspec/changes/${opts.id}/\` 未删除。${specNote}请在特性分支 \`${opts.featureBranch}\` 执行 \`git merge ${opts.targetBranch}\`（或 \`git rebase ${opts.targetBranch}\`）解决冲突并重跑全量验收与独立审查，再重新运行 \`llman-sdd change archive ${opts.id}\``,
+  };
+}
+
 const STUDIO_DIAGNOSTIC_HINTS: Readonly<Record<string, string>> = {
   E1: 'E1: 检查状态/流程表是否使用合法 zh-Hans 中文列名且源/目标单元格非空',
   E2: 'E2: 移除重复迁移边，或补充区分条件/分支标签',
@@ -91,6 +106,15 @@ export function hintForValidationIssue(message: string): CliHint | null {
     return {
       kind: 'fix',
       text: '完成并勾选 tasks.md 剩余任务（收口步骤不应列为任务项）',
+    };
+  }
+  if (
+    message.includes('depends_on references unknown change') ||
+    message.includes('blocks references unknown change')
+  ) {
+    return {
+      kind: 'fix',
+      text: '依赖的 change 不在活跃队列中：若已完成收口请将其从 depends_on/blocks 移除，否则修正拼写错误',
     };
   }
   return null;

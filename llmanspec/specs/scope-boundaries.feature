@@ -5,7 +5,7 @@
 
   @req:r113
   规则: 命名空间唯一性域按实例根
-    四类命名空间的唯一性域 MUST 各自锚定单一实例根:req id(`rN`)域以 spec-authoring r94 为唯一出处(各根注册表独立、跨根不保证唯一);change id 域为当前实例根的 `changes/` 树(含 `changes/archive/<日期>-<id>/` 与叶目录名,门见 change-validation r87);capability id 域为当前实例根的 `specs/` 目录(跨根同名 capability 合法);非数字 id(change slug、场景名、归档 dated id 的字符串部分)沿用各自既有规则,唯一性域同为实例根。跨根同名或同号 MUST NOT 被视作冲突、MUST NOT 阻断任何命令;仅发现单根时所有行为与输出 MUST 与单根时代逐字节一致。
+    四类命名空间的唯一性域 MUST 各自锚定单一实例根:req id(`rN`)域以 spec-authoring r94 为唯一出处(各根注册表独立、跨根不保证唯一);change id 域为当前实例根的活跃 `changes/` 树(门见 change-validation r87);capability id 域为当前实例根的 `specs/` 目录(跨根同名 capability 合法);非数字 id(change slug、场景名)沿用各自既有规则,唯一性域同为实例根。跨根同名或同号 MUST NOT 被视作冲突、MUST NOT 阻断任何命令;仅发现单根时所有行为与输出 MUST 与单根时代逐字节一致。
 
     场景: 同名 capability 与同号 change 跨根并存不阻断聚合校验
       假如 一个根与子根含同名 capability 与同号 change 的临时仓库
@@ -80,11 +80,6 @@
       假如 一个根实例含既有 change 且子根已 start 的临时仓库
       当 在子包源码子目录运行 change new 与 change archive
       那么 子根产物归位子根且根实例 llmanspec 树逐字节未变
-
-    场景: archive 写面只改写命中实例根
-      假如 一个根与子根各含归档 change 的临时仓库
-      当 在子包源码子目录运行 freeze
-      那么 子根归档被冻结且根实例 llmanspec 树逐字节未变
 
     场景: init --update 跨根刷新托管块属显式豁免
       假如 一个含根实例与子根实例的 git 仓库且两实例托管块均被篡改

@@ -1,2 +1,0 @@
-title: "spec next-req-id 取号语义改为 max+1（对齐 change next-id）"
-depends_on: []

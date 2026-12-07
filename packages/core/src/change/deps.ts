@@ -34,18 +34,8 @@ function readDepsNode(frontmatter: string | null): DepsList {
 
 /** Lenient policy (graph): never throws, missing/malformed → []. */
 export function readDepsLenient(text: string): string[] {
-  const parsed = readDepsNode(extractFrontmatter(text) ?? cardYamlSource(text));
+  const parsed = readDepsNode(extractFrontmatter(text));
   return parsed.kind === 'list' ? parsed.items : [];
-}
-
-/**
- * r54 dual-format card reading: a fence-free frozen card is a plain YAML doc
- * whose FIRST line opens with `title:`/`depends_on:` — feed the whole text.
- * Proposal bodies never open with those keys, so no misfire.
- */
-function cardYamlSource(input: string): string | null {
-  const firstLine = input.trimStart().split('\n')[0] ?? '';
-  return /^(title|depends_on):/u.test(firstLine) ? input : null;
 }
 
 /** Strict policy (validate): malformed frontmatter is reported, not swallowed. */

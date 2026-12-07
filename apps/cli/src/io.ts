@@ -1,7 +1,7 @@
 /**
  * Single CLI-side IO adapter: one root-relative CliIo object over node:fs
  * that structurally satisfies every core port (FsIo, DiscoveryIo, IndexIo,
- * ChangeFsIo / GraphFsIo / ShowFsIo, HashIo, FreezeIo). Relative paths resolve
+ * ChangeFsIo / GraphFsIo / ShowFsIo, HashIo). Relative paths resolve
  * against root; absolute paths pass through untouched.
  */
 import {

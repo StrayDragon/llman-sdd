@@ -1,5 +1,4 @@
 import {
-  ARCHIVE_DIR_REL,
   DEFAULT_LOCALE,
   buildReqRegistry,
   compareVersions,
@@ -9,8 +8,6 @@ import {
   migrationPrompt,
   knownMigrationVersions,
   planDedupe,
-  planUnfenceLegacyCards,
-  unfenceLegacyCards,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
@@ -19,7 +16,6 @@ import {
   addSpecDirOption,
   loadCliConfig,
   loadRootSpecEntries,
-  reRootContext,
   type CliContext,
   resolveRootSpecsDir,
 } from '../cli-shared.ts';
@@ -76,11 +72,10 @@ export function registerProject(program: Command, ctx: CliContext): void {
 
   const migrate = project
     .command('migrate')
-    .description('Migration hub: versioned agent playbooks and frozen-card unfence')
-    .argument('[action]', 'prompt | frozen-cards-unfence')
+    .description('Migration hub: versioned agent playbooks')
+    .argument('[action]', 'prompt')
     .option('--from-version <version>', 'migration playbook range start, exclusive (x.y.z)')
     .option('--to-version <version>', 'migration playbook range end, inclusive (x.y.z)')
-    .option('--dry-run', 'frozen-cards-unfence: report without writing')
     .action((action: string | undefined, options: MigrateOptions) => {
       if (
         action === undefined &&
@@ -121,26 +116,8 @@ export function registerProject(program: Command, ctx: CliContext): void {
         console.log(migrationPrompt(range.from, range.to));
         return;
       }
-      if (action === 'frozen-cards-unfence') {
-        if (options.fromVersion !== undefined || options.toVersion !== undefined) {
-          throw new CliError('frozen-cards-unfence takes no --from-version/--to-version');
-        }
-        const rctx = reRootContext(ctx, options.directory);
-        if (options.dryRun === true) {
-          const hits = planUnfenceLegacyCards(rctx.io, ARCHIVE_DIR_REL);
-          for (const rel of hits) console.log(`[unfence] ${rel} (dry-run)`);
-          console.log(`frozen-cards-unfence: ${hits.length} card(s) would change (dry-run)`);
-          return;
-        }
-        const changed = unfenceLegacyCards(rctx.io, ARCHIVE_DIR_REL);
-        console.log(`frozen-cards-unfence: ${changed} card(s) normalized to single-document YAML`);
-        return;
-      }
       if (action !== undefined) {
-        throw new CliError(
-          `unknown migrate action: ${action} (expected: prompt | frozen-cards-unfence)`,
-          2,
-        );
+        throw new CliError(`unknown migrate action: ${action} (expected: prompt)`, 2);
       }
       console.log(migrateOverviewFor(locale));
       console.log(migrationOverviewLines().join('\n'));

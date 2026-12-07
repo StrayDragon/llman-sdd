@@ -122,18 +122,18 @@
       那么 attach 报错含 "--base must differ" 且不写绑定
 
   @req:r45
-  规则: start 前缀与 finalize 校验/收口的取值序
+  规则: start 前缀与 archive 校验/收口的取值序
     `change start` 分支前缀 MUST 依次取 CLI `--branch-prefix`、config `sdd.branch_prefix`、缺省
-    `sdd/`;`change archive` MUST 在合并前执行一次 specs 与 change 文档校验 sweep,失败 MUST 中止且不产生合并与改名,`--no-check`
+    `sdd/`;`change archive` MUST 在合并前执行一次 specs 与 change 文档校验 sweep,失败 MUST 中止且不产生合并与删盘,`--no-check`
     MUST 跳过该 sweep;合并方式 MUST 依次取 `--method`、config `sdd.merge_method`、缺省 squash;`--no-commit` MUST
-    完成改名但跳过自动提交并输出手工收尾指引。收口 MUST 另过收口门(与 `show` 的 `specs-landed`/`tasks-done` 判据同源复用):
+    完成合并、删盘与剪枝但跳过自动提交并输出手工收尾指引。收口 MUST 另过收口门(与 `show` 的 `specs-landed`/`tasks-done` 判据同源复用):
     MUST 要求 `specsLanded || !needsSpecsChange`,tasks.md 存在时 MUST 要求全部任务已勾选,MUST NOT 要求 design.md
     存在;门不过时 MUST 中止且零写入。
 
     场景: finalize no-commit 收口
       假如 一个已完成 start 并在特性分支有新提交的临时仓库
       当 运行 change archive --no-commit
-      那么 目录改名完成且工作区留有未提交改动
+      那么 目录删盘完成且工作区留有未提交改动
 
 
     场景: start 前缀取值序
@@ -148,7 +148,7 @@
       假如 一个已完成 start 并在特性分支有新提交且 live specs 含种子缺陷的临时仓库
       当 对其运行 change archive
       那么 报错含 "validation sweep failed" 且目标分支无新提交
-      而且 change 目录未被改名
+      而且 change 目录未被删除
       当 运行 change archive --no-check
       那么 目标分支获得单条 archive(sdd) 提交
 

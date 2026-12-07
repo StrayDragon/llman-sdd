@@ -395,6 +395,5 @@ export function migrationOverviewLines(): string[] {
     'Versioned migration playbooks (agent-readable, via `project migrate prompt`):',
     versions,
     'Usage: llman-sdd project migrate prompt --from-version <from> --to-version <to>',
-    'Legacy frozen-card unfence: llman-sdd project migrate frozen-cards-unfence [--dry-run]',
   ];
 }

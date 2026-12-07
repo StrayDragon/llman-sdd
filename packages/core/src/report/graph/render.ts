@@ -9,10 +9,8 @@ import type { DepEdge, GraphFsIo, GraphNode, GraphOptions } from './types.ts';
 
 function componentLabel(nodes: GraphNode[], ids: Set<string>): string {
   const comp = nodes.filter((n) => ids.has(n.id));
-  const allActive = comp.every((n) => !n.archived && n.present);
-  const allArchived = comp.every((n) => n.archived);
+  const allActive = comp.every((n) => n.present);
   if (allActive) return 'Active';
-  if (allArchived) return 'Done';
   return 'Mixed';
 }
 
@@ -41,7 +39,6 @@ export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {
   const edges = collectEdges(io, root, nodes);
   const nodeIds = nodes.map((n) => n.id);
   const components = connectedComponents(nodeIds, edges);
-  const hasArchived = nodes.some((n) => n.archived);
   const hasMissing = nodes.some((n) => !n.present);
 
   const lines = ['flowchart TD'];
@@ -56,7 +53,6 @@ export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {
   } else {
     renderNodesAndEdges(nodes, edges, new Set(nodeIds), lines, false);
   }
-  if (hasArchived) lines.push('    classDef archived fill:#d4edda,stroke:#28a745,color:#333');
   if (hasMissing) lines.push('    classDef missing fill:#f8d7da,stroke:#dc3545,color:#333');
   return lines;
 }
@@ -72,8 +68,6 @@ function renderNodesAndEdges(
   for (const node of nodes) {
     if (!ids.has(node.id)) continue;
     if (!node.present) lines.push(`${pad}${sanitize(node.id)}["${node.id} ⚠ missing"]:::missing`);
-    else if (node.archived)
-      lines.push(`${pad}${sanitize(node.id)}["${node.id} ✓ done"]:::archived`);
     else lines.push(`${pad}${sanitize(node.id)}["${node.id}"]`);
   }
   for (const edge of edges) {

@@ -1,2 +1,0 @@
-title: "[Post-MVP] 扩展 Studio 面板内搜索与工作区深度搜索召回（含 RAG 语义槽位）"
-depends_on: [add-studio-web-workbench, add-studio-forest-tabs]

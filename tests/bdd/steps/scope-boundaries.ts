@@ -18,7 +18,6 @@ import { basename, join, relative } from 'node:path';
 import { bdd } from '../runner.ts';
 import {
   CLI,
-  assertBundledSevenZip,
   makeTempRepo,
   runCli,
   seedChange,
@@ -447,91 +446,6 @@ bdd.thenStep('在子目录真实落盘的 change 归位仓库根的 llmanspec', 
   }
 });
 
-bdd.given('一个根与子根各含归档 change 的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  seedSubRoot(repo);
-  const seedArchive = (base: string, dir: string): void => {
-    const full = join(base, 'llmanspec', 'changes', 'archive', dir);
-    mkdirSync(full, { recursive: true });
-    writeFileSync(
-      join(full, 'proposal.md'),
-      `---\ndepends_on: []\ntitle: ${dir}\n---\n\n## Why\nx\n\n## What Changes\n- y\n`,
-    );
-  };
-  seedArchive(repo.root, '2026-01-01-root-archived');
-  seedArchive(subRootOf(repo), '2026-02-02-sub-archived');
-  ctx.fixtures['双根仓库'] = { repo };
-});
-
-bdd.when('在子包源码子目录运行 freeze --dry-run', (ctx) => {
-  const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
-  const proc = runCli(['freeze', '--dry-run'], subSrcDir(repo), process.env);
-  ctx.fixtures['子根冻结结果'] = {
-    code: proc.status ?? 1,
-    out: `${proc.stdout ?? ''}${proc.stderr ?? ''}`,
-  };
-});
-
-bdd.thenStep('只列出子根实例的归档目录名', (ctx) => {
-  const r = ctx.fixtures['子根冻结结果'] as { code: number; out: string };
-  if (r.code !== 0) throw new Error(`sub-root freeze dry-run failed: ${r.out}`);
-  if (!r.out.includes('2026-02-02-sub-archived')) {
-    throw new Error(`sub-root archive entry missing from the freeze plan:\n${r.out}`);
-  }
-  if (r.out.includes('2026-01-01-root-archived')) {
-    throw new Error(`launch root archive entry leaked into the sub-root plan:\n${r.out}`);
-  }
-});
-
-bdd.when('在子包源码子目录运行 freeze 与 thaw --dest restored', (ctx) => {
-  assertBundledSevenZip('多根 freeze/thaw 场景');
-  const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
-  const cwd = subSrcDir(repo);
-  const frozen = runCli(['freeze', '--before', '2027-01-01'], cwd, process.env);
-  const thawed = runCli(
-    ['thaw', '--change', '2026-02-02-sub-archived', '--dest', 'restored'],
-    cwd,
-    process.env,
-  );
-  ctx.fixtures['子根解冻结果'] = {
-    cwd,
-    frozenCode: frozen.status ?? 1,
-    frozenOut: `${frozen.stdout ?? ''}${frozen.stderr ?? ''}`,
-    thawedCode: thawed.status ?? 1,
-    thawedOut: `${thawed.stdout ?? ''}${thawed.stderr ?? ''}`,
-  };
-});
-
-bdd.thenStep('冷备与被解冻条目都只落在子根实例且根实例零新增', (ctx) => {
-  const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
-  const r = ctx.fixtures['子根解冻结果'] as {
-    cwd: string;
-    frozenCode: number;
-    frozenOut: string;
-    thawedCode: number;
-    thawedOut: string;
-  };
-  if (r.frozenCode !== 0) throw new Error(`sub-root freeze failed: ${r.frozenOut}`);
-  if (r.thawedCode !== 0) throw new Error(`sub-root thaw failed: ${r.thawedOut}`);
-  if (!existsSync(join(subRootOf(repo), 'llmanspec', 'changes', 'archive'))) {
-    throw new Error('sub-root archive dir disappeared');
-  }
-  const restored = join(r.cwd, 'restored', '2026-02-02-sub-archived', 'proposal.md');
-  if (!existsSync(restored)) {
-    throw new Error(`thawed entry missing at the cwd-literal --dest path: ${restored}`);
-  }
-  if (
-    !existsSync(
-      join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-root-archived', 'proposal.md'),
-    )
-  ) {
-    throw new Error('launch root archive entry was frozen by a sub-root invocation');
-  }
-  if (existsSync(join(repo.root, 'restored'))) {
-    throw new Error('--dest leaked into the launch root instance');
-  }
-});
-
 bdd.given('一个根与子根含同名 capability 与同号 change 的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   seedSubRoot(repo);
@@ -710,9 +624,11 @@ bdd.thenStep('子根产物归位子根且根实例 llmanspec 树逐字节未变'
   if (!existsSync(join(subChanges, 'ns-extra', 'proposal.md'))) {
     throw new Error('sub-root change new did not land in the sub-root instance');
   }
-  const archived = readdirSync(join(subChanges, 'archive'));
-  if (!archived.some((name) => name.endsWith(`-${id}`))) {
-    throw new Error(`finalize rename missing from the sub-root archive: ${archived.join(',')}`);
+  if (existsSync(join(subChanges, id))) {
+    throw new Error(`archived sub-root change ${id} was not removed`);
+  }
+  if (existsSync(join(subChanges, 'archive'))) {
+    throw new Error('sub-root archive subdir must not be created');
   }
   if (existsSync(join(repo.root, 'llmanspec', 'changes', 'ns-extra'))) {
     throw new Error('sub-root change new leaked into the launch root instance');
@@ -722,29 +638,6 @@ bdd.thenStep('子根产物归位子根且根实例 llmanspec 树逐字节未变'
   }
   if (!existsSync(join(repo.root, 'llmanspec', 'changes', 'root-keep', 'proposal.md'))) {
     throw new Error('launch root change vanished');
-  }
-});
-
-bdd.when('在子包源码子目录运行 freeze', (ctx) => {
-  assertBundledSevenZip('freeze 场景');
-  const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
-  const cwd = subSrcDir(repo);
-  recordWriteFace(ctx, repo, () => {
-    const r = runCli(['freeze', '--before', '2027-01-01'], cwd, process.env);
-    return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
-  });
-});
-
-bdd.thenStep('子根归档被冻结且根实例 llmanspec 树逐字节未变', (ctx) => {
-  const { repo } = ctx.fixtures['双根仓库'] as { repo: TempRepo };
-  const r = ctx.fixtures['写面结果'] as WriteFaceResult;
-  if (r.code !== 0) throw new Error(`sub-root freeze failed: ${r.out}`);
-  if (r.subBefore === r.subAfter) throw new Error('sub-root archive was not frozen');
-  if (r.before !== r.after) {
-    throw new Error('launch root instance was modified by a sub-root freeze (r116 violation)');
-  }
-  if (!existsSync(join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-root-archived'))) {
-    throw new Error('launch root archive entry was consumed');
   }
 });
 
@@ -1150,60 +1043,6 @@ bdd.thenStep('show 的 specs-landed 门为不通过且提示落在本实例 llma
   }
 });
 
-bdd.given('一个根实例含归档条目且挂有缺 llmanspec 链接 worktree 的临时仓库', (ctx) => {
-  const repo = makeTempRepo();
-  const archDir = join(repo.root, 'llmanspec', 'changes', 'archive', '2026-01-01-old');
-  mkdirSync(archDir, { recursive: true });
-  writeFileSync(
-    join(archDir, 'proposal.md'),
-    '---\ndepends_on: []\ntitle: 旧条目\n---\n\n## Why\nx\n\n## What Changes\n- y\n',
-  );
-  const committed = repo.run('git', ['add', '-A']);
-  if (committed.code !== 0) throw new Error(committed.stderr);
-  repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'archived']);
-  const side = join(repo.root, '..', `${basename(repo.root)}-side`);
-  const added = repo.run('git', ['worktree', 'add', '-b', 'side/no-inst', side]);
-  if (added.code !== 0) throw new Error(`worktree add failed: ${added.stderr}`);
-  rmSync(join(side, 'llmanspec'), { recursive: true, force: true });
-  ctx.fixtures['缺实例 worktree 归档仓库'] = { repo, side };
-});
-
-bdd.when('在该 worktree 内运行 freeze --dry-run 并再以 --directory 指向主检出运行一次', (ctx) => {
-  const { repo, side } = ctx.fixtures['缺实例 worktree 归档仓库'] as {
-    repo: TempRepo;
-    side: string;
-  };
-  const plain = runCli(['freeze', '--dry-run'], side, process.env);
-  const redirected = runCli(['freeze', '--dry-run', '--directory', repo.root], side, process.env);
-  ctx.fixtures['缺实例 freeze 结果'] = {
-    plainCode: plain.status ?? 1,
-    plainOut: `${plain.stdout ?? ''}${plain.stderr ?? ''}`,
-    redirCode: redirected.status ?? 1,
-    redirOut: `${redirected.stdout ?? ''}${redirected.stderr ?? ''}`,
-  };
-});
-
-bdd.thenStep('缺省调用报域错误退出 1,显式重定向可用且输出非主检出 WARNING', (ctx) => {
-  const r = ctx.fixtures['缺实例 freeze 结果'] as {
-    plainCode: number;
-    plainOut: string;
-    redirCode: number;
-    redirOut: string;
-  };
-  if (r.plainCode !== 1) throw new Error(`缺省调用未按域错误退出(${r.plainCode}): ${r.plainOut}`);
-  if (!r.plainOut.includes('no llmanspec root at or above')) {
-    throw new Error(`缺省调用未报域错误: ${r.plainOut}`);
-  }
-  if (r.plainOut.includes('ENOENT')) throw new Error(`缺省调用泄漏底层错误: ${r.plainOut}`);
-  if (r.redirCode !== 0) throw new Error(`显式重定向失败: ${r.redirOut}`);
-  if (!r.redirOut.includes('non-main checkout')) {
-    throw new Error(`重定向输出缺非主检出 WARNING: ${r.redirOut}`);
-  }
-  if (!r.redirOut.includes('2026-01-01-old')) {
-    throw new Error(`重定向未列出归档条目: ${r.redirOut}`);
-  }
-});
-
 bdd.given(
   '一个根与子根双实例且子根 change 分支由链接 worktree 持有并已在该 worktree 落地子根 specs 的临时仓库',
   (ctx) => {
@@ -1256,7 +1095,7 @@ bdd.when('在该 worktree 的子包目录运行 change archive 该 change', (ctx
   };
 });
 
-bdd.thenStep('退出码为 0 且归档目录落在主检出的子根实例而不再报 ENOENT', (ctx) => {
+bdd.thenStep('退出码为 0 且主检出的子根实例已完成删盘收口而不再报 ENOENT', (ctx) => {
   const r = ctx.fixtures['worktree 子根收口结果'] as {
     code: number;
     out: string;
@@ -1264,14 +1103,12 @@ bdd.thenStep('退出码为 0 且归档目录落在主检出的子根实例而不
     wt: string;
   };
   if (r.code !== 0) throw new Error(`finalize 失败:\n${r.out}`);
-  if (r.out.includes('ENOENT')) throw new Error(`归档改名泄漏 ENOENT:\n${r.out}`);
-  const archiveRoot = join(r.repo.root, SUB, 'llmanspec', 'changes', 'archive');
-  const names = readdirSync(archiveRoot);
-  if (!names.some((n) => n.endsWith('-subland'))) {
-    throw new Error(`主检出子根实例缺归档目录: ${names.join(',')}`);
-  }
+  if (r.out.includes('ENOENT')) throw new Error(`删盘收口泄漏 ENOENT:\n${r.out}`);
   if (existsSync(join(r.repo.root, SUB, 'llmanspec', 'changes', 'subland'))) {
-    throw new Error('主检出子根实例的原 change 目录未被改名');
+    throw new Error('主检出子根实例的原 change 目录未被删除');
+  }
+  if (existsSync(join(r.repo.root, SUB, 'llmanspec', 'changes', 'archive'))) {
+    throw new Error('主检出子根实例不应生成 archive 目录');
   }
 });
 

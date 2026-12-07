@@ -1,2 +1,0 @@
-title: "规则墙转图技能与 Studio 技能语法对齐"
-depends_on: [add-spec-flow-and-nested-machines, improve-cli-failure-next-steps, add-studio-nest-context-deeplink, add-studio-agent-skills]

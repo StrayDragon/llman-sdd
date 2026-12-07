@@ -2,6 +2,7 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import {
+  ArchiveConflictError,
   CLOSE_OUT_TASK_HINT,
   THEOREMS_DIR_REL,
   closeOutTaskLines,
@@ -12,10 +13,12 @@ import {
   defaultBranch,
   deriveChangeId,
   harvestAcrossWorktrees,
+  hintForArchiveMergeConflict,
   hintForChangeNew,
   hintForChangeStart,
   isCleanTree,
   newChange,
+  planArchiveCloseOut,
   renderChangeIdTemplate,
   splitVerb,
   startChange,
@@ -368,7 +371,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
 
   const archiveCmd = change
     .command('archive')
-    .description('Validate, merge the feature branch, archive docs, and close out')
+    .description('Validate, merge the feature branch, remove the change dir, and close out')
     .argument('<id>')
     .option('--into <branch>', 'merge target override (defaults to base_branch)')
     .option(
@@ -377,7 +380,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
     )
     .option('--no-check', 'skip the pre-merge validation sweep')
     .option('--no-commit', 'skip the close-out commit (manual/CI history)')
-    .option('--dry-run', 'print the rename plan only');
+    .option('--keep-branch', 'keep the merged feature branch instead of deleting it')
+    .option('--dry-run', 'print the close-out plan without modifying disk or git');
   addSpecDirOption(archiveCmd);
   archiveCmd.action(
     async (
@@ -387,6 +391,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         method?: string;
         check?: boolean;
         commit?: boolean;
+        keepBranch?: boolean;
         dryRun?: boolean;
         directory?: string;
       },
@@ -395,11 +400,21 @@ export function registerChange(program: Command, ctx: CliContext): void {
       const rctx = reRootContext(ctx, options.directory);
       const resolved = resolveChangeIdOrExit(rctx, program, id);
       id = resolved.id;
+      const config = loadCliConfig(rctx.root);
+      const method = (options.method ?? config?.sdd?.merge_method ?? 'squash') as 'squash' | 'ff';
       if (options.dryRun) {
-        const date = new Date().toISOString().slice(0, 10);
+        const plan = planArchiveCloseOut(rctx.git, rctx.io, id, {
+          into: options.into,
+          method,
+          specsPrefix: specsPrefixFor(rctx),
+        });
         console.log(
-          `Would move llmanspec/changes/${id} -> llmanspec/changes/archive/${date}-${id}`,
+          `Would merge ${plan.branch} -> ${plan.target} (${plan.method}) and remove ${plan.removeDir}`,
         );
+        if (plan.unblocked.length > 0) {
+          console.log(`Would prune \`${id}\` from depends_on: ${plan.unblocked.join(', ')}`);
+        }
+        console.log(`Commit subject: ${plan.commitSubject}`);
         return;
       }
       const tasksPath = `llmanspec/changes/${id}/tasks.md`;
@@ -424,29 +439,63 @@ export function registerChange(program: Command, ctx: CliContext): void {
         }
         await enforceArchiveTheoremGate(changedTheoremFiles(rctx, undefined));
       }
-      if (!isCleanTree(ctx.git)) {
+      if (!isCleanTree(rctx.git)) {
         throw new CliError('`change archive` requires a clean working tree');
       }
       enforceCloseOutHarness(rctx, id, options.check === false);
-      const config = loadCliConfig(rctx.root);
-      const method = options.method ?? config?.sdd?.merge_method ?? 'squash';
-      const result = archiveChange(ctx.git, rctx.io, id, {
-        into: options.into,
-        method: method as 'squash' | 'ff',
-        skipCleanTree: true,
-        today: new Date().toISOString().slice(0, 10),
-        noCommit: options.commit === false,
-        specsPrefix: specsPrefixFor(rctx),
-      });
+      let result;
+      try {
+        result = archiveChange(rctx.git, rctx.io, id, {
+          into: options.into,
+          method,
+          skipCleanTree: true,
+          noCommit: options.commit === false,
+          keepBranch: options.keepBranch === true,
+          specsPrefix: specsPrefixFor(rctx),
+        });
+      } catch (error) {
+        if (error instanceof ArchiveConflictError) {
+          const c = error.context;
+          console.error(
+            `[CONFLICT] change archive \`${c.id}\`: ${c.featureBranch} -> ${c.targetBranch} (${c.method})`,
+          );
+          console.error(`  worktree: ${c.worktreePath} (rolled back cleanly)`);
+          if (c.conflictFiles.length > 0) {
+            console.error(`  conflicting files (${c.conflictFiles.length}):`);
+            for (const file of c.conflictFiles) console.error(`    - ${file}`);
+          } else {
+            console.error(
+              '  cause: fast-forward merge rejected because target branch has diverged',
+            );
+          }
+          emitCliHint(
+            hintForArchiveMergeConflict({
+              id: c.id,
+              featureBranch: c.featureBranch,
+              targetBranch: c.targetBranch,
+              touchesSpecs: c.touchesSpecs,
+            }),
+            'human',
+          );
+          throw new CliError(error.message);
+        }
+        throw error;
+      }
       for (const w of result.warnings) console.error(`[WARNING] ${w}`);
       if (options.commit === false) {
         console.log(
-          `archived \`${id}\` → ${result.archiveDir} on ${result.target} (close-out commit skipped — run: git add -A && git commit -m "archive(sdd): ${id}")`,
+          `archived \`${id}\` (removed ${result.removedDir} on ${result.target}; close-out commit skipped — run: git add -A && git commit -m "${result.commitSubject}")`,
         );
       } else {
         console.log(
-          `archived \`${id}\` → ${result.archiveDir} (commit "${result.commitSubject}" on ${result.target})`,
+          `archived \`${id}\` (removed ${result.removedDir}; commit "${result.commitSubject}" on ${result.target})`,
         );
+      }
+      if (result.unblocked.length > 0) {
+        console.log(`pruned \`${id}\` from downstream: ${result.unblocked.join(', ')}`);
+      }
+      if (result.branchDeleted) {
+        console.log(`deleted merged branch`);
       }
       if (result.executedIn !== null) {
         console.log(`executed in target worktree ${result.executedIn}`);

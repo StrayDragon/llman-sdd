@@ -80,8 +80,6 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 | @toon-format/toon | 机器输出 TOON 编码 |
 | zod | 配置契约(v4 内建 toJSONSchema) |
 | yaml | 配置读写与注释保留 |
-| 7z-wasm | 冻结冷备 |
-| ignore | gitignore 语义层叠,freeze 内容过滤 |
 
 ## 范围
 
@@ -89,7 +87,7 @@ llman-sdd:spec 驱动开发工作流(TypeScript + Bun),完全接替 Rust llman �
 
 | 面 | 当前约定 |
 | --- | --- |
-| 冷备 | `freeze/thaw` 为核心能力;`.7z` 须与前代冻结产物双向兼容 |
+| 收口 | `change archive` 合入目标分支、删除 `changes/<id>/`、自动剪枝下游活跃 `depends_on`/`blocks` 并以固定 Git Trailer 模板提交；历史回溯走 Git 记录 |
 | 迁移 | `project migrate` 保留入口;手册按版本组织;`prompt` 以版本范围查询聚合输出 |
 | worktree | 单 change 单 worktree;`change start --worktree` 与 `change archive` 感知目标 worktree |
 | 交互 | 只在 CLI 适配层;core 不发起终端交互。ink 是 TUI 战略方向;向导库与 ink 禁止同进程混用 |
@@ -136,13 +134,13 @@ flowchart TB
 
 ## Change Proposal Frontmatter SSOT
 
-`changes/` 下任意深度含 `proposal.md` 的目录都是 change(叶子目录名 = change id;扫描深度由 `--max-scan-depth` 约束)。frontmatter YAML 是变更元信息的唯一权威;生命周期阶段由 CLI 从磁盘工件 + git 绑定实时推断,绝不写入 frontmatter。正文不得复读 frontmatter 字段;H1 宜为人类可读标题,不复读 change id(freeze 取 title:frontmatter `title` 非空优先,H1 回退)。
+`changes/` 下任意深度含 `proposal.md` 的目录都是活跃 change(叶子目录名 = change id;扫描深度由 `--max-scan-depth` 约束)。frontmatter YAML 是变更元信息的唯一权威;生命周期阶段由 CLI 从磁盘工件 + git 绑定实时推断,绝不写入 frontmatter。正文不得复读 frontmatter 字段;H1 宜为人类可读标题,不复读 change id。
 
 | 字段 | 必填 | 谁写入 | 说明 |
 | --- | --- | --- | --- |
-| `depends_on` | 是(骨架默认 `[]`) | agent | 依赖 change id 列表,流式/块式均可 |
-| `title` | 是(骨架默认 `TODO` 占位) | agent | 一句话概念式标题,不得复读 change id;缺失或空串 → validate ERROR;freeze 平铺卡 title 的优先来源 |
-| `blocks` | 否 | agent | 反向依赖声明(当前仅校验列表格式) |
+| `depends_on` | 是(骨架默认 `[]`) | agent | 活跃前置依赖 change id 列表,流式/块式均可（前驱收口时自动剪枝） |
+| `title` | 是(骨架默认 `TODO` 占位) | agent | 一句话概念式标题,不得复读 change id;缺失或空串 → validate ERROR;用于收口 commit 主题与 trailer |
+| `blocks` | 否 | agent | 反向依赖声明(收口时自动剪枝) |
 | `branch` | 否 | CLI(`change start`) | 绑定特性分支 |
 | `base_branch` | 否 | CLI | `change archive` 合并目标;缺键回退本地默认分支。不参与 diff 范围(现算 merge-base) |
 | `base_sha` | 否 | CLI(`change start`) | 审计用基点,仅审计不参与范围计算 |
@@ -150,7 +148,7 @@ flowchart TB
 
 `base_branch` 解析序:`--base` → `branch.<name>.base` / 本地 upstream → 默认分支(init.defaultBranch → main → master → origin/HEAD → origin/*)。
 
-合法集外字段 → validate ERROR,错误消息列出字段名与合法集。`changes/archive/` 下的 proposal 免检。
+合法集外字段 → validate ERROR,错误消息列出字段名与合法集。
 
 ## 工程规则
 
@@ -212,7 +210,7 @@ flowchart LR
   fin --> rm["wt remove"]
 ```
 
-- 收口一律 `change archive`,不用 `wt merge`(finalize 负责 specs SSOT 改名与 archive 提交)
+- 收口一律 `change archive`,不用 `wt merge`(`change archive` 负责合并、删除 `changes/<id>/`、剪枝下游依赖与固定 Git Trailer 提交)
 - 同批并行 change 的 `llmanspec/specs/` 必须两两不相交;触碰同一代码文件的改动不得并行
 - worktree 内 `bun run qa`;合并顺序由 main worktree 串行执行
 - 多 agent 拉起:`wt switch sdd/<id> -x <agent-cli>`;监控 `wt list` / `wt step for-each`

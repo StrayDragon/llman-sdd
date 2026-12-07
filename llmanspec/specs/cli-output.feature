@@ -30,16 +30,15 @@
     id/path/title/stage/artifacts/readyToImplement/specsLanded/needsSpecsChange/attached/gateChecks/matchedViaPrefix;
     结果导向门禁中 `design.md` 与 `tasks.md` 均为可选:缺席时 `stage-complete` 与 `tasks-done` 自动豁免通过,`tasks.md` 存在且含未勾项时 `tasks-done` 不通过;`show <spec>`
     MUST 直出头注释与 gherkin 原文;`graph --format mermaid` MUST 以 `flowchart TD` 开头,节点名 MUST 将 `-` 转为
-    `_`,archived change MUST 标注 `✓ done` 与 archived class,依赖边 MUST 来自 frontmatter depends_on 且指向
-    archived 节点时同样保留,报告 MUST 以 classDef archived 行收尾。`show` 与 `list` 元素的 `title` MUST 取 proposal
-    frontmatter `title`(非空时优先),否则回退 proposal 正文 H1(与 review-freeze r24 冻结卡同口径)。
+    `_`,依赖边 MUST 来自活跃 change 的 frontmatter depends_on。`show` 与 `list` 元素的 `title` MUST 取 proposal
+    frontmatter `title`(非空时优先),否则回退 proposal 正文 H1。
 
     场景: show 与 graph 输出契约
-      假如 一个含活跃 change 与归档依赖的临时仓库
+      假如 一个含活跃 change 与活跃依赖的临时仓库
       当 运行 show --output json 与 show spec 原文与 graph --format mermaid
       那么 show JSON 字段集完整覆盖 change 合同字段
       而且 show spec 直出头注释与 gherkin 原文
-      而且 graph 以 flowchart TD 开头且节点下划线化并以 classDef archived 收尾
+      而且 graph 以 flowchart TD 开头且节点下划线化并含依赖边
 
   @req:r61
   规则: change id 前缀解析
@@ -62,9 +61,9 @@
     按无依赖处理且 MUST NOT 中断 graph 输出。
 
     场景: 流式依赖边被解析
-      假如 一个含流式 depends_on 指向已归档 change 的临时工作区
+      假如 一个含流式 depends_on 指向活跃 change 的临时工作区
       当 运行 graph
-      那么 archived 节点被标注 done 且依赖边保留
+      那么 活跃依赖边被解析且两节点均出现
 
 
     场景: 块式依赖与畸形 frontmatter 不中断
@@ -117,27 +116,13 @@
 
   @req:r54
   规则: graph 范围与深度
-    `graph` MUST 支持 `--scope active|archived|all` 及逗号组合(缺省 active)、`--depth <N>`(缺省 1)与位置参数
-    `[change]`(种子);archived 节点 MUST 仅在 scope 含 archived 且被活跃依赖引用或种子可达时出现;`--format` MUST 仅接受
-    `mermaid`(缺省 mermaid),其他值 MUST 报 `unsupported --format: <v> (mermaid only)` 且以退出码 2 退出。
-    `--depth` MUST 同时约束种子与无种子全图模式:无种子时以 scope 内节点为根,`--depth 0` MUST 仅输出 scope 内节点(不拉入依赖
-    target),`--depth 1`(缺省)MUST 输出 scope 内节点及其直接依赖 target,`--depth N(≥2)` MUST 沿 depends_on 递归展开 N
-    层;种子模式 MUST 保持既有的依赖+反向 BFS 展开语义(缺省 1);`--depth` 不得在任一模式被静默忽略。
-    冻结平铺卡 `changes/archive/<YYYY-MM-DD>-<id>.yaml` MUST 被识别为 archived 节点(与归档目录同语义,标注 done 与 archived
-    class);卡内 `depends_on` MUST 参与依赖边解析,读取 MUST 兼容单文档纯 YAML 卡(review-freeze r24 新格式)与 `---`
-    围栏卡(存量格式;读取永远兼容,归一入口见 review-freeze r121),使冻结 change 的依赖链在 `--scope archived` 与
-    `--scope all` 下可展示;平铺卡 id 拆解(`<date>-<id>`、去 `.yaml` 后缀)与归档目录口径一致。
+    `graph` 聚焦活跃任务队列，MUST 支持 `--scope active`（缺省 `active`，不支持的 scope 报错）、`--depth <N>`（缺省 1）与位置参数 `[change]`（种子）；`--format` MUST 仅接受 `mermaid`（缺省 `mermaid`），其他值 MUST 报 `unsupported --format: <v> (mermaid only)` 且以退出码 2 退出。
+    `--depth` MUST 同时约束种子与无种子全图模式：无种子时以活跃 scope 内节点为根，`--depth 0` MUST 仅输出 scope 内节点（不拉入缺失依赖 target），`--depth 1`（缺省）MUST 输出 scope 内节点及其直接依赖 target，`--depth N(≥2)` MUST 沿 depends_on 递归展开 N 层；种子模式 MUST 保持既有的依赖+反向 BFS 展开语义（缺省 1）；`--depth` 不得在任一模式被静默忽略。
 
     场景: scope 与种子子图
-      假如 一个含活跃与归档 change 的临时工作区
-      当 运行 graph --scope archived
-      那么 仅归档节点出现
-
-
-    场景: 冻结平铺卡节点与依赖链
-      假如 一个含纯 YAML 平铺冻结卡且卡内 depends_on 指向另一冻结卡的临时工作区
-      当 运行 graph --scope archived
-      那么 冻结卡节点被标注 done 且依赖边保留
+      假如 一个含活跃依赖链的临时工作区
+      当 运行 graph 指定种子节点
+      那么 仅种子邻域节点出现
 
 
     场景: 非 mermaid 输出格式被拒
@@ -154,12 +139,6 @@
       那么 两层输出节点集一致且含直接依赖 target、不含二级依赖
       当 运行 graph --depth 2
       那么 节点集含二级依赖且超出一层范围
-
-
-    场景: 存量围栏卡依赖链兼容
-      假如 一个含 --- 围栏式存量冻结卡且卡内 depends_on 指向另一冻结卡的临时工作区
-      当 运行 graph --scope archived
-      那么 围栏卡节点依赖边保留
 
   @req:r58
   规则: proposal 扫描深度全局旋钮

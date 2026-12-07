@@ -141,18 +141,18 @@ const SHOW_JSON_FIELDS = [
   'matchedViaPrefix',
 ] as const;
 
-bdd.given('一个含活跃 change 与归档依赖的临时仓库', (ctx) => {
+bdd.given('一个含活跃 change 与活跃依赖的临时仓库', (ctx) => {
   const repo = makeTempRepo();
   const changes = join(repo.root, 'llmanspec', 'changes');
-  mkdirSync(join(changes, 'archive', '2026-01-01-done-old'), { recursive: true });
+  mkdirSync(join(changes, 'base-dep'), { recursive: true });
   writeFileSync(
-    join(changes, 'archive', '2026-01-01-done-old', 'proposal.md'),
-    '---\ndepends_on: []\n---\n\n## Why\nx\n',
+    join(changes, 'base-dep', 'proposal.md'),
+    '---\ndepends_on: []\ntitle: 基础依赖\n---\n\n## Why\nx\n',
   );
   mkdirSync(join(changes, 'demo-change'), { recursive: true });
   writeFileSync(
     join(changes, 'demo-change', 'proposal.md'),
-    '---\ndepends_on: [done-old]\n---\n\n## Why\nx\n\n## What Changes\ny\n',
+    '---\ndepends_on: [base-dep]\ntitle: 演示变更\n---\n\n## Why\nx\n\n## What Changes\ny\n',
   );
   repo.run('git', ['add', '-A']);
   repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'deps']);
@@ -198,7 +198,7 @@ bdd.thenStep('show spec 直出头注释与 gherkin 原文', (ctx) => {
   }
 });
 
-bdd.thenStep('graph 以 flowchart TD 开头且节点下划线化并以 classDef archived 收尾', (ctx) => {
+bdd.thenStep('graph 以 flowchart TD 开头且节点下划线化并含依赖边', (ctx) => {
   const r = ctx.fixtures['showgraph结果'] as ShowGraphResult;
   if (r.graph.code !== 0) throw new Error(`graph failed`);
   if (r.graph.stdout.split('\n')[0]?.trim() !== 'flowchart TD') {
@@ -206,16 +206,12 @@ bdd.thenStep('graph 以 flowchart TD 开头且节点下划线化并以 classDef 
   }
   for (const marker of [
     'demo_change["demo-change"]',
-    'done_old["done-old ✓ done"]:::archived',
-    'demo_change -->|depends on| done_old',
+    'base_dep["base-dep"]',
+    'demo_change -->|depends on| base_dep',
   ]) {
     if (!r.graph.stdout.includes(marker)) {
       throw new Error(`graph output missing "${marker}":\n${r.graph.stdout}`);
     }
-  }
-  const last = r.graph.stdout.split('\n').findLast((l) => l.trim() !== '');
-  if (!last?.trim().startsWith('classDef archived')) {
-    throw new Error(`graph must end with classDef archived, got: ${last}`);
   }
 });
 

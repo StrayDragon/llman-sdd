@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  ArchiveConflictError,
   LifecycleError,
   archiveChange,
   attachChange,
   defaultBranch,
-  finalizeChange,
   isCleanTree,
   makeSpawnGit,
   newChange,
@@ -113,14 +113,20 @@ describe('git layer', () => {
 });
 
 describe('lifecycle full loop', () => {
-  test('new → start → finalize (squash) archive contract', () => {
+  test('new → start → archive (squash) deletes change dir, prunes downstream, writes trailers, deletes branch', () => {
     const { root, git, io } = mkRepo();
     const { id } = newChange(io, { id: 'add-demo-feature' });
     commitFile(
       root,
       `llmanspec/changes/${id}/proposal.md`,
-      io.readText(`llmanspec/changes/${id}/proposal.md`),
+      '---\ndepends_on: []\ntitle: 演示能力落地\n---\n\n## Why\nx\n',
       'docs(sdd): draft',
+    );
+    commitFile(
+      root,
+      'llmanspec/changes/follow-up/proposal.md',
+      `---\ndepends_on: [${id}]\ntitle: 下游任务\n---\n\n## Why\ny\n`,
+      'docs(sdd): downstream draft',
     );
     startChange(git, io, id);
 
@@ -129,28 +135,56 @@ describe('lifecycle full loop', () => {
     expect(proposal).toInclude('branch: sdd/add-demo-feature');
     expect(proposal).toInclude('base_branch: main');
 
-    io.writeText('llmanspec/specs/demo.feature', '# language: zh-CN\n');
+    io.writeText('llmanspec/specs/demo.feature', '# language: zh-CN\n@req:r42\n');
     git.run(['add', '-A']);
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'feat: hello']);
 
-    const result = finalizeChange(git, io, id, { today: '2026-09-14' });
+    const result = archiveChange(git, io, id);
     expect(result.warnings).toHaveLength(0);
-    expect(result.archiveDir).toBe('llmanspec/changes/archive/2026-09-14-add-demo-feature');
-    expect(io.exists('llmanspec/changes/archive/2026-09-14-add-demo-feature/proposal.md')).toBe(
-      true,
-    );
+    expect(result.removedDir).toBe('llmanspec/changes/add-demo-feature');
+    expect(result.unblocked).toEqual(['follow-up']);
+    expect(result.branchDeleted).toBe(true);
     expect(io.exists(`llmanspec/changes/${id}`)).toBe(false);
+    expect(io.exists('llmanspec/changes/archive')).toBe(false);
+    expect(io.readText('llmanspec/changes/follow-up/proposal.md')).toContain('depends_on: []');
 
-    const log = git.run(['log', '--format=%s', 'main']);
-    const subjects = log.split('\n');
-    expect(subjects[0]).toBe('archive(sdd): add-demo-feature');
-    expect(subjects.length).toBe(3);
+    const body = git.run(['log', '-1', '--format=%B', 'main']);
+    expect(body).toContain('archive(sdd): add-demo-feature — 演示能力落地');
+    expect(body).toContain('Change-Id: add-demo-feature');
+    expect(body).toContain('Specs: demo');
+    expect(body).toContain('Reqs: @req:r42');
+    expect(body).toContain('Unblocked: follow-up');
     expect(readFileSync(join(root, 'llmanspec', 'specs', 'demo.feature'), 'utf8')).toContain(
       'zh-CN',
     );
   });
 
-  test('finalize ff keeps feature commits, then archives docs', () => {
+  test('archive from a repo subdirectory still captures Reqs trailers via top-of-tree pathspec', () => {
+    const { root, git, io } = mkRepo();
+    mkdirSync(join(root, 'packages', 'sub'), { recursive: true });
+    newChange(io, { id: 'sub-reqs' });
+    commitFile(
+      root,
+      'llmanspec/changes/sub-reqs/proposal.md',
+      '---\ndepends_on: []\ntitle: 子目录测试\n---\n\n## Why\nx\n',
+      'docs(sdd): draft',
+    );
+    startChange(git, io, 'sub-reqs');
+    commitFile(
+      root,
+      'llmanspec/specs/subcap.feature',
+      '# language: zh-CN\n@req:r77\n',
+      'feat: r77',
+    );
+
+    const subGit = makeSpawnGit(join(root, 'packages', 'sub'));
+    archiveChange(subGit, io, 'sub-reqs');
+    const body = git.run(['log', '-1', '--format=%B', 'main']);
+    expect(body).toContain('Specs: subcap');
+    expect(body).toContain('Reqs: @req:r77');
+  });
+
+  test('archive ff keeps feature commits, then deletes change dir in close-out commit', () => {
     const { root, git, io } = mkRepo();
     newChange(io, { id: 'add-ff-demo' });
     commitFile(
@@ -163,12 +197,13 @@ describe('lifecycle full loop', () => {
     commitFile(root, 'llmanspec/specs/a.feature', 'a\n', 'feat: a');
     commitFile(root, 'b.txt', 'B\n', 'feat: b');
 
-    finalizeChange(git, io, 'add-ff-demo', { method: 'ff', today: '2026-09-14' });
+    archiveChange(git, io, 'add-ff-demo', { method: 'ff' });
     const subjects = git.run(['log', '--format=%s', 'main']).split('\n');
     expect(subjects.slice(0, 3)).toEqual(['archive(sdd): add-ff-demo', 'feat: b', 'feat: a']);
+    expect(io.exists('llmanspec/changes/add-ff-demo')).toBe(false);
   });
 
-  test('finalize with merge conflict is best-effort: warn + archive still completes', () => {
+  test('archive with merge conflict aborts cleanly, keeps target clean and change dir intact', () => {
     const { root, git, io } = mkRepo();
     newChange(io, { id: 'add-conflict' });
     commitFile(
@@ -187,13 +222,23 @@ describe('lifecycle full loop', () => {
     io.writeText('shared.txt', 'from main\n');
     git.run(['add', '-A']);
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'feat: main side']);
+    const mainBefore = git.run(['rev-parse', 'main']);
 
     git.run(['switch', 'sdd/add-conflict']);
-    const result = finalizeChange(git, io, 'add-conflict', { today: '2026-09-14' });
-    expect(result.warnings.length).toBeGreaterThan(0);
-    expect(io.exists('llmanspec/changes/archive/2026-09-14-add-conflict/proposal.md')).toBe(true);
-    const log = git.run(['log', '--format=%s', 'main']);
-    expect(log.split('\n')[0]).toBe('archive(sdd): add-conflict');
+    let caught: unknown;
+    try {
+      archiveChange(git, io, 'add-conflict');
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(ArchiveConflictError);
+    const conflict = caught as ArchiveConflictError;
+    expect(conflict.context.conflictFiles).toContain('shared.txt');
+    expect(conflict.context.targetBranch).toBe('main');
+    expect(isCleanTree(git)).toBe(true);
+    expect(git.run(['branch', '--show-current'])).toBe('sdd/add-conflict');
+    expect(git.run(['rev-parse', 'main'])).toBe(mainBefore);
+    expect(io.exists('llmanspec/changes/add-conflict/proposal.md')).toBe(true);
   });
 
   test('start gates: dirty tree rejected, other branch binds the checkout', () => {
@@ -209,7 +254,7 @@ describe('lifecycle full loop', () => {
     expect(bound.branch).toBe('other');
   });
 
-  test('finalize in-place (--into the bound branch) skips the merge and archives on the branch (r96)', () => {
+  test('archive in-place (--into the bound branch) skips the merge and deletes change dir on the branch (r96)', () => {
     const { root, git, io } = mkRepo();
     newChange(io, { id: 'add-inplace' });
     commitFile(
@@ -224,17 +269,17 @@ describe('lifecycle full loop', () => {
     git.run(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'feat: hello']);
 
     const mainHeadBefore = git.run(['rev-parse', 'main']);
-    const result = finalizeChange(git, io, 'add-inplace', {
-      today: '2026-10-08',
+    const result = archiveChange(git, io, 'add-inplace', {
       into: 'sdd/add-inplace',
     });
     expect(result.warnings.join('\n')).toContain('in-place close-out');
+    expect(result.branchDeleted).toBe(false);
     expect(git.run(['branch', '--show-current'])).toBe('sdd/add-inplace');
     expect(git.run(['log', '--format=%s', '-1', 'sdd/add-inplace'])).toBe(
       'archive(sdd): add-inplace',
     );
     expect(git.run(['rev-parse', 'main'])).toBe(mainHeadBefore);
-    expect(io.exists('llmanspec/changes/archive/2026-10-08-add-inplace/proposal.md')).toBe(true);
+    expect(io.exists('llmanspec/changes/archive')).toBe(false);
     expect(io.exists('llmanspec/changes/add-inplace')).toBe(false);
   });
 
@@ -255,7 +300,6 @@ describe('lifecycle full loop', () => {
     expect(() =>
       archiveChange(git, io, 'force-inplace', {
         into: 'sdd/force-inplace',
-        today: '2026-10-08',
       }),
     ).toThrow(/bound branch/u);
   });

@@ -15,7 +15,7 @@ export function registerGraph(program: Command, ctx: CliContext): void {
     .description('Generate a change dependency graph (mermaid)')
     .argument('[change]', 'seed change id (BFS over depends_on)')
     .option('--format <format>', 'output format', 'mermaid')
-    .option('--scope <scope>', 'active | archived | all (comma-combined)', 'active')
+    .option('--scope <scope>', 'active (archived changes live in git history)', 'active')
     .option(
       '--depth <n>',
       'expansion depth: 0 = scope only, 1 = direct deps (default), N = recursive',

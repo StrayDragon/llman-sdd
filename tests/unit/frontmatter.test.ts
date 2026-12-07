@@ -220,14 +220,6 @@ describe('B2 characterization: frontmatter extraction per consume point', () => 
       expect(parseDeps('')).toEqual([]);
     });
 
-    test('r54 dual-format: fence-free pure-YAML card parses like a fenced card', () => {
-      const fenced = '---\ntitle: "t"\ndepends_on: [fix-a, fix-b]\n---\n';
-      const pure = 'title: "t"\ndepends_on: [fix-a, fix-b]\n';
-      expect(parseDeps(pure)).toEqual(parseDeps(fenced));
-      expect(parseDeps(pure)).toEqual(['fix-a', 'fix-b']);
-      expect(parseDeps('depends_on: [solo]\n')).toEqual(['solo']);
-    });
-
     test('r54 guard: markdown body opening with other keys never misfires', () => {
       expect(parseDeps('# Title\n\ndepends_on: [ghost]\n')).toEqual([]);
       expect(parseDeps('## Why\n\ntitle: not-frontmatter\n')).toEqual([]);

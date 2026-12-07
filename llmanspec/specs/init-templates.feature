@@ -30,8 +30,7 @@
 
   @req:r19
   规则: init 产物面与命名空间治理
-    `init` MUST 产出 llmanspec/config.yaml(含 $schema 头行与 locale 缺省)、specs/.gitkeep、
-    changes/archive/.gitkeep,并以托管块方式写 llmanspec/AGENTS.md(已有内容保留);根 AGENTS.md MUST NOT 写入托管块,`init --update` 遇到已有 LLMANSPEC 标记段时 MUST 删除该段并保留标记外正文,删完只剩空白时 MUST 删除该文件;`init --update` MUST 将 5 个内置领域技能包(`llman-sdd-specs`/`llman-sdd-studio`/`llman-sdd-change`/`llman-sdd-review`/`llman-sdd-autopilot`)渲染到 `.agents/skills/<name>/SKILL.md` 及对应嵌套 `playbooks/*.md` / `references/*.md`,且 MUST 仅清理 `llman-sdd-` 前缀内候选集外的目录及已保留技能目录内的过期子文件,并输出迁移摘要;每个顶层 `SKILL.md` MUST 通过 ethics 治理门(5 个 ethics 键齐全)。渲染产物与 golden 基线(tests/golden/baseline/)的版本号归一化比对 MUST 覆盖内置 zh-Hans locale 全部子树文件,且 MUST 随 bun test 套件运行;比对失败 MUST 报出差异文件名并区分缺失、多余与内容不同。
+    `init` MUST 产出 llmanspec/config.yaml(含 $schema 头行与 locale 缺省)、specs/.gitkeep 与 changes/ 目录,并以托管块方式写 llmanspec/AGENTS.md(已有内容保留);根 AGENTS.md MUST NOT 写入托管块,`init --update` 遇到已有 LLMANSPEC 标记段时 MUST 删除该段并保留标记外正文,删完只剩空白时 MUST 删除该文件;`init --update` MUST 将 5 个内置领域技能包(`llman-sdd-specs`/`llman-sdd-studio`/`llman-sdd-change`/`llman-sdd-review`/`llman-sdd-autopilot`)渲染到 `.agents/skills/<name>/SKILL.md` 及对应嵌套 `playbooks/*.md` / `references/*.md`,且 MUST 仅清理 `llman-sdd-` 前缀内候选集外的目录及已保留技能目录内的过期子文件,并输出迁移摘要;每个顶层 `SKILL.md` MUST 通过 ethics 治理门(5 个 ethics 键齐全)。渲染产物与 golden 基线(tests/golden/baseline/)的版本号归一化比对 MUST 覆盖内置 zh-Hans locale 全部子树文件,且 MUST 随 bun test 套件运行;比对失败 MUST 报出差异文件名并区分缺失、多余与内容不同。
 
     场景: 渲染与基线归一化一致
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

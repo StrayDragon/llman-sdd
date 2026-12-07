@@ -4,6 +4,3 @@
 # 源必报格式差异 —— windows-check job 的 format:check 因此失败。此处固定 LF,
 # 让 Windows runner 检出与 Linux/macOS 完全一致的文本形态。
 * text=auto eol=lf
-
-# 二进制:冻结 7z 归档不受行尾转换影响(text=auto 的启发式虽通常避开,仍显式锁定)
-*.archived binary

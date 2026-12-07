@@ -8,8 +8,9 @@ import {
   archiveChange,
   archiveTaskGate,
   attachChange,
+  buildArchiveCommitMessage,
   changeDiffInfo,
-  finalizeChange,
+  pruneChangeRef,
   startChange,
   deriveChangeId,
   extractUniqueNumber,
@@ -252,7 +253,48 @@ describe('r44/r45/r46 — change family flags', () => {
     expect(proposal).not.toContain('base_branch:');
   });
 
-  test('finalize noCommit renames without close-out commit', () => {
+  test('pruneChangeRef removes target id from depends_on and blocks while preserving comments', () => {
+    const src = [
+      '---',
+      '# keep comment',
+      'title: Demo',
+      'depends_on: [done-a, keep-b]',
+      'blocks:',
+      '  - done-a',
+      '---',
+      '',
+      'body',
+      '',
+    ].join('\n');
+    const pruned = pruneChangeRef(src, 'done-a');
+    expect(pruned.changed).toBe(true);
+    expect(pruned.content).toContain('# keep comment');
+    expect(pruned.content).toContain('keep-b');
+    expect(pruned.content).not.toContain('done-a');
+    expect(pruned.content).toContain('blocks: []');
+    expect(pruneChangeRef(pruned.content, 'done-a').changed).toBe(false);
+  });
+
+  test('buildArchiveCommitMessage renders structured git trailers', () => {
+    const out = buildArchiveCommitMessage({
+      id: 'add-demo',
+      title: '新增演示能力',
+      branch: 'sdd/add-demo',
+      base: 'main',
+      specs: ['cli-surface'],
+      reqs: ['@req:r203'],
+      dependsOn: [],
+      unblocked: ['follow-up'],
+    });
+    expect(out.subject).toBe('archive(sdd): add-demo — 新增演示能力');
+    expect(out.message).toContain('Change-Id: add-demo');
+    expect(out.message).toContain('Specs: cli-surface');
+    expect(out.message).toContain('Reqs: @req:r203');
+    expect(out.message).toContain('Depends-On: none');
+    expect(out.message).toContain('Unblocked: follow-up');
+  });
+
+  test('archive noCommit removes change dir without close-out commit', () => {
     const { root, run } = makeGitRepo('fam', { prefix: 'llman-family-' });
     const git = makeSpawnGit(root);
     const io = makeNodeIo(root);
@@ -261,11 +303,13 @@ describe('r44/r45/r46 — change family flags', () => {
     writeFileSync(join(root, 'llmanspec', 'specs', 'fam.feature'), 'x\n');
     run(['add', '-A']);
     run(['commit', '-qm', 'work']);
-    const result = finalizeChange(git, io, 'fam', { today: '2026-09-24', noCommit: true });
-    expect(result.commitSubject).toBe('');
+    const result = archiveChange(git, io, 'fam', { noCommit: true });
+    expect(result.commitSubject).toBe('archive(sdd): fam');
+    expect(result.branchDeleted).toBe(false);
     const status = run(['status', '--porcelain']);
     expect(status.stdout).not.toBe('');
-    expect(existsSync(join(root, 'llmanspec', 'changes', 'archive'))).toBe(true);
+    expect(existsSync(join(root, 'llmanspec', 'changes', 'fam'))).toBe(false);
+    expect(existsSync(join(root, 'llmanspec', 'changes', 'archive'))).toBe(false);
   });
 
   test('changeDiffInfo reports commitCount', () => {
@@ -282,15 +326,15 @@ describe('r44/r45/r46 — change family flags', () => {
   });
 });
 
-describe('finalize branch gate (r15 / predecessor r94)', () => {
-  test('finalize from a foreign branch fails before any write', () => {
+describe('archive branch gate (r15 / predecessor r94)', () => {
+  test('archive from a foreign branch fails before any write', () => {
     const { root, run } = makeGitRepo('fam', { prefix: 'llman-finalize-gate-' });
     const git = makeSpawnGit(root);
     const io = makeNodeIo(root);
     startChange(git, io, 'fam');
     run(['switch', 'main']);
     const before = run(['rev-parse', 'HEAD']).stdout;
-    expect(() => finalizeChange(git, io, 'fam', { today: '2026-09-24' })).toThrow(/bound branch/u);
+    expect(() => archiveChange(git, io, 'fam')).toThrow(/bound branch/u);
     const after = run(['rev-parse', 'HEAD']).stdout;
     expect(after).toBe(before);
     expect(existsSync(join(root, 'llmanspec', 'changes', 'fam'))).toBe(true);

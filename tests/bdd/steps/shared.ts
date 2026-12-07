@@ -103,23 +103,3 @@ export function seedChange(
     repo.run('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', opts.commit]);
   }
 }
-
-let sevenZipAvailable: boolean | undefined;
-
-/**
- * Freeze/thaw capability comes from the bundled 7z-wasm dependency; a missing one
- * is a broken environment, so scenarios fail fast instead of skipping silently.
- */
-export function assertBundledSevenZip(scene: string): void {
-  sevenZipAvailable ??= (() => {
-    try {
-      import.meta.resolve('7z-wasm');
-      return true;
-    } catch {
-      return false;
-    }
-  })();
-  if (!sevenZipAvailable) {
-    throw new Error(`[7z 环境守卫] bundled 7z-wasm 依赖不可用——${scene} 无法执行,请先 bun install`);
-  }
-}

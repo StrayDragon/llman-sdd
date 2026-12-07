@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-
-import { FREEZE_ARCHIVE_NAME } from '@llman-sdd/core';
 
 /**
  * `bun build --compile` 产物冒烟:单文件二进制内 import.meta.url 指向 $bunfs
@@ -42,7 +40,8 @@ test.skipIf(!existsSync(BIN))(
 
       expect(existsSync(join(dir, 'llmanspec', 'config.yaml'))).toBe(true);
       expect(existsSync(join(dir, 'llmanspec', 'specs', '.gitkeep'))).toBe(true);
-      expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', '.gitkeep'))).toBe(true);
+      expect(existsSync(join(dir, 'llmanspec', 'changes'))).toBe(true);
+      expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive'))).toBe(false);
 
       expect(existsSync(join(dir, 'llmanspec', 'AGENTS.md'))).toBe(true);
       expect(readFileSync(join(dir, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
@@ -159,40 +158,6 @@ test.skipIf(!existsSync(BIN))(
       const parsed = JSON.parse(theoremRes.stdout) as { ok: boolean; stateCode: string };
       expect(parsed.ok).toBe(true);
       expect(parsed.stateCode).toBe('S0_ABSENT');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
-  45_000,
-);
-
-test.skipIf(!existsSync(BIN))(
-  'compiled binary freeze/thaw roundtrip (embedded wasm)',
-  () => {
-    const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-7z-'));
-    try {
-      spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
-      const old = join(dir, 'llmanspec', 'changes', 'archive', '2026-01-01-old');
-      mkdirSync(old, { recursive: true });
-      writeFileSync(join(old, 'proposal.md'), '---\ndepends_on: []\n---\n\n# old\n');
-
-      const freeze = spawnSync(BIN, ['freeze'], { cwd: dir, encoding: 'utf8' });
-      expect(freeze.status).toBe(0);
-      expect(existsSync(join(dir, 'llmanspec', 'changes', 'archive', FREEZE_ARCHIVE_NAME))).toBe(
-        true,
-      );
-      expect(existsSync(old)).toBe(false);
-
-      const list = spawnSync(BIN, ['freeze', '--list'], { cwd: dir, encoding: 'utf8' });
-      expect(list.status).toBe(0);
-      expect(list.stdout).toContain('2026-01-01-old');
-
-      const thaw = spawnSync(BIN, ['thaw', '--change', '2026-01-01-old'], {
-        cwd: dir,
-        encoding: 'utf8',
-      });
-      expect(thaw.status).toBe(0);
-      expect(existsSync(join(old, 'proposal.md'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

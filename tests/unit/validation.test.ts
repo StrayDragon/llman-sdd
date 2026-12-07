@@ -557,16 +557,13 @@ describe('T2: dependency reference resolution (r73)', () => {
   };
 
   const config = { strict_defer: null, change_id_pattern: null };
-  const archiveAt = (name: string): Record<string, string> => ({
-    [`./llmanspec/changes/archive/${name}/proposal.md`]: '---\ndepends_on: []\n---\nx\n',
-  });
   const run = (files: Record<string, string>) =>
     validateChange(makeRefIo(files), '.', 'demo', config, {});
 
-  test('unknown dep is flagged even when changes/archive/ exists (fixture blind-spot fix)', () => {
+  test('unknown dep is flagged as ERROR', () => {
     const r = run({
       './llmanspec/changes/demo/proposal.md': '---\ndepends_on: [ghost]\n---\n\n## Why\nx\n',
-      ...archiveAt('2026-01-01-other'),
+      './llmanspec/changes/other/proposal.md': '---\ndepends_on: []\n---\n\n## Why\ny\n',
     });
     expect(
       r.issues.some(
@@ -575,45 +572,21 @@ describe('T2: dependency reference resolution (r73)', () => {
     ).toBe(true);
   });
 
-  test('archived YYYY-MM-DD-<id> entry satisfies depends_on with no issue', () => {
+  test('active change satisfies depends_on with no issue', () => {
     const r = run({
       './llmanspec/changes/demo/proposal.md': '---\ndepends_on: [other]\n---\n\n## Why\nx\n',
-      ...archiveAt('2026-01-01-other'),
+      './llmanspec/changes/other/proposal.md': '---\ndepends_on: []\n---\n\n## Why\ny\n',
     });
     expect(r.issues.some((i) => i.message.includes('references unknown change'))).toBe(false);
-  });
-
-  test('archived 2026-01-01-the-other must not suffix-match id other', () => {
-    const r = run({
-      './llmanspec/changes/demo/proposal.md': '---\ndepends_on: [other]\n---\n\n## Why\nx\n',
-      ...archiveAt('2026-01-01-the-other'),
-    });
-    expect(r.issues.some((i) => i.message.includes('references unknown change: other'))).toBe(true);
   });
 
   test('blocks references go through the same resolution', () => {
     const r = run({
       './llmanspec/changes/demo/proposal.md':
         '---\ndepends_on: []\nblocks: [ghost]\n---\n\n## Why\nx\n',
-      ...archiveAt('2026-01-01-other'),
+      './llmanspec/changes/other/proposal.md': '---\ndepends_on: []\n---\n\n## Why\ny\n',
     });
     expect(r.issues.some((i) => i.message.includes('references unknown change: ghost'))).toBe(true);
-  });
-
-  test('flat frozen card <YYYY-MM-DD>-<id>.yaml satisfies depends_on (r73 extension)', () => {
-    const r = run({
-      './llmanspec/changes/demo/proposal.md': '---\ndepends_on: [flat]\n---\n\n## Why\nx\n',
-      './llmanspec/changes/archive/2026-01-02-flat.yaml': '---\ndepends_on: []\n---\n',
-    });
-    expect(r.issues.some((i) => i.message.includes('references unknown change'))).toBe(false);
-  });
-
-  test('frozen card 2026-01-01-the-other.yaml must not suffix-match id other', () => {
-    const r = run({
-      './llmanspec/changes/demo/proposal.md': '---\ndepends_on: [other]\n---\n\n## Why\nx\n',
-      './llmanspec/changes/archive/2026-01-01-the-other.yaml': '---\ndepends_on: []\n---\n',
-    });
-    expect(r.issues.some((i) => i.message.includes('references unknown change: other'))).toBe(true);
   });
 });
 
@@ -648,26 +621,15 @@ describe('r87: global change-id uniqueness gate', () => {
   };
   const proposal = (deps: string): string => `---\ndepends_on: ${deps}\n---\nx\n`;
 
-  test('active ↔ archived dir collision is reported', () => {
+  test('nested duplicate active change id collision is reported', () => {
     const dups = checkGlobalChangeIdUniqueness(
       makeIo({
-        './llmanspec/changes/demo/proposal.md': proposal('[]'),
-        './llmanspec/changes/archive/2026-01-01-demo/proposal.md': proposal('[]'),
+        './llmanspec/changes/group-a/demo/proposal.md': proposal('[]'),
+        './llmanspec/changes/group-b/demo/proposal.md': proposal('[]'),
       }),
       './llmanspec/changes',
     );
     expect(dups).toEqual(['demo']);
-  });
-
-  test('active ↔ frozen card collision is reported', () => {
-    const dups = checkGlobalChangeIdUniqueness(
-      makeIo({
-        './llmanspec/changes/flat/proposal.md': proposal('[]'),
-        './llmanspec/changes/archive/2026-01-02-flat.yaml': proposal('[]'),
-      }),
-      './llmanspec/changes',
-    );
-    expect(dups).toContain('flat');
   });
 
   test('unique ids are not reported', () => {

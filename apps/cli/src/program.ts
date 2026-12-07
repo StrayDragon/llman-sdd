@@ -12,7 +12,6 @@
 import { Command } from 'commander';
 
 import { CliError, versionDisplay, type CliContext } from './cli-shared.ts';
-import { registerArchive } from './commands/archive.ts';
 import { registerChange } from './commands/change.ts';
 import { registerConfig } from './commands/config.ts';
 import { registerGraph } from './commands/graph.ts';
@@ -54,7 +53,6 @@ export function createProgram(ctx: CliContext): Command {
   registerGraph(program, ctx);
   registerSpec(program, ctx);
   registerProject(program, ctx);
-  registerArchive(program, ctx);
   registerReview(program, ctx);
   registerConfig(program, ctx);
   registerSelf(program, ctx);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { runCli as spawnCli } from '../helpers/spawn.ts';
 
-const runCli = (extra: string[]) => spawnCli(['graph', '--scope', 'all', ...extra]);
+const runCli = (extra: string[]) => spawnCli(['graph', '--scope', 'active', ...extra]);
 
 describe('graph --format (mermaid only)', () => {
   test('mermaid default unchanged', () => {

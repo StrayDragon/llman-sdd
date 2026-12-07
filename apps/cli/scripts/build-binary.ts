@@ -10,11 +10,9 @@
  * survives our Node >= 24 dual-runtime constraint (`with { type: "text" }`
  * works on 1.4.2 but Node cannot load it; assets/?raw/?asset never land in
  * the bundle), so packages/core/templates is collected into a root-relative
- * path→content table injected as LLMAN_SDD_DEV_BUILD_EMBEDDED_TEMPLATES. 7zz.wasm is
- * injected as base64 (LLMAN_SDD_DEV_BUILD_EMBEDDED_7ZZ_WASM_B64) — Emscripten otherwise
- * probes $bunfs for the file and aborts. Compiled runs resolve through these
- * tables; source/npm/Node runs keep using the real filesystem
- * (see packages/core/src/templates/embedded.ts and archive/sevenzip.ts).
+ * path→content table injected as LLMAN_SDD_DEV_BUILD_EMBEDDED_TEMPLATES.
+ * Compiled runs resolve through these tables; source/npm/Node runs keep using
+ * the real filesystem (see packages/core/src/templates/embedded.ts).
  *
  * Optional local/cross-compile hooks (release publishes npm packages only):
  *   BIN_NAME           — output filename (default llman-sdd)
@@ -64,20 +62,6 @@ if (Object.keys(templates).length === 0) {
   console.error(`warning: no templates found to embed under ${templatesRoot}`);
 }
 
-/** Locate 7zz.wasm through the package resolution the runtime import uses. */
-function resolveSevenZipWasm(): string {
-  const coreDir = fileURLToPath(new URL('../../../packages/core', import.meta.url));
-  return Bun.resolveSync('7z-wasm/7zz.wasm', coreDir);
-}
-let wasmB64 = '';
-try {
-  wasmB64 = readFileSync(resolveSevenZipWasm()).toString('base64');
-} catch (error) {
-  console.error(
-    `warning: could not embed 7zz.wasm (${(error as Error).message}) — archive freeze/thaw will abort at runtime`,
-  );
-}
-
 /** Collect built Studio Web static assets (`apps/studio/dist/`) for single-binary co-distribution. */
 const TEXT_ASSET_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.map', '.txt']);
 function collectStudioAssets(
@@ -110,9 +94,6 @@ const result = await Bun.build({
     'process.env.LLMAN_SDD_DEV_BUILD_COMPILED': '"1"',
     'process.env.LLMAN_SDD_DEV_BUILD_VERSION': JSON.stringify(version),
     'process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_TEMPLATES': JSON.stringify(templates),
-    ...(wasmB64 !== ''
-      ? { 'process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_7ZZ_WASM_B64': JSON.stringify(wasmB64) }
-      : {}),
     ...(Object.keys(studioAssets).length > 0
       ? { 'process.env.LLMAN_SDD_DEV_BUILD_EMBEDDED_STUDIO_ASSETS': JSON.stringify(studioAssets) }
       : {}),
@@ -129,6 +110,5 @@ if (!result.success) {
 }
 console.log(
   `built ${outfile} (version ${version}, ${Object.keys(templates).length} templates embedded` +
-    `${wasmB64 !== '' ? ', 7zz.wasm embedded' : ''}` +
     `${Object.keys(studioAssets).length > 0 ? `, ${Object.keys(studioAssets).length} studio assets embedded` : ''})`,
 );
