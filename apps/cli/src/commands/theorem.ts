@@ -2,9 +2,15 @@ import { spawnSync } from 'node:child_process';
 
 import {
   THEOREMS_DIR_REL,
+  hintForTheoremCheckFailure,
+  hintForTheoremListCompact,
   renderMachine,
+  renderTheoremIndexTable,
+  renderTheoremViolationBlock,
   selectTheoremsByTag,
   selectTheoremsForPaths,
+  shouldEmitCliHint,
+  toTheoremIndexRow,
   type TheoremEntry,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
@@ -14,6 +20,7 @@ import {
   addReportOutputOptions,
   addSpecDirOption,
   assertCompactJsonPairing,
+  emitCliHint,
   formatNotFound,
   resolveCommandRoot,
   resolveOutMode,
@@ -94,10 +101,11 @@ function theoremDto(theorem: TheoremEntry, strength: string): Record<string, unk
 function registerList(theorem: Command, ctx: CliContext): void {
   const list = theorem
     .command('list')
-    .description('List Human Theorems (read-only, scope-accurate recall)')
+    .description('List Human Theorems as a compact index by default (--full for full details)')
     .option('--for <path...>', 'only theorems whose scope covers these paths')
     .option('--changed', 'only theorems whose scope covers files changed in this branch')
     .option('--tag <tag>', 'only theorems carrying this tag')
+    .option('--full', 'include full statement, rationale, verify command, and lock details')
     .option('--include-deprecated', 'also show theorems with status: deprecated');
   addReportOutputOptions(list);
   addSpecDirOption(list);
@@ -106,6 +114,7 @@ function registerList(theorem: Command, ctx: CliContext): void {
       for?: string[];
       changed?: boolean;
       tag?: string;
+      full?: boolean;
       includeDeprecated?: boolean;
       output?: string;
       json?: boolean;
@@ -123,7 +132,13 @@ function registerList(theorem: Command, ctx: CliContext): void {
           ? { includeDeprecated: options.includeDeprecated }
           : {}),
       });
-      emitList(theorems, workspace, mode);
+      emitList(
+        theorems,
+        workspace,
+        mode,
+        options.full === true,
+        options.includeDeprecated === true,
+      );
     },
   );
 }
@@ -142,23 +157,45 @@ function emitList(
   theorems: readonly TheoremEntry[],
   workspace: LoadedTheoremWorkspace,
   mode: OutMode,
+  full: boolean,
+  includeStatus: boolean,
 ): void {
-  const items = theorems.map((theorem) =>
-    theoremDto(theorem, workspace.lockStrengthByFile[theorem.filePath] ?? 'none'),
-  );
+  const items = full
+    ? theorems.map((theorem) =>
+        theoremDto(theorem, workspace.lockStrengthByFile[theorem.filePath] ?? 'none'),
+      )
+    : theorems.map((theorem) => toTheoremIndexRow(theorem, { includeStatus }));
   if (mode === 'human') {
     console.log(THEOREM_READ_ONLY_NOTICE);
     console.log('');
-    if (items.length === 0) {
+    if (theorems.length === 0) {
       console.log('No Human Theorems matched.');
       return;
     }
-    console.log(`Human Theorems (${String(items.length)}):`);
-    for (const item of items) {
-      console.log(
-        `  - theorem:${String(item.id)} (${String(item.title)}) [${String(item.severity)}]`,
-      );
-      console.log(`    ${String(item.filePath)} (lock: ${String(item.lockStrength)})`);
+    if (!full) {
+      console.log(renderTheoremIndexTable(theorems, { includeStatus }));
+      emitCliHint(hintForTheoremListCompact(), mode);
+      return;
+    }
+    console.log(`Human Theorems (${String(theorems.length)}):`);
+    for (const theorem of theorems) {
+      const lock = workspace.lockStrengthByFile[theorem.filePath] ?? 'none';
+      console.log(`  - theorem:${theorem.id} (${theorem.title}) [${theorem.severity}]`);
+      console.log(`    status:    ${theorem.status}`);
+      console.log(`    file:      ${theorem.filePath} (lock: ${lock})`);
+      if (theorem.scope !== undefined && theorem.scope.length > 0) {
+        console.log(`    scope:     ${theorem.scope.join(', ')}`);
+      }
+      if (theorem.tags.length > 0) {
+        console.log(`    tags:      ${theorem.tags.join(', ')}`);
+      }
+      console.log(`    statement: ${theorem.statement}`);
+      if (theorem.rationale.trim() !== '') {
+        console.log(`    rationale: ${theorem.rationale}`);
+      }
+      if (theorem.verify !== undefined) {
+        console.log(`    verify:    ${theorem.verify.command}`);
+      }
     }
     return;
   }
@@ -168,6 +205,9 @@ function emitList(
       mode,
     ),
   );
+  if (!full && theorems.length > 0) {
+    emitCliHint(hintForTheoremListCompact(), mode);
+  }
 }
 
 function registerShow(theorem: Command, ctx: CliContext): void {
@@ -285,7 +325,15 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
       } else {
         console.log(renderMachine(result, mode));
       }
-      if (!result.ok) throw new CliError('theorem check failed');
+      if (!result.ok) {
+        if (shouldEmitCliHint(mode) && (outcome.violations.length > 0 || outcome.deniedChanges)) {
+          for (const violation of outcome.violations) {
+            console.error(renderTheoremViolationBlock(violation.theorem, violation.detail));
+          }
+          emitCliHint(hintForTheoremCheckFailure(), mode);
+        }
+        throw new CliError('theorem check failed');
+      }
     },
   );
 }
@@ -306,9 +354,16 @@ export interface TheoremCheckOptions {
   directory?: string;
 }
 
+export interface TheoremViolationDetail {
+  theorem: TheoremEntry;
+  detail: string;
+}
+
 export interface TheoremCheckOutcome {
   result: TheoremCheckResult;
   culprits: string[];
+  violations: TheoremViolationDetail[];
+  deniedChanges: boolean;
 }
 
 export function runTheoremCheckDetailed(
@@ -319,6 +374,8 @@ export function runTheoremCheckDetailed(
   const failures: string[] = workspace.validation.issues.map(
     (issue) => `${issue.filePath}: ${issue.message}`,
   );
+  const violations: TheoremViolationDetail[] = [];
+  let deniedChanges = false;
 
   for (const legacy of workspace.legacyFiles) {
     failures.push(`${legacy}: legacy theorem file detected — run \`llman-sdd theorem migrate\``);
@@ -343,6 +400,7 @@ export function runTheoremCheckDetailed(
   if (options.denyChanges === true) {
     const changed = changedTheoremFiles(ctx, options.base);
     if (changed.length > 0) {
+      deniedChanges = true;
       failures.push(
         `changes under \`${THEOREMS_DIR_REL}/\` detected relative to ${options.base ?? 'merge-base'}: ${changed.join(', ')}`,
       );
@@ -354,11 +412,15 @@ export function runTheoremCheckDetailed(
       if (entry.status !== 'active' || entry.verify === undefined) continue;
       const outcome = runVerifyCommand(ctx, entry.verify.command, entry.verify.timeout_sec * 1000);
       if (outcome.timedOut) {
+        const detail = `verify timed out after ${String(entry.verify.timeout_sec)}s (${entry.verify.command})`;
         failures.push(
           `${entry.filePath}: verify timed out after ${String(entry.verify.timeout_sec)}s`,
         );
+        violations.push({ theorem: entry, detail });
       } else if (outcome.status !== 0) {
+        const detail = `verify failed with exit ${String(outcome.status)} (${entry.verify.command})`;
         failures.push(`${entry.filePath}: verify failed (exit ${String(outcome.status)})`);
+        violations.push({ theorem: entry, detail });
       }
     }
   }
@@ -371,6 +433,8 @@ export function runTheoremCheckDetailed(
       failures,
     },
     culprits: workspace.diagnosis.culprits,
+    violations,
+    deniedChanges,
   };
 }
 

@@ -1,7 +1,8 @@
 /**
  * Pure event-driven contextual CLI hints (Just-in-Time hints, cli r203).
- * Zero IO: core computes single-line next/fix hints and machine-mode gating;
- * CLI renders them to stderr in non-JSON modes so stdout remains pure.
+ * Zero IO: core computes single-line `[hint] next:` / `[hint] fix:` hints and
+ * machine-mode gating; CLI renders them to stderr in non-JSON modes so stdout
+ * remains pure.
  */
 
 export type CliHintKind = 'next' | 'fix';
@@ -19,20 +20,20 @@ export function shouldEmitCliHint(mode: HintOutputMode): boolean {
 }
 
 export function formatCliHint(hint: CliHint): string {
-  return `${hint.kind}: ${hint.text}`;
+  return `[hint] ${hint.kind}: ${hint.text}`;
 }
 
 export function hintForChangeNew(id: string): CliHint {
   return {
     kind: 'next',
-    text: `run \`llman-sdd change start ${id}\` to bind a feature branch (design.md and tasks.md are optional)`,
+    text: `先运行 \`llman-sdd theorem list\` 核对提案与人类定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），就绪后运行 \`llman-sdd change start ${id}\``,
   };
 }
 
 export function hintForChangeStart(id: string): CliHint {
   return {
     kind: 'next',
-    text: `edit llmanspec/specs/** on this branch and commit (or set needs_specs_change: false); run \`llman-sdd validate ${id} --check --strict\` when ready`,
+    text: `在当前分支编码并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**，否则设 needs_specs_change: false）；完成后运行 \`llman-sdd validate ${id} --check --strict\``,
   };
 }
 
@@ -40,18 +41,32 @@ export function hintForValidateCheckPass(handoffMode?: 'ask' | 'inline' | 'file'
   const mode = handoffMode ?? 'ask';
   return {
     kind: 'next',
-    text: `for non-trivial changes, run independent read-only review via llman-sdd-review (single-session review.handoff_mode: ${mode})`,
+    text: `非平凡改动须通过 llman-sdd-review 启动独立只读裁判核验（单会话交接模式 review.handoff_mode: ${mode}）`,
+  };
+}
+
+export function hintForTheoremListCompact(): CliHint {
+  return {
+    kind: 'next',
+    text: '命中相关作用域或语义时，运行 `llman-sdd theorem show <id>` 或直读对应 yaml 核对细则；传 `--full` 查看全文',
+  };
+}
+
+export function hintForTheoremCheckFailure(): CliHint {
+  return {
+    kind: 'fix',
+    text: '修复实现以满足上述人类定理；严禁修改 llmanspec/theorems/、削弱测试或绕过检查。若需求与定理冲突，立即停机向人类报告',
   };
 }
 
 const STUDIO_DIAGNOSTIC_HINTS: Readonly<Record<string, string>> = {
-  E1: 'E1: ensure every state/flow table uses valid zh-Hans column headers and non-empty source/target cells',
-  E2: 'E2: remove duplicate transition edges or add a distinct condition/branch label',
-  E3: 'E3: fix disconnected or unreachable states/steps so all nodes connect from the initial entry',
-  E4: 'E4: ensure every terminal path reaches an explicit end state or `[结束:X]` node',
-  F3: 'F3: ensure `@flow` outlines have 0 GWT steps and use `当前步骤 | 分支 | 下一步` columns',
-  N6: 'N6: align subgraph `[结束:X]` terminal labels with the parent reference node outgoing branch names',
-  A1: 'A1: a leaf node without a 引用 pointer must carry a non-empty 人类说明 — fill it in, or add `@req:<id>[#<场景名>]` to expand a child machine',
+  E1: 'E1: 检查状态/流程表是否使用合法 zh-Hans 中文列名且源/目标单元格非空',
+  E2: 'E2: 移除重复迁移边，或补充区分条件/分支标签',
+  E3: 'E3: 修复孤立或不可达节点，确保所有节点从初始入口可达',
+  E4: 'E4: 确保每条终止路径都到达显式终态或 `[结束:X]` 节点',
+  F3: 'F3: 确保 `@flow` 大纲为 0 步骤并使用 `当前步骤 | 分支 | 下一步` 列名',
+  N6: 'N6: 对齐子图 `[结束:X]` 终态标签与父级引用节点的出边分支名',
+  A1: 'A1: 无 `引用` 指针的叶子节点须填写非空 `人类说明`，或添加 `@req:<id>[#<场景名>]` 展开子图',
 };
 
 export function hintForStudioDiagnostic(code: string): CliHint | null {
@@ -63,19 +78,19 @@ export function hintForValidationIssue(message: string): CliHint | null {
   if (message.includes('# purpose:')) {
     return {
       kind: 'fix',
-      text: 'add a `# purpose: <one-line summary>` header comment at the top of the .feature file',
+      text: '在 .feature 文件顶部补充 `# purpose: <一句话概述>` 注释头',
     };
   }
   if (message.includes('Why section') || message.includes('What Changes section')) {
     return {
       kind: 'fix',
-      text: 'add both `## Why` and `## What Changes` headings to proposal.md',
+      text: '在 proposal.md 补充 `## Why` 与 `## What Changes` 小节',
     };
   }
   if (message.includes('unchecked task')) {
     return {
       kind: 'fix',
-      text: 'complete or check off remaining tasks in tasks.md (or remove close-out pseudo-tasks)',
+      text: '完成并勾选 tasks.md 剩余任务（收口步骤不应列为任务项）',
     };
   }
   return null;

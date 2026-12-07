@@ -42,7 +42,7 @@ export const DEFAULT_SKILL_FILES: readonly string[] = SKILL_PACKAGES.map((p) => 
 
 export const OPTIONAL_SKILL_FILES: readonly string[] = [];
 
-export const UNIT_FILES: readonly string[] = ['skills/cli-footer.md'];
+export const UNIT_FILES: readonly string[] = [];
 
 export const ETHICS_KEYS: readonly string[] = [
   'ethics.risk_level',
@@ -97,9 +97,10 @@ export function loadUnitRegistry(
   io: TemplateIo,
   templatesRoot: string,
   locales: readonly string[],
+  unitFiles: readonly string[] = UNIT_FILES,
 ): UnitRegistry {
   const units: UnitRegistry = new Map();
-  for (const unitFile of UNIT_FILES) {
+  for (const unitFile of unitFiles) {
     const id = unitFile.replace(/\.md$/u, '');
     const content = loadLocaleResource(io, templatesRoot, locales, `units/${unitFile}`);
     if (content !== null) units.set(id, content);

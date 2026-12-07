@@ -431,7 +431,7 @@ export const SKILL_DESCRIPTIONS: Record<string, string> = {
 export const skillDesc = (name: string): string => SKILL_DESCRIPTIONS[name] ?? '';
 
 /**
- * Emit a single-line JIT hint (`next:` / `fix:`) to stderr in non-JSON modes.
+ * Emit a single-line JIT hint (`[hint] next:` / `[hint] fix:`) to stderr in non-JSON modes.
  * Keeps stdout 100% pure for JSON / compact-json / TOON consumers (cli r203).
  */
 export function emitCliHint(hint: CliHint | null | undefined, mode: OutMode = 'human'): void {

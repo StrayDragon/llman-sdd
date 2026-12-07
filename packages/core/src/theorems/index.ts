@@ -54,3 +54,10 @@ export {
   type TheoremGuardScenario,
   type TheoremGuardVerdict,
 } from './guard.ts';
+export {
+  renderTheoremIndexTable,
+  renderTheoremViolationBlock,
+  toTheoremIndexRow,
+  type TheoremIndexFormatOptions,
+  type TheoremIndexRow,
+} from './format.ts';

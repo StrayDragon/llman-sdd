@@ -175,7 +175,7 @@ bdd.when('计算 locale 归一化、回退链与资源回退', (ctx) => {
     locales,
     'skills/llman-sdd-specs/SKILL.md',
   );
-  const registry = loadUnitRegistry(io, 'templates', locales);
+  const registry = loadUnitRegistry(io, 'templates', locales, ['skills/cli-footer.md']);
   ctx.fixtures['locale样例'] = {
     sample: {
       normalized,

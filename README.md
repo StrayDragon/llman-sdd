@@ -14,7 +14,7 @@
 
 ---
 
-llman-sdd 是一套 spec 驱动开发（SDD）工作流：**先写规格，再写代码**，规格与实现由门禁对齐。规格是原生 Gherkin `.feature` 文件——`规则:` 块写需求，块内嵌套的 `场景:` 直接接测试跑起来；状态机与流程图则直接在 `.feature` 中用白名单图方言声明，并可在本地 **Studio Web 工作台**可视化编辑与推演。
+llman-sdd 是一套面向 AI 协同编码的**轻量规格与工程控制面（SDD）工作流**：**项目定理守底线，高层图谱对齐意图，代码与常规测试承载细节**。日常小改动直接编码并以常规测试验收；遇到复杂状态流转或多阶段业务主干时，主动用原生 Gherkin 0 步图方言（`@state` / `@flow` / `@nodes` + `引用` 子图）在本地 **Studio Web 工作台**经人类确认主干与下钻粒度后再实施。
 
 本仓库自举（dogfooding：用 llman-sdd 开发 llman-sdd 自身），[llmanspec/](llmanspec/) 就是它自身的行为合约——工具的可信度由它自己证明。
 
@@ -26,7 +26,7 @@ llman-sdd 是一套 spec 驱动开发（SDD）工作流：**先写规格，再�
 llman-sdd init    # 生成 llmanspec/ + llmanspec/AGENTS.md 托管块 + 5 个领域技能
 ```
 
-日常清晰的小改动不需要创建 change 目录，直接按项目常规工程流实施并用 `llman-sdd validate --check` 校验即可；需要跨会话追踪或显式分支管理的中大型改动，使用 `llman-sdd-change` 走完整分支生命周期：
+日常清晰的小改动不需要创建 change 目录，先核对项目定理（`llman-sdd theorem list`），再直接编码并以常规测试验证即可；涉及复杂状态/主流程或需要跨会话、多任务依赖规划的中大型改动，按需结合分层图谱与 `llman-sdd-change` 推进：
 
 ```mermaid
 sequenceDiagram
@@ -34,33 +34,33 @@ sequenceDiagram
     participant agent as AI agent
     participant cli as llman-sdd CLI
 
-    you->>agent: 加个功能比如结账风控状态流（/llman-sdd-change）
-    agent->>cli: change new · change start（绑定 sdd/<id> 分支）
-    agent-->>you: 提案与 specs 草案（可在 studio open 可视化预览）
-    you->>agent: 确认，动手
-    agent->>agent: 写码 → 定向测试 → 门禁自修复
-    agent->>cli: validate <id> --check --strict
-    agent->>agent: /llman-sdd-review（独立只读裁判审查）
+    you->>agent: 加个功能比如结账风控状态流
+    agent->>cli: theorem list（写前核对全量项目定理）
+    agent-->>you: 顶层 @state/@flow 主图与子图清单（Studio 可视化预览）
+    you->>agent: 确认主干与下钻粒度，动手
+    agent->>agent: 自由探索/写码 → 常规测试 → 门禁修复
+    agent->>cli: validate --check --strict（输出中文 [hint] 引导）
+    agent->>agent: /llman-sdd-review（独立只读裁判穿透核查定理与门禁）
     you->>agent: 确认收口
-    agent->>cli: change archive <id>（合并 + SSOT 归档）
+    agent->>cli: change archive <id>（按需合并与归档）
 ```
 
-你只负责两件事：**想法** 和 在**关键点拍板**
+你只负责两件事：**把握方向** 和 在**关键节点拍板**
 
-- 基础治理原则（人类定理只读协议、客观协作、看 CLI 输出）一次性收敛在 `llmanspec/AGENTS.md` 托管块中；
-- 具体操作由领域技能按需加载，机械操作全部由 CLI 承担；
+- 概念说明、最高优先级项目定理（写前先扫全量紧凑索引 + 冲突停机）、协作准则与 `[hint]` 信号约定收敛在 `llmanspec/AGENTS.md` 托管块中；
+- 具体操作由领域技能按需加载，机械校验全部由 CLI 与自动化门禁承担；
 
 ## 5 个正交领域技能
 
-`llman-sdd init` 会在 `.agents/skills/` 渲染以下 5 个高内聚领域技能包（并保留你自己的非 `llman-sdd-` 自定义技能）：
+`llman-sdd init` 会在 `.agents/skills/` 渲染以下 5 个精简高内聚领域技能包（并保留你自己的非 `llman-sdd-` 自定义技能）：
 
-| 领域技能                                                           | 职责                                                        | 嵌套按需手册                                               |
-| ------------------------------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------- |
-| [llman-sdd-specs](.agents/skills/llman-sdd-specs/SKILL.md)         | `.feature` 规格创作、图方言与双向体检                       | `references/graph-dsl.md`、`playbooks/{doctor,compact}.md` |
-| [llman-sdd-studio](.agents/skills/llman-sdd-studio/SKILL.md)       | Studio 工作台引导、人机协商与运行漂移对账                   | `playbooks/{onboard,collab,drift}.md`                      |
-| [llman-sdd-change](.agents/skills/llman-sdd-change/SKILL.md)       | 跨会话立项、特性分支绑定、可选 `design/tasks` 与归档收口    | `playbooks/{draft,archive}.md`                             |
-| [llman-sdd-review](.agents/skills/llman-sdd-review/SKILL.md)       | **独立裁判审查**：合约定理 / 工程门禁 / 边界回归 / 注释卫生 | —                                                          |
-| [llman-sdd-autopilot](.agents/skills/llman-sdd-autopilot/SKILL.md) | 手动触发的单 change 端到端自动推进编排                      | —                                                          |
+| 领域技能                                                           | 职责                                                           | 嵌套按需手册                                               |
+| ------------------------------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| [llman-sdd-specs](.agents/skills/llman-sdd-specs/SKILL.md)         | 高层行为锚点、主动分层 `@state`/`@flow` 与子图下钻人类确认     | `references/graph-dsl.md`、`playbooks/{doctor,compact}.md` |
+| [llman-sdd-studio](.agents/skills/llman-sdd-studio/SKILL.md)       | Studio 可视化审阅、深链直跳汇报、评论修订与代码漂移对账        | `playbooks/{onboard,collab,drift}.md`                      |
+| [llman-sdd-change](.agents/skills/llman-sdd-change/SKILL.md)       | 规划前定理核对、多任务依赖规划、自由变化量工作区与归档收口     | `playbooks/{draft,archive}.md`                             |
+| [llman-sdd-review](.agents/skills/llman-sdd-review/SKILL.md)       | **独立只读裁判**：首要严审项目定理语义违背、真实门禁与收敛控制 | —                                                          |
+| [llman-sdd-autopilot](.agents/skills/llman-sdd-autopilot/SKILL.md) | 仅手动触发：完成全量定理预检后的受控自治闭环                   | —                                                          |
 
 ## 规格与图方言长什么样
 
@@ -111,11 +111,11 @@ llman-sdd studio mcp       # 启动 Studio MCP 桥接服务
 - **人机同链内容协商**：Deep-Link `/p/:wsKey/*` 对浏览器返回完整 SPA，对 Agent HTTP 客户端默认返回精简 Markdown（`?format=json` 返回结构化 JSON）。
 - **零静默覆写**：人类在画布上的改图先落本地草稿（`.llman-sdd/studio/states/`），经 `studio diff` / `studio prompt` 与 Agent 协商后，仅可在非默认分支通过 `studio apply` 写回 `.feature`。
 
-## 人类定理（只读硬不变量）
+## 项目定理（人类维护的只读硬不变量）
 
-当项目需要沉淀不可被 AI 擅自修改的高杠杆底线（如架构边界、安全红线、零静默覆写）时，可在 `llmanspec/theorems/**/<id>.yaml` 定义结构化 YAML 定理并施加跨平台 OS 原生强锁（Linux `chattr +i` / macOS `chflags schg` / Windows `icacls`）：
+当项目需要沉淀不可被 AI 擅自修改的高杠杆底线（如架构边界、安全红线、零静默覆写）时，可在 `llmanspec/theorems/**/<id>.yaml` 定义结构化 YAML 项目定理并施加跨平台 OS 原生强锁（Linux `chattr +i` / macOS `chflags schg` / Windows `icacls`）：
 
-- **Agent 只读高召回**：`llman-sdd theorem list --for <path>` / `--changed` 按 `scope` glob 召回命中的定理；`llman-sdd theorem check` 由 `validate --check` 与 `change archive` 自动守卫；遇 `severity: hard` 冲突时 Agent 必须停机升级给人类裁决。
+- **写前全量紧凑索引与后置严守**：`llman-sdd theorem list` 缺省输出低 Token 的全量紧凑索引表（覆盖路径 glob 之外的语义约束，传 `--full` 查看全文，按需用 `--for <path>` / `--changed` 过滤）；`llman-sdd theorem check` 由 `validate --check` 与 `change archive` 自动守卫，失败时向 stderr 输出违背定理详情与中文 `[hint] fix:` 阻断指引；遇 `severity: hard` 冲突时 Agent 必须停机交由人类裁决。
 - **人类专属交互写入**：`llman-sdd theorem add` / `edit` / `remove` / `lock` / `unlock` 强制校验 TTY 并采用原子事务编辑，无任何非交互绕过开关。
 
 ## 一个 change 的 git 一生
@@ -150,7 +150,7 @@ gitGraph
 
 ## 工程细节
 
-- **契约**：结构化结果走 stdout，进度与动态 `next:` / `fix:` 提示走 stderr。`--json` / `--compact-json` 保持 stdout 100% 纯净。
+- **契约**：结构化结果走 stdout，进度与统一中文 `[hint] next:` / `[hint] fix:` 提示走 stderr。`--json` / `--compact-json` 保持 stdout 100% 纯净。
 - **输出格式**：报告型命令缺省 TOON，`--output` 可切 `toon`、`json`、`compact-json`、`human`。
 - **`.uncomment.toml` 协同**：若项目使用 `polylint/uncomment` 清理注释，`llman-sdd init --update` 会幂等保护 `@llmanspec:` 与 `LLMANSPEC:` 标记不被误删。
 - **本仓门禁**：`bun run qa` 与 CI 等价——聚合 `typecheck`、`lint`、`format:check`、`check:hygiene`、全量 `bun test`、skills 渲染基线门、pending 门、dangling-BDD 门、schema 漂移门、`check:comments`、`check:theorems` 与 Playwright 真实浏览器门（`qa-studio-e2e`）；默认静默，排障使用 `QA_VERBOSE=1 bun run qa`。预提交钩子由 `lefthook` 承担。

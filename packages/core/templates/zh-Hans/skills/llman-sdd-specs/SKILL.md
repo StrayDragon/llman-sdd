@@ -1,70 +1,43 @@
 ---
 name: llman-sdd-specs
-description: 编写、修改、校验或维护 llmanspec/specs/*.feature 行为规格时使用，涵盖五类建模选型、Studio 图方言与规格体检。
+description: 编写、维护高层行为锚点与主动以分层 @state/@flow 图谱对齐意图时使用，覆盖子图下钻确认与规格校验。
 metadata:
   version: "{{ llman_version }}"
   ethics.risk_level: medium
-  ethics.prohibited_actions: 禁止在默认分支静默改写 llmanspec/specs/；禁止为过测试倒改规格；禁止伪造可执行场景或平行注册重复绑定。
-  ethics.required_evidence: 结构变更需通过 `llman-sdd validate --specs --strict`；含图大纲时需通过 `llman-sdd studio validate --specs`。
-  ethics.refusal_contract: 需求与人类定理冲突或意图不明时暂停改写 specs，列出冲突点并等待人类裁决。
-  ethics.escalation_policy: 涉及高风险行为合约变更、裸规则退役或反向胶水处置时升级由人类确认。
+  ethics.prohibited_actions: 默认分支改写 specs；为过测试倒改规格；平行注册重复 BDD 绑定。
+  ethics.required_evidence: 须通过 `llman-sdd validate --specs --strict`；含图时须通过 `llman-sdd studio validate --specs`。
+  ethics.refusal_contract: 与人类定理冲突或意图不明时暂停改写并向人类报告冲突点。
+  ethics.escalation_policy: 顶层图主干、子图下钻粒度及高风险合约变更交人类确认。
 ---
 
-# llman-sdd-specs：规格编写与维护
+# llman-sdd-specs：高层锚点与分层图谱对齐
 
-用于编写、演进和维护 `llmanspec/specs/*.feature`（原生 zh-CN Gherkin）。
+`llmanspec/specs/*.feature` 聚焦核心状态机、业务主流程与系统边界；具体实现细节由代码与常规测试承载。
 
-## 定位与编辑原则
+## 主动分层图对齐（先图后码 + 人类确认）
 
-1. **先定位再修改**：使用 `llman-sdd list --specs` 列出能力规格，再直接读取对应 `.feature` 文件（不要依赖已移除的索引命令）。
-2. **结构化助手优先，手改保留为逃生门**：
-   - 分配全局唯一需求编号：`llman-sdd spec next-req-id`
-   - 新建能力骨架：`llman-sdd spec new <capability>`（capability 即 `功能:` 标题与 spec id，不写 `# capability:` 头）
-   - 追加需求规则：`llman-sdd spec add-req <capability> --id <rN> --title "<标题>"`
-   - 追加验收场景：`llman-sdd spec add-scenario <capability> --req <rN> --title "<场景>"`
-   - 按编号反查定位：`llman-sdd spec resolve-req <rN>`
-3. **写保护**：不得在默认分支直接改写 `llmanspec/specs/`；须先在绑定特性分支上编辑并提交。
+- **主动触发**：涉及生命周期、状态流转或并发重试时，主动提议 `@state`；涉及多阶段业务主干或复杂分支决策时，主动提议 `@flow`。
+- **按粒度分层表达**：
+  - **顶层主图**：保持 5–9 个核心状态或阶段，聚焦主干与边界。
+  - **子图下钻**：内部复杂的节点通过 `@nodes` 表的 `引用` 列（`@req:<id>` 或 `@req:<id>#<场景名>`）拆分为独立子图；简单节点保持黑盒并填写一句 `人类说明`。
+- **人类确认门**：产出或修订顶层主图与拟下钻子图清单后，**先暂停大面积写代码**，向人类附上**变动 `.feature` 文件链接**、精简结构预览与 **Studio 目标图直跳入口**（优先给目标图深链，否则提供 `llman-sdd studio open` 入口与目标图标识），请人类确认主干边界以及哪些节点需要继续下钻子图、哪些保持黑盒，确认后再实施。
 
-## 可执行场景优先判据
+## 编辑、定位与可执行场景边界
 
-凡能用 GWT（假如/当/那么）表达并绑定自动化测试的行为，优先写成嵌套 `场景:`；仅当需求属于抽象约束、架构边界或人工治理规则时，才保留为无嵌套场景的裸 `规则:` 并在变更说明中注明理由。历史标签（如 `@executable`/`@rule`/`@human`/`@manual`）不再使用。
+- **定位与写保护**：运行 `llman-sdd list --specs` 定位能力并直读 `.feature`；在非默认特性分支上编辑并提交。
+- **结构化助手优先（手改作逃生门）**：`spec next-req-id`、`spec new <capability>`（capability 即 `功能:` 标题）、`spec add-req`、`spec add-scenario`、`spec resolve-req <rN>`。
+- **可执行场景优先判据与就地改绑定**：项目配置了可执行 BDD 时，可自动化判定的行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；修改场景标题或步骤时须**就地改绑定**并经 `llman-sdd validate --check` 确认 `check_dangling_bdd_command` 无残留。
 
-示例（合法 zh-CN Gherkin）：
+## 按需查阅
 
-```gherkin
-# language: zh-CN
-# purpose: 演示可执行场景优先的标准规则与嵌套场景写法。
+| 场景 | 子手册 |
+| --- | --- |
+| `@state` / `@flow` / `@decision_table` / `@nodes` + `引用` 语法细则 | `references/graph-dsl.md` |
+| 规格健康体检、未绑定规则或反向 BDD 胶水排查 | `playbooks/doctor.md` |
+| 压降裸 `规则:` 与合并冗余条目 | `playbooks/compact.md` |
 
-功能: demo-capability
+## 校验
 
-  @req:r1
-  规则: 订单取消幂等性
-    重复取消同一已取消订单时返回幂等成功结果，不重复触发退款。
-
-    场景: 重复取消已取消订单
-      假如 一个状态为已取消的订单
-      当 再次请求取消该订单
-      那么 返回幂等成功且退款次数仍为 1
-```
-
-## 就地改绑定与反向胶水保护
-
-- 修改已有 `场景:` 标题或 GWT 步骤文案时，必须**就地改绑定**（同步更新测试步骤注册字面量），禁止平行注册新步骤留下孤立旧步骤，禁止为了跑过旧测试而倒改规格意图。
-- 若项目在 `llmanspec/config.yaml` 中配置了 `specs.check_dangling_bdd_command`，改完规格与测试后运行 `llman-sdd validate --check` 核验无反向胶水残留。
-
-## 五类建模快速选型与按需子手册
-
-| 需求形态 | 选用形态 | 按需查阅 |
-| --- | --- | --- |
-| 可自动化验证的输入/输出与行为 | `规则:` + 嵌套 `场景:`（GWT） | 本文即可 |
-| 离散状态与事件迁移 / 业务主流程 / 条件决策矩阵 / 节点说明 | 0 步图大纲（`@state` / `@flow` / `@decision_table` / `@nodes` + `引用`） | 读取同目录 `references/graph-dsl.md` |
-| 排查规格健康度、未绑定规则或反向 BDD 胶水 | 规格体检流程 | 读取同目录 `playbooks/doctor.md` |
-| 压降大量裸 `规则:`、合并冗余条目 | 规格压缩流程 | 读取同目录 `playbooks/compact.md` |
-
-## 校验命令
-
-- 结构与规则校验：`llman-sdd validate --specs --strict`
-- 图方言与拓扑校验：`llman-sdd studio validate --specs`
-- 完整验收（含已配置 `specs.check_command` 与 `check_dangling_bdd_command`）：`llman-sdd validate --specs --check --strict`
-
-{{ unit("skills/cli-footer") }}
+- 结构：`llman-sdd validate --specs --strict`
+- 图拓扑：`llman-sdd studio validate --specs`
+- 全量验收：`llman-sdd validate --specs --check --strict`

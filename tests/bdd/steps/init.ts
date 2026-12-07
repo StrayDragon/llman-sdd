@@ -51,10 +51,12 @@ bdd.when('渲染 specs skill 与核心模板', (ctx) => {
   };
 });
 
-bdd.thenStep('产物含「可执行场景优先」判据小节标识与使用示例', (ctx) => {
+bdd.thenStep('产物含「可执行场景优先」判据与分层图对齐指引', (ctx) => {
   const r = ctx.fixtures['配对判据产物'] as { zh: string };
-  if (!r.zh.includes('可执行场景优先判据')) {
-    throw new Error('zh-Hans specs render lacks the executable-scenario-first triage section');
+  for (const marker of ['可执行场景优先判据', '@state', '@flow', '@nodes', '引用']) {
+    if (!r.zh.includes(marker)) {
+      throw new Error(`zh-Hans specs render lacks required marker: ${marker}`);
+    }
   }
 });
 
@@ -411,7 +413,9 @@ bdd.thenStep('llmanspec/AGENTS.md 托管块仍为 zh-Hans 渲染且 config local
   if (code !== 0) throw new Error(`update failed:\n${stderr}`);
   if (stderr.includes('WARNING')) throw new Error(`unexpected warning:\n${stderr}`);
   if (
-    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('人类定理（只读硬不变量）')
+    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes(
+      '最高优先级：项目定理（人类维护，只读）',
+    )
   ) {
     throw new Error('llmanspec managed block is not zh-Hans rendered');
   }
@@ -431,7 +435,9 @@ bdd.thenStep('llmanspec/AGENTS.md 托管块为 zh-Hans 渲染且 stderr 含缺�
     throw new Error(`missing fallback WARNING:\n${stderr}`);
   }
   if (
-    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes('人类定理（只读硬不变量）')
+    !readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8').includes(
+      '最高优先级：项目定理（人类维护，只读）',
+    )
   ) {
     throw new Error('llmanspec managed block is not zh-Hans rendered');
   }
@@ -541,7 +547,7 @@ bdd.thenStep(
     const root = ctx.fixtures['r163Root'] as string;
     try {
       const agents = readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8');
-      for (const marker of ['llmanspec/theorems/', 'theorem list', '冲突停机协议', 'next:']) {
+      for (const marker of ['llmanspec/theorems/', 'theorem list', '冲突停机协议', '[hint]']) {
         if (!agents.includes(marker)) {
           throw new Error(`llmanspec/AGENTS.md missing required governance marker: ${marker}`);
         }
@@ -788,7 +794,7 @@ bdd.thenStep('llmanspec AGENTS 托管块含注释纪律提示且未新增独立�
   const root = ctx.fixtures['r163Root'] as string;
   try {
     const agents = readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8');
-    for (const marker of ['注释保持克制', '~keep', 'lint 抑制', '人类定理']) {
+    for (const marker of ['注释保持克制', '~keep', 'lint 抑制', '项目定理']) {
       if (!agents.includes(marker)) {
         throw new Error(`llmanspec/AGENTS.md missing comment-discipline marker: ${marker}`);
       }
@@ -796,8 +802,9 @@ bdd.thenStep('llmanspec AGENTS 托管块含注释纪律提示且未新增独立�
     const headings = [...agents.matchAll(/^## .+$/gmu)].map((match) => match[0]);
     const expectedHeadings = [
       '## 概念解释',
-      '## 人类定理（只读硬不变量）',
-      '## 协作原则与全局治理底线',
+      '## 最高优先级：项目定理（人类维护，只读）',
+      '## 协作准则',
+      '## 验收与输出约定',
     ];
     if (headings.join('|') !== expectedHeadings.join('|')) {
       throw new Error(`unexpected sections: ${headings.join(' | ')}`);

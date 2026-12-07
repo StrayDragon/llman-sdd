@@ -1,34 +1,26 @@
 ---
 name: llman-sdd-autopilot
-description: 仅手动触发：在已明确规格与人类定理的前提下，驱动选手实现、真实门禁校验与独立只读裁判交叉核验的自治闭环。
+description: 仅手动触发：完成全量定理冲突预检后，驱动实现、硬门禁与独立只读裁判核验的受控自治闭环。
 disable-model-invocation: true
 metadata:
   version: "{{ llman_version }}"
   ethics.risk_level: high
-  ethics.prohibited_actions: 禁止未经用户显式调用擅自启动自治循环；禁止绕过独立裁判自审放行；禁止突破重试上限无限循环；禁止修改 llmanspec/theorems/。
-  ethics.required_evidence: 每轮闭环均须具备 `llman-sdd validate --check --strict`、`llman-sdd theorem check` 与独立只读裁判（llman-sdd-review）无 CRITICAL 的真实结果。
-  ethics.refusal_contract: 遇人类定理冲突、需求存在高风险业务歧义、环境不支持独立子代理或连续失败达到重试上限时立即停机并汇报现场。
-  ethics.escalation_policy: 停机时输出已完成项、失败原因与可选人工决策路径，等待人类介入后再继续。
+  ethics.prohibited_actions: 未经手动调用启动；跳过批量定理预检；绕过独立裁判；突破重试上限；修改 llmanspec/theorems/。
+  ethics.required_evidence: 启动前确认无定理冲突；每轮具备 `validate --check --strict`、`theorem check` 与 `llman-sdd-review` 无 CRITICAL 证据。
+  ethics.refusal_contract: 任意待执行项命中定理冲突、无子代理能力或达重试上限时立即停机汇报。
+  ethics.escalation_policy: 停机时输出已完成项、阻塞原因与人工决策选项，等待人类介入。
 ---
 
-# llman-sdd-autopilot：受控自治执行闭环（仅手动触发）
+# llman-sdd-autopilot：受控自治闭环（仅手动触发）
 
-当人类已在专注时段明确了 `llmanspec/specs/` 与 `llmanspec/theorems/`，希望 Agent 持续推进「实现 → 门禁 → 独立裁判复审 → 修复」闭环时，由用户显式调用启动。
+## 启动前预检（避免批量执行中途因定理冲突中断）
 
-## 启动前预检
-
-1. 检查是否命中 `llmanspec/theorems/` 硬不变量：先运行 `llman-sdd theorem check`。
-2. 检查当前环境是否支持派发独立子代理：若不支持，明确提示无法在单会话中完成无偏独立裁判闭环，询问人类是改为人工分步推进还是只跑到门禁后停机交接。
-3. 明确本次循环的目标范围（指定 change id 或明确的任务目标）与最大返工轮次（默认 3 轮）。
+1. **全量定理预检**：先运行 `llman-sdd theorem list` 与 `llman-sdd theorem check`，将**本次全部待执行目标与 change** 逐一对照活跃人类定理；发现任意潜在冲突，**在写第一行代码前立即停机向人类报告**。
+2. **环境与预算确认**：确认支持派发独立子代理（否则停机询问人工分步或门禁交接），明确目标范围与最大返工轮次（默认 3 轮）。
 
 ## 闭环步骤
 
-1. **选手实施**：按规格与定理实现代码与测试，编辑与验证严格串行。
-2. **硬门禁核验**：运行 `llman-sdd validate <id> --check --strict`（或项目全量 QA 门禁）与 `llman-sdd theorem check`。失败则定位根因修复，不带病进入审查。
-3. **独立只读裁判审查**：加载并严格执行 `llman-sdd-review`，派发全新只读子代理按多侧面核验 diff、specs、theorems 与真实门禁。
-4. **分流决策**：
-   - 无 `CRITICAL`：闭环达标，汇报结果（是否执行 `llman-sdd change archive <id>` 视用户事先授权而定）。
-   - 存在 `CRITICAL` 且未达重试上限：将中立问题清单交回选手修复，然后回到第 2 步并派发**全新**裁判复审。
-   - 存在 `CRITICAL` 且达到重试上限、或遇人类定理冲突/需求歧义：**立即停机**，完整报告现场与阻塞点，交由人类裁决。
-
-{{ unit("skills/cli-footer") }}
+1. **实施**：按目标与定理编码并测试，编辑与验证串行。
+2. **硬门禁**：运行 `llman-sdd validate <id> --check --strict` 与 `llman-sdd theorem check`，全绿后再进审查。
+3. **独立裁判**：执行 `llman-sdd-review`，由全新只读子代理重点核验人类定理（含语义违背）与门禁证据。
+4. **分流**：无 `CRITICAL` 即达标汇报（是否 `change archive` 视事先授权）；有 `CRITICAL` 且未达上限则带问题清单修复并派发全新裁判复审改动；达上限或遇定理冲突立即停机。

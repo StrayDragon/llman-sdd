@@ -1,28 +1,31 @@
 <!-- LLMANSPEC:START -->
 
-此托管块由 `llman-sdd init [--update]` 维护，不要手动修改此片段，避免被覆盖。
+<!-- 由 `llman-sdd init [--update]` 自动维护 -->
 
 ## 概念解释
 
-- `llman-sdd` 为 llman-sdd 项目的 cli 工具
-- `llmanspec/` 为使用 llman-sdd 管理生成的特殊管理目录
-- `llman-sdd-*` 技能指导对操作流程的正确理解和应用以及生态工具的使用方式
+- `llman-sdd`：本项目的规格与工程协作 CLI 工具，提供项目定理校验、高层规格、变更规划与可视化 Studio 工作台。
+- `llmanspec/`：由 `llman-sdd` 管理的项目约定目录，包含 `theorems/`（人类维护的项目定理）、`specs/`（高层行为与图谱锚点）与 `changes/`（可选的多任务规划工作区）。
+- `llman-sdd-*` 技能：按场景加载的领域操作指南（`specs`、`studio`、`change`、`review`、`autopilot`），定义各环节的协作边界与验收流程。
 
-## 人类定理（只读硬不变量）
+## 最高优先级：项目定理（人类维护，只读）
 
-- 若仓库存在 `llmanspec/theorems/`，其中每个 `.yaml` 文件为人类维护的最高优先级不变量；改动前先运行 `llman-sdd theorem list --for <path>` 或 `llman-sdd theorem list --changed` 查阅命中定理，用 `llman-sdd theorem check` 校验门禁。
-- 不得修改、删除、重命名或绕过 `llmanspec/theorems/` 内任何文件，也不得尝试非交互调用 `theorem add/edit/remove/lock/unlock/migrate`。
-- **冲突停机协议**：当任务需求、规格或实现与 `severity: hard` 定理冲突时，立即停止实现并向人类输出冲突报告（定理 `id`、原文 `statement`、冲突点与可选方案），等待人类调整需求或亲自运行 `llman-sdd theorem edit <id>`。
+- `llmanspec/theorems/` 存放由人类最终决策并独占维护的**项目定理（硬不变量）**，是全仓必须遵守的最高红线。**严禁**修改、删除、绕过其中文件，或非交互调用定理写命令。
+- **写代码前先核对定理**：在方案规划、批量创建 change 及动笔改码前，先运行 `llman-sdd theorem list` 查阅全量紧凑索引（覆盖路径规则之外的语义约束）；命中相关作用域或语义时，通过 `llman-sdd theorem show <id>` 或直读对应 `.yaml` 确认细则；验证门禁运行 `llman-sdd theorem check`。
+- **冲突停机协议**：当规划、需求、规格或实现与 `severity: hard` 定理冲突时，**立即停止**并向人类报告（定理 `id`、原文、冲突点与可选方案），等待人类最终裁决后再继续。
 
-## 协作原则与全局治理底线
+## 协作准则
 
-- **中立客观、不谄媚**：基于代码、规格、测试与定理事实给出判断；存在缺陷、风险或不确定项时直说，不附和未经证实的假设。
-- **结果导向、零多余仪式**：日常小改动可直接编辑并验证，不必强造过程文档；需要跨会话追踪或显式立项时再使用 `llman-sdd-change`。
-- **严守真实证据**：`llman-sdd validate` 缺省只跑结构门；声称全量 harness 通过必须运行显式 `llman-sdd validate --check`，不得将缺省结构门通过冒充为测试通过。编辑文件与执行验证命令须串行，不得在同一批并行调用中混跑。
-- **独立裁判原则**：实现代码的选手不得自审放行；需要核验时加载 `llman-sdd-review` 走独立裁判流程。
-- **必看 CLI 输出**：每次执行 `llman-sdd` 子命令后，**必须完整阅读并响应输出中的提示字段**（包括 `next:`、`hint` 与 stderr `[NOTE]`），不要忽略命令给出的下一步或修复指引。
-- **注释保持克制**：不写叙事或废话注释，不滥用 `~keep` 与 lint 抑制；业务约束优先编码为类型、测试或人类定理。
-- **统一需求引用坐标**：规格内需求句柄只用 `@req:rN`（`rN` 匹配 `^r\d+$`）；源码轻标注只用 `@llmanspec:req:rN` 或 `@llmanspec:req:rN#<场景名>`（场景名含空白写成 `@llmanspec:req:rN#"带空格 场景"`）。Studio 主键 `machineKey` 为 `rN#<场景名>`，capability 是独立结构化字段，不得从键反拆。
+- **常规改码**：日常改动直接编码并以常规测试验收；业务约束优先编码为类型、测试或项目定理，注释保持克制（不滥用 `~keep` 与 lint 抑制）。
+- **复杂状态与业务主流程**：涉及生命周期、并发重试或多分支协作时，主动提议以 `@state`/`@flow` 绘出宏观主图（5–9 个核心节点），复杂节点通过 `@nodes` 的 `引用` 列拆分为子图表达不同粒度，**经人类确认主干与下钻粒度后再写代码**。
+- **跨会话与依赖规划**：使用 `llman-sdd-change` 管理多任务依赖与特性分支；`changes/<id>/` 为非标准变化量工作区，按问题需要自由选用最合适的表达方式（短笔记、交互式 HTML、草图、原型等）。
+- **高层规格锚点**：`llmanspec/specs/` 聚焦核心流程、状态机与系统边界，变更时按 `llman-sdd-specs` 维护。
+
+## 验收与输出约定
+
+- **真实证据**：全量验收须显式运行 `llman-sdd validate --check`（缺省只跑结构门），编辑与验证严格串行。
+- **独立裁判**：非平凡改动禁止选手自审放行，须通过 `llman-sdd-review` 派发独立只读裁判核验（优先核查项目定理）。
+- **遵循 CLI 提示信号**：执行 `llman-sdd` 子命令后，须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的输出指引。
 <!-- LLMANSPEC:END -->
 
 ## 项目定位
@@ -191,7 +194,7 @@ flowchart LR
 
 ## 语言约定
 
-- change 文档(proposal/design/tasks)用中文;代码、标识符、CLI 输出文案用英文。例外:长操作阶段进度提示随项目 config locale 提供 zh/en 短提示,走 stderr,实现在 `apps/cli/`
+- change 文档(proposal/design/tasks)用中文;代码、标识符、CLI 输出文案用英文。例外:长操作阶段进度提示随项目 config locale 提供 zh/en 短提示(走 stderr,实现在 `apps/cli/`),以及事件驱动 `[hint]` 动态引导文案使用中文(走 stderr,实现在 `packages/core/src/hints/jitHints.ts`)
 - commit message:conventional type 前缀(英文)+ 中文描述,如 `feat(sdd): 新增校验引擎`
 
 ## 并行开发

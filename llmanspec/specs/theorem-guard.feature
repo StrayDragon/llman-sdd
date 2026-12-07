@@ -7,7 +7,7 @@
   规则: 人类定理（Human Theorems）结构化 YAML、跨平台 OS 强锁与纵深门禁
     项目 MAY 在 `llmanspec/theorems/` 下以单文件单定理（`llmanspec/theorems/**/<id>.yaml`，支持可选子目录递归扫描）沉淀少量由人类维护的硬不变量；目录内 MUST NOT 存放 `.theorems.lock.json` 等派生锁文件；缺失该目录时缺省 MUST 保持零报错向后兼容，`check --strict` 则 MUST 要求目录存在且至少含一条合法 `active` 定理。
     每条定理 YAML MUST 经纯域 Zod 契约校验（零 I/O）：必填 `id`（kebab-case、全工作区唯一且与文件基名一致）、`title`、`statement`、`rationale`，可选 `severity`（`hard | advisory`，缺省 `hard`）、`status`（`active | deprecated`，缺省 `active`）、`scope`（glob 数组，供按路径召回）、`tags` 与 `verify`（`{ command, timeout_sec }`，缺省 60 秒超时上限）；检测到旧版 `*.md` 或 `.theorems.lock.json` 时 MUST 报 `S7_LEGACY_CONFLICT` 迁移提示而非静默忽略。
-    CLI MUST 严格区分只读面与人类专属写面：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--include-deprecated]`、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes] [-q|--quiet]` 与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。`theorem check` MAY 支持 `-q|--quiet` 静默门禁模式：健康态（`S0_ABSENT`/`S1_EMPTY`/`S2_LOCKED_STRONG`）零输出且退出码 0；降级锁态（`S3_LOCKED_WEAK`/`S4_UNLOCKED`/`S5_SPLIT_BRAIN`/`S8_UNSUPPORTED_FS`）向 stderr 输出锁提醒且退出码 0；失败时保留完整诊断且退出码非 0；与 `--json`、`--compact-json` 或 `--output json|compact-json` 互斥并以退出码 2 拒绝。
+    CLI MUST 严格区分只读面与人类专属写面：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--full] [--include-deprecated]`（缺省输出全量紧凑索引表，含 `id`/`severity`/`scope`/`tags`/`title`/`filePath` 并在非 JSON 模式附 `[hint] next:` 指引，传 `--full` 输出含 `statement`/`rationale`/`verify`/`lockStrength` 的完整信息）、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes] [-q|--quiet]`（非 JSON 模式失败时向 stderr 输出违背定理详情与中文 `[hint] fix:` 修复指引）与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。`theorem check` MAY 支持 `-q|--quiet` 静默门禁模式：健康态（`S0_ABSENT`/`S1_EMPTY`/`S2_LOCKED_STRONG`）零输出且退出码 0；降级锁态（`S3_LOCKED_WEAK`/`S4_UNLOCKED`/`S5_SPLIT_BRAIN`/`S8_UNSUPPORTED_FS`）向 stderr 输出锁提醒且退出码 0；失败时保留完整诊断且退出码非 0；与 `--json`、`--compact-json` 或 `--output json|compact-json` 互斥并以退出码 2 拒绝。
     跨平台 OS 文件强锁 MUST 仅施加于 `.yaml` 文件（不锁目录，避免阻塞新增与 Git/worktree 协同）：Linux 使用 `sudo chattr +i`/`lsattr -d`，macOS 使用 `sudo chflags schg`/`stat -f '%Sf'`，Windows 使用基于 SID 的 `icacls`（Owner 设为 `*S-1-5-18` 且显式拒绝当前用户 `(W,D,WDAC,WO)`）/`takeown`；环境不支持强锁时 MUST 报 `S8_UNSUPPORTED_FS`（仅显式 `--fallback-readonly` 才降级为 `weak` 锁并持续告警），并提供 `--print-commands` 纯原生命令输出。
     `theorem hook` 命令 MUST NOT 存在；定理守卫 MUST 由 `lefthook.yml` 的 `theorem-guard` 调用 `scripts/check-theorem-hook.ts` 承担（拦截未锁提交、非法 YAML 与重复 ID）；`theorem check` MUST 接入 `bun run qa`、CI、`validate --check` 与 `change archive`，其中相对 `merge-base` 触及 `llmanspec/theorems/**` 的变更在 `--deny-changes` 或非交互 `change archive` 中 MUST 被阻断，`--run-verify` MUST 按 `verify.timeout_sec` 强制限时执行。
 
@@ -59,35 +59,38 @@
     @flow
     场景大纲: 人类定理全生命周期与协作主流程
       例子:
-        | 当前步骤         | 分支               | 下一步           | 执行方  | 验证      |
-        | 工作区定理诊断   | 需要人工新增或修复 | 人类维护定理     | 人类    | @req:r189 |
-        | 工作区定理诊断   | 状态健康进入会话   | Agent只读查定理  | Agent   | @req:r161 |
-        | 工作区定理诊断   | Git同步遇EPERM     | Git同步遇锁解锁  | 人类    | @req:r161 |
-        | 人类维护定理     | 已安全重锁         | 工作区定理诊断   | CLI     | @req:r190 |
-        | 人类维护定理     | 取消或待人工恢复   | 工作区定理诊断   | 人类    | @req:r190 |
-        | Git同步遇锁解锁  | 完成Git同步并重锁  | 工作区定理诊断   | 人类    | @req:r161 |
-        | Agent只读查定理  | 获取相关约束       | 是否与定理冲突   | Agent   | @req:r163 |
-        | 是否与定理冲突   | 与硬定理冲突       | 停工并升级问人   | Agent   | @req:r191 |
-        | 是否与定理冲突   | 无冲突或附说明     | 按约束继续开发   | Agent   | @req:r191 |
-        | 停工并升级问人   | 人类决定调整定理   | 人类维护定理     | 人类    | @req:r190 |
-        | 停工并升级问人   | 人类决定修改需求   | Agent只读查定理  | 人类    | @req:r163 |
-        | 按约束继续开发   | 提交与合并校验     | 本地与CI纵深门禁 | Git门禁 | @req:r161 |
-        | 本地与CI纵深门禁 | 检出未锁或未授权改动 | 停工并升级问人 | Git门禁 | @req:r191 |
-        | 本地与CI纵深门禁 | 门禁全绿           | [结束:安全合入]  | Git门禁 | @req:r161 |
+        | 当前步骤             | 分支                         | 下一步               | 执行方  | 验证      |
+        | 工作区定理诊断       | 需要人工新增或修复           | 人类维护定理         | 人类    | @req:r189 |
+        | 工作区定理诊断       | 状态健康进入会话             | 写前全量核对定理     | Agent   | @req:r161 |
+        | 工作区定理诊断       | Git同步遇EPERM               | Git同步遇锁解锁      | 人类    | @req:r161 |
+        | 人类维护定理         | 已安全重锁                   | 工作区定理诊断       | CLI     | @req:r190 |
+        | 人类维护定理         | 取消或待人工恢复             | 工作区定理诊断       | 人类    | @req:r190 |
+        | Git同步遇锁解锁      | 完成Git同步并重锁            | 工作区定理诊断       | 人类    | @req:r161 |
+        | 写前全量核对定理     | 获取紧凑索引并按需深读       | 是否与定理冲突       | Agent   | @req:r163 |
+        | 是否与定理冲突       | 与硬定理冲突                 | 停工并升级问人       | Agent   | @req:r191 |
+        | 是否与定理冲突       | 无冲突                       | 按约束编码与测试     | Agent   | @req:r191 |
+        | 停工并升级问人       | 人类决定调整定理             | 人类维护定理         | 人类    | @req:r190 |
+        | 停工并升级问人       | 人类决定修改需求             | 写前全量核对定理     | 人类    | @req:r163 |
+        | 按约束编码与测试     | 完成实现并进入独立审查       | 独立裁判定理深度核验 | Agent   | @req:r201 |
+        | 独立裁判定理深度核验 | 检出直接或语义违背           | 停工并升级问人       | Agent   | @req:r191 |
+        | 独立裁判定理深度核验 | 无定理违背                   | 本地与CI纵深门禁     | Agent   | @req:r161 |
+        | 本地与CI纵深门禁     | 检出未锁或违背并输出[hint]   | 停工并升级问人       | Git门禁 | @req:r191 |
+        | 本地与CI纵深门禁     | 门禁全绿                     | [结束:安全合入]      | Git门禁 | @req:r161 |
 
     @nodes
     场景大纲: 人类定理主流程节点说明
       例子:
-        | 节点             | 类型 | 引用      | 执行方  | 人类说明                                                                 |
-        | 工作区定理诊断   |      | @req:r189 | CLI     | 运行 theorem status/doctor 识别 S0–S8 防护态，点入查看 9 态状态机        |
-        | 人类维护定理     |      | @req:r190 | 人类    | 仅人类 TTY 可执行 add/edit/remove/migrate，点入查看副本事务与恢复子流程  |
-        | Git同步遇锁解锁  |      |           | 人类    | 仅当远端改动了已锁定理或切老分支报 EPERM 时执行 unlock --for-git→操作→lock |
-        | Agent只读查定理  |      |           | Agent   | 执行 theorem list --for/--changed 按 scope 召回相关真理，严禁改写文件    |
-        | 是否与定理冲突   | 判断 |           | Agent   | 对照 @req:r191 决策表判定是否与 severity=hard 定理冲突                   |
-        | 停工并升级问人   |      |           | Agent   | 立刻停止改动，报告定理 id、原文、冲突点与选项，交由人类裁决              |
-        | 按约束继续开发   |      |           | Agent   | 遵守全部命中定理继续推进实现与测试，不触碰 llmanspec/theorems/           |
-        | 本地与CI纵深门禁 | 判断 |           | Git门禁 | 依次执行 lefthook theorem-guard、bun run qa、validate --check 与 change archive 门禁 |
-        | [结束:安全合入]  |      |           | Git门禁 | 定理未被擅改且全部校验与门禁通过，变更安全合并                           |
+        | 节点                 | 类型 | 引用      | 执行方  | 人类说明                                                                                  |
+        | 工作区定理诊断       |      | @req:r189 | CLI     | 运行 theorem status/doctor 识别 S0–S8 防护态，点入查看 9 态状态机                         |
+        | 人类维护定理         |      | @req:r190 | 人类    | 仅人类 TTY 可执行 add/edit/remove/migrate，点入查看副本事务与恢复子流程                   |
+        | Git同步遇锁解锁      |      |           | 人类    | 仅当远端改动了已锁定理或切老分支报 EPERM 时执行 unlock --for-git→操作→lock                |
+        | 写前全量核对定理     |      |           | Agent   | 规划、批量立项与写码前先跑全量紧凑 theorem list（覆盖路径外语义约束），命中则 show/读 yaml |
+        | 是否与定理冲突       | 判断 |           | Agent   | 在写第一行代码前对照 @req:r191 决策表判定是否与 severity=hard 定理冲突                    |
+        | 停工并升级问人       |      |           | Agent   | 立即停止改动，报告定理 id、原文、冲突点与可选方案，等待人类最终裁决                       |
+        | 按约束编码与测试     |      |           | Agent   | 遵守全部命中定理推进实现与常规测试，严禁触碰 llmanspec/theorems/                          |
+        | 独立裁判定理深度核验 | 判断 |           | Agent   | 独立只读裁判亲自跑 theorem list --full 与 theorem check，穿透排查脚本查不出的语义与隐性违背 |
+        | 本地与CI纵深门禁     | 判断 |           | Git门禁 | 执行 lefthook theorem-guard、bun run qa、validate --check，失败时输出违背块与 [hint] fix  |
+        | [结束:安全合入]      |      |           | Git门禁 | 定理未被擅改且前中后三道防线全绿，变更安全合入                                            |
 
   @req:r189
   规则: 人类定理文件防护 9 态状态机

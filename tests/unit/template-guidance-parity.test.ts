@@ -79,7 +79,14 @@ const FORBIDDEN_PER_FILE: Readonly<Record<string, readonly { pattern: RegExp; re
 
 /** Markers that MUST appear in a specific template file (both locales). */
 const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
-  'llmanspec-agents-stub.md': ['llmanspec/theorems/', 'theorem list', 'next:', 'validate --check'],
+  'llmanspec-agents-stub.md': [
+    'llmanspec/theorems/',
+    'theorem list',
+    '[hint]',
+    'validate --check',
+    '@state',
+    '@flow',
+  ],
   'skills/llman-sdd-specs/SKILL.md': [
     'list --specs',
     'spec next-req-id',
@@ -87,6 +94,10 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'spec add-scenario',
     'spec new',
     'spec resolve-req',
+    '@state',
+    '@flow',
+    '@nodes',
+    '引用',
     '可执行场景优先判据',
     '就地改绑定',
     'check_dangling_bdd_command',

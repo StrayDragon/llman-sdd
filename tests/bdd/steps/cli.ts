@@ -283,11 +283,11 @@ bdd.thenStep('stderr 含 "next:" 且含 "change start demo-jit-hint"', (ctx) => 
   const r = ctx.fixtures['cli结果'] as CliRun;
   if (
     r.code !== 0 ||
-    !r.stderr.includes('next:') ||
+    !r.stderr.includes('[hint] next:') ||
     !r.stderr.includes('change start demo-jit-hint')
   ) {
     throw new Error(
-      `expected JIT next hint on stderr, got code=${r.code} stderr=${JSON.stringify(r.stderr)}`,
+      `expected JIT [hint] next: on stderr, got code=${r.code} stderr=${JSON.stringify(r.stderr)}`,
     );
   }
 });

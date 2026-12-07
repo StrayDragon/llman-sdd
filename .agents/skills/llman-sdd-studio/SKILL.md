@@ -1,34 +1,31 @@
 ---
 name: llman-sdd-studio
-description: 使用 llman-sdd Studio 进行可视化规格协商、新项目反向提炼图谱、处理 Studio 导出 Prompt/评论或核对直改代码漂移时使用。
+description: 启动 llman-sdd Studio 可视化审阅分层图谱、协商评论修订或核对代码漂移时使用。
 metadata:
   version: "0.12.2"
   ethics.risk_level: medium
-  ethics.prohibited_actions: 禁止在默认分支直接改写 llmanspec/specs/；禁止编造不存在的 studio 子命令；禁止跳过漂移分流直接覆盖人类真源。
-  ethics.required_evidence: 任何草稿或图规格落盘前须经 `llman-sdd studio validate` 校验通过。
-  ethics.refusal_contract: Studio 修订意图与人类定理冲突或存在未决业务分歧时停止写入并交由人类裁决。
-  ethics.escalation_policy: 遇到默认分支写保护拦截或业务意图变更漂移时升级通知人类通过 Studio 审阅。
+  ethics.prohibited_actions: 默认分支改写 specs；编造 studio 子命令；跳过漂移分流覆盖人类真源。
+  ethics.required_evidence: 草稿或图规格落盘前须通过 `llman-sdd studio validate`。
+  ethics.refusal_contract: 修订意图与人类定理冲突或存在未决分歧时停止写入并交人类裁决。
+  ethics.escalation_policy: 遇写保护拦截或业务意图变更漂移时通知人类通过 Studio 审阅。
 ---
 
-# llman-sdd-studio：可视化规格协商与漂移对账
+# llman-sdd-studio：可视化图谱协商与漂移对账
 
-用于操作 `llman-sdd Studio`（Web 可视化图谱与协商层）。
+## 基础命令
 
-## 常用基础命令
-
-- 启动可视化界面：`llman-sdd studio open`
+- 启动可视化工作台（预览顶层主图与 `引用` 子图下钻）：`llman-sdd studio open`
 - 校验图规格：`llman-sdd studio validate --specs`
 - 查看草稿差异：`llman-sdd studio diff <draft-id>`
 
-## 按需场景路由
+## 向人类汇报与引导审阅
 
-命中以下专项场景时，先读取同目录对应子手册再执行：
+- 同步或新建图谱并邀请人类审阅时，回复须同时附上**变动 `.feature` 文件的可点击路径链接**与 **Studio 目标图直跳入口**（优先给出当前 Studio 工作区指向目标图或高亮锚点的深链；无深链时给出 Studio 入口与目标图标识，具体链接形态以当前 Studio 版本为准）。
+
+## 按需场景路由
 
 | 场景 | 子手册 |
 | --- | --- |
-| 新项目首次接入 Studio，或从陌生仓库代码反向提炼可解析业务图谱 | 读取 `playbooks/onboard.md` |
-| 消费 Studio 导出 Prompt / 透明深链、处理评论修订层与写保护三出口 | 读取 `playbooks/collab.md` |
-| 直改代码后核对 Runtime Trace 或 `@llmanspec:` 漂移切片（四类分流法则） | 读取 `playbooks/drift.md` |
-
----
-> 版本与输出提示：本技能包版本与 `llman-sdd` CLI 版本一致（当前 `0.12.2`）。若 CLI 报技能版本落后，请运行 `llman-sdd init --update` 同步技能与托管块；若报技能版本超前于 CLI，请升级 CLI 或运行 `llman-sdd init --update` 降级。执行任何 `llman-sdd` 子命令后请完整阅读输出中的 `next:` / `hint` / stderr `[NOTE]`。
+| 新项目接入 Studio 或从代码反向提炼业务图谱 | `playbooks/onboard.md` |
+| 消费 Studio Prompt/深链、处理评论修订与写保护三出口 | `playbooks/collab.md` |
+| 直改代码后核对 Runtime Trace 或 `@llmanspec:` 漂移切片 | `playbooks/drift.md` |
