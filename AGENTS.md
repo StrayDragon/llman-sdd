@@ -6,6 +6,7 @@ llman-sdd:spec 驱动开发(SDD)工作流 CLI(Bun + TypeScript monorepo)。本�
 | --- | --- |
 | `packages/core/` | 纯域逻辑,副作用经接口注入 |
 | `apps/cli/` | commander 入口 |
+| `apps/studio/` | Studio Web 可视化工作台前端 |
 | `tests/` | unit / bdd / golden / integration |
 | `scripts/` | 仓库级门禁与生成脚本;首行模块注释即用途 |
 | `llmanspec/` | 规范、change、项目规则 |

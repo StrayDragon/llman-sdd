@@ -258,7 +258,7 @@
 
   @req:r163
   规则: 项目定理最高优先级协议、概念说明、CLI `[hint]` 关注与治理下沉托管块
-    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 保留精炼的 `概念解释`（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于最高优先级，承载主动分层 `@state`/`@flow` 对齐、自由的 `changes/<id>/` 工作区约定与全局验收底线，统一指向各受控子目录 `llmanspec/**/AGENTS.md` 避免重复铺陈，以及 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门与 golden 一致性门禁。
+    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 在首行保留极简一句概念定位（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），并将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于 Primacy 最高优先级首节，中段以任务分流表与受控目录路由承载主动分层 `@state`/`@flow`/`@decision_table` 对齐、自由 `llmanspec/changes/<id>/` 工作区约定并统一指向 `llmanspec/**/AGENTS.md` 避免跨层复读，尾段 Recency 区沉淀收尾门禁与 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门、模板命令面校验门与 golden 一致性门禁。
 
     场景: llmanspec AGENTS 托管块与全部渲染技能均满足治理门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

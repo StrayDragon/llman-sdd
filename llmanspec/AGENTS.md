@@ -2,31 +2,37 @@
 
 <!-- 由 `llman-sdd init [--update]` 自动维护 -->
 
-## 概念解释
-
-- `llman-sdd`：本项目的规格与工程协作 CLI 工具，提供项目定理校验、高层规格、变更规划与可视化 Studio 工作台。
-- `llmanspec/`：由 `llman-sdd` 管理的项目约定目录，包含 `theorems/`（人类维护的项目定理）、`specs/`（高层行为与图谱锚点）、`glossary/`（可选的项目专属术语表）、`changes/`（可选的多任务规划工作区）与 `changes_deferred/`（可选的延后变更存放区，直接移动目录即表达延后、勿改原稿正文）。各受控子目录的局部细则统一沉淀在对应的 `llmanspec/**/AGENTS.md`（`specs/AGENTS.md`、`changes/AGENTS.md`、`changes_deferred/AGENTS.md`、`glossary/AGENTS.md`、`theorems/AGENTS.md`），**进入对应目录或涉及其中概念时须主动查阅 `llmanspec/**/AGENTS.md`**（兼容不会自动加载子目录 `AGENTS.md` 的 Agent）。
-- `[[术语]]` 显式术语记号：当用户输入或文档中以 `[[词]]` 包裹某个概念或缩写时，视作本项目专属术语，须先通过 `llman-sdd glossary list` / `llman-sdd glossary show <词>` 或直读 `llmanspec/glossary/`（及目录内 `AGENTS.md`）确认项目内定义与边界后再作答，切勿仅凭通用先验臆测；术语表仅收录项目特有概念或自造缩写，YAML 中 `name`/`aliases` 统一使用 `[[术语]]` 字面形态。
-- `llman-sdd-*` 技能：按场景加载的领域操作指南（`specs`、`studio`、`change`、`review`、`autopilot`），定义各环节的协作边界与验收流程。
+> `llman-sdd` 是本项目 SDD 工作流 CLI，以 `llmanspec/` 承载项目定理、高层规格、术语表与变更规划，并按场景加载 `llman-sdd-*` 技能。
 
 ## 最高优先级：项目定理（人类维护，只读）
 
-- `llmanspec/theorems/` 存放由人类最终决策并独占维护的**项目定理（硬不变量）**，是全仓必须遵守的最高红线。**严禁**修改、删除、绕过其中文件，或非交互调用定理写命令。
-- **写代码前先核对定理**：在方案规划、批量创建 change 及动笔改码前，先运行 `llman-sdd theorem list` 查阅全量紧凑索引（覆盖路径规则之外的语义约束）；命中相关作用域或语义时，通过 `llman-sdd theorem show <id>` 或直读对应 `.yaml` 确认细则；验证门禁运行 `llman-sdd theorem check`。
-- **冲突停机协议**：当规划、需求、规格或实现与 `severity: hard` 定理冲突时，**立即停止**并向人类报告（定理 `id`、原文、冲突点与可选方案），等待人类最终裁决后再继续。
+- **严格只读**：`llmanspec/theorems/` 存放由人类独占维护的硬不变量。**严禁**修改、删除、解锁、绕过其中文件，或非交互调用定理写命令。
+- **动手前先查**：规划、立项与改码前运行 `llman-sdd theorem list` 扫描全量索引；命中作用域或语义时运行 `llman-sdd theorem show <id>` 或直读 `.yaml`；校验运行 `llman-sdd theorem check --deny-changes --run-verify`。
+- **冲突停机协议**：规划、规格或实现与 `severity: hard` 定理冲突时，**立即停工**并向人类报告定理 `id`、原文、冲突点与可选方案，等待裁决（人类如需调整可执行 `llman-sdd theorem edit <id>`）。
+- **默认分支禁写规格**：任何 `llmanspec/specs/` 改动必须在非默认特性分支完成并提交。
 
-## 协作准则
+## 任务分流与资产路由
 
-- **常规改码**：日常改动直接编码并以常规测试验收；业务约束优先编码为类型、测试或项目定理，注释保持克制（不滥用 `~keep` 与 lint 抑制）。
-- **复杂状态与业务主流程**：涉及生命周期、并发重试或多分支协作时，主动提议以 `@state`/`@flow` 绘出宏观主图（5–9 个核心节点），复杂节点通过 `@nodes` 的 `引用` 列拆分为子图表达不同粒度，**经人类确认主干与下钻粒度后再写代码**。
-- **跨会话与依赖规划**：使用 `llman-sdd-change` 管理多任务依赖与特性分支（经 `change` 流程推进的分支约定使用 `sdd/` 前缀，便于与常规 `feat/`/`fix/` 分支区分）；`changes/<id>/` 为非标准变化量工作区，按问题需要自由选用最合适的表达方式（短笔记、交互式 HTML、草图、原型等）。
-- **高层规格与稳定锚点**：`llmanspec/specs/` 聚焦核心流程、状态机与系统边界，变更时按 `llman-sdd-specs` 维护；长期控制面资产（`specs/`、`theorems/`、`glossary/` 与文档锚点）中的引用优先指向包/目录级粗粒度边界、能力 `@req` 锚点或稳定命令入口，避免硬编码易碎的内部实现叶子文件名。
+| 场景 | 动作与对应技能 |
+| --- | --- |
+| 日常小改 / 单点修复 | 核对未违背定理与已有 `specs/` 后直接编码测试，无需立项；注释保持克制（不滥用 `~keep` 与 lint 抑制） |
+| 核心状态、主流程、多条件规则矩阵或老项目梳理 | 走 `llman-sdd-specs` 以 `@state`/`@flow`/`@decision_table` 先图后码，经人类在 Studio 确认后再大规模编码 |
+| 跨会话、多任务 `depends_on` 或栈式分支 | 走 `llman-sdd-change` 在 `llmanspec/changes/<id>/` 自由规划并绑定 `sdd/` 分支 |
+| Studio 草稿协商、评论修订或代码漂移对账 | 走 `llman-sdd-studio` |
+| 非平凡改动合入前核验 | 走 `llman-sdd-review` 派发独立只读裁判（严禁选手自审）；批量自治仅在人类手动触发时走 `llman-sdd-autopilot` |
 
-## 验收与输出约定
+- **受控目录指引（`llmanspec/**/AGENTS.md`）**：进入对应目录或涉及相关概念时，**主动查阅目录内 `AGENTS.md`**（兼容不会自动加载子目录文件的宿主）：
+  - 常驻：`llmanspec/specs/`（行为与图谱锚点）、`llmanspec/changes/`（活跃规划工作区）
+  - 按需（目录存在时生效）：`llmanspec/changes_deferred/`（延后提案，移动目录即延后）、`llmanspec/glossary/`（项目术语表，`llman-sdd glossary init` 初始化）、`llmanspec/theorems/`（项目定理）
+- **显式术语记号 `[[术语]]`**：输入或文档出现 `[[词]]` 时，先运行 `llman-sdd glossary show <词>` 或 `llman-sdd glossary list` 确认项目定义与 `not` 排除边界再作答；存在 `llmanspec/glossary/` 时规划前宜先跑一次 `llman-sdd glossary list`。
+- **稳定锚点原则**：控制面资产（`specs/`、`theorems/`、`glossary/`）优先指向包/目录边界、`@req` 锚点或稳定 CLI 入口，不硬编码易碎的内部实现叶子文件名。
 
-- **真实证据**：全量验收须显式运行 `llman-sdd validate --check`（缺省只跑结构门），编辑与验证严格串行。
-- **独立裁判**：非平凡改动禁止选手自审放行，须通过 `llman-sdd-review` 派发独立只读裁判核验（优先核查项目定理）。
-- **遵循 CLI 提示信号**：执行 `llman-sdd` 子命令后，须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的输出指引。
+## 收尾门禁与输出铁律
+
+1. **编辑与验证串行**：编辑落盘后再执行验证，不并行混跑。
+2. **真实门禁证据**：全量验收须显式执行 `llman-sdd validate --check`（缺省仅结构门），并保留真实输出。
+3. **独立裁判**：非平凡改动必经 `llman-sdd-review` 独立只读复验，优先排查项目定理语义违背。
+4. **遵循 CLI 动态信号**：完整阅读并遵循命令输出中的 `[hint]`、`[NOTE]`、`[WARNING]` 指引。
 <!-- LLMANSPEC:END -->
 
 ## 项目定位
@@ -149,30 +155,6 @@ flowchart TB
 
 合法集外字段 → validate ERROR,错误消息列出字段名与合法集。
 
-## 工程规则
-
-- `packages/core` 保持纯域逻辑:文件系统 / git / 终端副作用一律经接口注入
-- nunjucks 调用收敛在 `packages/core/src/templates/`,且无 loader、`autoescape: false`,trim/尾换行语义对齐 minijinja
-- 验收基线:行为合约 SSOT 为 `llmanspec/specs/`;skills 生成物与 `tests/golden/` 在相同 config 下归一化 diff 为空
-- BDD:带步骤的 `场景:`(含 `规则:` 内嵌套)必须可被 `bun test tests/bdd` 执行
-- specs 写法:zh-CN Gherkin 关键字(功能/场景/规则),与 `locale: zh-Hans` 一致
-- 门禁 verbosity:`bun run qa` 默认静默(工具原生安静开关 + 每步一行摘要);`QA_VERBOSE=1 bun run qa` 全量排障。禁止 grep/sed 过滤管道作门禁主路径;输出噪音先修根因。任何档位失败详情与 exit code 必须完整
-- **tasks.md 只列实现与验证任务**:收口(`change archive`)是流水线步骤,不得列为任务——收口任务会让实施期 `validate --strict` 永红
-- 门禁证据:`validate` 缺省只做结构/状态门。全量 harness 证据须经显式 `validate --check` 或 `change archive` 预合并验收。报告声称 harness 合格时必须已用 `--check`;harness 失败不得以「自指/固有属性」定性后绕过。临时仓库子进程须剥离嵌套守卫(`LLMAN_SDD_HARNESS_ACTIVE`)
-- 验证按成本逐级扩大,避免无需全量时每轮白跑 finalize 级验收:
-
-```mermaid
-flowchart LR
-  L1["L1 定向单测"] --> L2["L2 定向 BDD"]
-  L2 --> L3["L3 validate --check"]
-  L3 --> L4["L4 change archive"]
-```
-
-- 测试子进程与临时目录:起 CLI 与全新顶层上下文走 `tests/helpers/`。临时目录一律 `mkdtempSync(join(tmpdir(), …))`,禁止硬编码 `/tmp`
-- 前后对比类验收的基线必须在 change 分支上相对 merge-base 测量;在默认分支上测得的空差不构成证据
-- 改动 `packages/core/templates/` 或 CLI 命令/旗标面的 change,须在绑定分支运行 `init --update` 并提交刷新后的 `.agents/skills/` 与 `llmanspec/AGENTS.md` 托管段
-- **编辑与验证不得放在同一批并行工具调用中**;验证须在编辑落盘后串行执行
-
 ## 仓库组织
 
 脚本的用途写在各自首行注释里,本文件不枚举清单。
@@ -182,12 +164,13 @@ flowchart LR
 | `packages/core/` | 纯域逻辑 |
 | `apps/cli/` | commander 入口;交互只在此层 |
 | `apps/cli/scripts/` | CLI 构建脚本（含可选单文件编译） |
+| `apps/studio/` | Studio Web 前端（rsbuild + React + `@xyflow/react`） |
 | `tests/` | `unit/` 直接导入、`bdd/` Gherkin runner、`golden/` 快照、`integration/` 产物、`helpers/` 夹具 |
 | `scripts/` | 仓库级门禁与生成脚本,常与同目录 json 基线成对 |
 | `eval/` | 外部影响面剧本,不进 `bun run qa` |
 | `llmanspec/` | `theorems/` 人类定理、`specs/` 行为合约、`glossary/` 术语表、`changes/` 活跃提案、`changes_deferred/` 延后提案、本文件为项目规则 |
-| `packages/core/templates/` | skill 模板 |
-| 根 `package.json` | 任务入口 `bun run`;门禁入口 `bun run qa`;单门 `qa-*` 脚本须被 `scripts/qa.ts` 聚合;`check` / `test` 为合约钉名 |
+| `packages/core/templates/` | skill 与子目录 `AGENTS.md` 模板 |
+| 根 `package.json` | 任务入口 `bun run`;门禁入口 `bun run qa`;单门 `qa-*` 脚本须纳入 `scripts/` 的统一门禁聚合入口;`check` / `test` 为合约钉名 |
 
 棘轮类基线(只许随 change 下调)落在 `scripts/` 的 json,不把数字抄进本文件。
 
@@ -214,23 +197,17 @@ flowchart LR
 - worktree 内 `bun run qa`;合并顺序由 main worktree 串行执行
 - 多 agent 拉起:`wt switch sdd/<id> -x <agent-cli>`;监控 `wt list` / `wt step for-each`
 
-## 演进路线:人类定理与轻量技能
+## 必守工程规则与门禁（Recency 检查清单）
 
-核心目标:增强开发者体验(DX)。随着模型变强,技能减少微观步骤规定,重心收敛到**什么必须成立**与**什么不得被擅自改变**;能自动化的约束下沉到类型、测试、脚本或合并门禁,不把 AI 自检当作唯一保证。
-
-```mermaid
-flowchart LR
-  HT["人类定理(只读硬不变量)"] -->|"OS 权限锁 / 只读注入"| Agent["Agent 会话与轻量 Skills"]
-  SP["llmanspec/specs/(随需求演进)"] --> Agent
-  Agent --> Gate["类型 / 测试 / 脚本 / 合并门禁"]
-  HT --> Studio["Studio 交互预览与高召回检索"]
-  SP --> Studio
-```
-
-| 层 | 变更权 | 定位 | 约束落点 |
-| --- | --- | --- | --- |
-| 人类定理(Human Theorems) | 仅人类(可选只读/`root` 权限锁) | 迭代沉淀的少量高杠杆硬不变量(数据归属、接口兼容、模块边界、资源底线) | 文档宣言 + 可选可执行门禁;全员只读注入与 Studio 预览 |
-| 行为规格(`llmanspec/specs/`) | 人类与 Agent 协作演进 | 顺应需求迭代的可执行行为合约与活产品说明 | Gherkin 规格 + BDD/单测 + Studio 可视化协商 |
-| 轻量技能(`llman-sdd-*`) | 随强模型持续瘦身 | 少管过程细枝末节,守住不变量、事实来源与验证门禁 | `packages/core/templates/` 精简迭代 |
-
-- 剩余演进草案以 `llman-sdd list` 实时输出为准
+- `packages/core` 保持纯域逻辑:文件系统 / git / 终端副作用一律经接口注入
+- nunjucks 调用收敛在 `packages/core/src/templates/`,且无 loader、`autoescape: false`,trim/尾换行语义对齐 minijinja
+- 验收基线:行为合约 SSOT 为 `llmanspec/specs/`;skills 生成物与 `tests/golden/` 在相同 config 下归一化 diff 为空
+- BDD:带步骤的 `场景:`(含 `规则:` 内嵌套)必须可被 `bun test tests/bdd` 执行;specs 使用 zh-CN Gherkin 关键字(功能/场景/规则),与 `locale: zh-Hans` 一致
+- 门禁 verbosity:`bun run qa` 默认静默;`QA_VERBOSE=1 bun run qa` 全量排障。禁止 grep/sed 过滤管道作门禁主路径;任何档位失败详情与 exit code 必须完整
+- **tasks.md 只列实现与验证任务**:收口(`change archive`)是流水线步骤,不得列为任务——收口任务会让实施期 `validate --strict` 永红
+- **门禁证据**:`validate` 缺省只做结构/状态门;全量 harness 证据须经显式 `validate --check` 或 `change archive` 预合并验收,harness 失败不得以「自指/固有属性」定性后绕过。临时仓库子进程须剥离嵌套守卫(`LLMAN_SDD_HARNESS_ACTIVE`)
+- 验证按成本逐级扩大:L1 定向单测 → L2 定向 BDD → L3 `validate --check` → L4 `change archive`
+- 测试子进程与临时目录:起 CLI 与全新顶层上下文走 `tests/helpers/`;临时目录一律 `mkdtempSync(join(tmpdir(), …))`,禁止硬编码 `/tmp`
+- 前后对比类验收基线必须在 change 分支相对 `merge-base` 测量;默认分支空差不构成证据
+- **模板与命令面同步**:改动 `packages/core/templates/` 或 CLI 命令/旗标面的 change,须在绑定分支运行 `bun run generate:skills-template-baseline` 与 `bun apps/cli/src/main.ts init --update`,并提交刷新后的 `tests/golden/`、`.agents/skills/` 与 `llmanspec/**/AGENTS.md` 托管段
+- **编辑与验证严格串行**:编辑落盘后再执行验证,不得放在同一批并行工具调用中

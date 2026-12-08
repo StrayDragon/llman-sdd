@@ -801,10 +801,9 @@ bdd.thenStep('llmanspec AGENTS 托管块含注释纪律提示且未新增独立�
     }
     const headings = [...agents.matchAll(/^## .+$/gmu)].map((match) => match[0]);
     const expectedHeadings = [
-      '## 概念解释',
       '## 最高优先级：项目定理（人类维护，只读）',
-      '## 协作准则',
-      '## 验收与输出约定',
+      '## 任务分流与资产路由',
+      '## 收尾门禁与输出铁律',
     ];
     if (headings.join('|') !== expectedHeadings.join('|')) {
       throw new Error(`unexpected sections: ${headings.join(' | ')}`);

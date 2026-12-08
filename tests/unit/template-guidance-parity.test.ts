@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 import { MANAGED_SUBDIR_AGENTS, updateFileWithMarkers } from '@llman-sdd/core';
 
+import { makeCliContext } from '../../apps/cli/src/cli-shared.ts';
+import { createProgram } from '../../apps/cli/src/program.ts';
 import { parseCapability } from '../../packages/core/src/spec/parser.ts';
 import { UNIT_FILES } from '../../packages/core/src/templates/skills.ts';
 
@@ -365,4 +367,143 @@ test('managed subdir AGENTS.md registry parity, idempotency, and external portab
     const second = updateFileWithMarkers(first, raw);
     expect(second).toBe(first);
   }
+});
+
+interface CliCommandNode {
+  name(): string;
+  aliases(): readonly string[];
+  readonly commands: readonly CliCommandNode[];
+  readonly options: readonly { readonly long?: string; readonly short?: string }[];
+}
+
+function optionFlagsFor(cmd: CliCommandNode): Set<string> {
+  const flags = new Set<string>(['--help', '-h', '--version', '-V']);
+  for (const opt of cmd.options) {
+    if (opt.long) {
+      flags.add(opt.long);
+      if (opt.long.startsWith('--no-')) flags.add(`--${opt.long.slice(5)}`);
+    }
+    if (opt.short) flags.add(opt.short);
+  }
+  return flags;
+}
+
+function extractCliCandidates(text: string): string[] {
+  const rawSnippets: string[] = [];
+  for (const match of text.matchAll(/`([^`\n]+)`/gu)) {
+    rawSnippets.push(match[1]!.trim());
+  }
+  const lines = text.split('\n');
+  let inShellFence = false;
+  for (const line of lines) {
+    const fence = /^\s*```([a-zA-Z0-9_-]*)/u.exec(line);
+    if (fence) {
+      const lang = fence[1]!.toLowerCase();
+      inShellFence = !inShellFence && (lang === 'bash' || lang === 'sh' || lang === 'shell');
+      continue;
+    }
+    if (inShellFence) {
+      const trimmed = line.trim();
+      if (trimmed !== '' && !trimmed.startsWith('#')) rawSnippets.push(trimmed);
+    }
+  }
+  const out: string[] = [];
+  for (const snippet of rawSnippets) {
+    for (const seg of snippet.split(/\s*(?:&&|\|\||;|\|)\s*/u)) {
+      const s = seg.trim();
+      if (s.startsWith('llman-sdd ')) out.push(s);
+    }
+  }
+  return out;
+}
+
+export function findInvalidCliExamples(text: string, program: CliCommandNode): string[] {
+  const violations: string[] = [];
+  const rootFlags = optionFlagsFor(program);
+
+  for (const raw of extractCliCandidates(text)) {
+    const tokens = raw
+      .slice('llman-sdd '.length)
+      .replaceAll(/"[^"]*"/gu, '<str>')
+      .replaceAll(/'[^']*'/gu, '<str>')
+      .split(/\s+/u)
+      .filter((t) => t !== '');
+    if (tokens.length === 0) continue;
+
+    let node: CliCommandNode = program;
+    let idx = 0;
+    const first = tokens[0]!;
+    if (first.startsWith('<') || first.startsWith('[')) continue;
+
+    while (idx < tokens.length) {
+      const tok = tokens[idx]!;
+      if (tok.startsWith('-')) break;
+      if (tok.startsWith('<') || tok.startsWith('[')) {
+        if (node !== program && node.commands.length > 0) {
+          violations.push(
+            `placeholder '${tok}' cannot follow group command '${node.name()}' in \`${raw}\``,
+          );
+        }
+        break;
+      }
+      const child = node.commands.find((c) => c.name() === tok || c.aliases().includes(tok));
+      if (child === undefined) {
+        if (node === program || node.commands.length > 0) {
+          violations.push(`unknown subcommand '${tok}' in \`${raw}\``);
+        }
+        break;
+      }
+      node = child;
+      idx += 1;
+    }
+
+    const validFlags = new Set<string>([...rootFlags, ...optionFlagsFor(node)]);
+    let hasHelpFlag = false;
+    for (let i = idx; i < tokens.length; i += 1) {
+      const cleaned = tokens[i]!.replace(/^\[+/u, '').replace(/[\],.;:)]+$/u, '');
+      if (!cleaned.startsWith('-') || cleaned === '-' || cleaned === '--') continue;
+      const flagName = cleaned.split('=')[0]!;
+      if (flagName === '--help' || flagName === '-h') hasHelpFlag = true;
+      if (!validFlags.has(flagName)) {
+        violations.push(`unknown option '${flagName}' on '${node.name()}' in \`${raw}\``);
+      }
+    }
+    if (node !== program && node.commands.length > 0 && !hasHelpFlag && idx === tokens.length) {
+      violations.push(`incomplete group command '${node.name()}' without subcommand in \`${raw}\``);
+    }
+  }
+  return violations;
+}
+
+test('all template CLI examples match real Commander subcommands and options', () => {
+  const program = createProgram(makeCliContext());
+  const violations: string[] = [];
+
+  for (const rel of collectAllTemplateRels()) {
+    const text = readFileSync(templatePath('zh-Hans', rel), 'utf8');
+    for (const v of findInvalidCliExamples(text, program)) {
+      violations.push(`[zh-Hans/${rel}] ${v}`);
+    }
+  }
+  expect(violations).toEqual([]);
+
+  const planted = findInvalidCliExamples(
+    [
+      'bad inline: `llman-sdd studio comment reply d1 --comment-id c1` and `llman-sdd change attach x`',
+      'bad root flag: `llman-sdd --bogus-root-flag`',
+      'bad bare group: `llman-sdd studio` and `llman-sdd studio <draft-id> apply`',
+      'bad chained: `llman-sdd list && llman-sdd bogus --json`',
+      '```bash',
+      'llman-sdd bogus --bad',
+      '```',
+    ].join('\n'),
+    program,
+  );
+  expect(planted.some((v) => v.includes('--comment-id'))).toBe(true);
+  expect(planted.some((v) => v.includes("unknown subcommand 'attach'"))).toBe(true);
+  expect(planted.some((v) => v.includes('--bogus-root-flag'))).toBe(true);
+  expect(planted.some((v) => v.includes("incomplete group command 'studio'"))).toBe(true);
+  expect(planted.some((v) => v.includes("placeholder '<draft-id>'"))).toBe(true);
+  expect(planted.some((v) => v.includes("unknown subcommand 'bogus'"))).toBe(true);
+  expect(planted.some((v) => v.includes('--bad'))).toBe(true);
 });
