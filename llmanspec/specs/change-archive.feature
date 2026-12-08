@@ -4,8 +4,8 @@
 功能: change-archive
 
   @req:r15
-  规则: change archive 合入删盘、自动剪枝与冲突原子回滚
-    `change archive` MUST 以 squash(默认)或 ff 把特性分支合并到目标分支(into > base_branch > 默认分支),直接删除 `llmanspec/changes/<id>/`（不写入 `changes/archive/`）,自动从剩余活跃 change 的 `depends_on`/`blocks` 剪除 `<id>`,并以固定结构化 Git Trailer 模板（主题 `archive(sdd): <id>` 或 `archive(sdd): <id> — <title>`，附 `Change-Id`/`Title`/`Branch`/`Base`/`Specs`/`Reqs`/`Depends-On`/`Unblocked`）单条提交收口，合并提交后默认清理未被引用的特性分支（传 `--keep-branch` 可保留）;MUST 校验当前分支 == binding.branch,不满足 MUST 在任何写入前报错退出;合并冲突或无法 fast-forward 时 MUST 立即收集冲突文件清单、`git reset --merge` 原子回滚目标分支保持干净、保留 `llmanspec/changes/<id>/` 不删除、退出码非零并输出冲突现场与中文 `[hint] fix:` 指引。
+  规则: change archive 合入删盘、自动剪枝、下游重栈与冲突原子回滚
+    `change archive` MUST 以 squash(默认)或 ff 把特性分支合并到目标分支(into > base_branch > 默认分支),直接删除 `llmanspec/changes/<id>/`（不写入 `changes/archive/`）,自动从剩余活跃 change 的 `depends_on`/`blocks` 剪除 `<id>`,并以固定结构化 Git Trailer 模板（主题 `archive(sdd): <id>` 或 `archive(sdd): <id> — <title>`，附 `Change-Id`/`Title`/`Branch`/`Base`/`Specs`/`Reqs`/`Depends-On`/`Unblocked`）单条提交收口；提交后除非传 `--no-restack`，MUST 按 @req:r211 自动重栈下游栈式分支；分支清理策略 MUST 按合并方式区分：`squash` 模式默认保留原特性分支（便于审阅细粒度提交，传 `--delete-branch` 可显式清理），`ff` 模式默认清理未被引用的已合并特性分支（传 `--keep-branch` 可保留），且下游重栈冲突时 MUST 始终保活原特性分支；MUST 校验当前分支 == binding.branch,不满足 MUST 在任何写入前报错退出;合并冲突或无法 fast-forward 时 MUST 立即收集冲突文件清单、`git reset --merge` 原子回滚目标分支保持干净、保留 `llmanspec/changes/<id>/` 不删除、退出码非零并输出冲突现场与中文 `[hint] fix:` 指引。
 
     场景: squash 收口
       假如 一个已完成 start 并在特性分支有新提交的临时仓库
@@ -35,38 +35,33 @@
     @flow
     场景大纲: change archive 合入删盘主流程
       例子:
-        | 当前步骤     | 分支                   | 下一步           | 执行方 | 验证      |
-        | 前置守卫校验 | 绑定/分支/工作树不合格 | [结束:零写入中止] | CLI    | @req:r39  |
-        | 前置守卫校验 | 守卫通过               | 门禁与定理核验   | CLI    | @req:r40  |
-        | 门禁与定理核验 | 校验或定理门禁失败     | [结束:零写入中止] | CLI    | @req:r81  |
-        | 门禁与定理核验 | 全部通过               | 探测目标worktree | CLI    | @req:r69  |
-        | 探测目标worktree | 目标worktree脏         | [结束:零写入中止] | CLI    | @req:r69  |
-        | 探测目标worktree | 目标干净               | 合并特性分支     | CLI    | @req:r15  |
-        | 合并特性分支 | 发生冲突或分叉         | 原子回滚并输出hint | CLI    | @req:r15  |
-        | 原子回滚并输出hint | 已回滚保洁             | [结束:零写入中止] | CLI    | @req:r203 |
-        | 合并特性分支 | 合并成功               | 删盘与剪枝下游依赖 | CLI    | @req:r15  |
-        | 删盘与剪枝下游依赖 | 传--no-commit          | [结束:保留暂存态] | CLI    | @req:r39  |
-        | 删盘与剪枝下游依赖 | 正常提交               | 结构化提交与清分支 | CLI    | @req:r15  |
-        | 结构化提交与清分支 | 完成收口               | [结束:合入删盘收口] | CLI    | @req:r15  |
+        | 当前步骤       | 分支               | 下一步             | 执行方 | 验证      |
+        | 门禁核验       | 守卫或校验门禁失败 | [结束:零写入中止]  | CLI    | @req:r40  |
+        | 门禁核验       | 全部通过           | 合并特性分支       | CLI    | @req:r69  |
+        | 合并特性分支   | 发生冲突或分叉     | [结束:零写入中止]  | CLI    | @req:r15  |
+        | 合并特性分支   | 合并成功           | 删盘剪枝并提交     | CLI    | @req:r15  |
+        | 删盘剪枝并提交 | 传--no-commit      | [结束:保留暂存态]  | CLI    | @req:r39  |
+        | 删盘剪枝并提交 | 归档提交落盘       | 自动重栈下游       | CLI    | @req:r211 |
+        | 自动重栈下游   | 重栈完成           | 清理原特性分支     | CLI    | @req:r211 |
+        | 自动重栈下游   | 重栈有冲突         | [结束:合入删盘收口] | CLI    | @req:r211 |
+        | 清理原特性分支 | 收口完成           | [结束:合入删盘收口] | CLI    | @req:r15  |
 
     @nodes
     场景大纲: change archive 主流程节点说明
       例子:
-        | 节点               | 类型 | 引用 | 执行方 | 人类说明                                                                              |
-        | 前置守卫校验       | 判断 |      | CLI    | 校验绑定存在、当前在绑定特性分支且非默认分支、工作树干净以及 tasks.md 全部勾选         |
-        | 门禁与定理核验     | 判断 |      | CLI    | 运行 validate 结构门、定理改动门禁、specs.check_command 与 check_dangling_bdd_command |
-        | 探测目标worktree   | 判断 |      | CLI    | 解析 into > base_branch > 默认分支，若被其他 worktree 持有须干净方可原地执行          |
-        | 合并特性分支       | 判断 |      | CLI    | 默认 squash（或 --method ff）将特性分支合入目标分支，目标即自身时跳过合并             |
-        | 原子回滚并输出hint |      |      | CLI    | 收集冲突文件清单后立即 git reset --merge 回滚保洁，保留 changes/<id>/ 并输出中文 hint |
-        | 删盘与剪枝下游依赖 | 判断 |      | CLI    | 删除 llmanspec/changes/<id>/ 并自动从剩余活跃 change 的 depends_on/blocks 剪除该 id   |
-        | 结构化提交与清分支 |      |      | CLI    | 按固定 Git Trailer 模板提交 archive(sdd)，默认清理未被引用的已合并特性分支            |
-        | [结束:零写入中止]  |      |      | CLI    | 门禁未过或冲突已回滚，目标分支零提交且 change 目录完好保留                            |
-        | [结束:保留暂存态]  |      |      | CLI    | --no-commit 模式下完成合并、删盘与剪枝并停在暂存态，输出手工提交指引                  |
-        | [结束:合入删盘收口] |      |      | CLI    | 目标分支落盘单条结构化 archive(sdd) 提交，历史信息完全沉淀在 Git 记录中               |
+        | 节点               | 类型 | 引用                                 | 执行方 | 人类说明                                                                              |
+        | 门禁核验           | 判断 |                                      | CLI    | 校验绑定/分支/洁净树/tasks 全勾、validate、定理改动门、check_command 与 dangling 检查  |
+        | 合并特性分支       | 判断 |                                      | CLI    | 探测目标 worktree 洁净度并执行 squash/ff 合并；冲突时立即 git reset --merge 回滚保洁  |
+        | 删盘剪枝并提交     | 判断 |                                      | CLI    | 删除 changes/<id>/、剪枝剩余活跃 change 依赖，并按固定 Git Trailer 模板落盘归档提交    |
+        | 自动重栈下游       | 判断 | @req:r211#下游栈式分支自动重栈子流程 | CLI    | 归档提交后按拓扑序对 base_branch 指向原分支的下游栈执行 rebase --onto（--no-restack跳过） |
+        | 清理原特性分支     |      |                                      | CLI    | squash 默认保留（--delete-branch 清理），ff 默认清理（--keep-branch 保留），冲突必保活 |
+        | [结束:零写入中止]  |      |                                      | CLI    | 门禁未过或合并冲突已回滚，目标分支零提交且 change 目录完好保留                        |
+        | [结束:保留暂存态]  |      |                                      | CLI    | --no-commit 模式下完成合并、删盘与剪枝并停在暂存态，输出手工提交指引                  |
+        | [结束:合入删盘收口] |      |                                      | CLI    | 目标分支落盘单条结构化 archive(sdd) 提交，下游栈已重栈或保活原分支输出恢复指引        |
 
   @req:r39
   规则: change archive 独立收口
-    `change archive` 是唯一收口,包含合并前校验、`--no-check`、`--no-commit`、`--keep-branch`、harness 嵌套检查与目标 worktree 内执行。合并语义为 into > base_branch > 默认分支;method > config sdd.merge_method > squash;合并冲突原子回滚。MUST 要求绑定存在、当前在绑定分支、非默认分支且工作树干净,任一不满足 MUST 报错且零副作用。`--dry-run` MUST 仅输出收口与剪枝计划。`change finalize` MUST NOT 存在。
+    `change archive` 是唯一收口,包含合并前校验、`--no-check`、`--no-commit`、`--keep-branch`、`--delete-branch`、`--no-restack`、harness 嵌套检查与目标 worktree 内执行。合并语义为 into > base_branch > 默认分支;method > config sdd.merge_method > squash;合并冲突原子回滚。MUST 要求绑定存在、当前在绑定分支、非默认分支且工作树干净,任一不满足 MUST 报错且零副作用。`--dry-run` MUST 仅输出收口、剪枝与拟重栈计划。`change finalize` MUST NOT 存在。
 
     场景: archive 独立收口
       假如 一个已 start 且任务全勾的临时仓库
@@ -237,3 +232,54 @@
       当 运行 change archive --no-check
       那么 标准错误含 "spec check skipped: --no-check"
       而且 目标分支获得单条 archive(sdd) 提交
+
+  @req:r211
+  规则: 下游栈式分支自动重栈、独立 change restack 与分支清理防膨胀策略
+    `change archive` 完成归档提交后，除非传入 `--no-restack` 或 `--no-commit`，MUST 在清理原特性分支前按拓扑序扫描所有 `base_branch` 指向该原分支的直接下游活跃栈式分支及其递归后代（跨已挂载 worktree 与本地分支），记录原分支归档前 SHA 后依次以 `git rebase --onto <newBase> <oldParentSha> <childBranch>` 执行无虚假冲突重栈；直接子代重栈成功后 MUST 将 `base_branch` 更新为归档目标、刷新 `base_sha` 并幂等剪枝 `depends_on`/`blocks` 中的已归档 id，传递后代仅刷新 `base_sha`；写回元数据提交时 MUST 采用栈顶复用策略——仅当分支栈顶独有提交主题以 `chore(sdd): restack ` 开头时就地 `--amend`，否则新增 1 条 `chore(sdd): restack <id> onto <newBase>`，保证任意活跃分支上至多存在 1 条 restack 元数据提交；任意节点重栈遇冲突时 MUST 立即执行 `git rebase --abort` 原子回滚保洁、跳过其更深层后代、绝不回滚已完成的归档提交，并输出冲突现场与中文 `[hint] fix:`；若目标分支被脏 worktree 持有则跳过并告警；CLI MUST 同时提供独立命令 `change restack [id]`（支持 `--onto <branch>` 与 `--dry-run`），支持手动重栈单条或整棵栈。
+
+    @flow
+    场景大纲: 下游栈式分支自动重栈子流程
+      例子:
+        | 当前步骤           | 分支                     | 下一步             | 执行方 | 验证      |
+        | 发现下游栈式树     | 无下游或传--no-restack   | [结束:重栈完成]    | CLI    | @req:r211 |
+        | 发现下游栈式树     | 存在下游栈式节点         | 检查目标worktree   | CLI    | @req:r211 |
+        | 检查目标worktree   | 持有worktree脏           | 跳过该子树并告警   | CLI    | @req:r211 |
+        | 检查目标worktree   | 干净或无挂载worktree     | 执行rebase--onto   | CLI    | @req:r211 |
+        | 执行rebase--onto   | 发生冲突                 | 原子abort并跳过子树 | CLI    | @req:r211 |
+        | 执行rebase--onto   | 重栈成功                 | 更新绑定并复用提交 | CLI    | @req:r211 |
+        | 更新绑定并复用提交 | 仍有未处理下游节点       | 检查目标worktree   | CLI    | @req:r211 |
+        | 更新绑定并复用提交 | 全部无冲突完成           | [结束:重栈完成]    | CLI    | @req:r211 |
+        | 跳过该子树并告警   | 汇总存在跳过或冲突       | [结束:重栈有冲突]  | CLI    | @req:r211 |
+        | 原子abort并跳过子树 | 汇总存在冲突             | [结束:重栈有冲突]  | CLI    | @req:r211 |
+
+    @nodes
+    场景大纲: 下游栈式分支自动重栈节点说明
+      例子:
+        | 节点               | 类型 | 引用 | 执行方 | 人类说明                                                                    |
+        | 发现下游栈式树     | 判断 |      | CLI    | 扫描关联 worktree 与本地分支，沿 base_branch 链构建待重栈拓扑队列           |
+        | 检查目标worktree   | 判断 |      | CLI    | 若子分支被其他 worktree 持有且存在未提交改动则跳过其子树，保护人类工作现场  |
+        | 执行rebase--onto   | 判断 |      | CLI    | 以 oldParentSha 为旧基边界搬移子分支独有提交，规避 squash 归档引发的虚假冲突 |
+        | 原子abort并跳过子树 |      |      | CLI    | 立即 git rebase --abort 保洁，跳过其深层后代并保留原上游分支以维持精确边界   |
+        | 更新绑定并复用提交 | 判断 |      | CLI    | 刷新 base_branch/base_sha 并幂等剪枝依赖；栈顶已是 restack 提交时就地 amend |
+        | 跳过该子树并告警   |      |      | CLI    | 记录 skippedDirty 并在最终报告指引清理后执行 change restack                 |
+        | [结束:重栈完成]    |      |      | CLI    | 全部下游节点重栈成功或无须重栈，允许按策略决定是否清理原上游分支            |
+        | [结束:重栈有冲突]  |      |      | CLI    | 存在冲突已回滚或脏 worktree 跳过，保活原上游分支并输出中文 [hint] fix:      |
+
+    场景: archive 自动递归重栈多级下游且栈顶复用防止提交膨胀
+      假如 一个含三级栈式依赖 A -> B -> C 的临时仓库且均已 start 并各有提交
+      当 依次对 A 与 B 运行 change archive
+      那么 A 归档后 B 重栈到默认分支且 C 重栈到新 B，且 A 的特性分支在 squash 下默认保留
+      而且 B 归档后 C 重栈到默认分支且 C 上至多只有 1 条 restack 元数据提交
+
+    场景: archive 下游重栈冲突原子回滚并保留原特性分支与输出 hint
+      假如 一个上游 A 与下游栈式 B 修改同一行且 A 归档前目标分支产生冲突变更的栈式临时仓库
+      当 对 A 运行 change archive --delete-branch
+      那么 A 归档成功提交到目标分支且 B 冲突已原子回滚保洁
+      而且 A 的原特性分支被保活且输出含 restack 冲突与中文修复 hint
+
+    场景: 独立 change restack 支持 dry-run 与手动重栈
+      假如 一个已栈式启动 B 且上游主线已前进的临时仓库
+      当 对 B 运行 change restack --dry-run
+      那么 输出重栈预演计划且分支提交未变
+      当 对 B 运行 change restack --onto main
+      那么 B 成功重栈到 main 且 frontmatter base_branch 更新为 main

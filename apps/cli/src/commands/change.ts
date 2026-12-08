@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import {
   ArchiveConflictError,
   CLOSE_OUT_TASK_HINT,
+  StackDiamondError,
   THEOREMS_DIR_REL,
   closeOutTaskLines,
   archiveChange,
@@ -12,13 +13,20 @@ import {
   changeDiffInfo,
   defaultBranch,
   deriveChangeId,
+  discoverActiveChangeBranches,
+  executeManualRestack,
   harvestAcrossWorktrees,
   hintForArchiveMergeConflict,
   hintForChangeNew,
   hintForChangeStart,
+  hintForChangeStartStacked,
+  hintForRestackConflict,
+  hintForStackDiamondConflict,
   isCleanTree,
   newChange,
   planArchiveCloseOut,
+  planManualRestack,
+  planStartChange,
   renderChangeIdTemplate,
   splitVerb,
   startChange,
@@ -28,6 +36,8 @@ import {
   extractFrontmatter,
   readNeedsSpecsChange,
   type GitLike,
+  type RestackSummary,
+  type SiblingSpecTouch,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
@@ -61,8 +71,72 @@ const BASE_SOURCE_HUMAN: Record<string, string> = {
   config: 'branch.<name>.base',
   upstream: 'local upstream',
   worktree: 'current branch (worktree mode)',
+  stack: 'stacked depends_on predecessor',
   default: 'default-branch resolution',
 };
+
+function warnSiblingSpecTouches(touches: readonly SiblingSpecTouch[] | undefined): void {
+  if (touches === undefined || touches.length === 0) return;
+  for (const touch of touches) {
+    console.error(
+      `[WARNING] active sibling change \`${touch.id}\` (\`${touch.branch}\`) already modified specs: ${touch.touchedSpecs.join(', ')} — avoid editing overlapping .feature files concurrently`,
+    );
+  }
+}
+
+function reportRestackSummary(summary: RestackSummary): void {
+  if (summary.outcomes.length === 0) return;
+  const failedForHint: {
+    id: string;
+    branch: string;
+    targetBase: string;
+    kind: 'conflict' | 'skipped_dirty';
+  }[] = [];
+  for (const item of summary.outcomes) {
+    if (item.status === 'succeeded') {
+      const mode = item.amendedCommit
+        ? 'amended restack commit'
+        : item.committed
+          ? 'recorded binding'
+          : 'rebased';
+      console.log(
+        `restacked \`${item.id}\` (\`${item.branch}\`) -> base \`${item.newBaseBranch}\` (${mode})`,
+      );
+    } else if (item.status === 'up_to_date') {
+      console.log(
+        `restack \`${item.id}\` (\`${item.branch}\`): already up to date with \`${item.newBaseBranch}\``,
+      );
+    } else if (item.status === 'conflict') {
+      console.error(
+        `[CONFLICT] restack \`${item.id}\` (\`${item.branch}\` onto \`${item.newBaseBranch}\`): ${item.reason ?? 'conflict'}`,
+      );
+      for (const file of item.conflictFiles) console.error(`    - ${file}`);
+      failedForHint.push({
+        id: item.id,
+        branch: item.branch,
+        targetBase: item.newBaseBranch,
+        kind: 'conflict',
+      });
+    } else if (item.status === 'skipped_dirty') {
+      console.error(
+        `[WARNING] restack skipped \`${item.id}\` (\`${item.branch}\`): ${item.reason ?? 'dirty worktree'}`,
+      );
+      failedForHint.push({
+        id: item.id,
+        branch: item.branch,
+        targetBase: item.newBaseBranch,
+        kind: 'skipped_dirty',
+      });
+    } else {
+      console.error(
+        `[WARNING] restack skipped \`${item.id}\` (\`${item.branch}\`): ${item.reason ?? 'upstream did not restack'}`,
+      );
+    }
+  }
+  if (failedForHint.length > 0) {
+    emitCliHint(hintForRestackConflict({ failedBranches: failedForHint }), 'human');
+  }
+}
 
 /** r95: deviation warning when the recorded base_branch is not the default
  * branch — surfaced on attach and on start's --base/--worktree paths. Runs
@@ -250,7 +324,7 @@ export async function enforceArchiveTheoremGate(
 export function registerChange(program: Command, ctx: CliContext): void {
   const change = program
     .command('change')
-    .description('Change lifecycle: new / start / next-id / diff / archive');
+    .description('Change lifecycle: new / start / restack / next-id / diff / archive');
 
   const newCmd = change
     .command('new')
@@ -296,7 +370,9 @@ export function registerChange(program: Command, ctx: CliContext): void {
 
   const startCmd = change
     .command('start')
-    .description('Create sdd/<id> on the default branch, or bind the current feature branch')
+    .description(
+      'Create sdd/<id> (auto-stacking on a single bound predecessor), or bind the current feature branch',
+    )
     .argument('<id>')
     .option(
       '--branch-prefix <prefix>',
@@ -306,6 +382,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
       '--base <branch>',
       'explicit fork-source branch to record (must be an existing local branch)',
     )
+    .option('--no-stack', 'skip automatic stacking on bound active depends_on predecessors')
+    .option('--dry-run', 'preview resolved branch, base, and stack plan without writing')
     .option('--force', 'rebind an already attached change to the current branch')
     .option(
       '--worktree',
@@ -318,6 +396,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
       options: {
         branchPrefix?: string;
         base?: string;
+        stack?: boolean;
+        dryRun?: boolean;
         force?: boolean;
         worktree?: boolean;
         directory?: string;
@@ -325,23 +405,146 @@ export function registerChange(program: Command, ctx: CliContext): void {
     ) => {
       const rctx = reRootContext(ctx, options.directory);
       const resolved = resolveChangeIdOrExit(rctx, program, id);
-      const git = ctx.git;
+      const git = rctx.git;
       const config = loadCliConfig(rctx.root);
-      const result = startChange(git, rctx.io, resolved.id, {
+      const startOpts = {
         branchPrefix: options.branchPrefix ?? config?.sdd?.branch_prefix ?? 'sdd/',
         base: options.base,
+        noStack: options.stack === false,
         force: options.force,
         worktree: options.worktree,
         worktreeRoot: config?.sdd?.worktree_root ?? undefined,
         worktreeNaming: config?.sdd?.worktree_naming ?? undefined,
         instanceDirRel: instanceDirRelFor(rctx),
-      });
-      warnBaseBranchDeviation(git, result);
-      console.log(
-        `started change \`${resolved.id}\` → branch \`${result.branch}\` base \`${result.baseSha}\` base-branch \`${result.baseBranch}\``,
-      );
-      if (result.worktreePath !== undefined) console.log(`worktree ${result.worktreePath}`);
-      emitCliHint(hintForChangeStart(resolved.id), 'human');
+        specsPrefix: specsPrefixFor(rctx),
+      };
+      try {
+        if (options.dryRun) {
+          const plan = planStartChange(git, rctx.io, resolved.id, startOpts);
+          const sourceLabel = BASE_SOURCE_HUMAN[plan.baseSource] ?? plan.baseSource;
+          console.log(
+            `Would ${plan.mode} change \`${plan.id}\` -> branch \`${plan.branch}\` base-branch \`${plan.baseBranch}\` (source: ${sourceLabel})`,
+          );
+          if (plan.stackedOnChangeId !== undefined) {
+            console.log(
+              `Would stack on \`${plan.stackedOnChangeId}\` (\`${plan.baseBranch}\`)${plan.willCarryDraft ? ' and carry draft docs from HEAD' : ''}`,
+            );
+          }
+          if (plan.worktreePath !== undefined)
+            console.log(`Would create worktree ${plan.worktreePath}`);
+          if (plan.unboundPredecessors.length > 0) {
+            console.error(
+              `[WARNING] depends_on predecessor(s) not bound to a branch yet: ${plan.unboundPredecessors.join(', ')}`,
+            );
+          }
+          warnSiblingSpecTouches(plan.siblingSpecTouches);
+          return;
+        }
+        const result = startChange(git, rctx.io, resolved.id, startOpts);
+        if (result.unboundPredecessors !== undefined && result.unboundPredecessors.length > 0) {
+          console.error(
+            `[WARNING] depends_on predecessor(s) still unbound drafts: ${result.unboundPredecessors.join(', ')} — run \`change start\` on the predecessor first if you want a stacked branch`,
+          );
+        }
+        warnSiblingSpecTouches(result.siblingSpecTouches);
+        warnBaseBranchDeviation(git, result);
+        console.log(
+          `started change \`${resolved.id}\` → branch \`${result.branch}\` base \`${result.baseSha}\` base-branch \`${result.baseBranch}\``,
+        );
+        if (result.stackedOnChangeId !== undefined) {
+          console.log(
+            `stacked on \`${result.stackedOnChangeId}\` (\`${result.baseBranch}\`)${result.carriedDraft ? ' (carried draft docs from HEAD)' : ''}`,
+          );
+        }
+        if (result.worktreePath !== undefined) console.log(`worktree ${result.worktreePath}`);
+        if (result.stackedOnChangeId !== undefined) {
+          emitCliHint(
+            hintForChangeStartStacked({
+              id: resolved.id,
+              parentId: result.stackedOnChangeId,
+              parentBranch: result.baseBranch,
+            }),
+            'human',
+          );
+        } else {
+          emitCliHint(hintForChangeStart(resolved.id), 'human');
+        }
+      } catch (error) {
+        if (error instanceof StackDiamondError) {
+          emitCliHint(
+            hintForStackDiamondConflict({
+              id: error.context.id,
+              parents: error.context.boundDeps.map((d) => ({ id: d.id, branch: d.branch })),
+            }),
+            'human',
+          );
+          throw new CliError(error.message);
+        }
+        throw error;
+      }
+    },
+  );
+
+  const restackCmd = change
+    .command('restack')
+    .description('Rebase a bound change branch and its stacked descendants onto updated bases')
+    .argument('[id]')
+    .option('--onto <branch>', 'explicit local base branch to re-anchor onto')
+    .option('--dry-run', 'preview the restack plan without modifying git or disk');
+  addSpecDirOption(restackCmd);
+  restackCmd.action(
+    (
+      id: string | undefined,
+      options: {
+        onto?: string;
+        dryRun?: boolean;
+        directory?: string;
+      },
+    ) => {
+      const rctx = reRootContext(ctx, options.directory);
+      const instanceDirRel = instanceDirRelFor(rctx);
+      let resolvedId: string | null = null;
+      if (id !== undefined) {
+        const activeBranches = discoverActiveChangeBranches(rctx.git, rctx.io, { instanceDirRel });
+        const exact = activeBranches.find((entry) => entry.id === id);
+        if (exact !== undefined) {
+          resolvedId = exact.id;
+        } else {
+          const prefixed = activeBranches.filter((entry) => entry.id.startsWith(id));
+          if (prefixed.length === 1) {
+            resolvedId = prefixed[0]!.id;
+          } else if (prefixed.length > 1) {
+            throw new CliError(
+              `ambiguous change id prefix \`${id}\`; matches: ${prefixed.map((e) => e.id).join(', ')}`,
+            );
+          } else {
+            resolvedId = resolveChangeIdOrExit(rctx, program, id).id;
+          }
+        }
+      }
+      let plan;
+      try {
+        plan = planManualRestack(rctx.git, rctx.io, resolvedId, {
+          onto: options.onto,
+          instanceDirRel,
+        });
+      } catch (error) {
+        throw new CliError((error as Error).message);
+      }
+      if (options.dryRun) {
+        const nodes = [plan.root, ...plan.downstream];
+        for (const node of nodes) {
+          console.log(
+            `Would restack \`${node.id}\` (\`${node.branch}\`): ${node.oldBaseBranch} -> ${node.newBaseBranch}`,
+          );
+        }
+        return;
+      }
+      const summary = executeManualRestack(rctx.git, rctx.io, plan, { instanceDirRel });
+      reportRestackSummary(summary);
+      if (summary.hasConflictOrSkip) {
+        throw new CliError('restack completed with conflict or skipped branch(es)');
+      }
     },
   );
 
@@ -380,7 +583,9 @@ export function registerChange(program: Command, ctx: CliContext): void {
     )
     .option('--no-check', 'skip the pre-merge validation sweep')
     .option('--no-commit', 'skip the close-out commit (manual/CI history)')
-    .option('--keep-branch', 'keep the merged feature branch instead of deleting it')
+    .option('--no-restack', 'skip automatic restack of downstream stacked branches')
+    .option('--keep-branch', 'keep the merged feature branch (default for squash)')
+    .option('--delete-branch', 'delete the merged feature branch (default for ff)')
     .option('--dry-run', 'print the close-out plan without modifying disk or git');
   addSpecDirOption(archiveCmd);
   archiveCmd.action(
@@ -391,12 +596,17 @@ export function registerChange(program: Command, ctx: CliContext): void {
         method?: string;
         check?: boolean;
         commit?: boolean;
+        restack?: boolean;
         keepBranch?: boolean;
+        deleteBranch?: boolean;
         dryRun?: boolean;
         directory?: string;
       },
     ) => {
       assertMergeMethod(options.method);
+      if (options.keepBranch === true && options.deleteBranch === true) {
+        throw new CliError('--delete-branch and --keep-branch cannot be used together', 2);
+      }
       const rctx = reRootContext(ctx, options.directory);
       const resolved = resolveChangeIdOrExit(rctx, program, id);
       id = resolved.id;
@@ -407,6 +617,10 @@ export function registerChange(program: Command, ctx: CliContext): void {
           into: options.into,
           method,
           specsPrefix: specsPrefixFor(rctx),
+          noCommit: options.commit === false,
+          keepBranch: options.keepBranch === true,
+          deleteBranch: options.deleteBranch === true,
+          noRestack: options.restack === false,
         });
         console.log(
           `Would merge ${plan.branch} -> ${plan.target} (${plan.method}) and remove ${plan.removeDir}`,
@@ -414,6 +628,17 @@ export function registerChange(program: Command, ctx: CliContext): void {
         if (plan.unblocked.length > 0) {
           console.log(`Would prune \`${id}\` from depends_on: ${plan.unblocked.join(', ')}`);
         }
+        if (plan.restackPlan.length > 0) {
+          const desc = plan.restackPlan
+            .map((node) => `${node.id} (${node.branch} -> ${node.newBaseBranch})`)
+            .join(', ');
+          console.log(`Would restack downstream: ${desc}`);
+        }
+        console.log(
+          plan.willDeleteBranch
+            ? `Would delete merged branch \`${plan.branch}\``
+            : `Would keep merged branch \`${plan.branch}\` for review`,
+        );
         console.log(`Commit subject: ${plan.commitSubject}`);
         return;
       }
@@ -451,6 +676,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
           skipCleanTree: true,
           noCommit: options.commit === false,
           keepBranch: options.keepBranch === true,
+          deleteBranch: options.deleteBranch === true,
+          noRestack: options.restack === false,
           specsPrefix: specsPrefixFor(rctx),
         });
       } catch (error) {
@@ -494,6 +721,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
       if (result.unblocked.length > 0) {
         console.log(`pruned \`${id}\` from downstream: ${result.unblocked.join(', ')}`);
       }
+      reportRestackSummary(result.restack);
       if (result.branchDeleted) {
         console.log(`deleted merged branch`);
       }

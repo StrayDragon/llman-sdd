@@ -268,3 +268,84 @@
       当 对其运行 change start --base feature/src
       那么 frontmatter base_branch 记录 feature/src
       而且 标准错误含偏离 WARNING 且来源为 --base
+
+  @req:r210
+  规则: change start 自动栈式前驱检测、--no-stack 与 --dry-run
+    `change start <id>` 在默认分支或 `--worktree` 模式下，若未显式提供 `--base` 且未提供 `--no-stack`，MUST 自动探测 `depends_on` 中已绑定活跃本地分支的前驱集合（跨当前树、关联 worktree 与本地分支探测，零远端依赖、`--depth=1` 安全）：命中唯一前驱 `P` 时 MUST 自动从其绑定分支分叉创建新分支并将 `base_branch` 记为 `P` 的分支，且当父分支尚未包含当前 `HEAD` 下的 `changes/<id>/` 时 MUST 自动携带该草案目录再写绑定；命中两个及以上已绑定活跃前驱（菱形多前驱）时 MUST 零写入拒绝并输出中文 `[hint] fix:`；前驱均未绑定时回退默认基线并在 stderr 提示非阻断 WARNING；`--no-stack` MUST 跳过前驱栈探测；`--dry-run` MUST 仅输出基线解析、栈式父节点与同级并发 specs 提示且零写入。
+
+    @state
+    场景大纲: change 栈式生命周期主图
+      例子:
+        | 当前   | 触发         | 目标          | 动作                     | 执行方 |
+        | 草案   | 已绑定就绪   | 开发中        | change start 绑定特性分支 | CLI    |
+        | 草案   | 零写入中止   | 草案          | 守卫未过、菱形拒或dry-run | CLI    |
+        | 开发中 | 上游重栈冲突 | 待重栈        | rebase --abort回滚保洁   | CLI    |
+        | 开发中 | 合入删盘收口 | [结束:已归档] | change archive 合并删盘  | CLI    |
+        | 开发中 | 零写入中止   | 开发中        | 归档门禁未过或冲突回滚   | CLI    |
+        | 开发中 | 保留暂存态   | 开发中        | --no-commit 停在暂存态   | CLI    |
+        | 待重栈 | 重栈完成     | 开发中        | change restack 刷新基线  | 人类   |
+        | 待重栈 | 重栈有冲突   | 待重栈        | 仍存冲突保洁等待修复     | CLI    |
+
+    @nodes
+    场景大纲: change 栈式生命周期主图节点说明
+      例子:
+        | 节点          | 类型 | 引用                                           | 执行方 | 人类说明                                                             |
+        | 草案          |      | @req:r210#"change start 自动栈式基线决策流"    | CLI    | 轻量备忘态（仅 proposal.md，零分支）；执行 change start 进入基线决策 |
+        | 开发中        |      | @req:r15#"change archive 合入删盘主流程"       | 人类   | 已绑定特性分支（独立或栈式）；可先改 specs 在 Studio 预览，完工归档  |
+        | 待重栈        |      | @req:r211#下游栈式分支自动重栈子流程           | CLI    | 上游归档重栈遇冲突已自动回滚保洁，修复冲突后执行 change restack 恢复 |
+        | [结束:已归档] |      |                                                | CLI    | 已通过全量门禁与独立裁判合入目标分支、删盘剪枝并按需重栈下游         |
+
+    @flow
+    场景大纲: change start 自动栈式基线决策流
+      例子:
+        | 当前步骤     | 分支                     | 下一步            | 执行方 | 验证      |
+        | 前置守卫校验 | 不合格                   | [结束:零写入中止] | CLI    | @req:r14  |
+        | 前置守卫校验 | 通过                     | 检出模式判定      | CLI    | @req:r31  |
+        | 检出模式判定 | 非worktree且在非默认分支 | [结束:已绑定就绪] | CLI    | @req:r95  |
+        | 检出模式判定 | 默认分支或传worktree     | 解析基线与前驱栈  | CLI    | @req:r210 |
+        | 解析基线与前驱栈 | 命中菱形多前驱           | [结束:零写入中止] | CLI    | @req:r210 |
+        | 解析基线与前驱栈 | 解析出唯一基线           | 同级并发specs预检 | CLI    | @req:r212 |
+        | 同级并发specs预检 | 传--dry-run              | [结束:零写入中止] | CLI    | @req:r210 |
+        | 同级并发specs预检 | 正常执行                 | 创建分支并写入绑定 | CLI    | @req:r210 |
+        | 创建分支并写入绑定 | 完成                     | [结束:已绑定就绪] | CLI    | @req:r68  |
+
+    @nodes
+    场景大纲: change start 基线决策流节点说明
+      例子:
+        | 节点               | 类型 | 引用 | 执行方 | 人类说明                                                                    |
+        | 前置守卫校验       | 判断 |      | CLI    | 校验 proposal 存在、工作树干净、非 detached HEAD 且未重复绑定（或传 --force） |
+        | 检出模式判定       | 判断 |      | CLI    | 非 --worktree 且已在特性分支时沿用 attach 语义直接绑定当前分支              |
+        | 解析基线与前驱栈   | 判断 |      | CLI    | 优先级：--base > --no-stack > 自动探测 depends_on 已绑定活跃前驱            |
+        | 同级并发specs预检  | 判断 |      | CLI    | 若同级活跃兄弟分支已改 specs/*.feature，输出非阻断提醒；--dry-run 仅预演    |
+        | 创建分支并写入绑定 |      |      | CLI    | 从目标基线建分支/worktree；父分支缺 changes/<id>/ 时自 HEAD 自动携带后写绑定 |
+        | [结束:零写入中止]  |      |      | CLI    | 守卫失败、菱形多前驱拒绝或 --dry-run 预演，均保持零写入退出                 |
+        | [结束:已绑定就绪]  |      |      | CLI    | 分支或 worktree 就绪，Studio 打开后自动以 base_branch 做增量规格对比        |
+
+    @decision_table
+    场景大纲: change start 基线与栈式分流矩阵
+      例子:
+        | 显式base | 显式no-stack | 已绑活跃前驱数 | 存在未绑draft前驱 | 解析结果           | 行为与提示                           |
+        | 有       | 任意         | 任意           | 任意              | 采用显式base       | 校验本地分支，非默认输出偏离WARNING  |
+        | 无       | 有           | 任意           | 任意              | 默认或worktree基线 | 跳过自动前驱栈探测                   |
+        | 无       | 无           | 0              | 否                | 默认或worktree基线 | 与经典路径一致                       |
+        | 无       | 无           | 0              | 是                | 默认或worktree基线 | stderr输出非阻断前驱未绑定WARNING    |
+        | 无       | 无           | 1              | 任意              | 栈式分叉自前驱分支 | 写base_branch为前驱分支并按需携草案  |
+        | 无       | 无           | >=2            | 任意              | 零写入拒绝         | 输出冲突前驱列表与中文[hint] fix:    |
+
+    场景: 单前驱已绑定时 change start 自动栈式分叉并携带草案
+      假如 一个已提交并已完成前置 change "dep-a" start 的临时仓库，以及依赖 "dep-a" 的新草案 "dep-b"
+      当 在默认分支运行 change start dep-b
+      那么 分支 sdd/dep-b 从 sdd/dep-a 分叉且 frontmatter base_branch 记录为 sdd/dep-a
+      而且 sdd/dep-b 包含 dep-b 的 proposal 绑定
+
+    场景: 菱形多前驱已绑定时 change start 零写入拒绝且 --no-stack 可跳过
+      假如 一个已绑定两个活跃前驱 "dep-a" 与 "dep-b" 且含菱形依赖草案 "dep-c" 的临时仓库
+      当 在默认分支运行 change start dep-c
+      那么 报错提示菱形多前驱冲突且未创建分支 sdd/dep-c
+      当 运行 change start dep-c --no-stack
+      那么 分支 sdd/dep-c 从默认分支创建且 base_branch 为默认分支
+
+    场景: change start --dry-run 预演栈式解析且零写入
+      假如 一个已提交并已完成前置 change "dep-a" start 的临时仓库，以及依赖 "dep-a" 的新草案 "dep-b"
+      当 在默认分支运行 change start dep-b --dry-run
+      那么 输出含栈式基线 sdd/dep-a 且未创建分支 sdd/dep-b

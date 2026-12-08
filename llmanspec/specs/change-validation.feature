@@ -108,3 +108,23 @@
       假如 一个经 change new 刚生成骨架的临时仓库
       当 对该骨架 change 运行 validate
       那么 骨架自带的非空 title 占位通过本门（无 title 相关 ERROR）
+
+  @req:r212
+  规则: 同级并发 change 规格改动交集预检
+    校验活跃 change 时，若存在两个及以上已绑定活跃本地分支且互相不存在直接或传递 `depends_on` 依赖关系的同级并发 change，且两者相对各自 `base_branch` 在 `llmanspec/specs/` 下改动了相同的 `.feature` 文件，validate MUST 对受影响 change 报 `WARNING`（消息含 `concurrent spec overlap`、对端 change id 及重叠文件路径，并附中文 `[hint] fix:` 指引补充依赖改栈式或拆分能力文件）；存在直接或传递 `depends_on` 关系的串行栈式 change MUST NOT 触发本告警；`--strict` 下按既有 WARNING 升级语义阻断。
+
+    @decision_table
+    场景大纲: 同级并发规格冲突预检决策表
+      例子:
+        | 活跃已绑定change关系 | specs改动文件交集 | 预检结论            | 处置指引                               |
+        | 存在直接或传递依赖   | 非空              | 放行（串行栈式）    | 按拓扑序归档并自动restack              |
+        | 存在直接或传递依赖   | 为空              | 放行                | 正常推进                               |
+        | 同级并发（互无依赖） | 为空              | 放行                | 可安全并行worktree开发                 |
+        | 同级并发（互无依赖） | 非空              | WARNING（strict阻断） | 建议补depends_on改栈式或拆分能力.feature |
+
+    场景: 同级无依赖分支改同一规格触发并发重叠 WARNING 且有依赖时放行
+      假如 一个含两个同级已绑定活跃分支且均改动同一 specs 文件的临时仓库
+      当 运行 validate --changes --json
+      那么 输出含 concurrent spec overlap 的 WARNING
+      当 在其中一个 change 的 depends_on 声明依赖另一 change 后再次运行 validate --changes --json
+      那么 不再报 concurrent spec overlap 告警

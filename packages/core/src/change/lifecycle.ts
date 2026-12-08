@@ -9,7 +9,6 @@ import {
   mergeBase,
   probeForkSource,
   revParseHead,
-  worktreeList,
   type GitLike,
 } from '../git/spawnGit.ts';
 import { type FsPort } from '../util/fsPort.ts';
@@ -29,11 +28,28 @@ import {
 /**
  * Change lifecycle (change-lifecycle capability): new / start / attach /
  * archive with git-native close-out (delete on close-out + downstream prune +
- * structured git trailers). All effects flow through the injected GitLike and
- * FsIo ports — this module stays pure. FsIo paths are ROOT-RELATIVE (e.g.
- * `llmanspec/changes/<id>/proposal.md`); the git cwd binding lives in GitLike.
+ * structured git trailers + stacked branches & topological restack). All
+ * effects flow through injected GitLike and FsIo ports — this module stays pure.
+ * FsIo paths are ROOT-RELATIVE (e.g. `llmanspec/changes/<id>/proposal.md`);
+ * the git cwd binding lives in GitLike.
  */
 import { DRAFT_PROPOSAL_TEMPLATE, deriveChangeId } from './id.ts';
+import {
+  executeRestackPlan,
+  findActiveSiblingSpecTouches,
+  gitAt,
+  holderOfWorktree,
+  ioAt,
+  markBranchArchived,
+  materializeDirFiles,
+  planDownstreamRestack,
+  resolveStackPredecessors,
+  snapshotDirFiles,
+  type ActiveChangeBranch,
+  type RestackPlanNode,
+  type RestackSummary,
+  type SiblingSpecTouch,
+} from './stack.ts';
 import { CLOSE_OUT_TASK_HINT, closeOutTaskLines, parseTaskCheckboxes } from './tasks.ts';
 
 export type FsIo = Pick<
@@ -42,6 +58,21 @@ export type FsIo = Pick<
 >;
 
 export class LifecycleError extends Error {}
+
+export interface StackDiamondContext {
+  readonly id: string;
+  readonly boundDeps: readonly ActiveChangeBranch[];
+}
+
+export class StackDiamondError extends LifecycleError {
+  readonly context: StackDiamondContext;
+
+  constructor(message: string, context: StackDiamondContext) {
+    super(message);
+    this.name = 'StackDiamondError';
+    this.context = context;
+  }
+}
 
 export interface ArchiveConflictContext {
   readonly id: string;
@@ -96,10 +127,51 @@ export interface StartResult {
   branch: string;
   baseBranch: string;
   /** Where the recorded base_branch came from. */
-  baseSource: AttachBaseSource | 'worktree';
+  baseSource: AttachBaseSource | 'worktree' | 'stack';
   baseSha: string;
   /** Absolute worktree path when started with --worktree; undefined when binding the current branch. */
   worktreePath?: string;
+  /** Parent change id when automatically stacked on an active predecessor branch. */
+  stackedOnChangeId?: string;
+  /** True when the draft directory was carried over from HEAD into a stacked branch. */
+  carriedDraft?: boolean;
+  /** Active `depends_on` predecessors that are still unbound drafts. */
+  unboundPredecessors?: string[];
+  /** Active sibling branches (non-ancestors) that already modified specs. */
+  siblingSpecTouches?: SiblingSpecTouch[];
+}
+
+export interface StartDryRunPlan {
+  readonly id: string;
+  readonly mode: 'attach' | 'create' | 'worktree';
+  readonly branch: string;
+  readonly baseBranch: string;
+  readonly baseSource: StartResult['baseSource'];
+  readonly stackedOnChangeId?: string;
+  readonly willCarryDraft: boolean;
+  readonly worktreePath?: string;
+  readonly unboundPredecessors: readonly string[];
+  readonly siblingSpecTouches: readonly SiblingSpecTouch[];
+}
+
+export interface StartChangeOptions {
+  branchPrefix?: string;
+  /** r68: explicit fork source; exempts the default-branch gate (clean-tree gate stays). */
+  base?: string;
+  /** r68: create the branch in a dedicated worktree instead of switching this checkout. */
+  worktree?: boolean;
+  /** Config sdd.worktree_root (unresolved). */
+  worktreeRoot?: string;
+  /** Config sdd.worktree_naming. */
+  worktreeNaming?: 'id' | 'hash';
+  /** r119: instance dir relative to the git toplevel ('' at the repo root). */
+  instanceDirRel?: string;
+  /** r119: instance-relative specs prefix for sibling spec touch preflight. */
+  specsPrefix?: string;
+  /** Rebind when the change is already attached to a branch. */
+  force?: boolean;
+  /** r210: disable automatic stacking on bound active depends_on predecessors. */
+  noStack?: boolean;
 }
 
 /** r95: where attach's recorded base_branch came from. */
@@ -182,69 +254,127 @@ function base32Sha8(input: string): string {
   return out;
 }
 
-/** `change start`: clean-tree + default-branch gates, then branch + binding. */
-export function startChange(
+interface ResolvedStartDecision {
+  readonly mode: 'attach' | 'create' | 'worktree';
+  readonly branch: string;
+  readonly baseBranch: string;
+  readonly baseSource: StartResult['baseSource'];
+  readonly stackedOnChangeId?: string;
+  readonly willCarryDraft: boolean;
+  readonly worktreePath?: string;
+  readonly unboundPredecessors: string[];
+  readonly siblingSpecTouches: SiblingSpecTouch[];
+}
+
+function resolveStartDecision(
   git: GitLike,
   io: FsIo,
   id: string,
-  opts: {
-    branchPrefix?: string;
-    /** r68: explicit fork source; exempts the default-branch gate (clean-tree gate stays). */
-    base?: string;
-    /** r68: create the branch in a dedicated worktree instead of switching this checkout. */
-    worktree?: boolean;
-    /** Config sdd.worktree_root (unresolved). */
-    worktreeRoot?: string;
-    /** Config sdd.worktree_naming. */
-    worktreeNaming?: 'id' | 'hash';
-    /** r119: instance dir relative to the git toplevel ('' at the repo root). */
-    instanceDirRel?: string;
-    /** Rebind when the change is already attached to a branch. */
-    force?: boolean;
-  } = {},
-): StartResult {
+  opts: StartChangeOptions,
+  enforceCleanTree: boolean,
+): ResolvedStartDecision {
   const path = proposalPath(id);
   if (!io.exists(path)) throw new LifecycleError(`proposal not found: ${path}`);
+  const proposalRaw = io.readText(path);
   const here = currentBranch(git);
+  let defBranch: string | null = null;
+  try {
+    defBranch = defaultBranch(git);
+  } catch {
+    defBranch = null;
+  }
+
   if (
     !opts.worktree &&
     here !== null &&
     here !== '' &&
-    here !== defaultBranch(git) &&
+    defBranch !== null &&
+    here !== defBranch &&
     !opts.force
   ) {
-    const existing = readBinding(io.readText(path));
+    const existing = readBinding(proposalRaw);
     if (existing !== null) {
       throw new LifecycleError(
         `change \`${id}\` already attached to branch \`${existing.branch}\` (base ${existing.baseSha}); pass --force to rebind`,
       );
     }
   }
-  const dirty = dirtyCount(git);
-  if (dirty > 0) throw new LifecycleError(dirtyTree('change start'));
+  if (enforceCleanTree) {
+    const dirty = dirtyCount(git);
+    if (dirty > 0) throw new LifecycleError(dirtyTree('change start'));
+  }
   if (here === null) throw new LifecycleError(detachedHead('change start'));
   const branchPrefix = opts.branchPrefix ?? 'sdd/';
   const branch = `${branchPrefix}${id}`;
 
   if (opts.base !== undefined) {
-    assertLocalBase(git, opts.base, branch, 'new');
+    assertLocalBase(
+      git,
+      opts.base,
+      !opts.worktree && here !== defBranch ? here : branch,
+      !opts.worktree && here !== defBranch ? 'bound' : 'new',
+    );
   }
 
-  if (!opts.worktree && here !== defaultBranch(git)) {
-    const bound = attachChange(git, io, id, { force: opts.force, base: opts.base });
+  const instanceDirRel = opts.instanceDirRel ?? '';
+  const specsPrefix =
+    opts.specsPrefix ??
+    (instanceDirRel === '' ? DEFAULT_SPECS_PREFIX : `${instanceDirRel}/llmanspec/specs/`);
+  const depsParsed = readDepsStrict(proposalRaw);
+  const dependsOn = depsParsed.kind === 'list' ? depsParsed.items : [];
+
+  if (!opts.worktree && defBranch !== null && here !== defBranch) {
+    const fork =
+      opts.base !== undefined
+        ? { branch: opts.base, source: 'flag' as const }
+        : (probeForkSource(git, here) ?? {
+            branch: defBranch,
+            source: 'default' as const,
+          });
     return {
-      branch: bound.branch,
-      baseBranch: bound.baseBranch,
-      baseSource: bound.baseSource,
-      baseSha: bound.baseSha,
+      mode: 'attach',
+      branch: here,
+      baseBranch: fork.branch,
+      baseSource: fork.source,
+      willCarryDraft: false,
+      unboundPredecessors: [],
+      siblingSpecTouches: findActiveSiblingSpecTouches(git, io, id, dependsOn, {
+        instanceDirRel,
+        specsPrefix,
+      }),
     };
   }
 
   let baseBranch: string;
   let baseSource: StartResult['baseSource'];
+  let stackedOnChangeId: string | undefined;
+  let unboundPredecessors: string[] = [];
+
   if (opts.base !== undefined) {
     baseBranch = opts.base;
     baseSource = 'flag';
+  } else if (opts.noStack !== true && dependsOn.length > 0) {
+    const resolved = resolveStackPredecessors(git, io, dependsOn, { instanceDirRel });
+    unboundPredecessors = [...resolved.unboundDeps];
+    if (resolved.boundDeps.length >= 2) {
+      const list = resolved.boundDeps.map((d) => `${d.id} (${d.branch})`).join(', ');
+      throw new StackDiamondError(
+        `change \`${id}\` has multiple active bound predecessors (${list}); cannot auto-stack a diamond dependency`,
+        { id, boundDeps: resolved.boundDeps },
+      );
+    }
+    if (resolved.boundDeps.length === 1) {
+      const parent = resolved.boundDeps[0] as ActiveChangeBranch;
+      baseBranch = parent.branch;
+      baseSource = 'stack';
+      stackedOnChangeId = parent.id;
+    } else if (opts.worktree) {
+      baseBranch = here;
+      baseSource = 'worktree';
+    } else {
+      baseBranch = defaultBranch(git);
+      baseSource = 'default';
+    }
   } else if (opts.worktree) {
     baseBranch = here;
     baseSource = 'worktree';
@@ -253,35 +383,150 @@ export function startChange(
     baseSource = 'default';
   }
 
-  let worktreePath: string | undefined;
-  if (opts.worktree) {
+  const repoProposalPath = instanceDirRel === '' ? path : `${instanceDirRel}/${path}`;
+  const willCarryDraft =
+    baseSource === 'stack' &&
+    git.runOpt(['cat-file', '-e', `${baseBranch}:${repoProposalPath}`]) === null;
+
+  const worktreePath = opts.worktree
+    ? resolveWorktreePath(git, id, branch, opts.worktreeRoot, opts.worktreeNaming)
+    : undefined;
+
+  const siblingSpecTouches = findActiveSiblingSpecTouches(git, io, id, dependsOn, {
+    instanceDirRel,
+    specsPrefix,
+  });
+
+  return {
+    mode: opts.worktree ? 'worktree' : 'create',
+    branch,
+    baseBranch,
+    baseSource,
+    stackedOnChangeId,
+    willCarryDraft,
+    worktreePath,
+    unboundPredecessors,
+    siblingSpecTouches,
+  };
+}
+
+/** Pure dry-run preview for `change start <id> --dry-run` (zero writes). */
+export function planStartChange(
+  git: GitLike,
+  io: FsIo,
+  id: string,
+  opts: StartChangeOptions = {},
+): StartDryRunPlan {
+  const decision = resolveStartDecision(git, io, id, opts, false);
+  return {
+    id,
+    mode: decision.mode,
+    branch: decision.branch,
+    baseBranch: decision.baseBranch,
+    baseSource: decision.baseSource,
+    stackedOnChangeId: decision.stackedOnChangeId,
+    willCarryDraft: decision.willCarryDraft,
+    worktreePath: decision.worktreePath,
+    unboundPredecessors: decision.unboundPredecessors,
+    siblingSpecTouches: decision.siblingSpecTouches,
+  };
+}
+
+/** `change start`: clean-tree + default-branch/stack gates, then branch + binding. */
+export function startChange(
+  git: GitLike,
+  io: FsIo,
+  id: string,
+  opts: StartChangeOptions = {},
+): StartResult {
+  const decision = resolveStartDecision(git, io, id, opts, true);
+  const path = proposalPath(id);
+
+  if (decision.mode === 'attach') {
+    const bound = attachChange(git, io, id, { force: opts.force, base: opts.base });
+    markBranchArchived(git, bound.branch, false);
+    return {
+      branch: bound.branch,
+      baseBranch: bound.baseBranch,
+      baseSource: bound.baseSource,
+      baseSha: bound.baseSha,
+      siblingSpecTouches: decision.siblingSpecTouches,
+    };
+  }
+
+  const { branch, baseBranch, baseSource, stackedOnChangeId } = decision;
+  const draftSnapshot =
+    baseSource === 'stack'
+      ? snapshotDirFiles(io, `${CHANGES_DIR}/${id}`)
+      : new Map<string, string>();
+  const startPointArgs = baseSource === 'stack' ? [baseBranch] : [];
+
+  if (decision.mode === 'worktree') {
     if (git.runOpt(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]) !== null) {
       throw new LifecycleError(`branch \`${branch}\` already exists; choose another change id`);
     }
-    worktreePath = resolveWorktreePath(git, id, branch, opts.worktreeRoot, opts.worktreeNaming);
+    const worktreePath = decision.worktreePath as string;
     if (io.exists(worktreePath)) {
       throw new LifecycleError(`worktree path already exists: ${worktreePath}`);
     }
-    git.run(['worktree', 'add', '-b', branch, worktreePath]);
+    git.run(['worktree', 'add', '-b', branch, worktreePath, ...startPointArgs]);
     const instanceDirRel = opts.instanceDirRel ?? '';
     const wtRoot = instanceDirRel === '' ? worktreePath : `${worktreePath}/${instanceDirRel}`;
     const wtIo = ioAt(io, wtRoot);
+    let carriedDraft = false;
     if (!wtIo.exists(path)) {
-      git.run(['worktree', 'remove', '--force', worktreePath]);
-      git.run(['branch', '-D', branch]);
-      throw new LifecycleError(
-        `proposal not found in the new worktree: ${wtRoot}/${path} — commit the change docs before \`change start --worktree\``,
-      );
+      if (baseSource === 'stack' && draftSnapshot.size > 0) {
+        materializeDirFiles(wtIo, `${CHANGES_DIR}/${id}`, draftSnapshot);
+        carriedDraft = true;
+      } else {
+        git.run(['worktree', 'remove', '--force', worktreePath]);
+        git.run(['branch', '-D', branch]);
+        throw new LifecycleError(
+          `proposal not found in the new worktree: ${wtRoot}/${path} — commit the change docs before \`change start --worktree\``,
+        );
+      }
     }
     const baseSha = mergeBase(gitAt(git, worktreePath), 'HEAD', baseBranch);
     wtIo.writeText(path, writeBinding(wtIo.readText(path), { branch, baseBranch, baseSha }));
-    return { branch, baseBranch, baseSource, baseSha, worktreePath };
+    markBranchArchived(git, branch, false);
+    return {
+      branch,
+      baseBranch,
+      baseSource,
+      baseSha,
+      worktreePath,
+      stackedOnChangeId,
+      carriedDraft,
+      unboundPredecessors: decision.unboundPredecessors,
+      siblingSpecTouches: decision.siblingSpecTouches,
+    };
   }
-  git.run(['switch', '-c', branch]);
+
+  if (localBranchExists(git, branch)) {
+    throw new LifecycleError(
+      `branch \`${branch}\` already exists; delete it (\`git branch -D ${branch}\`) or choose another change id`,
+    );
+  }
+  git.run(['switch', '-c', branch, ...startPointArgs]);
+  let carriedDraft = false;
+  if (!io.exists(path) && baseSource === 'stack' && draftSnapshot.size > 0) {
+    materializeDirFiles(io, `${CHANGES_DIR}/${id}`, draftSnapshot);
+    carriedDraft = true;
+  }
   const baseSha =
     currentBranch(git) !== null ? mergeBase(git, 'HEAD', baseBranch) : revParseHead(git);
   io.writeText(path, writeBinding(io.readText(path), { branch, baseBranch, baseSha }));
-  return { branch, baseBranch, baseSource, baseSha };
+  markBranchArchived(git, branch, false);
+  return {
+    branch,
+    baseBranch,
+    baseSource,
+    baseSha,
+    stackedOnChangeId,
+    carriedDraft,
+    unboundPredecessors: decision.unboundPredecessors,
+    siblingSpecTouches: decision.siblingSpecTouches,
+  };
 }
 
 /** `change attach`: bind the current branch — same branch gate family as start (r31). */
@@ -320,6 +565,7 @@ export function attachChange(
   }
   const baseSha = mergeBase(git, branch, fork.branch);
   io.writeText(path, writeBinding(io.readText(path), { branch, baseBranch: fork.branch, baseSha }));
+  markBranchArchived(git, branch, false);
   return { branch, baseBranch: fork.branch, baseSource: fork.source, baseSha };
 }
 
@@ -341,6 +587,8 @@ export interface ArchiveDryRunPlan {
   readonly method: 'squash' | 'ff';
   readonly removeDir: string;
   readonly unblocked: readonly string[];
+  readonly willDeleteBranch: boolean;
+  readonly restackPlan: readonly RestackPlanNode[];
   readonly commitSubject: string;
   readonly commitMessage: string;
 }
@@ -355,6 +603,8 @@ export interface FinalizeResult {
   commitMessage: string;
   /** r69: absolute worktree path the close-out executed in; null on the classic path. */
   executedIn: string | null;
+  /** r211: downstream stacked-branch restack summary (empty when none or --no-restack). */
+  restack: RestackSummary;
 }
 
 /** Format the fixed structured close-out commit message with standard git trailers. */
@@ -530,6 +780,12 @@ function readProposalCloseOutMeta(io: FsIo, id: string): { title: string; depend
   return { title, dependsOn: deps.kind === 'list' ? deps.items : [] };
 }
 
+const EMPTY_RESTACK_SUMMARY: RestackSummary = {
+  outcomes: [],
+  hasConflictOrSkip: false,
+  hasDirectChildFailure: false,
+};
+
 /** Pure dry-run preview for `change archive --dry-run`. */
 export function planArchiveCloseOut(
   git: GitLike,
@@ -539,8 +795,15 @@ export function planArchiveCloseOut(
     into?: string;
     method?: 'squash' | 'ff';
     specsPrefix?: string;
+    noCommit?: boolean;
+    keepBranch?: boolean;
+    deleteBranch?: boolean;
+    noRestack?: boolean;
   } = {},
 ): ArchiveDryRunPlan {
+  if (opts.deleteBranch === true && opts.keepBranch === true) {
+    throw new LifecycleError('--delete-branch and --keep-branch cannot be used together');
+  }
   const pPath = proposalPath(id);
   const proposalRaw = io.exists(pPath) ? io.readText(pPath) : '';
   const binding = readBinding(proposalRaw);
@@ -548,12 +811,31 @@ export function planArchiveCloseOut(
   const target = opts.into ?? binding?.baseBranch ?? defaultBranch(git);
   const method = opts.method ?? 'squash';
   const specsPrefix = opts.specsPrefix ?? DEFAULT_SPECS_PREFIX;
+  const instanceDirRel = instanceDirRelOf(specsPrefix);
   const meta = readProposalCloseOutMeta(io, id);
   const { specs, reqs } =
     binding !== null
       ? collectSpecSummary(git, target, binding.branch, specsPrefix)
       : { specs: [], reqs: [] };
   const unblocked = pruneDownstreamDeps(io, id, false);
+  const restackPlan =
+    opts.noCommit === true ||
+    opts.noRestack === true ||
+    binding === null ||
+    target === binding.branch
+      ? []
+      : planDownstreamRestack(git, io, binding.branch, target, {
+          instanceDirRel,
+          excludeIds: new Set([id]),
+        });
+  const here = git.runOpt(['rev-parse', '--show-toplevel'])?.replace(/\/+$/u, '') ?? null;
+  const targetHolder = holderOfWorktree(git, target)?.replace(/\/+$/u, '') ?? null;
+  const executesInOtherWorktree = here !== null && targetHolder !== null && targetHolder !== here;
+  const willDeleteBranch =
+    opts.noCommit !== true &&
+    target !== branch &&
+    !executesInOtherWorktree &&
+    (opts.deleteBranch === true ? true : opts.keepBranch === true ? false : method === 'ff');
   const { subject, message } = buildArchiveCommitMessage({
     id,
     title: meta.title,
@@ -571,42 +853,14 @@ export function planArchiveCloseOut(
     method,
     removeDir: `${CHANGES_DIR}/${id}`,
     unblocked,
+    willDeleteBranch,
+    restackPlan,
     commitSubject: subject,
     commitMessage: message,
   };
 }
 
-/** r69: GitLike view bound to another worktree via `git -C <path>` prefixing. */
-function gitAt(git: GitLike, cwd: string): GitLike {
-  return {
-    run: (args) => git.run(['-C', cwd, ...args]),
-    runOpt: (args) => git.runOpt(['-C', cwd, ...args]),
-  };
-}
-
-/** r69: FsIo view re-rooted at another worktree (root-relative paths join). */
-function ioAt(io: FsIo, root: string): FsIo {
-  const at = (p: string): string => (p.startsWith('/') ? p : `${root}/${p}`);
-  return {
-    exists: (p) => io.exists(at(p)),
-    readText: (p) => io.readText(at(p)),
-    writeText: (p, content) => io.writeText(at(p), content),
-    rename: (from, to) => io.rename(at(from), at(to)),
-    listDir: (p) => io.listDir(at(p)),
-    isDirectory: (p) => io.isDirectory(at(p)),
-    removeDir: (p) => io.removeDir(at(p)),
-  };
-}
-
-/** r69: worktree path currently holding <branch> checked out, or null. */
-function holderOfWorktree(git: GitLike, branch: string): string | null {
-  for (const entry of worktreeList(git)) {
-    if (entry.branch === branch) return entry.path;
-  }
-  return null;
-}
-
-/** Close-out: merge (abort cleanly on conflict) → delete change dir → prune downstream deps → commit → cleanup branch. */
+/** Close-out: merge (abort cleanly on conflict) → delete change dir → prune downstream deps → commit → restack downstream → branch cleanup. */
 function mergeCloseOutCommit(
   git: GitLike,
   io: FsIo,
@@ -615,8 +869,12 @@ function mergeCloseOutCommit(
   target: string,
   method: 'squash' | 'ff',
   specsPrefix: string,
-  noCommit?: boolean,
-  keepBranch?: boolean,
+  opts: {
+    noCommit?: boolean;
+    keepBranch?: boolean;
+    deleteBranch?: boolean;
+    noRestack?: boolean;
+  } = {},
 ): FinalizeResult {
   const warnings: string[] = [];
   const instanceDirRel = instanceDirRelOf(specsPrefix);
@@ -642,6 +900,7 @@ function mergeCloseOutCommit(
     executedIn = holder;
   }
 
+  const oldFeatureSha = execGit.runOpt(['rev-parse', '--verify', `${featureBranch}^{commit}`]);
   const proposalMeta = readProposalCloseOutMeta(io, id);
   const { specs, reqs } = collectSpecSummary(git, target, featureBranch, specsPrefix);
 
@@ -697,7 +956,7 @@ function mergeCloseOutCommit(
     unblocked,
   });
 
-  if (noCommit) {
+  if (opts.noCommit) {
     return {
       target,
       removedDir,
@@ -707,15 +966,40 @@ function mergeCloseOutCommit(
       commitSubject,
       commitMessage,
       executedIn,
+      restack: EMPTY_RESTACK_SUMMARY,
     };
   }
   execGit.run(['add', '-A']);
   execGit.run(['commit', '-m', commitMessage]);
 
+  let restack: RestackSummary = EMPTY_RESTACK_SUMMARY;
+  if (opts.noRestack !== true && target !== featureBranch) {
+    const restackPlan = planDownstreamRestack(execGit, execIo, featureBranch, target, {
+      instanceDirRel,
+      excludeIds: new Set([id]),
+    });
+    if (restackPlan.length > 0) {
+      restack = executeRestackPlan(execGit, execIo, restackPlan, featureBranch, oldFeatureSha, {
+        instanceDirRel,
+        pruneArchivedId: id,
+      });
+    }
+  }
+
+  const wantDeleteBranch =
+    opts.deleteBranch === true ? true : opts.keepBranch === true ? false : method === 'ff';
   let branchDeleted = false;
-  if (keepBranch !== true && target !== featureBranch) {
-    if (holderOfWorktree(execGit, featureBranch) === null) {
+  if (target !== featureBranch) {
+    if (restack.hasDirectChildFailure) {
+      warnings.push(
+        `kept branch \`${featureBranch}\` to preserve the rebase boundary for downstream restack recovery`,
+      );
+      markBranchArchived(execGit, featureBranch, true);
+    } else if (wantDeleteBranch && holderOfWorktree(execGit, featureBranch) === null) {
       branchDeleted = execGit.runOpt(['branch', '-D', featureBranch]) !== null;
+      if (!branchDeleted) markBranchArchived(execGit, featureBranch, true);
+    } else {
+      markBranchArchived(execGit, featureBranch, true);
     }
   }
   if (executedIn !== null) {
@@ -732,10 +1016,11 @@ function mergeCloseOutCommit(
     commitSubject,
     commitMessage,
     executedIn,
+    restack,
   };
 }
 
-/** `change archive`: task gates, clean tree, merge, delete change dir, prune downstream deps, commit. */
+/** `change archive`: task gates, clean tree, merge, delete change dir, prune downstream deps, commit, restack downstream. */
 export function archiveChange(
   git: GitLike,
   io: FsIo,
@@ -747,10 +1032,15 @@ export function archiveChange(
     skipCleanTree?: boolean;
     noCommit?: boolean;
     keepBranch?: boolean;
+    deleteBranch?: boolean;
+    noRestack?: boolean;
     /** r119: instance-relative specs prefix of the change's own root. */
     specsPrefix?: string;
   } = {},
 ): FinalizeResult {
+  if (opts.deleteBranch === true && opts.keepBranch === true) {
+    throw new LifecycleError('--delete-branch and --keep-branch cannot be used together');
+  }
   const path = proposalPath(id);
   const binding = readBinding(io.readText(path));
   if (binding === null) {
@@ -778,8 +1068,12 @@ export function archiveChange(
     target,
     method,
     opts.specsPrefix ?? DEFAULT_SPECS_PREFIX,
-    opts.noCommit,
-    opts.keepBranch,
+    {
+      noCommit: opts.noCommit,
+      keepBranch: opts.keepBranch,
+      deleteBranch: opts.deleteBranch,
+      noRestack: opts.noRestack,
+    },
   );
 }
 

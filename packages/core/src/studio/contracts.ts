@@ -178,6 +178,7 @@ export const studioChangeScopeSchema = z.object({
   mergeBaseSha: z.string().nullable(),
   boundChangeId: z.string().nullable(),
   boundChangeTitle: z.string().nullable(),
+  stackedOnChangeId: z.string().nullable().optional(),
   touchedSpecs: z.array(studioTouchedSpecSchema),
   baseMachines: z.record(z.string(), machineIrSchema).optional(),
 });

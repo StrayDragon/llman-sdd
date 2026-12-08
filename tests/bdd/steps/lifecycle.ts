@@ -1959,3 +1959,387 @@ bdd.thenStep('输出含就地收口提示且特性分支获得单条 archive(sdd
     throw new Error(`expected single archive commit on ${current}, got: ${subject}`);
   }
 });
+
+const stackGitCommit = ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm'];
+
+bdd.given(
+  '一个已提交并已完成前置 change "{parent}" start 的临时仓库，以及依赖 "{parent2}" 的新草案 "{child}"',
+  (ctx, parent: string, _parent2: string, child: string) => {
+    const repo = makeTempRepo();
+    seedChange(repo, parent, {
+      proposal: `---\ndepends_on: []\ntitle: 前置${parent}\n---\n\n## Why\np\n`,
+      commit: `draft ${parent}`,
+    });
+    const started = repo.run('bun', [CLI, 'change', 'start', parent]);
+    if (started.code !== 0)
+      throw new Error(`start ${parent} failed: ${started.stdout}${started.stderr}`);
+    mkdirSync(join(repo.root, 'llmanspec', 'specs'), { recursive: true });
+    writeFileSync(
+      join(repo.root, 'llmanspec', 'specs', `${parent}.feature`),
+      `# language: zh-CN\n# purpose: ${parent}\n功能: ${parent}\n`,
+    );
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, `feat: ${parent}`]);
+    repo.run('git', ['switch', 'main']);
+    seedChange(repo, child, {
+      proposal: `---\ndepends_on: [${parent}]\ntitle: 后继${child}\n---\n\n## Why\nc\n`,
+      commit: `draft ${child}`,
+    });
+    ctx.fixtures['栈式仓库'] = { repo, parent, child };
+  },
+);
+
+bdd.given(
+  '一个已绑定两个活跃前驱 "{a}" 与 "{b}" 且含菱形依赖草案 "{c}" 的临时仓库',
+  (ctx, a: string, b: string, c: string) => {
+    const repo = makeTempRepo();
+    for (const id of [a, b]) {
+      seedChange(repo, id, {
+        proposal: `---\ndepends_on: []\ntitle: 前驱${id}\n---\n\n## Why\n${id}\n`,
+        commit: `draft ${id}`,
+      });
+      const s = repo.run('bun', [CLI, 'change', 'start', id]);
+      if (s.code !== 0) throw new Error(`start ${id} failed: ${s.stdout}${s.stderr}`);
+      repo.run('git', ['add', '-A']);
+      repo.run('git', [...stackGitCommit, `bind ${id}`]);
+      repo.run('git', ['switch', 'main']);
+    }
+    seedChange(repo, c, {
+      proposal: `---\ndepends_on: [${a}, ${b}]\ntitle: 菱形${c}\n---\n\n## Why\n${c}\n`,
+      commit: `draft ${c}`,
+    });
+    ctx.fixtures['栈式仓库'] = { repo, a, b, c };
+  },
+);
+
+bdd.when('在默认分支运行 change start {id} --dry-run', (ctx, id: string) => {
+  const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+  ctx.fixtures['栈式start结果'] = repo.run('bun', [CLI, 'change', 'start', id, '--dry-run']);
+});
+
+bdd.when('在默认分支运行 change start {id}', (ctx, id: string) => {
+  const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+  ctx.fixtures['栈式start结果'] = repo.run('bun', [CLI, 'change', 'start', id]);
+});
+
+bdd.when('运行 change start {id} --no-stack', (ctx, id: string) => {
+  const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+  ctx.fixtures['栈式start结果'] = repo.run('bun', [CLI, 'change', 'start', id, '--no-stack']);
+});
+
+bdd.thenStep(
+  '分支 {branch} 从 {parentBranch} 分叉且 frontmatter base_branch 记录为 {parentBranch2}',
+  (ctx, branch: string, parentBranch: string, parentBranch2: string) => {
+    const { repo, child } = ctx.fixtures['栈式仓库'] as { repo: TempRepo; child: string };
+    const r = ctx.fixtures['栈式start结果'] as { code: number; stdout: string; stderr: string };
+    if (r.code !== 0) throw new Error(`stacked start failed: ${r.stdout}${r.stderr}`);
+    const cur = repo.run('git', ['branch', '--show-current']).stdout.trim();
+    if (cur !== branch) throw new Error(`expected current branch ${branch}, got ${cur}`);
+    const parentSha = repo.run('git', ['rev-parse', parentBranch]).stdout.trim();
+    const headSha = repo.run('git', ['rev-parse', 'HEAD']).stdout.trim();
+    if (parentSha !== headSha) {
+      throw new Error(`expected ${branch} (${headSha}) to fork at ${parentBranch} (${parentSha})`);
+    }
+    const proposal = readFileSync(
+      join(repo.root, 'llmanspec', 'changes', child, 'proposal.md'),
+      'utf8',
+    );
+    if (!proposal.includes(`base_branch: ${parentBranch2}`)) {
+      throw new Error(`expected base_branch: ${parentBranch2} in:\n${proposal}`);
+    }
+  },
+);
+
+bdd.thenStep('{branch} 包含 {id} 的 proposal 绑定', (ctx, branch: string, id: string) => {
+  const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+  const proposal = readFileSync(join(repo.root, 'llmanspec', 'changes', id, 'proposal.md'), 'utf8');
+  if (!proposal.includes(`branch: ${branch}`)) {
+    throw new Error(`proposal for ${id} missing branch: ${branch}:\n${proposal}`);
+  }
+});
+
+bdd.thenStep('报错提示菱形多前驱冲突且未创建分支 {branch}', (ctx, branch: string) => {
+  const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+  const r = ctx.fixtures['栈式start结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code === 0) throw new Error(`expected diamond rejection, got 0: ${r.stdout}${r.stderr}`);
+  const combined = `${r.stdout}${r.stderr}`;
+  if (!combined.includes('diamond') || !combined.includes('[hint] fix:')) {
+    throw new Error(`expected diamond error + Chinese hint, got:\n${combined}`);
+  }
+  if (repo.run('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).code === 0) {
+    throw new Error(`branch ${branch} must not exist after diamond rejection`);
+  }
+});
+
+bdd.thenStep('分支 {branch} 从默认分支创建且 base_branch 为默认分支', (ctx, branch: string) => {
+  const { repo, c } = ctx.fixtures['栈式仓库'] as { repo: TempRepo; c: string };
+  const r = ctx.fixtures['栈式start结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code !== 0) throw new Error(`--no-stack start failed: ${r.stdout}${r.stderr}`);
+  const cur = repo.run('git', ['branch', '--show-current']).stdout.trim();
+  if (cur !== branch) throw new Error(`expected ${branch}, got ${cur}`);
+  const proposal = readFileSync(join(repo.root, 'llmanspec', 'changes', c, 'proposal.md'), 'utf8');
+  if (!proposal.includes('base_branch: main')) {
+    throw new Error(`expected base_branch: main in:\n${proposal}`);
+  }
+});
+
+bdd.thenStep(
+  '输出含栈式基线 {parentBranch} 且未创建分支 {branch}',
+  (ctx, parentBranch: string, branch: string) => {
+    const { repo } = ctx.fixtures['栈式仓库'] as { repo: TempRepo };
+    const r = ctx.fixtures['栈式start结果'] as { code: number; stdout: string; stderr: string };
+    if (r.code !== 0) throw new Error(`--dry-run failed: ${r.stdout}${r.stderr}`);
+    if (!r.stdout.includes(parentBranch)) {
+      throw new Error(`dry-run output missing ${parentBranch}:\n${r.stdout}`);
+    }
+    if (repo.run('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).code === 0) {
+      throw new Error(`dry-run must not create branch ${branch}`);
+    }
+  },
+);
+
+bdd.given('一个含三级栈式依赖 A -> B -> C 的临时仓库且均已 start 并各有提交', (ctx) => {
+  const repo = makeTempRepo();
+  seedChange(repo, 'chain-a', {
+    proposal: '---\ndepends_on: []\ntitle: 链A\n---\n\n## Why\na\n',
+    commit: 'draft a',
+  });
+  seedChange(repo, 'chain-b', {
+    proposal: '---\ndepends_on: [chain-a]\ntitle: 链B\n---\n\n## Why\nb\n',
+    commit: 'draft b',
+  });
+  seedChange(repo, 'chain-c', {
+    proposal: '---\ndepends_on: [chain-b]\ntitle: 链C\n---\n\n## Why\nc\n',
+    commit: 'draft c',
+  });
+
+  mkdirSync(join(repo.root, 'llmanspec', 'specs'), { recursive: true });
+  for (const [id, cap] of [
+    ['chain-a', 'cap-a'],
+    ['chain-b', 'cap-b'],
+    ['chain-c', 'cap-c'],
+  ] as const) {
+    repo.run('git', ['switch', 'main']);
+    const s = repo.run('bun', [CLI, 'change', 'start', id]);
+    if (s.code !== 0) throw new Error(`start ${id} failed: ${s.stdout}${s.stderr}`);
+    writeFileSync(
+      join(repo.root, 'llmanspec', 'specs', `${cap}.feature`),
+      `# language: zh-CN\n# purpose: ${cap}\n功能: ${cap}\n`,
+    );
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, `feat: ${id}`]);
+  }
+  ctx.fixtures['三级栈仓库'] = { repo };
+});
+
+bdd.when('依次对 A 与 B 运行 change archive', (ctx) => {
+  const { repo } = ctx.fixtures['三级栈仓库'] as { repo: TempRepo };
+  repo.run('git', ['switch', 'sdd/chain-a']);
+  const resA = repo.run('bun', [CLI, 'change', 'archive', 'chain-a', '--no-check']);
+  const bBaseAfterA = repo.run('git', [
+    'show',
+    'sdd/chain-b:llmanspec/changes/chain-b/proposal.md',
+  ]).stdout;
+  const cBaseAfterA = repo.run('git', [
+    'show',
+    'sdd/chain-c:llmanspec/changes/chain-c/proposal.md',
+  ]).stdout;
+  const aBranchExistsAfterA =
+    repo.run('git', ['show-ref', '--verify', '--quiet', 'refs/heads/sdd/chain-a']).code === 0;
+
+  repo.run('git', ['switch', 'sdd/chain-b']);
+  const resB = repo.run('bun', [CLI, 'change', 'archive', 'chain-b', '--no-check']);
+  ctx.fixtures['三级栈结果'] = { resA, resB, bBaseAfterA, cBaseAfterA, aBranchExistsAfterA };
+});
+
+bdd.thenStep(
+  'A 归档后 B 重栈到默认分支且 C 重栈到新 B，且 A 的特性分支在 squash 下默认保留',
+  (ctx) => {
+    const r = ctx.fixtures['三级栈结果'] as {
+      resA: { code: number; stdout: string; stderr: string };
+      bBaseAfterA: string;
+      cBaseAfterA: string;
+      aBranchExistsAfterA: boolean;
+    };
+    if (r.resA.code !== 0) throw new Error(`archive A failed: ${r.resA.stdout}${r.resA.stderr}`);
+    if (!r.bBaseAfterA.includes('base_branch: main')) {
+      throw new Error(`expected B base_branch: main after A archive:\n${r.bBaseAfterA}`);
+    }
+    if (!r.cBaseAfterA.includes('base_branch: sdd/chain-b')) {
+      throw new Error(`expected C base_branch: sdd/chain-b after A archive:\n${r.cBaseAfterA}`);
+    }
+    if (!r.aBranchExistsAfterA) {
+      throw new Error('squash archive must keep sdd/chain-a by default for review');
+    }
+  },
+);
+
+bdd.thenStep('B 归档后 C 重栈到默认分支且 C 上至多只有 1 条 restack 元数据提交', (ctx) => {
+  const { repo } = ctx.fixtures['三级栈仓库'] as { repo: TempRepo };
+  const r = ctx.fixtures['三级栈结果'] as {
+    resB: { code: number; stdout: string; stderr: string };
+  };
+  if (r.resB.code !== 0) throw new Error(`archive B failed: ${r.resB.stdout}${r.resB.stderr}`);
+  const cProposal = repo.run('git', [
+    'show',
+    'sdd/chain-c:llmanspec/changes/chain-c/proposal.md',
+  ]).stdout;
+  if (!cProposal.includes('base_branch: main')) {
+    throw new Error(`expected C base_branch: main after B archive:\n${cProposal}`);
+  }
+  const subjects = repo.run('git', ['log', '--format=%s', 'main..sdd/chain-c']).stdout.split('\n');
+  const restackCount = subjects.filter((s) => s.startsWith('chore(sdd): restack ')).length;
+  if (restackCount > 1) {
+    throw new Error(
+      `expected <= 1 restack metadata commit on sdd/chain-c, got ${restackCount}: ${subjects.join(', ')}`,
+    );
+  }
+});
+
+bdd.given(
+  '一个上游 A 与下游栈式 B 修改同一行且 A 归档前目标分支产生冲突变更的栈式临时仓库',
+  (ctx) => {
+    const repo = makeTempRepo();
+    writeFileSync(join(repo.root, 'shared.txt'), 'base\n');
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, 'seed shared']);
+    seedChange(repo, 'up-a', {
+      proposal: '---\ndepends_on: []\ntitle: 上游A\n---\n\n## Why\na\n',
+      commit: 'draft a',
+    });
+    seedChange(repo, 'dn-b', {
+      proposal: '---\ndepends_on: [up-a]\ntitle: 下游B\n---\n\n## Why\nb\n',
+      commit: 'draft b',
+    });
+    repo.run('bun', [CLI, 'change', 'start', 'up-a']);
+    mkdirSync(join(repo.root, 'llmanspec', 'specs'), { recursive: true });
+    writeFileSync(
+      join(repo.root, 'llmanspec', 'specs', 'up-a.feature'),
+      '# language: zh-CN\n# purpose: up-a\n功能: up-a\n',
+    );
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, 'feat: up-a']);
+
+    repo.run('git', ['switch', 'main']);
+    repo.run('bun', [CLI, 'change', 'start', 'dn-b']);
+    writeFileSync(join(repo.root, 'shared.txt'), 'from-b\n');
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, 'feat: dn-b']);
+
+    repo.run('git', ['switch', 'main']);
+    writeFileSync(join(repo.root, 'shared.txt'), 'from-main\n');
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...stackGitCommit, 'feat: main conflict']);
+
+    repo.run('git', ['switch', 'sdd/up-a']);
+    ctx.fixtures['重栈冲突仓库'] = { repo };
+  },
+);
+
+bdd.when('对 A 运行 change archive --delete-branch', (ctx) => {
+  const { repo } = ctx.fixtures['重栈冲突仓库'] as { repo: TempRepo };
+  ctx.fixtures['重栈冲突结果'] = repo.run('bun', [
+    CLI,
+    'change',
+    'archive',
+    'up-a',
+    '--no-check',
+    '--delete-branch',
+  ]);
+});
+
+bdd.thenStep('A 归档成功提交到目标分支且 B 冲突已原子回滚保洁', (ctx) => {
+  const { repo } = ctx.fixtures['重栈冲突仓库'] as { repo: TempRepo };
+  const r = ctx.fixtures['重栈冲突结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code !== 0) throw new Error(`archive A should still succeed: ${r.stdout}${r.stderr}`);
+  const subject = repo.run('git', ['log', '-1', '--format=%s', 'main']).stdout.trim();
+  if (!subject.startsWith('archive(sdd): up-a')) {
+    throw new Error(`expected archive commit on main, got ${subject}`);
+  }
+  if (repo.run('git', ['status', '--porcelain']).stdout.trim() !== '') {
+    throw new Error('working tree must stay clean after restack conflict abort');
+  }
+});
+
+bdd.thenStep('A 的原特性分支被保活且输出含 restack 冲突与中文修复 hint', (ctx) => {
+  const { repo } = ctx.fixtures['重栈冲突仓库'] as { repo: TempRepo };
+  const r = ctx.fixtures['重栈冲突结果'] as { code: number; stdout: string; stderr: string };
+  if (repo.run('git', ['show-ref', '--verify', '--quiet', 'refs/heads/sdd/up-a']).code !== 0) {
+    throw new Error('sdd/up-a must be preserved when downstream restack conflicts');
+  }
+  const combined = `${r.stdout}${r.stderr}`;
+  if (!combined.includes('[CONFLICT] restack') || !combined.includes('[hint] fix:')) {
+    throw new Error(`expected restack conflict + Chinese hint:\n${combined}`);
+  }
+});
+
+bdd.given('一个已栈式启动 B 且上游主线已前进的临时仓库', (ctx) => {
+  const repo = makeTempRepo();
+  seedChange(repo, 'up-a', {
+    proposal: '---\ndepends_on: []\ntitle: 上游A\n---\n\n## Why\na\n',
+    commit: 'draft a',
+  });
+  seedChange(repo, 'dn-b', {
+    proposal: '---\ndepends_on: [up-a]\ntitle: 下游B\n---\n\n## Why\nb\n',
+    commit: 'draft b',
+  });
+  repo.run('bun', [CLI, 'change', 'start', 'up-a']);
+  writeFileSync(join(repo.root, 'a.txt'), 'a\n');
+  repo.run('git', ['add', '-A']);
+  repo.run('git', [...stackGitCommit, 'feat: a']);
+
+  repo.run('git', ['switch', 'main']);
+  repo.run('bun', [CLI, 'change', 'start', 'dn-b']);
+  writeFileSync(join(repo.root, 'b.txt'), 'b\n');
+  repo.run('git', ['add', '-A']);
+  repo.run('git', [...stackGitCommit, 'feat: b']);
+
+  repo.run('git', ['switch', 'main']);
+  writeFileSync(join(repo.root, 'main-advance.txt'), 'm\n');
+  repo.run('git', ['add', '-A']);
+  repo.run('git', [...stackGitCommit, 'feat: advance main']);
+  ctx.fixtures['手动重栈仓库'] = {
+    repo,
+    shaBefore: repo.run('git', ['rev-parse', 'sdd/dn-b']).stdout.trim(),
+  };
+});
+
+bdd.when('对 B 运行 change restack --dry-run', (ctx) => {
+  const { repo } = ctx.fixtures['手动重栈仓库'] as { repo: TempRepo };
+  ctx.fixtures['手动重栈结果'] = repo.run('bun', [CLI, 'change', 'restack', 'dn-b', '--dry-run']);
+});
+
+bdd.thenStep('输出重栈预演计划且分支提交未变', (ctx) => {
+  const { repo, shaBefore } = ctx.fixtures['手动重栈仓库'] as { repo: TempRepo; shaBefore: string };
+  const r = ctx.fixtures['手动重栈结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code !== 0) throw new Error(`restack --dry-run failed: ${r.stdout}${r.stderr}`);
+  if (!r.stdout.includes('Would restack')) {
+    throw new Error(`expected dry-run plan output:\n${r.stdout}`);
+  }
+  const shaAfter = repo.run('git', ['rev-parse', 'sdd/dn-b']).stdout.trim();
+  if (shaAfter !== shaBefore) {
+    throw new Error(`dry-run must not move branch: ${shaBefore} -> ${shaAfter}`);
+  }
+});
+
+bdd.when('对 B 运行 change restack --onto main', (ctx) => {
+  const { repo } = ctx.fixtures['手动重栈仓库'] as { repo: TempRepo };
+  ctx.fixtures['手动重栈结果'] = repo.run('bun', [
+    CLI,
+    'change',
+    'restack',
+    'dn-b',
+    '--onto',
+    'main',
+  ]);
+});
+
+bdd.thenStep('B 成功重栈到 main 且 frontmatter base_branch 更新为 main', (ctx) => {
+  const { repo } = ctx.fixtures['手动重栈仓库'] as { repo: TempRepo };
+  const r = ctx.fixtures['手动重栈结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code !== 0) throw new Error(`restack --onto main failed: ${r.stdout}${r.stderr}`);
+  const proposal = repo.run('git', ['show', 'sdd/dn-b:llmanspec/changes/dn-b/proposal.md']).stdout;
+  if (!proposal.includes('base_branch: main')) {
+    throw new Error(`expected base_branch: main after restack:\n${proposal}`);
+  }
+});

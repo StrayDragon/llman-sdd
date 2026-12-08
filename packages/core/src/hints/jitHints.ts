@@ -37,6 +37,56 @@ export function hintForChangeStart(id: string): CliHint {
   };
 }
 
+export function hintForChangeStartStacked(opts: {
+  id: string;
+  parentId: string;
+  parentBranch: string;
+}): CliHint {
+  return {
+    kind: 'next',
+    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。可先仅编辑并提交 llmanspec/specs/** 后用 \`llman-sdd studio open\` 增量预览，实现完成再运行 \`llman-sdd validate ${opts.id} --check --strict\``,
+  };
+}
+
+export function hintForStackDiamondConflict(opts: {
+  id: string;
+  parents: readonly { id: string; branch: string }[];
+}): CliHint {
+  const first = opts.parents[0]?.branch ?? '<branch>';
+  return {
+    kind: 'fix',
+    text: `存在多个未合并活跃前驱分支（菱形依赖），无法自动猜测栈基线：建议保持草案等待至少一个前驱 \`llman-sdd change archive\` 后重试，或显式指定 \`llman-sdd change start ${opts.id} --base ${first}\` / \`--no-stack\``,
+  };
+}
+
+export function hintForRestackConflict(opts: {
+  failedBranches: readonly {
+    id: string;
+    branch: string;
+    targetBase: string;
+    kind?: 'conflict' | 'skipped_dirty';
+  }[];
+}): CliHint {
+  const firstConflict = opts.failedBranches.find((b) => (b.kind ?? 'conflict') === 'conflict');
+  if (firstConflict !== undefined) {
+    return {
+      kind: 'fix',
+      text: `已自动 \`git rebase --abort\` 回滚保洁并保活原上游分支。请先处理 \`${firstConflict.branch}\` 相对 \`${firstConflict.targetBase}\` 的冲突后执行 \`llman-sdd change restack ${firstConflict.id} --onto ${firstConflict.targetBase}\`（若冲突涉及高层规格语义漂移，先向人类汇报）`,
+    };
+  }
+  const firstDirty = opts.failedBranches[0];
+  if (firstDirty !== undefined) {
+    return {
+      kind: 'fix',
+      text: `分支 \`${firstDirty.branch}\` 所在 worktree 有未提交改动已跳过重栈并保活原上游分支。清理该 worktree 后运行 \`llman-sdd change restack ${firstDirty.id} --onto ${firstDirty.targetBase}\``,
+    };
+  }
+  return {
+    kind: 'fix',
+    text: '下游重栈存在未完成节点，请清理对应 worktree 或冲突后运行 `llman-sdd change restack`',
+  };
+}
+
 export function hintForValidateCheckPass(handoffMode?: 'ask' | 'inline' | 'file'): CliHint {
   const mode = handoffMode ?? 'ask';
   return {
@@ -115,6 +165,12 @@ export function hintForValidationIssue(message: string): CliHint | null {
     return {
       kind: 'fix',
       text: '依赖的 change 不在活跃队列中：若已完成收口请将其从 depends_on/blocks 移除，否则修正拼写错误',
+    };
+  }
+  if (message.includes('concurrent spec overlap')) {
+    return {
+      kind: 'fix',
+      text: '同级并发活跃分支修改了同一 .feature 规格文件：若应串行推进请在 proposal.md 声明 depends_on 并执行 `llman-sdd change restack`，否则拆分到不同能力文件避免合入冲突',
     };
   }
   return null;

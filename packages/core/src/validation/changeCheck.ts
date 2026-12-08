@@ -9,6 +9,11 @@ import {
   specsLanded,
 } from '../change/frontmatter.ts';
 import { CHANGES_DIR } from '../change/lifecycle.ts';
+import {
+  detectSiblingSpecOverlaps,
+  type SiblingSpecOverlap,
+  type StackFsIo,
+} from '../change/stack.ts';
 import { CLOSE_OUT_TASK_HINT, closeOutTaskLines, parseTaskCheckboxes } from '../change/tasks.ts';
 /**
  * Change-domain validation (predecessor `commands/validate.rs` change path parity):
@@ -179,7 +184,13 @@ export function validateChange(
   root: string,
   id: string,
   config: ChangeValidationConfig,
-  opts: { stage?: StageGate; strict?: boolean; git?: GitLike; specsPrefix?: string } = {},
+  opts: {
+    stage?: StageGate;
+    strict?: boolean;
+    git?: GitLike;
+    specsPrefix?: string;
+    siblingOverlaps?: readonly SiblingSpecOverlap[];
+  } = {},
 ): ChangeCheckResult {
   const issues: ChangeIssue[] = [];
   const push = (level: ChangeIssueLevel, path: string, message: string): void => {
@@ -332,6 +343,24 @@ export function validateChange(
           'WARNING',
           'proposal.md',
           `specs not landed: change bound to \`${binding.branch}\` but no changes under \`${specsPrefix}\` on its bound branch. Edit live specs there and commit (or set \`needs_specs_change\` to false in the frontmatter if this change has no live contract edits). Skill: llman-sdd-propose — do NOT re-run change start when already attached; start llman-sdd-apply once the specs-landed gate passes (see \`llman-sdd show <id>\` gateChecks).`,
+        );
+      }
+    }
+
+    if (opts.git !== undefined) {
+      const overlaps =
+        opts.siblingOverlaps ??
+        detectSiblingSpecOverlaps(opts.git, io as unknown as StackFsIo, {
+          specsPrefix: opts.specsPrefix ?? DEFAULT_SPECS_PREFIX,
+        });
+      for (const overlap of overlaps) {
+        if (overlap.aId !== id && overlap.bId !== id) continue;
+        const peerId = overlap.aId === id ? overlap.bId : overlap.aId;
+        const peerBranch = overlap.aId === id ? overlap.bBranch : overlap.aBranch;
+        push(
+          'WARNING',
+          'proposal.md',
+          `concurrent spec overlap with active sibling change \`${peerId}\` (\`${peerBranch}\`) on: ${overlap.overlappingSpecs.join(', ')}. Declare \`depends_on\` to stack sequentially, or split into disjoint spec capabilities.`,
         );
       }
     }

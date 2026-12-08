@@ -146,7 +146,7 @@ flowchart TB
 | `base_sha` | 否 | CLI(`change start`) | 审计用基点,仅审计不参与范围计算 |
 | `needs_specs_change` | 否(缺省 true) | agent | false 跳过 specs landing 检查 |
 
-`base_branch` 解析序:`--base` → `branch.<name>.base` / 本地 upstream → 默认分支(init.defaultBranch → main → master → origin/HEAD → origin/*)。
+`base_branch` 解析序:`--base` →（默认分支 / `--worktree` 且未传 `--no-stack` 时）`depends_on` 唯一已绑定活跃前驱分支 → `branch.<name>.base` / 本地 upstream → 默认分支(init.defaultBranch → main → master → origin/HEAD → origin/*)。
 
 合法集外字段 → validate ERROR,错误消息列出字段名与合法集。
 
@@ -210,8 +210,8 @@ flowchart LR
   fin --> rm["wt remove"]
 ```
 
-- 收口一律 `change archive`,不用 `wt merge`(`change archive` 负责合并、删除 `changes/<id>/`、剪枝下游依赖与固定 Git Trailer 提交)
-- 同批并行 change 的 `llmanspec/specs/` 必须两两不相交;触碰同一代码文件的改动不得并行
+- 收口一律 `change archive`,不用 `wt merge`(`change archive` 负责合并、删除 `changes/<id>/`、剪枝下游依赖、固定 Git Trailer 提交并默认自动 `rebase --onto` 重栈下游栈式分支;`squash` 模式默认保留原特性分支便于审阅,`--delete-branch` 可清理)
+- 同批并行 change 的 `llmanspec/specs/` 必须两两不相交(`validate --changes` 会对同级并发修改同一 `.feature` 报 `concurrent spec overlap` 告警);顺序依赖的 specs 改动走 `change start` 自动栈式分支与 `change restack`
 - worktree 内 `bun run qa`;合并顺序由 main worktree 串行执行
 - 多 agent 拉起:`wt switch sdd/<id> -x <agent-cli>`;监控 `wt list` / `wt step for-each`
 

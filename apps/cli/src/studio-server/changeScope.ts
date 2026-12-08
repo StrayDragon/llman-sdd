@@ -10,6 +10,7 @@ import {
   computeFeatureChangeDiff,
   currentBranch,
   defaultBranch,
+  discoverActiveChangeBranches,
   EMPTY_CHANGE_SCOPE,
   makeSpawnGit,
   readBinding,
@@ -19,6 +20,8 @@ import {
   type StudioMachineIR,
   type StudioTouchedSpec,
 } from '@llman-sdd/core';
+
+import { makeIo } from '../io.ts';
 
 interface BoundChangeMeta {
   id: string;
@@ -164,6 +167,17 @@ export function computeWorkspaceChangeScope(instanceRoot: string): StudioChangeS
     defBranch,
   );
   const isDefaultBranch = curBranch === null || curBranch === defBranch;
+  const instanceDirRel = toPosixPath(relative(topLevel, resolvedInstanceRoot)).replace(/\/+$/u, '');
+  let stackedOnChangeId: string | null = null;
+  if (baseBranch !== defBranch && baseBranch !== curBranch) {
+    const activeBranches = discoverActiveChangeBranches(git, makeIo(resolvedInstanceRoot), {
+      instanceDirRel: instanceDirRel.startsWith('..') ? '' : instanceDirRel,
+    });
+    const parent = activeBranches.find(
+      (entry) => entry.branch === baseBranch && entry.id !== boundChange?.id,
+    );
+    stackedOnChangeId = parent?.id ?? null;
+  }
 
   const specsAbsDir = join(resolvedInstanceRoot, 'llmanspec', 'specs');
   const specsGitPrefix = toPosixPath(relative(topLevel, specsAbsDir)).replace(/\/+$/u, '');
@@ -289,6 +303,7 @@ export function computeWorkspaceChangeScope(instanceRoot: string): StudioChangeS
     mergeBaseSha: mergeBaseSha ? mergeBaseSha.slice(0, 7) : null,
     boundChangeId: boundChange?.id ?? null,
     boundChangeTitle: boundChange?.title ?? null,
+    ...(stackedOnChangeId !== null ? { stackedOnChangeId } : {}),
     touchedSpecs,
     ...(Object.keys(baseMachines).length > 0 ? { baseMachines } : {}),
   };

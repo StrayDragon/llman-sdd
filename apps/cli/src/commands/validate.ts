@@ -8,6 +8,7 @@ import {
   computeCrossRootCollisions,
   currentBranch,
   defaultBranch,
+  detectSiblingSpecOverlaps,
   discoverRoots,
   formatTotals,
   hintForValidateCheckPass,
@@ -131,6 +132,8 @@ function changeV1Items(
 ): VItem[] {
   const { io, root, git } = ctx;
   const config = loadCliConfig(root);
+  const specsPrefix = specsPrefixFor(ctx);
+  const siblingOverlaps = detectSiblingSpecOverlaps(git, io, { specsPrefix });
   const items: VItem[] = [];
   for (const name of names) {
     const res = validateChange(
@@ -145,7 +148,8 @@ function changeV1Items(
         stage: opts.stage as never,
         strict: opts.strict === true,
         git,
-        specsPrefix: specsPrefixFor(ctx),
+        specsPrefix,
+        siblingOverlaps,
       },
     );
     items.push({

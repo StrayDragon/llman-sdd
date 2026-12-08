@@ -2416,3 +2416,80 @@ bdd.thenStep('退出码为 1 且 stdout 含 "ok: false" 且 stderr 含 "theorem 
     throw new Error(`missing failure line: ${JSON.stringify(res.stderr)}`);
   }
 });
+
+bdd.given('一个含两个同级已绑定活跃分支且均改动同一 specs 文件的临时仓库', (ctx) => {
+  const repo = makeTempRepo();
+  const specsDir = join(repo.root, 'llmanspec', 'specs');
+  mkdirSync(specsDir, { recursive: true });
+  writeFileSync(
+    join(specsDir, 'shared.feature'),
+    '# language: zh-CN\n# purpose: 共享能力\n功能: shared\n',
+  );
+  for (const id of ['sib-a', 'sib-b']) {
+    const dir = join(repo.root, 'llmanspec', 'changes', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'proposal.md'),
+      `---\ndepends_on: []\ntitle: 同级${id}\n---\n\n## Why\n${id}\n`,
+    );
+  }
+  repo.run('git', ['add', '-A']);
+  repo.run('git', [...gitCommit, 'seed siblings']);
+
+  for (const id of ['sib-a', 'sib-b']) {
+    repo.run('git', ['switch', 'main']);
+    const started = repo.run('bun', [CLI, 'change', 'start', id]);
+    if (started.code !== 0) {
+      throw new Error(`start ${id} failed: ${started.stdout}${started.stderr}`);
+    }
+    writeFileSync(
+      join(specsDir, 'shared.feature'),
+      `# language: zh-CN\n# purpose: 共享能力-${id}\n功能: shared\n`,
+    );
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...gitCommit, `feat: ${id} edits shared spec`]);
+  }
+  repo.run('git', ['switch', 'main']);
+  ctx.fixtures['验证仓库'] = { repo };
+});
+
+bdd.thenStep('输出含 concurrent spec overlap 的 WARNING', (ctx) => {
+  const r = ctx.fixtures['命令结果'] as { code: number; stdout: string };
+  const parsed = JSON.parse(r.stdout) as {
+    items: { issues: { level: string; message: string }[] }[];
+  };
+  const hit = parsed.items
+    .flatMap((i) => i.issues)
+    .find((x) => x.level === 'WARNING' && x.message.includes('concurrent spec overlap'));
+  if (hit === undefined) {
+    throw new Error(`expected concurrent spec overlap WARNING in:\n${r.stdout}`);
+  }
+});
+
+bdd.when(
+  '在其中一个 change 的 depends_on 声明依赖另一 change 后再次运行 validate --changes --json',
+  (ctx) => {
+    const { repo } = requireValidateRepo(ctx);
+    repo.run('git', ['switch', 'sdd/sib-b']);
+    const pPath = join(repo.root, 'llmanspec', 'changes', 'sib-b', 'proposal.md');
+    const updated = readFileSync(pPath, 'utf8').replace('depends_on: []', 'depends_on: [sib-a]');
+    writeFileSync(pPath, updated);
+    repo.run('git', ['add', '-A']);
+    repo.run('git', [...gitCommit, 'docs: declare depends_on']);
+    repo.run('git', ['switch', 'main']);
+    ctx.fixtures['命令结果'] = runCliCombined(repo, ['validate', '--changes', '--json']);
+  },
+);
+
+bdd.thenStep('不再报 concurrent spec overlap 告警', (ctx) => {
+  const r = ctx.fixtures['命令结果'] as { code: number; stdout: string };
+  const parsed = JSON.parse(r.stdout) as {
+    items: { issues: { level: string; message: string }[] }[];
+  };
+  const hit = parsed.items
+    .flatMap((i) => i.issues)
+    .find((x) => x.message.includes('concurrent spec overlap'));
+  if (hit !== undefined) {
+    throw new Error(`unexpected concurrent spec overlap issue:\n${r.stdout}`);
+  }
+});
