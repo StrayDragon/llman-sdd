@@ -26,7 +26,7 @@ export function formatCliHint(hint: CliHint): string {
 export function hintForChangeNew(id: string): CliHint {
   return {
     kind: 'next',
-    text: `先运行 \`llman-sdd theorem list\` 核对提案与人类定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），就绪后运行 \`llman-sdd change start ${id}\``,
+    text: `先运行 \`llman-sdd theorem list\` 核对提案与项目定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），就绪后运行 \`llman-sdd change start ${id}\``,
   };
 }
 
@@ -105,7 +105,7 @@ export function hintForTheoremListCompact(): CliHint {
 export function hintForTheoremCheckFailure(): CliHint {
   return {
     kind: 'fix',
-    text: '修复实现以满足上述人类定理；严禁修改 llmanspec/theorems/、削弱测试或绕过检查。若需求与定理冲突，立即停机向人类报告',
+    text: '修复实现以满足上述项目定理；严禁修改 llmanspec/theorems/、削弱测试或绕过检查。若需求与定理冲突，立即停机向人类报告',
   };
 }
 

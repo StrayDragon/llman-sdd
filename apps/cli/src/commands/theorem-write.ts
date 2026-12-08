@@ -35,11 +35,9 @@ import {
 
 export function nonTtyRefusal(subcommand: string): string {
   return [
-    'Error: \u0060llman-sdd theorem ' +
-      subcommand +
-      '\u0060 requires an interactive human TTY and cannot be run non-interactively.',
-    'Human Theorems are read-only for agents. Do NOT attempt to bypass this guard.',
-    'Action required: stop modifying code, report the conflicting theorem ID, statement, and conflict details to the human, and ask the human to resolve the requirement or run \u0060llman-sdd theorem edit <id>\u0060 interactively.',
+    `Error: \`llman-sdd theorem ${subcommand}\` 仅限人类在交互式 TTY 终端中执行，禁止非交互调用。`,
+    '项目定理（人类维护，只读）对 Agent 严格只读，严禁尝试绕过此门禁。',
+    '处置要求：立即停止修改代码，向人类汇报冲突的定理 ID、原文与冲突详情，由人类裁决需求或亲手交互执行 `llman-sdd theorem edit <id>`。',
   ].join('\n');
 }
 

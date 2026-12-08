@@ -475,8 +475,9 @@ describe('transaction driver (C1)', () => {
 describe('write guard surface (C1/W1)', () => {
   test('the non-TTY refusal explains the escalation instead of failing silently', () => {
     const text = nonTtyRefusal('add');
-    expect(text).toContain('requires an interactive human TTY');
-    expect(text).toContain('Do NOT attempt to bypass this guard');
+    expect(text).toContain('交互式 TTY');
+    expect(text).toContain('项目定理（人类维护，只读）');
+    expect(text).toContain('严禁尝试绕过此门禁');
     expect(text).toContain('theorem edit <id>');
   });
 
@@ -574,7 +575,7 @@ describe('change archive theorem gate (W2)', () => {
         return true;
       },
     });
-    await expect(failure).rejects.toThrow('detected relative to merge-base');
+    await expect(failure).rejects.toThrow('项目定理（人类维护，只读）');
     await expect(failure).rejects.toThrow('guard.yaml');
     expect(asked).toBe(false);
   });

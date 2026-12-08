@@ -174,7 +174,7 @@
 
   @req:r203
   规则: CLI 事件驱动动态提示与机器格式纯净
-    CLI 在状态跃迁（`change new`、`change start`）、带 `--check` 门禁通过（`validate --check`）、`theorem list` 紧凑索引输出或高频校验失败（`studio validate`、`theorem check`）时 MUST 经纯核心提示函数生成精炼的单行中文 `[hint] next:` / `[hint] fix:` 提示并在非 JSON 模式下经统一出口输出至 stderr；`--json` 与 `--compact-json` 模式下 MUST NOT 追加任何文本提示行，确保 stdout 保持纯净可解析 JSON；常规只读成功命令（如无 `--check` 的 `validate` 或 `list`）MUST 保持静默不输出多余提示。
+    CLI 在状态跃迁（`change new`、`change start`）、带 `--check` 门禁通过（`validate --check`）、`theorem list` 紧凑索引输出或高频校验失败（`studio validate`、`theorem check`）时 MUST 经纯核心提示函数生成精炼的单行中文 `[hint] next:` / `[hint] fix:` 提示并在非 JSON 模式下经统一出口输出至 stderr（语种分层与术语口径见 r218）；`--json` 与 `--compact-json` 模式下 MUST NOT 追加任何文本提示行，确保 stdout 保持纯净可解析 JSON；常规只读成功命令（如无 `--check` 的 `validate` 或 `list`）MUST 保持静默不输出多余提示。
 
     场景: change new 与 start 输出单行 next 动态提示
       假如 一个已初始化的临时 llmanspec 工作区
@@ -195,3 +195,14 @@
         | default 或 human | 成功 | 否 | 静默，不输出多余提示 |
         | default 或 human | 成功 | 是 | 输出 1 行中文 `[hint] next:` 指引（含 theorem list 紧凑索引） |
         | default 或 human | 失败或未过门禁 | 否 | 输出 1–2 行中文 `[hint] fix:` 修复指引（定理校验违背时附违背块） |
+
+  @req:r218
+  规则: CLI 引导面语义提示语种分层与术语口径统一
+    承接 `init-templates` r18 的内置单语 `zh-Hans` 架构，CLI 输出 MUST 严格区分「语义引导面」与「机器/技术契约面」：
+    属于引导面的高优先级语义提示与人类升级声明（包括 `theorem list` 的只读声明 `notice` 与表头、非交互 TTY 调用定理写命令的拒绝与人类升级提示、`theorem` 检查摘要/违背诊断块与 `change` 涉及定理改动的阻断提示、以及全部事件驱动 `[hint]` 文案）MUST 统一输出中文并使用「项目定理（人类维护，只读）」一致口径，避免同一条 CLI 输出的 stdout 与 stderr 出现中英割裂或沿用旧称 `Human Theorems`。
+    机器结构字段键名（如 `stateCode`、`items`、`ok`、`filePath`、`id`、`notice`）、状态码枚举（如 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）、以及常规 CLI `--help` 与底层技术校验错误关键字 MUST 保持英文，维持稳定机器契约与低维护成本。
+
+    场景: 引导面只读声明统一中文项目定理口径且机器键名保持英文
+      假如 工作目录是仓库根
+      当 以 json 模式运行 theorem list
+      那么 notice 为中文项目定理只读声明且 stateCode 与 items 键名保持英文

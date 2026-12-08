@@ -65,11 +65,11 @@ export function renderTheoremIndexTable(
 }
 
 export function renderTheoremViolationBlock(theorem: TheoremEntry, failureDetail: string): string {
-  const label = theorem.severity === 'hard' ? 'HARD THEOREM VIOLATION' : 'THEOREM VIOLATION';
-  const lines = [`[${label}: ${theorem.id}] ${theorem.title}`, `Rule: ${theorem.statement}`];
+  const label = theorem.severity === 'hard' ? '违背硬项目定理' : '违背项目定理';
+  const lines = [`[${label}: ${theorem.id}] ${theorem.title}`, `规则：${theorem.statement}`];
   if (theorem.rationale.trim() !== '') {
-    lines.push(`Why:  ${theorem.rationale}`);
+    lines.push(`依据：${theorem.rationale}`);
   }
-  lines.push(`Detail: ${failureDetail}`);
+  lines.push(`详情：${failureDetail}`);
   return lines.join('\n');
 }

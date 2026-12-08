@@ -301,14 +301,12 @@ export async function enforceArchiveTheoremGate(
     options.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true);
   if (!interactive) {
     throw new CliError(
-      `changes under \`${THEOREMS_DIR_REL}/\` detected relative to merge-base: ${list}. Agent workflows must not modify Human Theorems. Ask a human to review and commit theorem updates separately, or resolve the conflict before archiving.`,
+      `检测到相对 merge-base 存在 \`${THEOREMS_DIR_REL}/\` 定理变更：${list}。项目定理（人类维护，只读）严禁由 Agent 流程修改，请交由人类单独审阅并提交定理变更，或先解决冲突后再归档。`,
     );
   }
   const warn = options.warn ?? console.error;
-  warn(
-    `[WARNING] this archive carries \`${THEOREMS_DIR_REL}/\` changes relative to the merge base: ${list}`,
-  );
-  warn('Human Theorems are human-owned. Confirm only if you personally reviewed these changes.');
+  warn(`[WARNING] 本次归档相对 merge-base 携带了 \`${THEOREMS_DIR_REL}/\` 定理变更：${list}`);
+  warn('项目定理（人类维护，只读）由人类独占维护，仅在您亲自审阅这些改动后再确认继续。');
   let confirmed: boolean;
   try {
     const confirm =

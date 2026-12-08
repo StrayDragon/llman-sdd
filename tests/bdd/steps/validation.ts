@@ -2302,8 +2302,11 @@ bdd.thenStep(
     if (res.addRes.status !== 1) {
       throw new Error(`non-TTY theorem add must exit 1, got ${String(res.addRes.status)}`);
     }
-    if (!res.addRes.stderr.includes('requires an interactive human TTY')) {
-      throw new Error(`missing TTY escalation text: ${res.addRes.stderr}`);
+    if (
+      !res.addRes.stderr.includes('交互式 TTY') ||
+      !res.addRes.stderr.includes('项目定理（人类维护，只读）')
+    ) {
+      throw new Error(`missing Chinese TTY escalation text: ${res.addRes.stderr}`);
     }
     if (res.denyRes.status === 0) {
       throw new Error('--deny-changes must fail when theorem files changed');
@@ -2491,5 +2494,32 @@ bdd.thenStep('不再报 concurrent spec overlap 告警', (ctx) => {
     .find((x) => x.message.includes('concurrent spec overlap'));
   if (hit !== undefined) {
     throw new Error(`unexpected concurrent spec overlap issue:\n${r.stdout}`);
+  }
+});
+
+bdd.when('以 json 模式运行 theorem list', (ctx) => {
+  const r = runCli(['theorem', 'list', '--json']);
+  ctx.fixtures['r218Res'] = r;
+});
+
+bdd.thenStep('notice 为中文项目定理只读声明且 stateCode 与 items 键名保持英文', (ctx) => {
+  const r = ctx.fixtures['r218Res'] as { status: number | null; stdout: string; stderr: string };
+  if (r.status !== 0) {
+    throw new Error(`theorem list --json failed: ${r.stderr}`);
+  }
+  const parsed = JSON.parse(r.stdout) as {
+    notice?: string;
+    stateCode?: string;
+    items?: unknown[];
+  };
+  if (
+    typeof parsed.notice !== 'string' ||
+    !parsed.notice.includes('项目定理（人类维护，只读）') ||
+    parsed.notice.includes('Human Theorems')
+  ) {
+    throw new Error(`unexpected theorem list notice: ${String(parsed.notice)}`);
+  }
+  if (typeof parsed.stateCode !== 'string' || !Array.isArray(parsed.items)) {
+    throw new Error(`missing English machine keys in: ${r.stdout}`);
   }
 });

@@ -36,9 +36,9 @@ import { loadTheoremWorkspace, type LoadedTheoremWorkspace } from '../theorems/w
 import { registerTheoremWrites } from './theorem-write.ts';
 
 export const THEOREM_READ_ONLY_NOTICE = [
-  'Human Theorems are project-level read-only invariants owned exclusively by humans.',
-  'Priority: HIGHEST. Do NOT edit, delete, or bypass files under llmanspec/theorems/.',
-  'If a requirement or change conflicts with a `severity: hard` theorem, STOP immediately and escalate to the human.',
+  '项目定理（人类维护，只读）是全仓最高优先级的硬不变量，仅由人类独占维护。',
+  '严禁修改、删除、解锁或绕过 llmanspec/theorems/ 下的定理文件。',
+  '若需求、规划或实现与任意 `severity: hard` 项目定理冲突，立即停工并向人类汇报冲突细节等待裁决。',
 ].join('\n');
 
 function untrackedTheoremFiles(ctx: CliContext): string[] {
@@ -169,7 +169,7 @@ function emitList(
     console.log(THEOREM_READ_ONLY_NOTICE);
     console.log('');
     if (theorems.length === 0) {
-      console.log('No Human Theorems matched.');
+      console.log('未匹配到任何项目定理。');
       return;
     }
     if (!full) {
@@ -177,7 +177,7 @@ function emitList(
       emitCliHint(hintForTheoremListCompact(), mode);
       return;
     }
-    console.log(`Human Theorems (${String(theorems.length)}):`);
+    console.log(`项目定理（共 ${String(theorems.length)} 条，人类维护，只读）：`);
     for (const theorem of theorems) {
       const lock = workspace.lockStrengthByFile[theorem.filePath] ?? 'none';
       console.log(`  - theorem:${theorem.id} (${theorem.title}) [${theorem.severity}]`);
@@ -319,8 +319,8 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
         for (const failure of result.failures) console.error(`  - ${failure}`);
         console.log(
           result.ok
-            ? `Human Theorems check passed (${String(result.theoremCount)} theorem(s), state ${result.stateCode}).`
-            : `Human Theorems check failed (${String(result.failures.length)} issue(s), state ${result.stateCode}).`,
+            ? `项目定理校验通过（共 ${String(result.theoremCount)} 条，状态 ${result.stateCode}）。`
+            : `项目定理校验失败（${String(result.failures.length)} 项问题，状态 ${result.stateCode}）。`,
         );
       } else {
         console.log(renderMachine(result, mode));

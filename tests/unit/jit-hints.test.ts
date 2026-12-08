@@ -131,17 +131,17 @@ describe('Theorem compact index & violation formatting', () => {
 
   test('renderTheoremViolationBlock formats hard vs advisory and omits empty rationale', () => {
     const hardBlock = renderTheoremViolationBlock(SAMPLE_THEOREM, 'verify failed with exit 1');
-    expect(hardBlock).toContain('[HARD THEOREM VIOLATION: core-zero-io]');
-    expect(hardBlock).toContain('Rule: packages/core/src/**');
-    expect(hardBlock).toContain('Why:  保证核心域纯算法确定性可测。');
-    expect(hardBlock).toContain('Detail: verify failed with exit 1');
+    expect(hardBlock).toContain('[违背硬项目定理: core-zero-io]');
+    expect(hardBlock).toContain('规则：packages/core/src/**');
+    expect(hardBlock).toContain('依据：保证核心域纯算法确定性可测。');
+    expect(hardBlock).toContain('详情：verify failed with exit 1');
 
     const advisoryBlock = renderTheoremViolationBlock(
       ADVISORY_THEOREM,
       'verify failed with exit 1',
     );
-    expect(advisoryBlock).toContain('[THEOREM VIOLATION: legacy-note]');
-    expect(advisoryBlock).not.toContain('Why:');
+    expect(advisoryBlock).toContain('[违背项目定理: legacy-note]');
+    expect(advisoryBlock).not.toContain('依据：');
   });
 });
 
@@ -270,8 +270,8 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
         root,
       );
       expect(verifyFail.status).not.toBe(0);
-      expect(verifyFail.stderr).toContain('[HARD THEOREM VIOLATION: active-rule]');
-      expect(verifyFail.stderr).toContain('Rule: 禁止绕过校验。');
+      expect(verifyFail.stderr).toContain('[违背硬项目定理: active-rule]');
+      expect(verifyFail.stderr).toContain('规则：禁止绕过校验。');
       expect(verifyFail.stderr).toContain('[hint] fix:');
 
       const verifyFailJson = runCli(
@@ -287,7 +287,7 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
         emptyRoot,
       );
       expect(strictMissing.status).not.toBe(0);
-      expect(strictMissing.stderr).not.toContain('[HARD THEOREM VIOLATION');
+      expect(strictMissing.stderr).not.toContain('[违背硬项目定理');
       expect(strictMissing.stderr).not.toContain('[hint] fix:');
     } finally {
       rmSync(root, { recursive: true, force: true });
