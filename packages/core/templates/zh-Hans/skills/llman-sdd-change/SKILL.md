@@ -20,6 +20,7 @@ metadata:
 
 - `changes/<id>/` 是非标准变化量工作区，按问题需要自由选用最合适的表达方式（短笔记、交互式 HTML 权衡页、草图、原型脚本均可）；`design.md` 与 `tasks.md` 均可选。
 - 若使用 `tasks.md`：只列实现与验证项（收口 `change archive` 为流水线步骤）；涉及前后对比的判据须在特性分支相对 `merge-base` 测量，重构任务须核对测试用例数。
+- **暂缓延后**：需延后推进的草案直接将整个 `<id>/` 目录移至 `llmanspec/changes_deferred/`（移动本身即表达延后语义，不要改写原 `proposal.md` 正文省 Token；未来移回 `changes/` 重启时再统一修订）。
 
 ## 标准推进
 

@@ -5,7 +5,7 @@
 ## 概念解释
 
 - `llman-sdd`：本项目的规格与工程协作 CLI 工具，提供项目定理校验、高层规格、变更规划与可视化 Studio 工作台。
-- `llmanspec/`：由 `llman-sdd` 管理的项目约定目录，包含 `theorems/`（人类维护的项目定理）、`specs/`（高层行为与图谱锚点）、`glossary/`（可选的项目专属术语表）与 `changes/`（可选的多任务规划工作区）。各受控子目录的局部细则统一沉淀在对应的 `llmanspec/**/AGENTS.md`（`specs/AGENTS.md`、`changes/AGENTS.md`、`glossary/AGENTS.md`、`theorems/AGENTS.md`），**进入对应目录或涉及其中概念时须主动查阅 `llmanspec/**/AGENTS.md`**（兼容不会自动加载子目录 `AGENTS.md` 的 Agent）。
+- `llmanspec/`：由 `llman-sdd` 管理的项目约定目录，包含 `theorems/`（人类维护的项目定理）、`specs/`（高层行为与图谱锚点）、`glossary/`（可选的项目专属术语表）、`changes/`（可选的多任务规划工作区）与 `changes_deferred/`（可选的延后变更存放区，直接移动目录即表达延后、勿改原稿正文）。各受控子目录的局部细则统一沉淀在对应的 `llmanspec/**/AGENTS.md`（`specs/AGENTS.md`、`changes/AGENTS.md`、`changes_deferred/AGENTS.md`、`glossary/AGENTS.md`、`theorems/AGENTS.md`），**进入对应目录或涉及其中概念时须主动查阅 `llmanspec/**/AGENTS.md`**（兼容不会自动加载子目录 `AGENTS.md` 的 Agent）。
 - `[[术语]]` 显式术语记号：当用户输入或文档中以 `[[词]]` 包裹某个概念或缩写时，视作本项目专属术语，须先通过 `llman-sdd glossary list` / `llman-sdd glossary show <词>` 或直读 `llmanspec/glossary/`（及目录内 `AGENTS.md`）确认项目内定义与边界后再作答，切勿仅凭通用先验臆测；术语表仅收录项目特有概念或自造缩写，YAML 中 `name`/`aliases` 统一使用 `[[术语]]` 字面形态。
 - `llman-sdd-*` 技能：按场景加载的领域操作指南（`specs`、`studio`、`change`、`review`、`autopilot`），定义各环节的协作边界与验收流程。
 
@@ -185,7 +185,7 @@ flowchart LR
 | `tests/` | `unit/` 直接导入、`bdd/` Gherkin runner、`golden/` 快照、`integration/` 产物、`helpers/` 夹具 |
 | `scripts/` | 仓库级门禁与生成脚本,常与同目录 json 基线成对 |
 | `eval/` | 外部影响面剧本,不进 `bun run qa` |
-| `llmanspec/` | `theorems/` 人类定理、`specs/` 行为合约、`glossary/` 术语表、`changes/` 提案、本文件为项目规则 |
+| `llmanspec/` | `theorems/` 人类定理、`specs/` 行为合约、`glossary/` 术语表、`changes/` 活跃提案、`changes_deferred/` 延后提案、本文件为项目规则 |
 | `packages/core/templates/` | skill 模板 |
 | 根 `package.json` | 任务入口 `bun run`;门禁入口 `bun run qa`;单门 `qa-*` 脚本须被 `scripts/qa.ts` 聚合;`check` / `test` 为合约钉名 |
 

@@ -10,7 +10,7 @@ import { buildTemplateVars, loadLocaleResource, type TemplateIo } from '../templ
 import { type FsPort } from '../util/fsPort.ts';
 import { updateFileWithMarkers } from './markers.ts';
 
-export type ManagedSubdirId = 'specs' | 'changes' | 'glossary' | 'theorems';
+export type ManagedSubdirId = 'specs' | 'changes' | 'changes_deferred' | 'glossary' | 'theorems';
 
 export interface ManagedSubdirAgentSpec {
   readonly id: ManagedSubdirId;
@@ -46,6 +46,14 @@ export const MANAGED_SUBDIR_AGENTS: readonly ManagedSubdirAgentSpec[] = [
     agentsPathRel: 'llmanspec/changes/AGENTS.md',
     templateRel: 'subdir-agents/changes.md',
     createMode: 'always',
+    tolerateReadOnly: false,
+  },
+  {
+    id: 'changes_deferred',
+    dirRel: 'llmanspec/changes_deferred',
+    agentsPathRel: 'llmanspec/changes_deferred/AGENTS.md',
+    templateRel: 'subdir-agents/changes_deferred.md',
+    createMode: 'when-exists',
     tolerateReadOnly: false,
   },
   {

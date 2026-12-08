@@ -86,8 +86,10 @@ describe('managed subdir AGENTS.md registry & init integration (r216)', () => {
     expect(files.get('llmanspec/specs/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
     expect(files.get('llmanspec/specs/AGENTS.md')).toContain('<!-- LLMANSPEC:END -->');
     expect(files.get('llmanspec/changes/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
+    expect(dirs.has('llmanspec/changes_deferred')).toBe(false);
     expect(dirs.has('llmanspec/glossary')).toBe(false);
     expect(dirs.has('llmanspec/theorems')).toBe(false);
+    expect(files.has('llmanspec/changes_deferred/AGENTS.md')).toBe(false);
     expect(files.has('llmanspec/glossary/AGENTS.md')).toBe(false);
     expect(files.has('llmanspec/theorems/AGENTS.md')).toBe(false);
   });
@@ -100,8 +102,15 @@ describe('managed subdir AGENTS.md registry & init integration (r216)', () => {
           '<!-- LLMANSPEC:START -->\n\nold\n<!-- LLMANSPEC:END -->\n\n## 团队补充\n保留我\n',
         'llmanspec/glossary/core.yaml': 'domain: core\nterms: []\n',
         'llmanspec/theorems/arch.yaml': 'id: arch\n',
+        'llmanspec/changes_deferred/some-later-idea/proposal.md': '---\ntitle: later\n---\n',
       },
-      ['llmanspec/specs', 'llmanspec/changes', 'llmanspec/glossary', 'llmanspec/theorems'],
+      [
+        'llmanspec/specs',
+        'llmanspec/changes',
+        'llmanspec/changes_deferred',
+        'llmanspec/glossary',
+        'llmanspec/theorems',
+      ],
     );
 
     const warnings: string[] = [];
@@ -115,6 +124,8 @@ describe('managed subdir AGENTS.md registry & init integration (r216)', () => {
     expect(warnings).toEqual([]);
     expect(files.get('llmanspec/specs/AGENTS.md')).toContain('## 团队补充\n保留我');
     expect(files.get('llmanspec/specs/AGENTS.md')).not.toContain('\nold\n');
+    expect(files.get('llmanspec/changes_deferred/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
+    expect(files.get('llmanspec/changes_deferred/AGENTS.md')).toContain('只移目录，不改原稿');
     expect(files.get('llmanspec/glossary/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
     expect(files.get('llmanspec/theorems/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
 

@@ -84,6 +84,7 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
   'llmanspec-agents-stub.md': [
     'llmanspec/theorems/',
     'llmanspec/glossary/',
+    'changes_deferred/',
     'llmanspec/**/AGENTS.md',
     '[[术语]]',
     'theorem list',
@@ -334,6 +335,7 @@ test('managed subdir AGENTS.md registry parity, idempotency, and external portab
   expect(MANAGED_SUBDIR_AGENTS.map((entry) => entry.id)).toEqual([
     'specs',
     'changes',
+    'changes_deferred',
     'glossary',
     'theorems',
   ]);

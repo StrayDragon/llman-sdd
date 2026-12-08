@@ -188,7 +188,8 @@
 
   @req:r216
   规则: 受控子目录 AGENTS.md 注册表与幂等注入门禁
-    `packages/core/` MUST 维护单一受控子目录注册表（SSOT，涵盖 `specs`、`changes`、`glossary`、`theorems`），集中声明每个受控子目录的模板路径、触发模式（默认随 `init` 创建或仅在目录已存在/专属子命令初始化时注入）与托管块渲染逻辑。
+    `packages/core/` MUST 维护单一受控子目录注册表（SSOT，涵盖 `specs`、`changes`、`changes_deferred`、`glossary`、`theorems`），集中声明每个受控子目录的模板路径、触发模式（默认随 `init` 创建或仅在目录已存在/专属子命令初始化时注入）与托管块渲染逻辑。
+    其中 `llmanspec/changes_deferred/` 作为延后变更的受控存放目录，不参与 `list`/`graph`/`validate --changes` 活跃队列扫描；其引导模板 MUST 明确「直接移动目录即表达延后语义，不要为标注延后原因而改写原提案正文，待移回 `llmanspec/changes/` 重启时再统一修订」。
     全部受控子目录 `AGENTS.md` MUST 采用 `<!-- LLMANSPEC:START/END -->` 托管块幂等写入与刷新，保留用户在标记外补充的正文，并保持面向外部用户项目的通用性（零墓碑措辞、零本仓专属硬编码、仅绑定包目录或稳定 CLI 入口）。
     当 `llmanspec/theorems/` 处于只读或强锁保护导致 `AGENTS.md` 无法写入时，`init` / `init --update` MUST 输出清晰 `WARNING` 并优雅跳过，严禁触碰定理 `.yaml` 文件或阻断其余目录刷新。
     测试套件 MUST 提供注册表与模板奇偶一致门禁：注册表内每一受控子目录 MUST 具备对应内置 `zh-Hans` 模板、通过托管块幂等渲染校验与非墓碑/稳定锚点检查，防止未来新增 `llmanspec/` 受控子目录时遗漏注入面。
@@ -199,6 +200,6 @@
         | 目录类别 | 目录物理状态 | 托管块写入处置 |
         | 默认受控目录（specs/changes） | 目录不存在 | init 自动创建目录并以 LLMANSPEC 托管块写入 AGENTS.md |
         | 默认受控目录（specs/changes） | 目录已存在且可写 | 幂等刷新 LLMANSPEC 托管块并保留块外正文 |
-        | 可选受控目录（glossary/theorems） | 目录不存在 | init 静默跳过不空建目录，待目录创建或专属初始化时再注入 |
-        | 可选受控目录（glossary/theorems） | 目录已存在且可写 | init --update 或专属初始化以 LLMANSPEC 托管块幂等刷新 |
-        | 可选受控目录（glossary/theorems） | 目录只读或强锁 | 输出 WARNING 并优雅跳过，不触碰定理文件也不阻断其余目录 |
+        | 可选受控目录（changes_deferred/glossary/theorems） | 目录不存在 | init 静默跳过不空建目录，待目录创建或专属初始化时再注入 |
+        | 可选受控目录（changes_deferred/glossary/theorems） | 目录已存在且可写 | init --update 或专属初始化以 LLMANSPEC 托管块幂等刷新 |
+        | 可选受控目录（changes_deferred/glossary/theorems） | 目录只读或强锁 | 输出 WARNING 并优雅跳过，不触碰定理文件也不阻断其余目录 |
