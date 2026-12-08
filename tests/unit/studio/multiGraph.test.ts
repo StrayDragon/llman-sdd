@@ -7,10 +7,16 @@ import {
   layoutMainViewWithGroups,
 } from '../../../apps/studio/src/routing/domainGroups.ts';
 import {
+  ALL_LEGEND_KINDS,
   computeExpandedCapabilityLayout,
+  computeLegendKindCounts,
   formatKindBreakdown,
   isExpandableMultiGraph,
+  legendFilterMode,
+  pickMacroEdgeHandles,
+  soloLegendKindFilter,
   specMatchesLegendFilter,
+  toggleLegendKindFilter,
 } from '../../../apps/studio/src/routing/multiGraph.ts';
 import { specOpensOnGraphCanvas } from '../../../apps/studio/src/routing/specOpen.ts';
 
@@ -188,5 +194,67 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     const cPos = layout.specPositions[checkout.id]!;
     const iPos = layout.specPositions[inventory.id]!;
     expect(iPos.x).toBeGreaterThanOrEqual(cPos.x + exp.width);
+
+    const scopedCounts = computeLegendKindCounts([checkout]);
+    expect(scopedCounts).toEqual({ machine: 1, flow: 2, decision: 1, doc: 0, composite: 1 });
+    const fullCounts = computeLegendKindCounts([checkout, inventory]);
+    expect(fullCounts).toEqual({ machine: 2, flow: 2, decision: 1, doc: 0, composite: 1 });
+    expect(specMatchesLegendFilter(checkout, new Set(['flow']))).toBe(true);
+    expect(specMatchesLegendFilter(inventory, new Set(['flow']))).toBe(false);
+  });
+
+  test('legend filter solo & toggle 3-state transitions (r193)', () => {
+    const all = new Set(ALL_LEGEND_KINDS);
+    expect(legendFilterMode(all)).toBe('all');
+
+    const partial = toggleLegendKindFilter(all, 'doc');
+    expect(legendFilterMode(partial)).toBe('partial');
+    expect(partial.has('doc')).toBe(false);
+
+    const backToAll = toggleLegendKindFilter(partial, 'doc');
+    expect(legendFilterMode(backToAll)).toBe('all');
+
+    const soloFlow = soloLegendKindFilter(all, 'flow');
+    expect(legendFilterMode(soloFlow)).toBe('solo');
+    expect([...soloFlow]).toEqual(['flow']);
+
+    const soloMachine = soloLegendKindFilter(soloFlow, 'machine');
+    expect(legendFilterMode(soloMachine)).toBe('solo');
+    expect([...soloMachine]).toEqual(['machine']);
+
+    const unsolo = soloLegendKindFilter(soloMachine, 'machine');
+    expect(legendFilterMode(unsolo)).toBe('all');
+
+    const soloToPartial = toggleLegendKindFilter(soloFlow, 'doc');
+    expect(legendFilterMode(soloToPartial)).toBe('partial');
+    expect([...soloToPartial].toSorted()).toEqual(['doc', 'flow']);
+
+    const partialToSolo = soloLegendKindFilter(partial, 'composite');
+    expect(legendFilterMode(partialToSolo)).toBe('solo');
+    expect([...partialToSolo]).toEqual(['composite']);
+  });
+
+  test('pickMacroEdgeHandles selects nearest facing handles for expanded containers (r200)', () => {
+    const leftExpanded = { x: 0, y: 0, w: 500, h: 320 };
+    const rightCard = { x: 560, y: 80, w: 254, h: 158 };
+    expect(pickMacroEdgeHandles(leftExpanded, rightCard)).toEqual({
+      sourceHandle: 'right-source',
+      targetHandle: 'left-target',
+    });
+    expect(pickMacroEdgeHandles(rightCard, leftExpanded)).toEqual({
+      sourceHandle: 'left-source',
+      targetHandle: 'right-target',
+    });
+
+    const topCard = { x: 100, y: 0, w: 254, h: 158 };
+    const bottomExpanded = { x: 80, y: 240, w: 500, h: 320 };
+    expect(pickMacroEdgeHandles(topCard, bottomExpanded)).toEqual({
+      sourceHandle: 'bottom-source',
+      targetHandle: 'top-target',
+    });
+    expect(pickMacroEdgeHandles(bottomExpanded, topCard)).toEqual({
+      sourceHandle: 'top-source',
+      targetHandle: 'bottom-target',
+    });
   });
 });

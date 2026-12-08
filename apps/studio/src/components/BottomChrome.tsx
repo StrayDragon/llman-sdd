@@ -38,6 +38,11 @@ import {
   type SnapshotFormat,
   type SnapshotScope,
 } from '../ergonomics/exportSnapshot.ts';
+import {
+  computeLegendKindCounts,
+  legendFilterMode,
+  resolveVisibleMacroScopeSpecs,
+} from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { useStudioStore, type CardTier, type StudioSkin } from '../store/studioStore.ts';
 
@@ -54,6 +59,10 @@ export function BottomChrome() {
     tabs,
     activeTabId,
     specs,
+    edges: macroEdges,
+    changeScope,
+    changeScopeMode,
+    changeScopeRelatedMode,
     stateDoc,
     tier,
     skin,
@@ -78,6 +87,8 @@ export function BottomChrome() {
     setShowMinimap,
     setShowLegend,
     toggleLegendKind,
+    soloLegendKind,
+    resetLegendKindFilter,
     setTextfoldEndpoint,
     setSettingsOpen,
     setShortcutsOpen,
@@ -135,14 +146,23 @@ export function BottomChrome() {
   const pendingRevisions = (stateDoc?.revisions ?? []).filter((r) => r.status === 'pending');
   const openCommentsCount = (stateDoc?.comments ?? []).filter((c) => c.status === 'open').length;
 
-  const kindCounts = {
-    machine: specs.filter((s) => s.kind === 'machine').length,
-    flow: specs.filter((s) => s.kind === 'flow').length,
-    decision: specs.filter((s) => s.kind === 'decision').length,
-    doc: specs.filter((s) => s.kind === 'doc').length,
-    composite: specs.filter((s) => s.kind === 'composite').length,
-  };
-  const expandableCount = specs.filter((s) => (s.graphItems?.length ?? 0) > 1).length;
+  const scopedSpecs = isForestView
+    ? resolveVisibleMacroScopeSpecs({
+        tabKind: activeTab.kind === 'forest' ? 'forest' : 'macro',
+        specs,
+        edges: macroEdges,
+        changeScope,
+        changeScopeMode,
+        changeScopeRelatedMode,
+        includedCapabilities: activeForestView.includedCapabilities,
+        showExternalHops: activeForestView.showExternalHops ?? false,
+        focusAdjacencyCapId,
+      }).scopedSpecs
+    : specs;
+
+  const kindCounts = computeLegendKindCounts(scopedSpecs);
+  const filterMode = legendFilterMode(legendKindFilter);
+  const expandableCount = scopedSpecs.filter((s) => (s.graphItems?.length ?? 0) > 1).length;
   const anyExpanded = expandedSpecIds.size > 0;
 
   const legendItems = [
@@ -161,31 +181,68 @@ export function BottomChrome() {
       {}
       <div className="fixed bottom-3 left-3 z-30 flex flex-col items-start gap-2">
         {showLegend && isForestView && (
-          <div className="studio-island flex items-center gap-1 px-2 py-1 text-[11px]">
+          <div
+            className="studio-island flex items-center gap-1 px-2 py-1 text-[11px]"
+            data-testid="macro-legend-bar"
+            data-legend-mode={filterMode}
+          >
             {legendItems.map(({ kind, label, Icon, count }) => {
               const on = legendKindFilter.has(kind);
+              const isSolo = filterMode === 'solo' && on;
               return (
                 <button
                   key={kind}
                   type="button"
-                  onClick={() => toggleLegendKind(kind)}
+                  data-legend-kind={kind}
+                  data-legend-active={on ? 'true' : 'false'}
+                  data-legend-solo={isSolo ? 'true' : 'false'}
+                  onClick={(e) => {
+                    if (e.altKey) soloLegendKind(kind);
+                    else toggleLegendKind(kind);
+                  }}
+                  title={
+                    isSolo
+                      ? `当前独显「${label}」· 再次 Alt+左键恢复全显，或普通左键加选其他类型`
+                      : `左键切换「${label}」显示/隐藏 · Alt+左键仅独显「${label}」`
+                  }
                   className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 cursor-pointer transition-opacity"
                   style={{
                     opacity: on ? 1 : 0.38,
                     background: on ? 'var(--surface-subtle)' : 'transparent',
                     color: 'var(--ink)',
+                    boxShadow: isSolo ? 'inset 0 0 0 1px var(--ink)' : undefined,
                   }}
                 >
                   <span className={`type-icon-box ${kind} w-[18px] h-[18px]`}>
                     <Icon size={11} />
                   </span>
                   <span className="font-medium">{label}</span>
-                  <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <span
+                    className="font-mono text-[10px]"
+                    data-legend-count={kind}
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {count}
                   </span>
                 </button>
               );
             })}
+            {filterMode !== 'all' && (
+              <button
+                type="button"
+                data-testid="legend-reset-all"
+                onClick={resetLegendKindFilter}
+                title="恢复全部图例类型显示"
+                className="ml-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                全显
+              </button>
+            )}
           </div>
         )}
 

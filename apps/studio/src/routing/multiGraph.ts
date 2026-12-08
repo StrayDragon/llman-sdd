@@ -1,7 +1,34 @@
 /**
  * Pure helpers for Multi-Graph Capability L0 badges, L1 container layout, and mixed-kind filtering.
  */
-import type { SpecGraphItem, SpecIndexItem } from '@llman-sdd/core/studio';
+import type {
+  SpecGraphItem,
+  SpecIndexEdge,
+  SpecIndexItem,
+  StudioChangeScope,
+  StudioScopeViewMode,
+} from '@llman-sdd/core/studio';
+
+import { projectMacroSpecsForChangeScope, type RelatedSpecsMode } from './changeScopeView.ts';
+import { computeFocusAdjacencySet, computeOneHopExternalCaps } from './domainGroups.ts';
+
+export const ALL_LEGEND_KINDS = [
+  'machine',
+  'flow',
+  'decision',
+  'doc',
+  'composite',
+] as const satisfies readonly SpecIndexItem['kind'][];
+
+export type LegendFilterMode = 'all' | 'solo' | 'partial';
+
+export interface LegendKindCounts {
+  machine: number;
+  flow: number;
+  decision: number;
+  doc: number;
+  composite: number;
+}
 
 export const MULTI_GRAPH_KIND_SHORT: Record<SpecGraphItem['kind'], string> = {
   flow: '流程',
@@ -15,10 +42,171 @@ export function isExpandableMultiGraph(spec: Pick<SpecIndexItem, 'graphItems'>):
 }
 
 export function specMatchesLegendFilter(
-  spec: Pick<SpecIndexItem, 'kind'>,
+  spec: Pick<SpecIndexItem, 'kind' | 'kindCounts'>,
   filter: ReadonlySet<SpecIndexItem['kind']>,
 ): boolean {
-  return filter.has(spec.kind);
+  if (filter.has(spec.kind)) return true;
+  if (spec.kind === 'composite' && spec.kindCounts) {
+    if (filter.has('machine') && spec.kindCounts.machine > 0) return true;
+    if (filter.has('flow') && spec.kindCounts.flow > 0) return true;
+    if (filter.has('decision') && spec.kindCounts.decision > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Compute legend counts strictly over the currently visible canvas scope (change-scope /
+ * forest tab / adjacency focus). Composite capabilities contribute both to `composite`
+ * and to their contained `machine` / `flow` / `decision` graph counts so the legend never
+ * displays `0` while expanded composite containers show active flows/machines (studio-workbench r193).
+ */
+export function computeLegendKindCounts(
+  scopedSpecs: readonly Pick<SpecIndexItem, 'kind' | 'kindCounts'>[],
+): LegendKindCounts {
+  const counts: LegendKindCounts = {
+    machine: 0,
+    flow: 0,
+    decision: 0,
+    doc: 0,
+    composite: 0,
+  };
+  for (const spec of scopedSpecs) {
+    if (spec.kind === 'composite') {
+      counts.composite += 1;
+      counts.machine += spec.kindCounts?.machine ?? 0;
+      counts.flow += spec.kindCounts?.flow ?? 0;
+      counts.decision += spec.kindCounts?.decision ?? 0;
+    } else {
+      counts[spec.kind] += 1;
+    }
+  }
+  return counts;
+}
+
+/** Regular left-click toggle on one legend kind (keeps at least 1 kind visible). */
+export function toggleLegendKindFilter(
+  current: ReadonlySet<SpecIndexItem['kind']>,
+  kind: SpecIndexItem['kind'],
+): Set<SpecIndexItem['kind']> {
+  const next = new Set(current);
+  if (next.has(kind)) {
+    if (next.size > 1) next.delete(kind);
+  } else {
+    next.add(kind);
+  }
+  return next;
+}
+
+/** Alt+left-click solo gesture: isolate one kind; Alt+clicking the already-soloed kind restores all (r193). */
+export function soloLegendKindFilter(
+  current: ReadonlySet<SpecIndexItem['kind']>,
+  kind: SpecIndexItem['kind'],
+): Set<SpecIndexItem['kind']> {
+  if (current.size === 1 && current.has(kind)) {
+    return new Set(ALL_LEGEND_KINDS);
+  }
+  return new Set([kind]);
+}
+
+export function legendFilterMode(current: ReadonlySet<SpecIndexItem['kind']>): LegendFilterMode {
+  if (current.size === ALL_LEGEND_KINDS.length) return 'all';
+  if (current.size === 1) return 'solo';
+  return 'partial';
+}
+
+export interface MacroRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface MacroEdgeHandlePair {
+  sourceHandle: 'right-source' | 'left-source' | 'bottom-source' | 'top-source';
+  targetHandle: 'left-target' | 'right-target' | 'top-target' | 'bottom-target';
+}
+
+/**
+ * Pick nearest facing handles between two capability cards/expanded containers so cross-capability
+ * macro edges never pierce back through an expanded composite container (studio-workbench r200).
+ */
+export function pickMacroEdgeHandles(source: MacroRect, target: MacroRect): MacroEdgeHandlePair {
+  const sLeft = source.x;
+  const sRight = source.x + source.w;
+  const sTop = source.y;
+  const sBottom = source.y + source.h;
+  const tLeft = target.x;
+  const tRight = target.x + target.w;
+  const tTop = target.y;
+  const tBottom = target.y + target.h;
+
+  if (sRight <= tLeft - 8) {
+    return { sourceHandle: 'right-source', targetHandle: 'left-target' };
+  }
+  if (tRight <= sLeft - 8) {
+    return { sourceHandle: 'left-source', targetHandle: 'right-target' };
+  }
+  if (sBottom <= tTop - 8) {
+    return { sourceHandle: 'bottom-source', targetHandle: 'top-target' };
+  }
+  if (tBottom <= sTop - 8) {
+    return { sourceHandle: 'top-source', targetHandle: 'bottom-target' };
+  }
+
+  const dx = target.x + target.w / 2 - (source.x + source.w / 2);
+  const dy = target.y + target.h / 2 - (source.y + source.h / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0
+      ? { sourceHandle: 'right-source', targetHandle: 'left-target' }
+      : { sourceHandle: 'left-source', targetHandle: 'right-target' };
+  }
+  return dy >= 0
+    ? { sourceHandle: 'bottom-source', targetHandle: 'top-target' }
+    : { sourceHandle: 'top-source', targetHandle: 'bottom-target' };
+}
+
+/** Shared scope projection for both macro canvas rendering and bottom legend counts (zero drift). */
+export function resolveVisibleMacroScopeSpecs(opts: {
+  tabKind: 'macro' | 'forest';
+  specs: readonly SpecIndexItem[];
+  edges: readonly SpecIndexEdge[];
+  changeScope: StudioChangeScope;
+  changeScopeMode: StudioScopeViewMode;
+  changeScopeRelatedMode: RelatedSpecsMode;
+  includedCapabilities: readonly string[];
+  showExternalHops: boolean;
+  focusAdjacencyCapId: string | null;
+}): {
+  scopedSpecs: SpecIndexItem[];
+  externalHopSet: Set<string>;
+} {
+  const scopeProj =
+    opts.tabKind === 'macro'
+      ? projectMacroSpecsForChangeScope({
+          specs: opts.specs,
+          edges: opts.edges,
+          changeScope: opts.changeScope,
+          mode: opts.changeScopeMode,
+          relatedMode: opts.changeScopeRelatedMode,
+        })
+      : null;
+  let visible = scopeProj ? scopeProj.visibleSpecs : [...opts.specs];
+  const externalHopSet = new Set<string>();
+  if (opts.tabKind === 'forest' && opts.includedCapabilities.length > 0) {
+    const inc = new Set(opts.includedCapabilities);
+    if (opts.showExternalHops) {
+      for (const extId of computeOneHopExternalCaps(opts.includedCapabilities, opts.edges)) {
+        externalHopSet.add(extId);
+        inc.add(extId);
+      }
+    }
+    visible = visible.filter((s) => inc.has(s.id));
+  }
+  if (opts.focusAdjacencyCapId) {
+    const adj = computeFocusAdjacencySet(opts.focusAdjacencyCapId, opts.edges);
+    visible = visible.filter((s) => adj.has(s.id));
+  }
+  return { scopedSpecs: visible, externalHopSet };
 }
 
 export interface KindBreakdownChip {

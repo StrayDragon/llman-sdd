@@ -192,9 +192,118 @@ async function run(): Promise<void> {
     const topSlots1 = await countVisibleTopSlots(page);
     assert(topSlots1 <= 1, `expected <= 1 top-center slot in changed view, got ${topSlots1}`);
 
+    const readLegendCounts = () =>
+      page.evaluate(() => {
+        const read = (k: string) =>
+          document.querySelector(`[data-legend-count="${k}"]`)?.textContent?.trim() ?? '';
+        return {
+          machine: read('machine'),
+          flow: read('flow'),
+          decision: read('decision'),
+          doc: read('doc'),
+          composite: read('composite'),
+          mode:
+            document
+              .querySelector('[data-testid="macro-legend-bar"]')
+              ?.getAttribute('data-legend-mode') ?? '',
+        };
+      });
+
+    const changedLegend = await readLegendCounts();
+    assert(
+      changedLegend.composite === '1' &&
+        changedLegend.flow === '1' &&
+        changedLegend.machine === '1' &&
+        changedLegend.doc === '0',
+      `expected scoped legend counts (composite=1,flow=1,machine=1,doc=0) in changed view, got ${JSON.stringify(changedLegend)}`,
+    );
+
     await page.getByRole('button', { name: /\+ 关联规格/u }).click();
     await page.waitForSelector('button:has-text("已含关联规格")', { timeout: 5000 });
     await page.waitForSelector('.react-flow__node[data-id="inventory-service"]', { timeout: 5000 });
+    await page.waitForTimeout(350);
+
+    const relatedLegend = await readLegendCounts();
+    assert(
+      relatedLegend.composite === '1' && relatedLegend.doc === '1',
+      `expected legend counts to update with related spec (composite=1,doc=1), got ${JSON.stringify(relatedLegend)}`,
+    );
+
+    const checkMacroEdgeAnchors = () =>
+      page.evaluate(() => {
+        const container = document.querySelector('.react-flow__node[data-id="order-checkout"]');
+        const inv = document.querySelector('.react-flow__node[data-id="inventory-service"]');
+        const edgePath = document.querySelector(
+          '.react-flow__edge:not([data-id^="subref:"]) path.react-flow__edge-path',
+        ) as SVGPathElement | null;
+        if (!container || !inv || !edgePath) return { ok: false, reason: 'missing element' };
+        const cBox = container.getBoundingClientRect();
+        const iBox = inv.getBoundingClientRect();
+        const total = edgePath.getTotalLength();
+        if (!(total > 5)) return { ok: false, reason: `short path ${total}` };
+        const p0 = edgePath.getPointAtLength(0);
+        const p1 = edgePath.getPointAtLength(total);
+        const ctm = edgePath.getScreenCTM();
+        if (!ctm) return { ok: false, reason: 'missing screen CTM' };
+        const toScreen = (pt: DOMPoint) => ({
+          x: pt.x * ctm.a + pt.y * ctm.c + ctm.e,
+          y: pt.x * ctm.b + pt.y * ctm.d + ctm.f,
+        });
+        const distToBox = (s: { x: number; y: number }, r: DOMRect) => {
+          const dx = Math.max(r.left - s.x, 0, s.x - r.right);
+          const dy = Math.max(r.top - s.y, 0, s.y - r.bottom);
+          return Math.hypot(dx, dy);
+        };
+        const s0 = toScreen(p0);
+        const s1 = toScreen(p1);
+        const d0 = Math.min(distToBox(s0, cBox), distToBox(s0, iBox));
+        const d1 = Math.min(distToBox(s1, cBox), distToBox(s1, iBox));
+        return { ok: d0 <= 18 && d1 <= 18, d0, d1 };
+      });
+    const macroEdgeAnchorCheck = await checkMacroEdgeAnchors();
+    assert(
+      macroEdgeAnchorCheck.ok,
+      `macro edge endpoints detached from expanded container/card: ${JSON.stringify(macroEdgeAnchorCheck)}`,
+    );
+
+    const containerBox = await page
+      .locator('.react-flow__node[data-id="order-checkout"]')
+      .boundingBox();
+    assert(containerBox !== null, 'missing expanded container boundingBox before drag');
+    if (containerBox) {
+      await page.mouse.move(containerBox.x + 80, containerBox.y + 18);
+      await page.mouse.down();
+      await page.mouse.move(containerBox.x + 140, containerBox.y + 90, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(350);
+      const afterDragCheck = await checkMacroEdgeAnchors();
+      assert(
+        afterDragCheck.ok,
+        `macro edge endpoints detached after dragging expanded container: ${JSON.stringify(afterDragCheck)}`,
+      );
+    }
+
+    await page.locator('[data-legend-kind="doc"]').click({ modifiers: ['Alt'] });
+    await page.waitForTimeout(250);
+    const soloLegend = await readLegendCounts();
+    assert(soloLegend.mode === 'solo', `expected Alt+click solo mode, got ${soloLegend.mode}`);
+    const soloHasCheckout = await page
+      .locator('.react-flow__node[data-id="order-checkout"]')
+      .count();
+    const soloHasInv = await page.locator('.react-flow__node[data-id="inventory-service"]').count();
+    assert(
+      soloHasCheckout === 0 && soloHasInv === 1,
+      `expected solo doc to keep only inventory-service, got checkout=${soloHasCheckout} inv=${soloHasInv}`,
+    );
+
+    await page.locator('[data-legend-kind="doc"]').click({ modifiers: ['Alt'] });
+    await page.waitForTimeout(250);
+    const restoredLegend = await readLegendCounts();
+    assert(
+      restoredLegend.mode === 'all',
+      `expected second Alt+click to restore all mode, got ${restoredLegend.mode}`,
+    );
+    await page.waitForSelector('.react-flow__node[data-id="order-checkout"]', { timeout: 5000 });
 
     const relatedNodes = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.react-flow__node')).map((n) => ({
@@ -211,6 +320,11 @@ async function run(): Promise<void> {
 
     await page.getByRole('button', { name: /全部规格/u }).click();
     await page.waitForSelector('.react-flow__node[data-id="billing-archive"]', { timeout: 5000 });
+    const allLegend = await readLegendCounts();
+    assert(
+      allLegend.doc === '2' && allLegend.composite === '1',
+      `expected all-scope legend counts (doc=2,composite=1), got ${JSON.stringify(allLegend)}`,
+    );
 
     await page.getByRole('button', { name: /本次变更/u }).click();
     await page.waitForSelector('.react-flow__node:has-text("订单结账主流程")', { timeout: 5000 });

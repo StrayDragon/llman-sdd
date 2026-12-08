@@ -61,6 +61,11 @@ import {
   computeDefaultChangeScopeMode,
   type RelatedSpecsMode,
 } from '../routing/changeScopeView.ts';
+import {
+  ALL_LEGEND_KINDS,
+  soloLegendKindFilter,
+  toggleLegendKindFilter,
+} from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { primaryMachineKey, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
 import {
@@ -456,6 +461,8 @@ export interface StudioStoreState {
   setShowMinimap: (show: boolean) => void;
   setShowLegend: (show: boolean) => void;
   toggleLegendKind: (kind: SpecIndexItem['kind']) => void;
+  soloLegendKind: (kind: SpecIndexItem['kind']) => void;
+  resetLegendKindFilter: () => void;
   setTextfoldEndpoint: (url: string) => void;
   setSettingsOpen: (open: boolean) => void;
   setDagPanelOpen: (open: boolean) => void;
@@ -2455,10 +2462,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     setShowMinimap: (showMinimap) => set({ showMinimap }),
     setShowLegend: (showLegend) => set({ showLegend }),
     toggleLegendKind: (kind) => {
-      const next = new Set(get().legendKindFilter);
-      if (next.has(kind) && next.size > 1) next.delete(kind);
-      else next.add(kind);
-      set({ legendKindFilter: next });
+      set({ legendKindFilter: toggleLegendKindFilter(get().legendKindFilter, kind) });
+    },
+    soloLegendKind: (kind) => {
+      set({ legendKindFilter: soloLegendKindFilter(get().legendKindFilter, kind) });
+    },
+    resetLegendKindFilter: () => {
+      set({ legendKindFilter: new Set(ALL_LEGEND_KINDS) });
     },
     setTextfoldEndpoint: (textfoldEndpoint) => set({ textfoldEndpoint }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),

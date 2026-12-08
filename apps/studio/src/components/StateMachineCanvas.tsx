@@ -37,6 +37,7 @@ import {
   useReactFlow,
   useStore as useRfStore,
   useStoreApi,
+  useUpdateNodeInternals,
   useViewport,
   type Connection,
   type Edge,
@@ -132,6 +133,7 @@ import {
   computeExpandedCapabilityLayout,
   formatKindBreakdown,
   isExpandableMultiGraph,
+  pickMacroEdgeHandles,
   specMatchesLegendFilter,
 } from '../routing/multiGraph.ts';
 import {
@@ -412,6 +414,46 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
   );
 }
 
+function MacroCardHandles() {
+  const passiveStyle = { pointerEvents: 'none' as const, opacity: 0 };
+  return (
+    <>
+      <Handle id="left-target" type="target" position={Position.Left} className="studio-port" />
+      <Handle
+        id="left-source"
+        type="source"
+        position={Position.Left}
+        className="studio-port"
+        style={passiveStyle}
+      />
+      <Handle id="right-source" type="source" position={Position.Right} className="studio-port" />
+      <Handle
+        id="right-target"
+        type="target"
+        position={Position.Right}
+        className="studio-port"
+        style={passiveStyle}
+      />
+      <Handle id="top-target" type="target" position={Position.Top} className="studio-port" />
+      <Handle
+        id="top-source"
+        type="source"
+        position={Position.Top}
+        className="studio-port"
+        style={passiveStyle}
+      />
+      <Handle id="bottom-source" type="source" position={Position.Bottom} className="studio-port" />
+      <Handle
+        id="bottom-target"
+        type="target"
+        position={Position.Bottom}
+        className="studio-port"
+        style={passiveStyle}
+      />
+    </>
+  );
+}
+
 function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   const {
     spec,
@@ -440,8 +482,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   if (tier === 'glyph') {
     return (
       <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
-        <Handle type="target" position={Position.Left} className="studio-port" />
-        <Handle type="source" position={Position.Right} className="studio-port" />
+        <MacroCardHandles />
         <div
           className={`type-icon-box ${spec.kind} w-[86px] h-[86px] rounded-[22px]`}
           style={{
@@ -489,8 +530,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         boxShadow: selected ? '0 0 0 1px var(--ink), var(--shadow-float)' : undefined,
       }}
     >
-      <Handle type="target" position={Position.Left} className="studio-port" />
-      <Handle type="source" position={Position.Right} className="studio-port" />
+      <MacroCardHandles />
 
       {commentCount > 0 && (
         <button
@@ -658,8 +698,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
         boxShadow: 'var(--shadow-card)',
       }}
     >
-      <Handle type="target" position={Position.Left} className="studio-port" />
-      <Handle type="source" position={Position.Right} className="studio-port" />
+      <MacroCardHandles />
 
       <div
         className="flex items-center justify-between gap-2 px-3.5 py-2 border-b rounded-t-[14px]"
@@ -1345,10 +1384,10 @@ function ObstacleStateEdge({
       labelObstacles.push({ x1: pos.x - 4, y1: pos.y - 4, x2: pos.x + w + 4, y2: pos.y + h + 4 });
     }
   }
-  const sw = sourceNode?.measured.width ?? 0;
-  const sh = sourceNode?.measured.height ?? 0;
-  const tw = targetNode?.measured.width ?? 0;
-  const th = targetNode?.measured.height ?? 0;
+  const sw = sourceNode?.measured.width ?? sourceNode?.width ?? 0;
+  const sh = sourceNode?.measured.height ?? sourceNode?.height ?? 0;
+  const tw = targetNode?.measured.width ?? targetNode?.width ?? 0;
+  const th = targetNode?.measured.height ?? targetNode?.height ?? 0;
   const hitSamples =
     source === target
       ? []
@@ -1952,6 +1991,7 @@ function StateMachineCanvasInner() {
 
   const rf = useReactFlow();
   const rfStore = useStoreApi();
+  const updateNodeInternals = useUpdateNodeInternals();
   const contrastPalette = STUDIO_CONTRAST_PALETTES[skin];
   const [radialMenu, setRadialMenu] = useState<RadialContextState | null>(null);
   const [inlineEditor, setInlineEditor] = useState<InlineEditorState | null>(null);
@@ -2574,9 +2614,15 @@ function StateMachineCanvasInner() {
       ];
       for (const me of combinedMacroEdges) {
         if (hiddenByCollapse.has(me.from) || hiddenByCollapse.has(me.to)) continue;
-        const aPos = layout.specPositions[me.from];
-        const bPos = layout.specPositions[me.to];
+        const aPos = dragPosRef.current[me.from] ?? layout.specPositions[me.from];
+        const bPos = dragPosRef.current[me.to] ?? layout.specPositions[me.to];
         if (!aPos || !bPos) continue;
+        const aSize = cardSizes[me.from] ?? { w: cardW, h: cardH };
+        const bSize = cardSizes[me.to] ?? { w: cardW, h: cardH };
+        const handles = pickMacroEdgeHandles(
+          { x: aPos.x, y: aPos.y, w: aSize.w, h: aSize.h },
+          { x: bPos.x, y: bPos.y, w: bSize.w, h: bSize.h },
+        );
         const bendOffset = stateDoc.edgeBends?.__macro__?.[me.id];
         const isBridge = bridgeEdgeSet !== null && bridgeEdgeSet.has(me.id);
         const hoverEdgeDimmed =
@@ -2587,8 +2633,10 @@ function StateMachineCanvasInner() {
           id: me.id,
           source: me.from,
           target: me.to,
+          sourceHandle: handles.sourceHandle,
+          targetHandle: handles.targetHandle,
           type: 'obstacleEdge',
-          zIndex: 0,
+          zIndex: 2,
           selected: isFocused,
           className: isFocused ? 'selected' : undefined,
           style: edgeDimmed ? { opacity: 0.18 } : undefined,
@@ -3187,6 +3235,17 @@ function StateMachineCanvasInner() {
   ]);
 
   flowNodesRef.current = flowNodes;
+
+  const macroHandlesRefreshKey = isMacro
+    ? `${activeTabId}:${tier}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${[...expandedSpecIds].toSorted().join(',')}`
+    : '';
+  useEffect(() => {
+    if (!isMacro) return;
+    const capIds = flowNodesRef.current.filter((n) => isMacroCapNodeType(n.type)).map((n) => n.id);
+    if (capIds.length === 0) return;
+    const rafId = window.requestAnimationFrame(() => updateNodeInternals(capIds));
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isMacro, macroHandlesRefreshKey, updateNodeInternals]);
 
   useLayoutEffect(() => {
     if (draggingRef.current) return;
