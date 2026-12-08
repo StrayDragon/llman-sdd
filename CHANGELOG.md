@@ -2,7 +2,23 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
-## 未发布
+## 0.13.0 (2026-12-08)
+
+次版本：引导面重构、变更生命周期收敛、受控目录与终端可视化。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.12.2 --to-version 0.13.0`；AI Coding Agent 一键升级提示词见 [migrations/v0.12-v0.13/UPGRADE_PROMPT.md](migrations/v0.12-v0.13/UPGRADE_PROMPT.md)。
+
+- **引导面（`[[引导面]]`）全量重构**：按「首因/近因」重排 `llmanspec/AGENTS.md` 托管块（概念 → 最高优先级定理 → 任务分流与资产路由 → 收尾门禁）；5 个技能的 `description` 改为正交的负向边界触发；剧本与参考（`graph-dsl`、`collab`、`drift`、`onboard`、`draft`、`archive`、`doctor`）与真实 CLI 对齐。新增模板命令门禁：模板内全部 `llman-sdd ...` 示例须能在真实 Commander 命令树中解析。
+- **受控子目录 `AGENTS.md`**：`init` / `init --update` 为 `specs/`、`changes/` 常驻注入托管 `AGENTS.md`，并在 `changes_deferred/`、`glossary/`、`theorems/` 目录存在时同步注入，由一致性注册门禁校验。
+- **`llmanspec/changes_deferred/`**：标准化的延后变更目录，只移动目录、不改原稿；恢复时移回 `changes/` 后再整理。已合并迁移 `studio-share-link-enhancements` 等延后提案。
+- **项目术语表**：新增 `llmanspec/glossary/` 与 `llman-sdd glossary {init,list,show,check}` 命令组，引导面支持 `[[术语]]` 对齐（含 `not` 边界）。
+- **变更生命周期（Breaking）**：`change start` 自动栈式分叉（新增 `--no-stack`、`--dry-run`，菱形多前驱报错并提示 `--base`/`--no-stack`）；新增 `change restack [id] [--onto <branch>] [--dry-run]`；`change archive` 改为合入、删盘、写结构化 Git trailers、剪枝下游 `depends_on`/`blocks` 并自动重栈（新增 `--no-restack`、`--keep-branch`、`--delete-branch`；默认 `squash` 保留已合入分支，`ff` 默认删分支），冲突原子回滚；退役 `changes/archive/`、`freeze`/`thaw`、`project migrate frozen-cards-unfence` 与 `graph --scope archived|all`（仅保留 `active`）；`validate` 对同级活跃分支并发修改重叠规格给出预警；修复已绑定分支误走 attach 与重栈旧分叉边界。
+- **`graph --output human`**：终端框线图渲染（默认仍为 Mermaid）。
+- **校验门禁与输出**：`validate --check` 纳入定理 `verify`（`LLMAN_SDD_HARNESS_ACTIVE=1` 时跳过）与 `glossary check`；`validate <change-id> --check` 在 `needs_specs_change` 不为 `false` 时运行 `specs.check_command` 与 `specs.check_dangling_bdd_command`；`theorem list` 默认改为紧凑索引（Breaking，`--full` 输出完整字段）；`show <id>` 不再要求 `## Why` / `## What Changes`；CLI `[hint]` 与定理提示语统一为 `zh-Hans` 口径。
+- **Studio**：`studio open --no-open`（不带 `--foreground`）改为分离后台启动 Hub、打印 URL 并退出 0，交互式 `open`/`serve` 仍前台；修复展开容器宏连线、图例 Solo（Alt+左键）与 `kind=doc` / `kind=forest` 深链聚焦；`.llman-sdd/` 自动写入 `.gitignore`；非回环绑定启用会话令牌（`LLMAN_SDD_STUDIO_AUTH_TOKEN` 或随机令牌经 `?auth=` 注入）并放行通配地址（`0.0.0.0`/`::`）Host/Origin；退役 RAG 代理。
+- **其他**：定理 `theorem add` 空路径 EISDIR 修复；技能版本单轴（`metadata.version` 即渲染它的 CLI 版本，`init --check` 按 major.minor 判等）；版本戳 `llmanspec/.sdd-state.json` 与 `llmanspec/.context/sdd-state.json` 退役（升级手册提示手动删除）。
+
+> **分发变更**：v0.13.0 起停止发布 GitHub Releases 单文件二进制，仅通过 npm 包 `@llman-sdd/cli` 分发；npm/Bun 包安装需 PATH 具备 `Bun >= 1.4.0`，源码直跑兼容 Bun `>= 1.4.0` 与 Node `>= 24.0.0`。
+
+### 此前「未发布」条目（已并入 0.13.0）
 
 - **回收未发布的技能版本双轴试验（单轴为最新行为）**：上一轮把技能版本拆成独立轴（`SKILLS_VERSION` + `requires_cli`）的改动从未对外发布，本项将其回收，0.12.2 用户的技能版本行为不变。当前行为：技能包随 CLI 分发，`SKILL.md` 的 `metadata.version` 即渲染它的 CLI 版本，无 `requires_cli` 声明；`init --check` 按主次版本（major.minor）判等（补丁漂移放行），主次落后/超前、技能间不一致、缺包或读不出版本均非零并提示 `llman-sdd init --update`（超前额外提示升级 CLI）；未发布的 `init --force` 一并移除；提示面收敛为落后 `[NOTE]`、同代静默、超前与混合 `[WARNING]`。
 - **版本戳退役**：`init` 与 `init --update` 不再创建、读取或改写 `llmanspec/.sdd-state.json` 与 `llmanspec/.context/sdd-state.json`；升级手册改为提示手动删除这两个文件并保留 `llmanspec/.context/` 目录。

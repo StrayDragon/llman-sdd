@@ -328,6 +328,52 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
           'Subsequent commands print no version NOTE and no skill-surface WARNING.',
         ],
       },
+      {
+        title: 'Managed subdirectory `AGENTS.md`, `changes_deferred/`, and project glossary',
+        steps: [
+          'Run `llman-sdd init --update`. It writes a managed `AGENTS.md` into each existing `llmanspec/` subdirectory (`specs/`, `changes/`, `changes_deferred/`, `glossary/`, `theorems/`) and refreshes the root managed block.',
+          'If the repository parks postponed changes in a custom directory (for example `llmanspec/delay/`), move each change directory as-is into `llmanspec/changes_deferred/<id>/` with `git mv`. Do not edit the original documents; reasons and merges are handled when the change is restored.',
+          'To restore a deferred change, move it back to `llmanspec/changes/<id>/`, then run `llman-sdd validate <id>` and `llman-sdd change start <id>`.',
+          'Optionally run `llman-sdd glossary init`, add `llmanspec/glossary/*.yaml` (terms with `not` boundaries), and run `llman-sdd glossary check`.',
+          'If `llmanspec/changes_deferred/` or `llmanspec/glossary/` was newly created above, run `llman-sdd init --update` again so their managed `AGENTS.md` is written (these directories are only injected when they exist).',
+        ],
+        checks: [
+          '`llman-sdd init --check` exits 0.',
+          'No deferred change directory remains outside `llmanspec/changes_deferred/`.',
+          'If glossary files exist, `llman-sdd glossary check` exits 0.',
+        ],
+      },
+      {
+        title: 'Change lifecycle: `changes/archive/` and `freeze`/`thaw` retired, stacked branches',
+        steps: [
+          'Stop using `llman-sdd freeze`, `llman-sdd thaw`, `llman-sdd project migrate frozen-cards-unfence`, and `llman-sdd graph --scope archived|all`; they are removed in 0.13.0 (this supersedes the 0.11.0 steps in cumulative prompts). Park postponed work in `llmanspec/changes_deferred/` instead.',
+          '`llman-sdd change archive <id>` now merges the change branch (default `squash` keeps the branch unless `--delete-branch`; `ff` deletes it unless `--keep-branch`), deletes the change directory (history lives in git), prunes downstream `depends_on`/`blocks` references, and restacks dependents automatically (`--no-restack` to skip); a conflict rolls back atomically. Remove any existing `llmanspec/changes/archive/` directory after confirming it is in git history.',
+          '`llman-sdd change start <id>` forks stacked branches from the declared `depends_on` base automatically; use `llman-sdd change restack <id> --onto <base>` to rebase manually.',
+        ],
+        checks: [
+          'No `llmanspec/changes/archive/` directory remains.',
+          '`llman-sdd list` shows only active changes.',
+          '`llman-sdd validate --strict` exits 0.',
+        ],
+      },
+      {
+        title: 'Behavior changes in `validate`, `show`, `graph`, and `studio open --no-open`',
+        steps: [
+          '`llman-sdd validate <change-id> --check` now also runs the project `specs.check_command` (and `specs.check_dangling_bdd_command`) unless `needs_specs_change: false`; `llman-sdd validate --check` also runs `glossary check` and theorem `verify` commands unless `LLMAN_SDD_HARNESS_ACTIVE=1`. Expect longer runs in CI.',
+          '`design.md` and `tasks.md` are optional and `proposal.md` is free-form: `show <id>` no longer requires `## Why` / `## What Changes`. Remove any scripts that relied on those gates.',
+          '`llman-sdd theorem list` now prints a compact index by default; pass `--full` in scripts that read `statement`, `rationale`, `verify`, or `lockStrength`.',
+          'Standalone GitHub Release binaries are retired; install via `npm i -g @llman-sdd/cli` (requires `Bun >= 1.4.0` on PATH).',
+          '`llman-sdd graph --output human` renders a terminal box diagram; the default output stays Mermaid.',
+          '`llman-sdd studio open --no-open` (without `--foreground`) now starts the Hub detached, prints the Studio URL, and exits 0. Interactive `studio open` and `studio serve` stay in the foreground. Update agent scripts that used a trailing `&`.',
+          'Studio writes under `.llman-sdd/` auto-create `.llman-sdd/.gitignore` (`*`); remove any manual ignore entry only if desired.',
+          'Replace skill/prompt references to `llman-sdd-propose` / `llman-sdd-apply` with `llman-sdd-specs` / `llman-sdd-change`, then run `llman-sdd init --update`.',
+        ],
+        checks: [
+          '`llman-sdd validate --strict` and `llman-sdd validate --check` exit 0 locally.',
+          'Agent scripts calling `studio open --no-open` no longer background the command manually.',
+          '`llman-sdd init --check` exits 0.',
+        ],
+      },
     ],
   },
 ];
