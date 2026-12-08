@@ -460,20 +460,30 @@ function runVerifyCommand(
   return { status: result.status ?? 1, timedOut };
 }
 
+function isManagedTheoremsAgentsDoc(filePath: string): boolean {
+  const norm = filePath.replaceAll('\\', '/');
+  return (
+    norm === `${THEOREMS_DIR_REL}/AGENTS.md` || norm.endsWith(`/${THEOREMS_DIR_REL}/AGENTS.md`)
+  );
+}
+
 export function changedTheoremFiles(ctx: CliContext, base: string | undefined): string[] {
   const ref = resolveBaseRef(ctx, base);
   if (ref === null) return [];
   const committed =
-    ctx.git.runOpt(['diff', '--name-only', ref, 'HEAD', '--', THEOREMS_DIR_REL]) ?? '';
+    ctx.git.runOpt(['diff', '--no-renames', '--name-only', ref, 'HEAD', '--', THEOREMS_DIR_REL]) ??
+    '';
   const dirty = ctx.git.runOpt(['status', '--porcelain', '--', THEOREMS_DIR_REL]) ?? '';
   const files = new Set<string>();
-  for (const line of committed.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed !== '') files.add(trimmed);
-  }
+  const record = (raw: string): void => {
+    const trimmed = raw.trim();
+    if (trimmed !== '' && !isManagedTheoremsAgentsDoc(trimmed)) files.add(trimmed);
+  };
+  for (const line of committed.split('\n')) record(line);
   for (const line of dirty.split('\n')) {
-    const trimmed = line.slice(3).trim();
-    if (trimmed !== '') files.add(trimmed);
+    const payload = line.slice(3).trim();
+    if (payload === '') continue;
+    for (const segment of payload.split(' -> ')) record(segment);
   }
   return [...files].toSorted();
 }

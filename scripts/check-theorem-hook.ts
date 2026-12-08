@@ -4,14 +4,29 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
+function isManagedTheoremsAgentsDoc(file: string): boolean {
+  const norm = file.replaceAll('\\', '/');
+  return norm === 'llmanspec/theorems/AGENTS.md' || norm.endsWith('/llmanspec/theorems/AGENTS.md');
+}
+
 function staged(filter: string): string[] {
   const result = spawnSync(
     'git',
-    ['diff', '--cached', '--name-only', '--diff-filter=' + filter, '--', 'llmanspec/theorems/'],
+    [
+      'diff',
+      '--cached',
+      '--no-renames',
+      '--name-only',
+      '--diff-filter=' + filter,
+      '--',
+      'llmanspec/theorems/',
+    ],
     { encoding: 'utf8' },
   );
   if (result.status !== 0) return [];
-  return result.stdout.split('\n').filter((file) => file !== '');
+  return result.stdout
+    .split('\n')
+    .filter((file) => file !== '' && !isManagedTheoremsAgentsDoc(file));
 }
 
 function main(): void {

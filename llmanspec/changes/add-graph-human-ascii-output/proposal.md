@@ -1,6 +1,6 @@
 ---
 title: 为 llman-sdd graph 新增 --output human|code 终端 ASCII 渲染模式
-depends_on: [unify-llmanspec-subdir-agents]
+depends_on: []
 needs_specs_change: true
 ---
 

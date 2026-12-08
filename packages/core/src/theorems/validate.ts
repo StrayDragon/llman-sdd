@@ -63,6 +63,7 @@ export function findLegacyTheoremFiles(theoremsDir: string, io: TheoremDiscoverI
         if (!name.startsWith('.')) out.push(...walk(full));
         continue;
       }
+      if (dir === normDir && name === 'AGENTS.md') continue;
       if (name.endsWith('.md') || name === THEOREM_LEGACY_LOCK_FILE) out.push(full);
     }
     return out;

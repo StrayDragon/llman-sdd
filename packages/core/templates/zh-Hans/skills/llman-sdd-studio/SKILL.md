@@ -20,7 +20,11 @@ metadata:
 
 ## 向人类汇报与引导审阅
 
-- 同步或新建图谱并邀请人类审阅时，回复须同时附上**变动 `.feature` 文件的可点击路径链接**与 **Studio 目标图直跳入口**（优先给出当前 Studio 工作区指向目标图或高亮锚点的深链；无深链时给出 Studio 入口与目标图标识，具体链接形态以当前 Studio 版本为准）。
+- 凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，在输出结束语或邀请人类审阅前，**先执行 `llman-sdd studio open --no-open`**（复用活 Hub 或后台拉起 Studio 并获取当前工作区基础地址 `http://127.0.0.1:4710/p/<wsKey>`）。
+- 结束语须同时附上**变动 `.feature` 文件的可点击路径链接**与**拼接好的目标图 Studio 可点击直链**：
+  - `@state` / `@flow` 图谱：`<base>?kind=machine&target=<URL编码后的 rN#场景名>`
+  - `@decision_table` 或能力文档：`<base>?kind=doc&target=<capability>`
+  - 森林总览聚焦：`<base>?kind=macro&target=default&focus=forest%3A<capability>`
 
 ## 按需场景路由
 

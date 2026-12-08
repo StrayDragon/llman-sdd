@@ -5,7 +5,7 @@
 
   @req:r66
   规则: 主动分层图对齐与可执行场景判据
-    `llman-sdd-specs` 撰写引导 MUST 将「主动以分层 `@state`/`@flow` 图谱对齐（顶层主图 + `@nodes` `引用` 子图下钻 + 经人类确认粒度后再实施）」置于显要位置，并保留「可执行场景优先判据」：项目配置了可执行 BDD 时，可自动化判定行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；同时避免在模板中保留历史标签或已移除命令的墓碑式描述。判据 MUST 在内置 zh-Hans 模板中存在。
+    `llman-sdd-specs` 撰写引导 MUST 将「主动以分层 `@state`/`@flow` 图谱对齐（顶层主图 + `@nodes` `引用` 子图下钻 + 经人类确认粒度后再实施）」置于显要位置，并保留「可执行场景优先判据」：项目配置了可执行 BDD 时，可自动化判定行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；同时避免在模板中保留历史标签或已移除命令的墓碑式描述，并明确要求凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，Agent 在向人类汇报/结束语前 MUST 确认后台已拉起 Studio（复用活 Hub 或执行 `llman-sdd studio open --no-open`）并在结束语中拼接可点击的目标图 Studio 地址。判据 MUST 在内置 zh-Hans 模板中存在。
 
     场景: 配对判据入渲染产物
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
@@ -231,7 +231,7 @@
 
   @req:r138
   规则: Studio CLI 协商技能指引与基线同步
-    内置 zh-Hans 模板中的 `llman-sdd-studio`（含 `playbooks/collab.md`）MUST 包含 Studio CLI 协商指引，提示 Agent 收到 Studio 草稿 ID 时优先通过 `llman-sdd studio diff`、`llman-sdd studio validate`、`llman-sdd studio comment reply` 与 `llman-sdd studio revise` 核验与回复，并重申不得在默认分支直接改写 `llmanspec/specs/`；改动模板后 MUST 同步刷新仓库 `.agents/skills/` 与 `tests/golden/` 基线以通过 `check:skills-template-render`。
+    内置 zh-Hans 模板中的 `llman-sdd-studio`（含 `playbooks/collab.md`）MUST 包含 Studio CLI 协商指引，提示 Agent 收到 Studio 草稿 ID 时优先通过 `llman-sdd studio diff`、`llman-sdd studio validate`、`llman-sdd studio comment reply` 与 `llman-sdd studio revise` 核验与回复，并重申不得在默认分支直接改写 `llmanspec/specs/`；同时明确凡涉及图谱标签改动时的收尾可观测规则（确认 Studio 已在后台运行并在结束语给出拼接后的可点击目标图 Studio 链接）；改动模板后 MUST 同步刷新仓库 `.agents/skills/` 与 `tests/golden/` 基线以通过 `check:skills-template-render`。
 
     场景: studio 渲染产物含 Studio CLI 协商指引
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
@@ -258,7 +258,7 @@
 
   @req:r163
   规则: 项目定理最高优先级协议、概念说明、CLI `[hint]` 关注与治理下沉托管块
-    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 保留精炼的 `概念解释`（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于最高优先级，承载主动分层 `@state`/`@flow` 对齐、自由的 `changes/<id>/` 工作区约定与全局验收底线，以及 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门与 golden 一致性门禁。
+    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 保留精炼的 `概念解释`（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于最高优先级，承载主动分层 `@state`/`@flow` 对齐、自由的 `changes/<id>/` 工作区约定与全局验收底线，统一指向各受控子目录 `llmanspec/**/AGENTS.md` 避免重复铺陈，以及 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门与 golden 一致性门禁。
 
     场景: llmanspec AGENTS 托管块与全部渲染技能均满足治理门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
@@ -267,7 +267,7 @@
 
   @req:r175
   规则: specs 图方言选型参考与基线同步
-    内置 zh-Hans 模板中的 `llman-sdd-specs`（含 `references/graph-dsl.md`）MUST 引导按五类形态选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`），写明四 tag 白名单、0 步骤约定、`引用` 与 `验证` 语义、zh-Hans 中文列名、已合入 CLI 命令面（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio open`）以及图大纲与可执行测试边界。顶层 `SKILL.md` MUST 通过 ethics 治理门与 golden 基线一致性比对。
+    内置 zh-Hans 模板中的 `llman-sdd-specs`（含 `references/graph-dsl.md`）MUST 引导按五类形态选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`），写明四 tag 白名单、0 步骤约定、`引用` 与 `验证` 语义、zh-Hans 中文列名、已合入 CLI 命令面（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio open`）、图大纲与可执行测试边界以及图谱改动结束语附 Studio 目标图直达地址规则。顶层 `SKILL.md` MUST 通过 ethics 治理门与 golden 基线一致性比对。
 
     场景: specs 技能与图方言参考含选型矩阵与真实命令面且通过门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

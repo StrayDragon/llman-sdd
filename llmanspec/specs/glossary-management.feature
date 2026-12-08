@@ -35,7 +35,7 @@
 
   @req:r215
   规则: 无 MCP 优先的 glossary CLI 命令面与 validate --check 集成
-    CLI MUST 提供顶级父命令组 `glossary`（裸调按父命令契约输出帮助并退出码 2），下设四个叶命令（均支持 `--directory`）：`glossary list`（输出极简 L0 紧凑索引，支持 `--domain` 与 `--json`/`--compact-json`/`--output`）、`glossary show <query>`（按 `id`、`[[name]]`、裸 `name`、`[[alias]]` 或裸 `alias` 大小写不敏感展开完整词条，未命中退出码 1 并附中文 `[hint] fix:`）、`glossary check`（执行 Schema/唯一性/软锚点校验）与 `glossary init`（初始化 `llmanspec/glossary/AGENTS.md` 与带 `$schema` 注释头的示例文件，支持 `--refresh-schema` 幂等补齐/刷新已有 `.yaml` 顶部 `$schema` 头）；`validate --check` 在 `llmanspec/glossary/` 存在时 MUST 同步执行结构与唯一性门禁（仅 `ERROR` 阻断，软锚点 `WARNING` 不阻断）。
+    CLI MUST 提供顶级父命令组 `glossary`（裸调按父命令契约输出帮助并退出码 2），下设四个叶命令（均支持 `--directory`）：`glossary list`（输出极简 L0 紧凑索引，支持 `--domain` 与 `--json`/`--compact-json`/`--output`）、`glossary show <query>`（按 `id`、`[[name]]`、裸 `name`、`[[alias]]` 或裸 `alias` 大小写不敏感展开完整词条，未命中退出码 1 并附中文 `[hint] fix:`）、`glossary check`（执行 Schema/唯一性/软锚点校验）与 `glossary init`（复用受控子目录注册表以 `<!-- LLMANSPEC:START/END -->` 托管块幂等初始化或刷新 `llmanspec/glossary/AGENTS.md` 并保留块外正文，同时生成带 `$schema` 注释头的示例文件，支持 `--refresh-schema` 幂等补齐/刷新已有 `.yaml` 顶部 `$schema` 头）；`validate --check` 在 `llmanspec/glossary/` 存在时 MUST 同步执行结构与唯一性门禁（仅 `ERROR` 阻断，软锚点 `WARNING` 不阻断）。
 
     场景: glossary list/show/init 与大小写不敏感双语别名查询
       假如 一个已初始化的临时工作区

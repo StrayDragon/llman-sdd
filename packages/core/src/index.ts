@@ -297,6 +297,18 @@ export {
   type UncommentConfigOutcome,
 } from './init/init.ts';
 export {
+  MANAGED_SUBDIR_AGENTS,
+  findManagedSubdirAgent,
+  renderManagedSubdirAgentBody,
+  syncAllManagedSubdirAgents,
+  syncManagedSubdirAgent,
+  type ManagedSubdirAgentSpec,
+  type ManagedSubdirId,
+  type SubdirAgentIo,
+  type SubdirAgentSyncOutcome,
+  type SubdirAgentSyncStatus,
+} from './init/subdirAgents.ts';
+export {
   LLMAN_UNCOMMENT_EXCLUDES,
   LLMAN_UNCOMMENT_PRESERVE_PATTERNS,
   UNCOMMENT_CONFIG_CANDIDATES,

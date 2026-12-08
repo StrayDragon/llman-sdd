@@ -25,68 +25,21 @@ import {
 } from '../templates/skills.ts';
 import { type FsPort } from '../util/fsPort.ts';
 import { DEFAULT_CONFIGS, LLMANSPEC_SCHEMA_URL, prependSchemaHeader } from './defaultConfig.ts';
+import { stripManagedBlock, updateFileWithMarkers } from './markers.ts';
+import { syncAllManagedSubdirAgents } from './subdirAgents.ts';
 import {
   findUncommentConfig,
   patchUncommentConfig,
   type UncommentPatchResult,
 } from './uncommentConfig.ts';
 
-const MARKER_START = '<!-- LLMANSPEC:START -->';
-const MARKER_END = '<!-- LLMANSPEC:END -->';
-
-/**
- * Marker-block update: replace block body if present, else prepend the block.
- * Formatter-friendly (0.0.78 parity): exactly one blank line after START and
- * after END; on the END boundary an existing blank line is preserved verbatim
- * and a missing one is inserted, so repeated updates never accumulate blanks.
- */
-export function updateFileWithMarkers(content: string, body: string): string {
-  if (content === '') {
-    return `${MARKER_START}\n\n${body}\n${MARKER_END}\n`;
-  }
-  const start = content.indexOf(MARKER_START);
-  const end = content.indexOf(MARKER_END);
-  if (start !== -1 && end !== -1) {
-    if (end < start)
-      throw new Error('Invalid marker state: end marker appears before start marker.');
-    const suffix = content.slice(end + MARKER_END.length);
-    return `${content.slice(0, start)}${MARKER_START}\n\n${body}\n${MARKER_END}${separatorAfterEndMarker(suffix)}`;
-  }
-  return `${MARKER_START}\n\n${body}\n${MARKER_END}\n\n${content}`;
-}
-
-/** Drop a root AGENTS.md managed block. `null` means the file should be removed. */
-export function stripManagedBlock(content: string): string | null {
-  const start = content.indexOf(MARKER_START);
-  const end = content.indexOf(MARKER_END);
-  if (start === -1 && end === -1) return content;
-  if (start === -1 || end === -1 || end < start) {
-    if (start !== -1 && end !== -1 && end < start) {
-      throw new Error('Invalid marker state: end marker appears before start marker.');
-    }
-    return content;
-  }
-  const before = content.slice(0, start);
-  let after = content.slice(end + MARKER_END.length);
-  if (before === '') after = after.replace(/^(?:\r?\n)+/u, '');
-  else after = after.replace(/^(?:\r?\n)/u, '');
-  const rest = before + after;
-  if (rest.trim() === '') return null;
-  return rest.endsWith('\n') ? rest : `${rest}\n`;
-}
+export { stripManagedBlock, updateFileWithMarkers };
 
 function stripRootAgents(io: InitIo): void {
   if (!io.exists('AGENTS.md')) return;
   const next = stripManagedBlock(io.readText('AGENTS.md'));
   if (next === null) io.remove('AGENTS.md');
   else if (next !== io.readText('AGENTS.md')) io.writeText('AGENTS.md', next);
-}
-function separatorAfterEndMarker(suffix: string): string {
-  const br = /^\r?\n/u.exec(suffix);
-  if (br === null) return suffix === '' ? '\n' : `\n\n${suffix}`;
-  const rest = suffix.slice(br[0].length);
-  if (rest === '' || /^\r?\n/u.test(rest)) return suffix;
-  return `${br[0]}${suffix}`;
 }
 
 export const TEMPLATES_ROOT = join(import.meta.dirname, '..', '..', 'templates');
@@ -95,7 +48,8 @@ export const TEMPLATES_ROOT = join(import.meta.dirname, '..', '..', 'templates')
 export type InitIo = Pick<
   FsPort,
   'exists' | 'readText' | 'writeText' | 'mkdirp' | 'listDir' | 'removeDir' | 'remove'
->;
+> &
+  Partial<Pick<FsPort, 'isDirectory'>>;
 
 function writeDefaultConfig(io: InitIo, locale: string): void {
   const raw = DEFAULT_CONFIGS[normalizeLocale(locale)] ?? DEFAULT_CONFIGS[DEFAULT_LOCALE]!;
@@ -165,12 +119,13 @@ export interface UncommentConfigOutcome {
 
 const SKILLS_BASE = '.agents/skills';
 
-/** Managed llmanspec/AGENTS.md block, plus removal of a root AGENTS.md block. */
+/** Managed llmanspec/AGENTS.md + controlled subdir AGENTS.md blocks, plus root block removal. */
 function writeManagedBlocks(
   io: InitIo,
   templates: TemplateIo,
   config: SddConfig,
   version: string,
+  onWarning?: (message: string) => void,
 ): void {
   const vars = buildTemplateVars(config, version);
   const locales = localeFallbacks(config.locale);
@@ -189,6 +144,7 @@ function writeManagedBlocks(
   const existing = io.exists(agentsPath) ? io.readText(agentsPath) : '';
   const body = renderTemplate(stubRaw, new Map(), vars);
   io.writeText(agentsPath, updateFileWithMarkers(existing, body));
+  syncAllManagedSubdirAgents(io, templates, TEMPLATES_ROOT, config, version, onWarning);
   stripRootAgents(io);
 }
 
@@ -223,7 +179,7 @@ export function runInit(
   io.mkdirp(CHANGES_DIR);
   if (!io.exists('llmanspec/specs/.gitkeep')) io.writeText('llmanspec/specs/.gitkeep', '');
 
-  writeManagedBlocks(io, templates, config, opts.version);
+  writeManagedBlocks(io, templates, config, opts.version, opts.onWarning);
   const vars = buildTemplateVars(config, opts.version);
   const skillTemplates = loadSkillTemplates(templates, TEMPLATES_ROOT, config, vars);
   enforceEthicsGovernance(skillTemplates);
@@ -307,6 +263,6 @@ export function refreshSubRootBlocks(
     true,
     onWarning,
   );
-  writeManagedBlocks(io, templates, config, version);
+  writeManagedBlocks(io, templates, config, version, onWarning);
   return true;
 }

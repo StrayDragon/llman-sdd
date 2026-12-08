@@ -20,7 +20,13 @@ metadata:
 - **按粒度分层表达**：
   - **顶层主图**：保持 5–9 个核心状态或阶段，聚焦主干与边界。
   - **子图下钻**：内部复杂的节点通过 `@nodes` 表的 `引用` 列（`@req:<id>` 或 `@req:<id>#<场景名>`）拆分为独立子图；简单节点保持黑盒并填写一句 `人类说明`。
-- **人类确认门**：产出或修订顶层主图与拟下钻子图清单后，**先暂停大面积写代码**，向人类附上**变动 `.feature` 文件链接**、精简结构预览与 **Studio 目标图直跳入口**（优先给目标图深链，否则提供 `llman-sdd studio open` 入口与目标图标识），请人类确认主干边界以及哪些节点需要继续下钻子图、哪些保持黑盒，确认后再实施。
+- **人类确认门与结束语 Studio 直达**：凡新增或修改 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱，在暂停等待人类确认或输出阶段结束语前，**必须先运行 `llman-sdd studio open --no-open`**（复用活 Hub 或后台拉起 Studio 并获取当前分支的基础地址 `http://127.0.0.1:4710/p/<wsKey>`），并在回复结束语中同时附上：
+  1. **变动 `.feature` 文件的可点击路径链接**；
+  2. **拼接好的可点击目标图 Studio 直达链接**：
+     - `@state` / `@flow` 图谱：`<base>?kind=machine&target=<URL编码后的 rN#场景名>`
+     - `@decision_table` 或能力文档：`<base>?kind=doc&target=<capability>`
+     - 森林总览聚焦：`<base>?kind=macro&target=default&focus=forest%3A<capability>`
+  3. 精简结构预览，请人类确认主干边界及哪些节点继续下钻子图、哪些保持黑盒，确认后再大规模编码。
 
 ## 编辑、定位与可执行场景边界
 

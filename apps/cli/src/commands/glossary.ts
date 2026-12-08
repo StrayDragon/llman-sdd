@@ -11,18 +11,20 @@ import {
   TEMPLATES_ROOT,
   discoverGlossaryFiles,
   findGlossaryTerm,
+  findManagedSubdirAgent,
   hintForGlossaryCheckFailure,
   hintForGlossaryNotFound,
-  loadLocaleResource,
-  localeFallbacks,
   normalizeLocale,
   renderGlossaryIndexTable,
   renderGlossaryStarterYaml,
   renderGlossaryTermDetail,
+  syncManagedSubdirAgent,
+  updateFileWithMarkers,
   upsertGlossarySchemaHeader,
   validateGlossarySet,
   type GlossarySourceFile,
   type GlossaryValidationResult,
+  type SddConfig,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
@@ -38,6 +40,7 @@ import {
   reRootContext,
   resolveOutMode,
   templateIo,
+  version,
   type CliContext,
 } from '../cli-shared.ts';
 
@@ -71,16 +74,35 @@ export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
   return { dirExists, fileCount: files.length, ...result };
 }
 
-function loadGlossaryAgentsStub(ctx: CliContext): string {
-  const cfgLocale = loadCliConfig(ctx.root)?.locale ?? DEFAULT_LOCALE;
-  const fallbacks = localeFallbacks(normalizeLocale(cfgLocale));
+function syncGlossaryAgentsDoc(ctx: CliContext): 'created' | 'updated' | 'unchanged' {
+  const loaded = loadCliConfig(ctx.root);
+  const config: SddConfig = loaded ?? {
+    schema: 'spec-driven',
+    locale: normalizeLocale(DEFAULT_LOCALE),
+  };
+  const spec = findManagedSubdirAgent('glossary');
   try {
-    return (
-      loadLocaleResource(templateIo, TEMPLATES_ROOT, fallbacks, 'glossary-agents-stub.md') ??
-      DEFAULT_GLOSSARY_AGENTS_MD
+    const outcome = syncManagedSubdirAgent(
+      ctx.io,
+      templateIo,
+      TEMPLATES_ROOT,
+      config,
+      version,
+      spec,
+      {
+        forceCreate: true,
+      },
     );
+    if (outcome.status === 'created' || outcome.status === 'updated') return outcome.status;
+    return 'unchanged';
   } catch {
-    return DEFAULT_GLOSSARY_AGENTS_MD;
+    ctx.io.mkdirp(spec.dirRel);
+    const existed = ctx.io.exists(spec.agentsPathRel);
+    const before = existed ? ctx.io.readText(spec.agentsPathRel) : '';
+    const next = updateFileWithMarkers(before, DEFAULT_GLOSSARY_AGENTS_MD.trimEnd());
+    if (existed && next === before) return 'unchanged';
+    ctx.io.writeText(spec.agentsPathRel, next);
+    return existed ? 'updated' : 'created';
   }
 }
 
@@ -213,10 +235,9 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
     const created: string[] = [];
     const updated: string[] = [];
 
-    if (!rctx.io.exists(agentsPath)) {
-      rctx.io.writeText(agentsPath, loadGlossaryAgentsStub(rctx));
-      created.push(agentsPath);
-    }
+    const agentsStatus = syncGlossaryAgentsDoc(rctx);
+    if (agentsStatus === 'created') created.push(agentsPath);
+    else if (agentsStatus === 'updated') updated.push(agentsPath);
 
     const existingYaml = discoverGlossaryFiles(GLOSSARY_DIR_REL, rctx.io);
     if (existingYaml.length === 0 && options.refreshSchema !== true) {
@@ -241,6 +262,9 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
       return;
     }
     for (const file of created) console.log(`created ./${file}`);
-    for (const file of updated) console.log(`refreshed $schema header in ./${file}`);
+    for (const file of updated) {
+      if (file === agentsPath) console.log(`updated ./${file}`);
+      else console.log(`refreshed $schema header in ./${file}`);
+    }
   });
 }

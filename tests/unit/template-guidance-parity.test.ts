@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { MANAGED_SUBDIR_AGENTS, updateFileWithMarkers } from '@llman-sdd/core';
+
 import { parseCapability } from '../../packages/core/src/spec/parser.ts';
 import { UNIT_FILES } from '../../packages/core/src/templates/skills.ts';
 
@@ -105,15 +107,23 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '可执行场景优先判据',
     '就地改绑定',
     'check_dangling_bdd_command',
+    'studio open --no-open',
   ],
   'skills/llman-sdd-specs/references/graph-dsl.md': [
     'studio validate --specs',
     'spec transitions',
     'validate --specs --strict',
     'studio open',
+    'studio open --no-open',
+    '仅末列为结论',
     '表格结构合法',
     '验证',
     '项目测试',
+  ],
+  'skills/llman-sdd-studio/SKILL.md': [
+    'studio open --no-open',
+    'kind=machine&target=',
+    'kind=doc&target=',
   ],
   'skills/llman-sdd-specs/playbooks/doctor.md': [
     'Features/Gherkin',
@@ -317,4 +327,40 @@ test('template source hygiene helpers report planted defects (r70)', () => {
   expect(findUnreferencedUnits(['skills/a.md', 'spec/b.md'], new Set(['skills/a']))).toEqual([
     'spec/b',
   ]);
+});
+
+test('managed subdir AGENTS.md registry parity, idempotency, and external portability (r216)', () => {
+  const registeredRels = new Set(MANAGED_SUBDIR_AGENTS.map((entry) => entry.templateRel));
+  expect(MANAGED_SUBDIR_AGENTS.map((entry) => entry.id)).toEqual([
+    'specs',
+    'changes',
+    'glossary',
+    'theorems',
+  ]);
+
+  const subdirDir = join(TEMPLATES_DIR, 'zh-Hans', 'subdir-agents');
+  const diskRels = readdirSync(subdirDir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `subdir-agents/${name}`)
+    .toSorted();
+  expect(diskRels).toEqual([...registeredRels].toSorted());
+
+  const repoSpecificLeaks = [
+    /\b(stable-anchor-references|core-zero-io|cli-dual-runtime|studio-production-hygiene)\b/u,
+    /\[\[(引导面|规格标签|图谱标签|锚点标签)\]\]/u,
+    /\b(?:packages|apps|src)\/[A-Za-z0-9_./-]+\.(?:ts|tsx|js|jsx)\b/u,
+  ];
+
+  for (const entry of MANAGED_SUBDIR_AGENTS) {
+    const raw = readFileSync(templatePath('zh-Hans', entry.templateRel), 'utf8').trimEnd();
+    expect(raw.length).toBeGreaterThan(40);
+    for (const leak of repoSpecificLeaks) {
+      expect(leak.test(raw), `${entry.templateRel} leaked ${leak.source}`).toBe(false);
+    }
+
+    const first = updateFileWithMarkers('# Project Custom Notes\n', raw);
+    expect(first).toContain('# Project Custom Notes');
+    const second = updateFileWithMarkers(first, raw);
+    expect(second).toBe(first);
+  }
 });
