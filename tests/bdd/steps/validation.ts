@@ -574,14 +574,14 @@ const requireIssues = (ctx: {
   return parsed.items.flatMap((i) => i.issues);
 };
 
-bdd.thenStep('输出含 specs not landed WARNING 且带 llman-sdd-propose 引导', (ctx) => {
+bdd.thenStep('输出含 specs not landed WARNING 且带 llman-sdd-specs 引导', (ctx) => {
   const hit = requireIssues(ctx).find((x) => x.message.includes('specs not landed'));
   if (!hit) {
     throw new Error(`specs-not-landed WARNING missing:\n${JSON.stringify(requireIssues(ctx))}`);
   }
   if (hit.level !== 'WARNING') throw new Error(`expected WARNING, got ${hit.level}`);
-  if (!hit.message.includes('llman-sdd-propose')) {
-    throw new Error(`propose skill guidance missing:\n${hit.message}`);
+  if (!hit.message.includes('llman-sdd-specs')) {
+    throw new Error(`specs skill guidance missing:\n${hit.message}`);
   }
 });
 
@@ -708,7 +708,7 @@ bdd.thenStep('骨架自带的非空 title 占位通过本门（无 title 相关 
   }
 });
 
-bdd.thenStep('引导以 specs-landed 门为 apply 入门且不含 "{text}"', (ctx, text) => {
+bdd.thenStep('引导以 specs-landed 门为实现入门且不含 "{text}"', (ctx, text) => {
   const hit = requireIssues(ctx).find((x) => x.message.includes('specs not landed'));
   if (!hit?.message.includes('specs-landed gate')) {
     throw new Error(`specs-landed gate guidance missing:\n${hit?.message}`);

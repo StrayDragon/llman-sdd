@@ -102,7 +102,7 @@
 
   @req:r174
   规则: 深链 nest 路径与 focus 选中
-    Canonical 深链 MUST 向后兼容增加查询参数 `nest`（逗号分隔机器 key，含 Tab 根机）与 `focus`（`forest|macro-edge|state|edge` 加对象 id）。无 `nest`/`focus` 的既有 `kind`/`target` 深链 MUST 行为不变。服务端 `text/markdown` 与 `json` 协商输出 MUST 带 nest 路径与聚焦对象摘要，JSON MUST 通过 `studioFocusContextSchema` 校验。浏览器打开 MUST 按 nest 还原下钻并选中 focus 对象；`focus=macro-edge:<id>` MUST 选中该边且评论锚点为 `macro-edge`。
+    Canonical 深链 MUST 向后兼容增加查询参数 `nest`（逗号分隔机器 key，含 Tab 根机）与 `focus`（`forest|macro-edge|state|edge` 加对象 id）。无 `nest`/`focus` 的既有 `kind`/`target` 深链 MUST 行为不变；其中 `kind=doc&target=<capability>` MUST 直接打开该能力的规格文档/决策表视图（`openSpecDocTab`，即使同一 `.feature` 同时含 `@state`/`@flow` 也不得被劫持至状态机 Tab）。服务端 `text/markdown` 与 `json` 协商输出 MUST 带 nest 路径与聚焦对象摘要，JSON MUST 通过 `studioFocusContextSchema` 校验。浏览器打开 MUST 按 nest 还原下钻并选中 focus 对象；`focus=macro-edge:<id>` MUST 选中该边且评论锚点为 `macro-edge`；`focus=forest:<capability>` MUST 在顶层总览画布高亮并居中对应能力节点。
 
     场景: 深链 parse 向后兼容且 nest 与 macro-edge focus 可还原
       假如 一组无 nest 的既有深链查询与一组含 nest 及 macro-edge focus 的查询

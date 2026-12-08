@@ -2,6 +2,9 @@
  * Shared leaf helpers for Studio CLI (`studio.ts`) and Studio MCP (`studioMcp.ts`).
  * One-way dependency: both command modules import from here to avoid cycles.
  */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
   listStudioStates,
   readStudioState,
@@ -22,6 +25,23 @@ export const EMPTY_DRAFT_NEXT = {
 } as const;
 
 /**
+ * Ensure `.llman-sdd/.gitignore` (`*`) exists whenever local runtime artifacts are written,
+ * so external user repositories never have `git status` polluted by Studio states or caches.
+ */
+export function ensureLocalStateGitignore(instanceRoot: string): void {
+  const localDir = join(instanceRoot, '.llman-sdd');
+  const ignorePath = join(localDir, '.gitignore');
+  if (existsSync(ignorePath)) return;
+  mkdirSync(localDir, { recursive: true });
+  writeFileSync(ignorePath, '*\n', 'utf8');
+}
+
+function touchesLocalStateDir(relPath: string): boolean {
+  const norm = relPath.replace(/\\/gu, '/').replace(/^\.\//u, '');
+  return norm === '.llman-sdd' || norm.startsWith('.llman-sdd/');
+}
+
+/**
  * Node filesystem adapter for C1 `StudioStateIo` anchored at `instanceRoot`.
  * Writes go through sibling `.tmp.<pid>.<seq>` + atomic `renameSync` (via core `writeStudioState`);
  * read operations never lazily create `.llman-sdd/studio/states/`.
@@ -31,10 +51,16 @@ export function makeNodeStudioStateIo(instanceRoot: string): StudioStateIo {
   return {
     exists: io.exists,
     readText: io.readText,
-    writeText: io.writeText,
+    writeText: (relPath: string, content: string): void => {
+      if (touchesLocalStateDir(relPath)) ensureLocalStateGitignore(instanceRoot);
+      io.writeText(relPath, content);
+    },
     rename: io.rename,
     listDir: io.listDir,
-    mkdirp: io.mkdirp,
+    mkdirp: (relPath: string): void => {
+      if (touchesLocalStateDir(relPath)) ensureLocalStateGitignore(instanceRoot);
+      io.mkdirp(relPath);
+    },
     remove: io.remove,
     currentPid: io.currentPid,
     now: io.now,

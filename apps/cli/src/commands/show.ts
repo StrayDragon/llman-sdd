@@ -27,13 +27,6 @@ import {
   type CliContext,
 } from '../cli-shared.ts';
 
-function hasSection(proposal: string, heading: string): boolean {
-  return (
-    new RegExp(`^## ${heading.replace(/[/\\]/u, '')}\\s*$`, 'mu').test(proposal) ||
-    proposal.includes(`## ${heading}`)
-  );
-}
-
 function renderSpecJson(
   entries: ReturnType<typeof loadRootSpecEntries>,
   item: string,
@@ -235,12 +228,6 @@ export function registerShow(program: Command, ctx: CliContext): void {
         specsPrefix: specsPrefixFor(rctx),
       };
       if (asJson) {
-        if (!hasSection(proposal, 'Why')) {
-          throw new CliError('Change must have a Why section');
-        }
-        if (!hasSection(proposal, 'What Changes')) {
-          throw new CliError('Change must have a What Changes section');
-        }
         const result = showChangeJson(deps, changeId, { matchedViaPrefix: viaPrefix });
         console.log(renderMachine(result, showMode));
         return;

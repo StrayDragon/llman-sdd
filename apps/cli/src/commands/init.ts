@@ -5,6 +5,7 @@ import {
   SKILL_PACKAGES,
   checkSkillVersions,
   discoverRoots,
+  hintForInitNext,
   isValidRoot,
   readInstalledSkillEntries,
   refreshSubRootBlocks,
@@ -14,7 +15,14 @@ import {
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
-import { CliError, skillSurfaceRoot, templateIo, version, type CliContext } from '../cli-shared.ts';
+import {
+  CliError,
+  emitCliHint,
+  skillSurfaceRoot,
+  templateIo,
+  version,
+  type CliContext,
+} from '../cli-shared.ts';
 import { makeCliGit, makeIo } from '../io.ts';
 import { progressNote } from '../progress.ts';
 
@@ -130,6 +138,9 @@ export function registerInit(program: Command, _ctx: CliContext): void {
         console.log(
           `initialized llmanspec (${String(result.skills.length)} skills${removed}${swept}${uncommentNote})`,
         );
+        if (options.update !== true) {
+          emitCliHint(hintForInitNext(), 'human');
+        }
       },
     );
 }

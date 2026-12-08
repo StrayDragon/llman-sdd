@@ -62,7 +62,7 @@
 
   @req:r13
   规则: spec 验证命令执行与 check 旗标
-    配置了非空 `specs.check_command`(含经旧 `bdd.check_command` 兼容提升的等价配置)时,`validate` 的目标集含 spec 即 MUST 缺省跳过该 harness 执行(仅结构/状态门),`--check`
+    配置了非空 `specs.check_command`(含经旧 `bdd.check_command` 兼容提升的等价配置)时,`validate` 的目标集含 spec 或指向 `needs_specs_change` 不为 false 的 change(`validate <change-id> --check`)即 MUST 缺省跳过该 harness 执行(仅结构/状态门),`--check`
     MUST 显式执行已配置的 `check_command` 与 `check_dangling_bdd_command`(反向语义见 @req:r181);二者均未配置时显式 `--check` MUST 追加 INFO 提示其无效且 MUST NOT 执行任何命令;环境变量
     `LLMAN_SDD_HARNESS_ACTIVE=1` 存在时 MUST NOT 执行并 MUST 为每个 spec 条目追加 INFO(嵌套调用守卫),harness 子进程 MUST
     继承该变量;review 的校验 sweep 与 show 的 validate 门 MUST NOT 执行 harness;finalize/archive 的预合并验收由

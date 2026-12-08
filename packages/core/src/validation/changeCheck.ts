@@ -165,12 +165,12 @@ export type ChangeValidationConfig = ChangeCheckConfig;
 
 const COMPLETENESS: Record<string, string> = {
   draft:
-    "Change is in 'draft' stage (next: add design.md + tasks.md, then `llman-sdd change start <id>` to enter a feature branch)",
+    "Change is in 'draft' stage (next: commit draft if on default branch, then `llman-sdd change start <id>` to enter a feature branch; design.md and tasks.md are optional)",
   designed:
-    "Change is in 'designed' stage (next: add tasks.md to reach 'planned', then `llman-sdd change start` to enter feature branch and reach 'full')",
+    "Change is in 'designed' stage (next: run `llman-sdd change start <id>` to enter a feature branch; tasks.md is optional)",
   planned:
-    "Change is in 'planned' stage (next: `llman-sdd change start` to enter feature branch and reach 'full')",
-  full: "Change is bound and stage is 'full' (verify readiness via `llman-sdd show <id> --json` readyToImplement)",
+    "Change is in 'planned' stage (next: `llman-sdd change start <id>` to enter feature branch and reach 'full')",
+  full: "Change is bound and stage is 'full' (verify readiness via `llman-sdd show <id> --json` gateChecks)",
 };
 
 /**
@@ -303,14 +303,6 @@ export function validateChange(
     const binding = readBinding(text);
     const stage = stageFor(hasDesign, hasTasks, binding !== null);
 
-    if (hasTasks && !hasDesign) {
-      push(
-        'ERROR',
-        'proposal.md/frontmatter',
-        'Change has tasks.md but missing design.md. Tasks MUST be generated after design decisions are documented. Create design.md first, then regenerate tasks.md.',
-      );
-    }
-
     if (hasTasks) {
       const { completed, total, pendingLines } = parseTaskCheckboxes(io.readText(`${dir}tasks.md`));
       if (total > 0 && completed < total) {
@@ -342,7 +334,7 @@ export function validateChange(
         push(
           'WARNING',
           'proposal.md',
-          `specs not landed: change bound to \`${binding.branch}\` but no changes under \`${specsPrefix}\` on its bound branch. Edit live specs there and commit (or set \`needs_specs_change\` to false in the frontmatter if this change has no live contract edits). Skill: llman-sdd-propose — do NOT re-run change start when already attached; start llman-sdd-apply once the specs-landed gate passes (see \`llman-sdd show <id>\` gateChecks).`,
+          `specs not landed: change bound to \`${binding.branch}\` but no changes under \`${specsPrefix}\` on its bound branch. Edit live specs there and commit (or set \`needs_specs_change\` to false in the frontmatter if this change has no live contract edits). Skill: llman-sdd-specs — do NOT re-run change start when already bound; proceed with llman-sdd-change once the specs-landed gate passes (see \`llman-sdd show <id>\` gateChecks).`,
         );
       }
     }

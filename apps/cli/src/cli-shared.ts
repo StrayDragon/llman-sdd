@@ -212,7 +212,7 @@ function warnLegacyBdd(elevated: boolean): void {
   if (!elevated || legacyBddWarningShown) return;
   legacyBddWarningShown = true;
   console.error(
-    '[WARNING] llmanspec/config.yaml uses the legacy `bdd:` section — migrate to `specs:` (`bdd.run_command` → `specs.check_command`). See migrations/v0.5-v0.6/README.md.',
+    '[WARNING] llmanspec/config.yaml uses the legacy `bdd:` section — migrate to `specs:` (`bdd.run_command` → `specs.check_command`). Run `llman-sdd project migrate prompt --from-version 0.5.0 --to-version 0.6.0`.',
   );
 }
 
@@ -224,7 +224,7 @@ function warnLegacyCheckTransitions(stripped: boolean): void {
   if (!stripped || legacyCheckTransitionsWarningShown) return;
   legacyCheckTransitionsWarningShown = true;
   console.error(
-    '[WARNING] llmanspec/config.yaml `specs.check_transitions` was removed — graph validation is whitelist tag-scoped per scenario (@flow / @state / @nodes / @decision_table). Delete the key. See migrations/v0.8-v0.9/README.md.',
+    '[WARNING] llmanspec/config.yaml `specs.check_transitions` was removed — graph validation is whitelist tag-scoped per scenario (@flow / @state / @nodes / @decision_table). Delete the key. Run `llman-sdd project migrate prompt --from-version 0.8.0 --to-version 0.9.0`.',
   );
 }
 

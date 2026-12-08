@@ -23,10 +23,17 @@ export function formatCliHint(hint: CliHint): string {
   return `[hint] ${hint.kind}: ${hint.text}`;
 }
 
+export function hintForInitNext(): CliHint {
+  return {
+    kind: 'next',
+    text: '在仓库根 `AGENTS.md`（或 `CLAUDE.md`）引入 `llmanspec/AGENTS.md`（Claude Code/Cursor 按需将 `.agents/skills/` 链接至宿主技能目录）；按需在 `llmanspec/config.yaml` 配置 `specs.check_command`',
+  };
+}
+
 export function hintForChangeNew(id: string): CliHint {
   return {
     kind: 'next',
-    text: `先运行 \`llman-sdd theorem list\` 核对提案与项目定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），就绪后运行 \`llman-sdd change start ${id}\``,
+    text: `先运行 \`llman-sdd theorem list\` 核对提案与项目定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），在默认分支草拟后请先 \`git commit\` 草案保持工作树干净，再运行 \`llman-sdd change start ${id}\``,
   };
 }
 
@@ -44,7 +51,7 @@ export function hintForChangeStartStacked(opts: {
 }): CliHint {
   return {
     kind: 'next',
-    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。可先仅编辑并提交 llmanspec/specs/** 后用 \`llman-sdd studio open\` 增量预览，实现完成再运行 \`llman-sdd validate ${opts.id} --check --strict\``,
+    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。可先仅编辑并提交 llmanspec/specs/** 后用 \`llman-sdd studio open --no-open\` 增量预览，实现完成再运行 \`llman-sdd validate ${opts.id} --check --strict\``,
   };
 }
 
@@ -105,14 +112,21 @@ export function hintForTheoremListCompact(): CliHint {
 export function hintForTheoremCheckFailure(): CliHint {
   return {
     kind: 'fix',
-    text: '修复实现以满足上述项目定理；严禁修改 llmanspec/theorems/、削弱测试或绕过检查。若需求与定理冲突，立即停机向人类报告',
+    text: '修复实现以满足上述项目定理；严禁修改 llmanspec/theorems/、削弱测试或绕过检查。若需求与定理冲突，立即停机向人类报告（人类如需调整定理可运行 `llman-sdd theorem edit <id>`）',
+  };
+}
+
+export function hintForTheoremDoctor(): CliHint {
+  return {
+    kind: 'fix',
+    text: '运行 `llman-sdd theorem doctor` 查看物理状态诊断与人类恢复命令（严禁由 Agent 直接编辑或解锁 llmanspec/theorems/）',
   };
 }
 
 export function hintForGlossaryNotFound(query: string): CliHint {
   return {
     kind: 'fix',
-    text: `未找到术语 \`${query}\`：运行 \`llman-sdd glossary list\` 查看全部词条，或直接在 \`llmanspec/glossary/\` 增补该项目的专属术语（name/aliases 使用 \`[[术语]]\` 形态）`,
+    text: `未找到术语 \`${query}\`：运行 \`llman-sdd glossary list\` 查看全部词条；若尚未初始化术语表先运行 \`llman-sdd glossary init\`，再在 \`llmanspec/glossary/\` 增补（name/aliases 使用 \`[[术语]]\` 形态）`,
   };
 }
 
@@ -139,12 +153,17 @@ export function hintForArchiveMergeConflict(opts: {
 }
 
 const STUDIO_DIAGNOSTIC_HINTS: Readonly<Record<string, string>> = {
-  E1: 'E1: 检查状态/流程表是否使用合法 zh-Hans 中文列名且源/目标单元格非空',
-  E2: 'E2: 移除重复迁移边，或补充区分条件/分支标签',
-  E3: 'E3: 修复孤立或不可达节点，确保所有节点从初始入口可达',
-  E4: 'E4: 确保每条终止路径都到达显式终态或 `[结束:X]` 节点',
-  F3: 'F3: 确保 `@flow` 大纲为 0 步骤并使用 `当前步骤 | 分支 | 下一步` 列名',
-  N6: 'N6: 对齐子图 `[结束:X]` 终态标签与父级引用节点的出边分支名',
+  E1: 'E1: 检查状态表是否至少包含 2 个非空状态和 1 条有效迁移边',
+  E2: 'E2: 移除同一源状态上的重复迁移边，或补充区分条件/事件标签',
+  E3: 'E3: 修复不可达状态，确保所有状态均可从初始状态到达',
+  E4: 'E4: 修复死锁/陷阱状态，确保每条非终态路径都能到达显式终态或回到初始态',
+  W1: 'W1: 带条件出边的状态缺少兜底/否则分支，请补充未命中条件的处理分支',
+  W2: 'W2: 将草稿占位状态名（如 `新状态1`）替换为真实领域状态名',
+  F1: 'F1: `@flow` 流程图至少需要 2 个不同步骤、1 条连线与明确的起始步骤（如 `[开始]`）',
+  F2: 'F2: 修复 `@flow` 中从起始步骤不可达的孤立步骤',
+  F3: 'F3: 标记为 `类型=判断` 的步骤出度不足 2，请补全全部条件分支',
+  F4: 'F4: 将 `@flow` 中的草稿占位步骤名（如 `新步骤1`）替换为真实业务动作名',
+  N6: 'N6: 对齐子图 `[结束:X]`/`[终止:Y]` 出口标签与父级引用节点的出边分支名',
   A1: 'A1: 无 `引用` 指针的叶子节点须填写非空 `人类说明`，或添加 `@req:<id>[#<场景名>]` 展开子图',
 };
 
@@ -160,11 +179,11 @@ export function hintForValidationIssue(message: string): CliHint | null {
       text: '在 .feature 文件顶部补充 `# purpose: <一句话概述>` 注释头',
     };
   }
-  if (message.includes('Why section') || message.includes('What Changes section')) {
-    return {
-      kind: 'fix',
-      text: '在 proposal.md 补充 `## Why` 与 `## What Changes` 小节',
-    };
+  if (message.includes('N6') || message.includes('exit label')) {
+    return { kind: 'fix', text: STUDIO_DIAGNOSTIC_HINTS.N6! };
+  }
+  if (message.includes('A1') || message.includes('人类说明')) {
+    return { kind: 'fix', text: STUDIO_DIAGNOSTIC_HINTS.A1! };
   }
   if (message.includes('unchecked task')) {
     return {
@@ -178,13 +197,13 @@ export function hintForValidationIssue(message: string): CliHint | null {
   ) {
     return {
       kind: 'fix',
-      text: '依赖的 change 不在活跃队列中：若已完成收口请将其从 depends_on/blocks 移除，否则修正拼写错误',
+      text: '依赖的 change 不在活跃队列中：若已完成收口或已延后至 `llmanspec/changes_deferred/` 请调整 depends_on/blocks，否则修正拼写错误',
     };
   }
   if (message.includes('concurrent spec overlap')) {
     return {
       kind: 'fix',
-      text: '同级并发活跃分支修改了同一 .feature 规格文件：若应串行推进请在 proposal.md 声明 depends_on 并执行 `llman-sdd change restack --onto <前驱分支>`，否则拆分到不同能力文件避免合入冲突',
+      text: '同级并发活跃分支修改了同一 .feature 规格文件：若应串行推进请在 proposal.md 声明 depends_on 并执行 `llman-sdd change restack <id> --onto <前驱分支>`，否则拆分到不同能力文件避免合入冲突',
     };
   }
   return null;

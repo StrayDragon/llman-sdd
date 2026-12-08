@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   THEOREMS_DIR_REL,
   hintForTheoremCheckFailure,
+  hintForTheoremDoctor,
   hintForTheoremListCompact,
   renderMachine,
   renderTheoremIndexTable,
@@ -326,11 +327,15 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
         console.log(renderMachine(result, mode));
       }
       if (!result.ok) {
-        if (shouldEmitCliHint(mode) && (outcome.violations.length > 0 || outcome.deniedChanges)) {
-          for (const violation of outcome.violations) {
-            console.error(renderTheoremViolationBlock(violation.theorem, violation.detail));
+        if (shouldEmitCliHint(mode)) {
+          if (outcome.violations.length > 0 || outcome.deniedChanges) {
+            for (const violation of outcome.violations) {
+              console.error(renderTheoremViolationBlock(violation.theorem, violation.detail));
+            }
+            emitCliHint(hintForTheoremCheckFailure(), mode);
+          } else {
+            emitCliHint(hintForTheoremDoctor(), mode);
           }
-          emitCliHint(hintForTheoremCheckFailure(), mode);
         }
         throw new CliError('theorem check failed');
       }

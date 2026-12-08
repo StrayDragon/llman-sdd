@@ -97,7 +97,7 @@ import {
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
-import { makeNodeStudioStateIo } from '../commands/studioShared.ts';
+import { ensureLocalStateGitignore, makeNodeStudioStateIo } from '../commands/studioShared.ts';
 import { makeIo } from '../io.ts';
 import { currentPlatform, makeCommandRunner } from '../theorems/runner.ts';
 import { loadTheoremWorkspace } from '../theorems/workspace.ts';
@@ -488,6 +488,7 @@ function writeTextfoldCache(
   instanceRoot: string,
   cache: Record<string, CachedTextfoldEntry>,
 ): void {
+  ensureLocalStateGitignore(instanceRoot);
   const dir = join(instanceRoot, '.llman-sdd', 'studio');
   mkdirSync(dir, { recursive: true });
   const target = join(dir, 'textfold-cache.json');
@@ -951,6 +952,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     } catch {
       return c.json({ error: 'invalid machineKey encoding' }, 400);
     }
+    ensureLocalStateGitignore(rec.item.instanceRoot);
     const dir = join(rec.item.instanceRoot, '.llman-sdd', 'studio', 'layouts');
     mkdirSync(dir, { recursive: true });
     const safeName = sha256Hex(key).slice(0, 16);

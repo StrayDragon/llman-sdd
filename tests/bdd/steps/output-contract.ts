@@ -76,11 +76,13 @@ bdd.thenStep('文本模式不设门且输出 Stage', (ctx) => {
   if (!r.beforeOut.includes('Gates:')) throw new Error(`Gates trailer missing: ${r.beforeOut}`);
 });
 
-bdd.thenStep('--output json 受 What Changes 门拦截', (ctx) => {
+bdd.thenStep('--output json 正常输出该 change 载荷且退出码为 0', (ctx) => {
   const r = ctx.fixtures['showjson结果'] as { code: number; out: string };
-  if (r.code === 0) throw new Error(`json show should gate: ${r.out}`);
-  if (!r.out.includes('What Changes'))
-    throw new Error(`What Changes gate message missing: ${r.out}`);
+  if (r.code !== 0) throw new Error(`json show should succeed for free-form proposal: ${r.out}`);
+  const parsed = JSON.parse(r.out) as { id?: string; gateChecks?: unknown[] };
+  if (typeof parsed.id !== 'string' || !Array.isArray(parsed.gateChecks)) {
+    throw new Error(`unexpected show json payload: ${r.out}`);
+  }
 });
 
 bdd.given('一个含多条规则的 spec 工作区', (ctx) => {

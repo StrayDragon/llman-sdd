@@ -262,8 +262,18 @@ describe('validateChange completeness WARNINGs (r63)', () => {
     const r = validateChange(io(files('true')), '.', 'demo', config, opts(gitWith('src/x.ts\n')));
     const w = r.issues.find((i) => i.level === 'WARNING' && i.path === 'proposal.md');
     expect(w?.message).toContain('specs not landed');
-    expect(w?.message).toContain('llman-sdd-propose');
+    expect(w?.message).toContain('llman-sdd-specs');
     expect(w?.message).toContain('do NOT re-run change start');
+  });
+
+  test('tasks.md without design.md is allowed under optional planning artifacts', () => {
+    const onlyProposalAndTasks = {
+      'llmanspec/changes/demo/proposal.md': `---\ntitle: 仅任务规划\ndepends_on: []\n---\n\n自由正文\n`,
+      'llmanspec/changes/demo/tasks.md': '# Tasks\n- [x] done\n',
+    };
+    const r = validateChange(io(onlyProposalAndTasks), '.', 'demo', config);
+    expect(r.issues.filter((i) => i.level === 'ERROR')).toEqual([]);
+    expect(r.valid).toBe(true);
   });
 
   test('no warning when specs landed on the bound branch', () => {

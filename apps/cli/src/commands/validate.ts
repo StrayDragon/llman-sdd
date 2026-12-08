@@ -10,12 +10,18 @@ import {
   defaultBranch,
   detectSiblingSpecOverlaps,
   discoverRoots,
+  extractFrontmatter,
   formatTotals,
   hintForGlossaryCheckFailure,
+  hintForTheoremCheckFailure,
+  hintForTheoremDoctor,
   hintForValidateCheckPass,
   hintForValidationIssue,
+  readNeedsSpecsChange,
   renderMachine,
+  renderTheoremViolationBlock,
   runHarnessForSpecs,
+  shouldEmitCliHint,
   specIdOf,
   STAGE_ORDER,
   validateCapability,
@@ -47,7 +53,7 @@ import {
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
 import { runGlossaryCheck } from './glossary.ts';
-import { runTheoremCheck } from './theorem.ts';
+import { runTheoremCheckDetailed } from './theorem.ts';
 
 interface VItem {
   id: string;
@@ -265,12 +271,12 @@ function renderValidateReport(items: VItem[], mode: 'json' | 'compact-json' | 't
 
 const SPEC_NEXT_STEPS = [
   '- Ensure each .feature has a non-empty "# purpose:" header and a Feature title matching the assigned spec id',
-  '- Each requirement MUST include at least one scenario object',
+  '- Check @req:rN uniqueness and graph-tag tables (@state/@flow/@decision_table/@nodes) with `llman-sdd studio validate --specs`',
   '- Re-run with --json to see structured report',
 ];
 const CHANGE_NEXT_STEPS = [
-  '- Edit live single-track specs (`llmanspec/specs/<capability>.feature`) on the feature branch (@human constraints and @executable acceptance share one track, linked via @req); run `llman-sdd change start <id>` or `change attach <id>`',
-  '- Ensure proposal.md, design.md (if needed), and tasks.md are complete before apply',
+  '- Edit live specs (`llmanspec/specs/<capability>.feature`) on the bound feature branch (or set `needs_specs_change: false` in proposal frontmatter if no live contract edits); start a branch via `llman-sdd change start <id>`',
+  '- Keep `proposal.md` frontmatter valid (`design.md` and `tasks.md` are optional; if `tasks.md` exists, check off items before archive)',
   '- Debug change state: llman-sdd show <id> --json --type change',
 ];
 
@@ -458,17 +464,32 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       const harness = makeHarnessGate(eff, options);
 
       if (options.check === true) {
-        const theoremResult = runTheoremCheck(eff, { directory: undefined });
+        const checkMode = resolveOutMode(options.output, options.json, options.compactJson);
+        const theoremOutcome = runTheoremCheckDetailed(eff, {
+          directory: undefined,
+          runVerify: process.env.LLMAN_SDD_HARNESS_ACTIVE !== '1',
+        });
+        const theoremResult = theoremOutcome.result;
         if (!theoremResult.ok) {
           for (const failure of theoremResult.failures) {
             console.error(`[ERROR] theorem: ${failure}`);
+          }
+          if (shouldEmitCliHint(checkMode)) {
+            if (theoremOutcome.violations.length > 0 || theoremOutcome.deniedChanges) {
+              for (const violation of theoremOutcome.violations) {
+                console.error(renderTheoremViolationBlock(violation.theorem, violation.detail));
+              }
+              emitCliHint(hintForTheoremCheckFailure(), checkMode);
+            } else {
+              emitCliHint(hintForTheoremDoctor(), checkMode);
+            }
           }
           console.error('Error: theorem check failed');
           exitWith(1);
           return;
         }
         const glossaryResult = runGlossaryCheck(eff);
-        const glossaryMode = resolveOutMode(options.output, options.json, options.compactJson);
+        const glossaryMode = checkMode;
         if (!glossaryResult.ok) {
           for (const issue of glossaryResult.issues) {
             if (issue.level !== 'ERROR') continue;
@@ -567,6 +588,37 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             specsPrefix: specsPrefixFor(eff),
           },
         );
+        if (options.check === true) {
+          const proposalPath = `${root}/llmanspec/changes/${changeId}/proposal.md`;
+          const needsSpecsChange = io.exists(proposalPath)
+            ? readNeedsSpecsChange(extractFrontmatter(io.readText(proposalPath)))
+            : true;
+          if (needsSpecsChange) {
+            const targets =
+              entries.length > 0
+                ? entries.map((e) => ({ capability: specIdOf(e), featurePath: e.fileName }))
+                : [{ capability: changeId, featurePath: 'llmanspec/specs' }];
+            if (targets.length > 0) {
+              const harnessOutcome = runHarnessForSpecs(targets, harness);
+              const seen = new Set<string>();
+              for (const items of harnessOutcome.issuesByCapability.values()) {
+                for (const hi of items) {
+                  const key = `${hi.level}|${hi.message}`;
+                  if (seen.has(key)) continue;
+                  seen.add(key);
+                  res.issues.push({
+                    level: hi.level,
+                    path: hi.id,
+                    message: hi.message,
+                  });
+                  if (hi.level === 'ERROR' || (options.strict === true && hi.level === 'WARNING')) {
+                    res.valid = false;
+                  }
+                }
+              }
+            }
+          }
+        }
         const infos = res.issues.filter((i) => i.level === 'INFO');
         if (outMode !== 'human') {
           renderValidateReport(

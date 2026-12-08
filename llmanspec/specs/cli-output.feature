@@ -82,20 +82,18 @@
       那么 单行 JSON 输出且顺序为字典序
 
   @req:r52
-  规则: show 文本输出与 Why/What Changes 门
+  规则: show 文本输出与自由格式 proposal 兼容
     `show <change>` 仅 `--output human` MUST 输出人类可读文本(含 `Stage:`、`path:`、proposal 全文与 `Gates: n/m pass`
-    尾节),文本模式 MUST NOT 对 `## Why`/`## What Changes` 设门(前代语义);`show` 缺省(无 --output)MUST 输出
-    TOON(change/spec IR 与 json 同载荷),并 MUST 支持
+    尾节);`show` 缺省(无 --output)MUST 输出 TOON(change/spec IR 与 json 同载荷),并 MUST 支持
     `--output <toon|json|compact-json|human>`;`--output compact-json` MUST 输出可 `JSON.parse` 的单行
-    JSON(不得回落人读文本);`--output json` MUST 按序校验:缺 `## Why` 报 `Change must have a Why section`、缺
-    `## What Changes` 报 `Change must have a What Changes section`,任一不满足 MUST 退出码非零。
+    JSON(不得回落人读文本);无论 `--output human`、缺省 TOON 还是 `--output json|compact-json`,MUST NOT 对自由格式 `proposal.md` 强制要求 `## Why`/`## What Changes` 节标题,以便与自由工作区契约一致。
 
-    场景: show 文本与 What Changes 门
+    场景: show 文本与 JSON 兼容自由格式 proposal
       假如 一个缺 What Changes 段的 change 工作区
       当 运行 show
       那么 文本模式不设门且输出 Stage
       当 运行 show --output json
-      那么 --output json 受 What Changes 门拦截
+      那么 --output json 正常输出该 change 载荷且退出码为 0
 
   @req:r53
   规则: show spec 检视与 output 修饰

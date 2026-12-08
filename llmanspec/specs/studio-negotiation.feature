@@ -76,7 +76,7 @@
   @req:r170
   规则: 无草稿降级、--specs 与错误下一步
     `studio validate --specs` MUST 不读草稿、对 `extractStudioMachines` 结果跑 `validateMachineGraph`，输出结构与有草稿时一致且标注 `source: specs`、`stateId` 为空，MUST NOT 写 `.llman-sdd`。无草稿且未给 `--specs` 时 MUST 自动按 `--specs` 执行。
-    无草稿时 `studio diff`/`prompt`/`apply`/`revise` MUST 以 `Error:` 开头、含 `Next:` 建议行，退出码仍为 1。`studio open --help` 的 `--port`/`--host` 默认值 MUST NOT 重复显示。`studio open`/`serve` 启动成功 MUST 向 stdout 打印一行 `Studio: http://<host>:<port>/ (workspace <name>)`。
+    无草稿时 `studio diff`/`prompt`/`apply`/`revise` MUST 以 `Error:` 开头、含 `Next:` 建议行，退出码仍为 1。`studio open --help` 的 `--port`/`--host` 默认值 MUST NOT 重复显示。`studio serve` 或前台 `studio open` 启动成功 MUST 向 stdout 打印一行 `Studio: http://<host>:<port>/ (workspace <name>)`；`studio open --no-open`（未显式传 `--foreground`）在无活 Hub 时 MUST 后台 detached 拉起本地 Hub、等待 `/api/health` 就绪后打印 `Studio: http://<host>:<port>/p/<encodedWsKey>`（启用鉴权时附 `?auth=<token>`）并立即以退出码 0 返回（不阻塞调用方），复用活 Hub 时同理直接注册工作区并输出同格式 URL；常规人类交互 `studio open`（未传 `--no-open`）与 `--foreground` MUST 保持前台运行与自动打开浏览器习惯不变。
 
     场景: 无草稿 studio validate 从规格校验
       假如 一个仅含一份带转移表规格且无 Studio 草稿的临时仓库

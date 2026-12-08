@@ -7,6 +7,8 @@ import {
   formatCliHint,
   hintForChangeNew,
   hintForChangeStart,
+  hintForGlossaryNotFound,
+  hintForInitNext,
   hintForStudioDiagnostic,
   hintForTheoremCheckFailure,
   hintForTheoremListCompact,
@@ -84,13 +86,26 @@ describe('JIT contextual hints (cli r203)', () => {
   });
 
   test('studio diagnostic and validation issue hints match known codes and return null otherwise', () => {
-    expect(hintForStudioDiagnostic('N6')?.kind).toBe('fix');
-    expect(hintForStudioDiagnostic('F3')?.text).toContain('@flow');
+    for (const code of ['E1', 'E2', 'E3', 'E4', 'W1', 'W2', 'F1', 'F2', 'F3', 'F4', 'N6', 'A1']) {
+      expect(hintForStudioDiagnostic(code)?.kind).toBe('fix');
+    }
+    expect(hintForStudioDiagnostic('F3')?.text).toContain('判断');
     expect(hintForStudioDiagnostic('UNKNOWN_CODE')).toBeNull();
 
+    expect(hintForInitNext().text).toContain('llmanspec/AGENTS.md');
+    expect(hintForTheoremCheckFailure().text).toContain('theorem edit');
+    expect(hintForGlossaryNotFound('x').text).toContain('glossary init');
+
     expect(hintForValidationIssue('missing # purpose: header')?.kind).toBe('fix');
-    expect(hintForValidationIssue('Change must have a Why section')?.kind).toBe('fix');
+    expect(hintForValidationIssue('N6 exit label mismatch')?.text).toContain('N6');
+    expect(hintForValidationIssue('A1 缺少 人类说明')?.text).toContain('A1');
     expect(hintForValidationIssue('2 unchecked tasks remain')?.kind).toBe('fix');
+    expect(hintForValidationIssue('depends_on references unknown change: foo')?.text).toContain(
+      'changes_deferred',
+    );
+    expect(hintForValidationIssue('concurrent spec overlap on a.feature')?.text).toContain(
+      'restack <id> --onto',
+    );
     expect(hintForValidationIssue('some unrelated error')).toBeNull();
   });
 });
@@ -288,7 +303,8 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
       );
       expect(strictMissing.status).not.toBe(0);
       expect(strictMissing.stderr).not.toContain('[违背硬项目定理');
-      expect(strictMissing.stderr).not.toContain('[hint] fix:');
+      expect(strictMissing.stderr).toContain('[hint] fix:');
+      expect(strictMissing.stderr).toContain('theorem doctor');
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(emptyRoot, { recursive: true, force: true });

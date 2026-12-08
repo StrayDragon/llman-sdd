@@ -6,18 +6,18 @@
   @req:r63
   规则: validate 完整性 WARNING(已绑定 change)
     stage=full 的已绑定 change 若 live specs 未 landed 且 `needs_specs_change` 不为 false,MUST 报带 skill 引导的
-    WARNING(path `proposal.md`):指引在绑定分支编辑并提交 live specs(llman-sdd-propose)、MUST NOT 建议对已 attach 的
-    change 重跑 change start、实施入门 MUST 表述为 `llman-sdd show <id>` 的 specs-landed 门通过(llman-sdd-apply),MUST
-    NOT 以 readyToImplement=true 作为 apply 入门条件(readyToImplement 是 verify/finalize 的完成信号);默认分支上存在
+    WARNING(path `proposal.md`):指引在绑定分支编辑并提交 live specs(`llman-sdd-specs`)、MUST NOT 建议对已绑定
+    change 重跑 change start、推进实现 MUST 表述为 `llman-sdd show <id>` 的 specs-landed 门通过(`llman-sdd-change`),MUST
+    NOT 以 readyToImplement=true 作为实现入门条件(readyToImplement 是验收/归档完成信号);`design.md` 与 `tasks.md` 均属可选规划工件,仅有 `tasks.md` 而无 `design.md` MUST NOT 报 ERROR;默认分支上存在
     `llmanspec/specs/` 未提交脏改动时,validate MUST 报 WARNING 指引切到绑定分支再编辑(工作区级,每次调用至多一次);两条 WARNING
     缺省不阻断,`--strict` 按既有升级语义处理。
 
     场景: 完整性 WARNING 与脏 specs 警告
       假如 一个 stage=full 已绑定但 specs 未 landed 的临时仓库
       当 对该 change 运行 validate --json
-      那么 输出含 specs not landed WARNING 且带 llman-sdd-propose 引导
+      那么 输出含 specs not landed WARNING 且带 llman-sdd-specs 引导
       而且 不建议重跑 change start
-      而且 引导以 specs-landed 门为 apply 入门且不含 "readyToImplement=true"
+      而且 引导以 specs-landed 门为实现入门且不含 "readyToImplement=true"
       当 切回默认分支并弄脏 llmanspec/specs 后再次运行 validate
       那么 输出含工作区级脏 specs WARNING
 
@@ -73,7 +73,7 @@
     场景: 正文同名文本不影响 needs_specs_change
       假如 一个 stage=full 已绑定但 specs 未 landed 且正文含 "needs_specs_change: false" 的临时仓库
       当 对该 change 运行 validate --json
-      那么 输出含 specs not landed WARNING 且带 llman-sdd-propose 引导
+      那么 输出含 specs not landed WARNING 且带 llman-sdd-specs 引导
 
   @req:r87
   规则: change id 全局唯一性门禁

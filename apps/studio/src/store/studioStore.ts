@@ -1616,7 +1616,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         s.openMachineTab(input.target);
       } else if (input.kind === 'doc') {
         const spec = s.specs.find((item) => item.id === input.target);
-        if (spec) void s.openSpecTab(spec);
+        if (spec) void s.openSpecDocTab(spec);
       } else if (input.kind === 'macro' || input.kind === 'forest') {
         const liveTabs = get();
         if (liveTabs.activeTabId !== 'main') {

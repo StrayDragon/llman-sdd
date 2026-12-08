@@ -2098,6 +2098,9 @@ function StateMachineCanvasInner() {
     } else if (canvasFocus.kind === 'edge' || canvasFocus.kind === 'macro-edge') {
       setSelectedEdgeId(canvasFocus.id);
       setSelectedNodeId(null);
+    } else if (canvasFocus.kind === 'forest') {
+      setSelectedNodeId(canvasFocus.id);
+      setSelectedEdgeId(null);
     }
   }, [canvasFocus]);
 
@@ -2483,7 +2486,9 @@ function StateMachineCanvasInner() {
             zIndex: 1,
             draggable: true,
             selectable: false,
-            selected: selectedMacroIds.includes(sp.id),
+            selected:
+              selectedMacroIds.includes(sp.id) ||
+              (canvasFocus?.kind === 'forest' && canvasFocus.id === sp.id),
             style: dimmed ? { opacity: 0.22 } : undefined,
             data: {
               spec: sp,
@@ -2566,7 +2571,9 @@ function StateMachineCanvasInner() {
           zIndex: 4,
           draggable: true,
           selectable: false,
-          selected: selectedMacroIds.includes(sp.id),
+          selected:
+            selectedMacroIds.includes(sp.id) ||
+            (canvasFocus?.kind === 'forest' && canvasFocus.id === sp.id),
           style: dimmed ? { opacity: 0.22 } : undefined,
           data: {
             spec: sp,
@@ -3306,6 +3313,22 @@ function StateMachineCanvasInner() {
       }
     };
   }, [viewKey, hasNodes, nestStack.length, rf, setZoomPercent, setViewportForView]);
+
+  useEffect(() => {
+    if (!canvasFocus || canvasFocus.kind !== 'forest' || !isMacro) return;
+    const id = canvasFocus.id;
+    const t = window.setTimeout(() => {
+      const node = rf.getNode(id);
+      if (!node) return;
+      const w = node.measured?.width ?? node.width ?? 220;
+      const h = node.measured?.height ?? node.height ?? 120;
+      void rf.setCenter(node.position.x + w / 2, node.position.y + h / 2, {
+        zoom: 1,
+        duration: 180,
+      });
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, [canvasFocus, isMacro, rf]);
 
   useEffect(() => {
     if (!canvasFocus) return;
