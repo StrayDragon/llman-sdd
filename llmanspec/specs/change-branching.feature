@@ -271,7 +271,7 @@
 
   @req:r210
   规则: change start 自动栈式前驱检测、--no-stack 与 --dry-run
-    `change start <id>` 在默认分支或 `--worktree` 模式下，若未显式提供 `--base` 且未提供 `--no-stack`，MUST 自动探测 `depends_on` 中已绑定活跃本地分支的前驱集合（跨当前树、关联 worktree 与本地分支探测，零远端依赖、`--depth=1` 安全）：命中唯一前驱 `P` 时 MUST 自动从其绑定分支分叉创建新分支并将 `base_branch` 记为 `P` 的分支，且当父分支尚未包含当前 `HEAD` 下的 `changes/<id>/` 时 MUST 自动携带该草案目录再写绑定；命中两个及以上已绑定活跃前驱（菱形多前驱）时 MUST 零写入拒绝并输出中文 `[hint] fix:`；前驱均未绑定时回退默认基线并在 stderr 提示非阻断 WARNING；`--no-stack` MUST 跳过前驱栈探测；`--dry-run` MUST 仅输出基线解析、栈式父节点与同级并发 specs 提示且零写入。
+    `change start <id>` 在默认分支、`--worktree` 模式或当前分支已被其他活跃 change 绑定时，若未显式提供 `--base` 且未提供 `--no-stack`，MUST 自动探测 `depends_on` 中已绑定活跃本地分支的前驱集合（跨当前树、关联 worktree 与本地分支探测，零远端依赖、`--depth=1` 安全）：命中唯一前驱 `P` 时 MUST 自动从其绑定分支分叉创建新分支并将 `base_branch` 记为 `P` 的分支，且当父分支尚未包含当前 `HEAD` 下的 `changes/<id>/` 时 MUST 自动携带该草案目录再写绑定；仅当位于未绑定任何活跃 change 的手工特性分支且非 `--worktree` 时沿用 attach 绑定当前分支；命中两个及以上已绑定活跃前驱（菱形多前驱）时 MUST 零写入拒绝并输出中文 `[hint] fix:`；前驱均未绑定时回退默认基线并在 stderr 提示非阻断 WARNING；`--no-stack` MUST 跳过前驱栈探测；`--dry-run` MUST 仅输出基线解析、栈式父节点与同级并发 specs 提示且零写入。
 
     @state
     场景大纲: change 栈式生命周期主图
@@ -301,8 +301,8 @@
         | 当前步骤     | 分支                     | 下一步            | 执行方 | 验证      |
         | 前置守卫校验 | 不合格                   | [结束:零写入中止] | CLI    | @req:r14  |
         | 前置守卫校验 | 通过                     | 检出模式判定      | CLI    | @req:r31  |
-        | 检出模式判定 | 非worktree且在非默认分支 | [结束:已绑定就绪] | CLI    | @req:r95  |
-        | 检出模式判定 | 默认分支或传worktree     | 解析基线与前驱栈  | CLI    | @req:r210 |
+        | 检出模式判定 | 非worktree且在未绑定手工分支 | [结束:已绑定就绪] | CLI    | @req:r95  |
+        | 检出模式判定 | 默认分支或已绑分支或worktree | 解析基线与前驱栈  | CLI    | @req:r210 |
         | 解析基线与前驱栈 | 命中菱形多前驱           | [结束:零写入中止] | CLI    | @req:r210 |
         | 解析基线与前驱栈 | 解析出唯一基线           | 同级并发specs预检 | CLI    | @req:r212 |
         | 同级并发specs预检 | 传--dry-run              | [结束:零写入中止] | CLI    | @req:r210 |
@@ -314,7 +314,7 @@
       例子:
         | 节点               | 类型 | 引用 | 执行方 | 人类说明                                                                    |
         | 前置守卫校验       | 判断 |      | CLI    | 校验 proposal 存在、工作树干净、非 detached HEAD 且未重复绑定（或传 --force） |
-        | 检出模式判定       | 判断 |      | CLI    | 非 --worktree 且已在特性分支时沿用 attach 语义直接绑定当前分支              |
+        | 检出模式判定       | 判断 |      | CLI    | 非 --worktree 且在未绑定其他 change 的手工特性分支时走 attach；若当前分支已绑定另一活跃 change 则进入新建与自动栈式分叉 |
         | 解析基线与前驱栈   | 判断 |      | CLI    | 优先级：--base > --no-stack > 自动探测 depends_on 已绑定活跃前驱            |
         | 同级并发specs预检  | 判断 |      | CLI    | 若同级活跃兄弟分支已改 specs/*.feature，输出非阻断提醒；--dry-run 仅预演    |
         | 创建分支并写入绑定 |      |      | CLI    | 从目标基线建分支/worktree；父分支缺 changes/<id>/ 时自 HEAD 自动携带后写绑定 |

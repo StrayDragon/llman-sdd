@@ -648,10 +648,14 @@ function executeSingleRestackNode(
       };
     }
 
+    const forkFromOldParent =
+      oldParentSha !== null
+        ? isAncestor(nodeGit, oldParentSha, node.branch)
+          ? oldParentSha
+          : nodeGit.runOpt(['merge-base', oldParentSha, node.branch])
+        : null;
     const effectiveOldBoundary =
-      oldParentSha !== null && isAncestor(nodeGit, oldParentSha, node.branch)
-        ? oldParentSha
-        : nodeGit.runOpt(['merge-base', node.branch, node.newBaseBranch]);
+      forkFromOldParent ?? nodeGit.runOpt(['merge-base', node.branch, node.newBaseBranch]);
 
     const alreadyBasedOnNewTarget =
       effectiveOldBoundary !== null &&
@@ -985,8 +989,14 @@ export function planManualRestack(
     const oldBaseHead = localBranchExists(git, targetEntry.baseBranch)
       ? revParseBranch(git, targetEntry.baseBranch)
       : null;
-    if (oldBaseHead !== null && isAncestor(git, oldBaseHead, targetEntry.branch)) {
-      oldParentBoundary = oldBaseHead;
+    const forkFromOldBase =
+      oldBaseHead !== null
+        ? isAncestor(git, oldBaseHead, targetEntry.branch)
+          ? oldBaseHead
+          : git.runOpt(['merge-base', oldBaseHead, targetEntry.branch])
+        : null;
+    if (forkFromOldBase !== null) {
+      oldParentBoundary = forkFromOldBase;
     } else if (
       targetEntry.baseSha !== '' &&
       isAncestor(git, targetEntry.baseSha, targetEntry.branch)

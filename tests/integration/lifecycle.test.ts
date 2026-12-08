@@ -758,4 +758,92 @@ describe('M2 stacked change branches, topological restack, sibling preflight, an
     expect(updated).toContain('base_branch: main');
     expect(updated).toContain('depends_on: []');
   });
+
+  test('change start on a branch already bound to predecessor auto-stacks a new child branch instead of mis-attaching (r210)', () => {
+    const { root, git, io } = mkRepo();
+    commitFile(
+      root,
+      'llmanspec/changes/stack-a/proposal.md',
+      '---\ndepends_on: []\ntitle: 底座A\n---\n\n## Why\na\n',
+      'docs: stack-a',
+    );
+    commitFile(
+      root,
+      'llmanspec/changes/stack-b/proposal.md',
+      '---\ndepends_on: [stack-a]\ntitle: 子任务B\n---\n\n## Why\nb\n',
+      'docs: stack-b',
+    );
+
+    startChange(git, io, 'stack-a');
+    commitFile(
+      root,
+      'llmanspec/specs/stack-a.feature',
+      '# language: zh-CN\n# purpose: a\n功能: stack-a\n',
+      'specs: stack-a',
+    );
+    expect(git.run(['branch', '--show-current'])).toBe('sdd/stack-a');
+
+    const resB = startChange(git, io, 'stack-b');
+    expect(resB.branch).toBe('sdd/stack-b');
+    expect(resB.baseBranch).toBe('sdd/stack-a');
+    expect(resB.baseSource).toBe('stack');
+    expect(resB.stackedOnChangeId).toBe('stack-a');
+    expect(git.run(['branch', '--show-current'])).toBe('sdd/stack-b');
+    const aOnBranchA = git.run(['show', 'sdd/stack-a:llmanspec/changes/stack-a/proposal.md']);
+    expect(aOnBranchA).toContain('branch: sdd/stack-a');
+  });
+
+  test('archive squash of predecessor with post-fork commits restacks child cleanly via merge-base fork boundary (r211)', () => {
+    const { root, git, io } = mkRepo();
+    commitFile(
+      root,
+      'llmanspec/changes/base-a/proposal.md',
+      '---\ndepends_on: []\ntitle: 底座A\n---\n\n## Why\na\n',
+      'docs: base-a',
+    );
+    commitFile(
+      root,
+      'llmanspec/changes/child-b/proposal.md',
+      '---\ndepends_on: [base-a]\ntitle: 后继B\n---\n\n## Why\nb\n',
+      'docs: child-b',
+    );
+
+    startChange(git, io, 'base-a');
+    commitFile(
+      root,
+      'llmanspec/specs/base-a.feature',
+      '# language: zh-CN\n# purpose: a v1\n功能: base-a\n  @req:r1\n  规则: 初版\n',
+      'specs: base-a v1',
+    );
+
+    startChange(git, io, 'child-b');
+    commitFile(
+      root,
+      'llmanspec/specs/child-b.feature',
+      '# language: zh-CN\n# purpose: b\n功能: child-b\n  @req:r2\n  规则: 子任务\n',
+      'specs: child-b',
+    );
+
+    git.run(['switch', 'sdd/base-a']);
+    commitFile(
+      root,
+      'llmanspec/specs/base-a.feature',
+      '# language: zh-CN\n# purpose: a v2\n功能: base-a\n  @req:r1\n  规则: 修订版\n',
+      'feat: update base-a spec & impl',
+    );
+    commitFile(root, 'src-a.ts', 'export const a = 1;\n', 'feat: impl a');
+
+    const archived = archiveChange(git, io, 'base-a');
+    expect(archived.restack?.hasConflictOrSkip).toBe(false);
+    expect(archived.restack?.outcomes).toHaveLength(1);
+    expect(archived.restack?.outcomes[0]?.status).toBe('succeeded');
+    expect(archived.restack?.outcomes[0]?.newBaseBranch).toBe('main');
+
+    const bProposal = git.run(['show', 'sdd/child-b:llmanspec/changes/child-b/proposal.md']);
+    expect(bProposal).toContain('base_branch: main');
+    expect(bProposal).toContain('depends_on: []');
+    expect(git.run(['show', 'sdd/child-b:llmanspec/specs/base-a.feature'])).toContain('修订版');
+    expect(git.run(['show', 'sdd/child-b:src-a.ts'])).toContain('export const a = 1;');
+    expect(git.run(['show', 'sdd/child-b:llmanspec/specs/child-b.feature'])).toContain('子任务');
+  });
 });

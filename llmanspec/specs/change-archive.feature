@@ -235,7 +235,7 @@
 
   @req:r211
   规则: 下游栈式分支自动重栈、独立 change restack 与分支清理防膨胀策略
-    `change archive` 完成归档提交后，除非传入 `--no-restack` 或 `--no-commit`，MUST 在清理原特性分支前按拓扑序扫描所有 `base_branch` 指向该原分支的直接下游活跃栈式分支及其递归后代（跨已挂载 worktree 与本地分支），记录原分支归档前 SHA 后依次以 `git rebase --onto <newBase> <oldParentSha> <childBranch>` 执行无虚假冲突重栈；直接子代重栈成功后 MUST 将 `base_branch` 更新为归档目标、刷新 `base_sha` 并幂等剪枝 `depends_on`/`blocks` 中的已归档 id，传递后代仅刷新 `base_sha`；写回元数据提交时 MUST 采用栈顶复用策略——仅当分支栈顶独有提交主题以 `chore(sdd): restack ` 开头时就地 `--amend`，否则新增 1 条 `chore(sdd): restack <id> onto <newBase>`，保证任意活跃分支上至多存在 1 条 restack 元数据提交；任意节点重栈遇冲突时 MUST 立即执行 `git rebase --abort` 原子回滚保洁、跳过其更深层后代、绝不回滚已完成的归档提交，并输出冲突现场与中文 `[hint] fix:`；若目标分支被脏 worktree 持有则跳过并告警；CLI MUST 同时提供独立命令 `change restack [id]`（支持 `--onto <branch>` 与 `--dry-run`），支持手动重栈单条或整棵栈。
+    `change archive` 完成归档提交后，除非传入 `--no-restack` 或 `--no-commit`，MUST 在清理原特性分支前按拓扑序扫描所有 `base_branch` 指向该原分支的直接下游活跃栈式分支及其递归后代（跨已挂载 worktree 与本地分支），记录原分支归档前 SHA 并以 `merge-base(oldParentSha, childBranch)` 定位真实分叉边界后依次以 `git rebase --onto <newBase> <forkBoundary> <childBranch>` 执行无虚假冲突重栈（兼容上游在子分支分叉后继续追加提交并以 squash 归档的场景）；直接子代重栈成功后 MUST 将 `base_branch` 更新为归档目标、刷新 `base_sha` 并幂等剪枝 `depends_on`/`blocks` 中的已归档 id，传递后代仅刷新 `base_sha`；写回元数据提交时 MUST 采用栈顶复用策略——仅当分支栈顶独有提交主题以 `chore(sdd): restack ` 开头时就地 `--amend`，否则新增 1 条 `chore(sdd): restack <id> onto <newBase>`，保证任意活跃分支上至多存在 1 条 restack 元数据提交；任意节点重栈遇冲突时 MUST 立即执行 `git rebase --abort` 原子回滚保洁、跳过其更深层后代、绝不回滚已完成的归档提交，并输出冲突现场与中文 `[hint] fix:`；若目标分支被脏 worktree 持有则跳过并告警；CLI MUST 同时提供独立命令 `change restack [id]`（支持 `--onto <branch>` 与 `--dry-run`），支持手动重栈单条或整棵栈。
 
     @flow
     场景大纲: 下游栈式分支自动重栈子流程
@@ -258,7 +258,7 @@
         | 节点               | 类型 | 引用 | 执行方 | 人类说明                                                                    |
         | 发现下游栈式树     | 判断 |      | CLI    | 扫描关联 worktree 与本地分支，沿 base_branch 链构建待重栈拓扑队列           |
         | 检查目标worktree   | 判断 |      | CLI    | 若子分支被其他 worktree 持有且存在未提交改动则跳过其子树，保护人类工作现场  |
-        | 执行rebase--onto   | 判断 |      | CLI    | 以 oldParentSha 为旧基边界搬移子分支独有提交，规避 squash 归档引发的虚假冲突 |
+        | 执行rebase--onto   | 判断 |      | CLI    | 以 merge-base(oldParentSha, child) 定位真实分叉边界搬移子分支独有提交，规避前驱追加提交后 squash 归档引发的虚假冲突 |
         | 原子abort并跳过子树 |      |      | CLI    | 立即 git rebase --abort 保洁，跳过其深层后代并保留原上游分支以维持精确边界   |
         | 更新绑定并复用提交 | 判断 |      | CLI    | 刷新 base_branch/base_sha 并幂等剪枝依赖；栈顶已是 restack 提交时就地 amend |
         | 跳过该子树并告警   |      |      | CLI    | 记录 skippedDirty 并在最终报告指引清理后执行 change restack                 |

@@ -35,6 +35,7 @@ import {
  */
 import { DRAFT_PROPOSAL_TEMPLATE, deriveChangeId } from './id.ts';
 import {
+  discoverActiveChangeBranches,
   executeRestackPlan,
   findActiveSiblingSpecTouches,
   gitAt,
@@ -284,14 +285,21 @@ function resolveStartDecision(
     defBranch = null;
   }
 
-  if (
-    !opts.worktree &&
-    here !== null &&
-    here !== '' &&
-    defBranch !== null &&
-    here !== defBranch &&
-    !opts.force
-  ) {
+  const instanceDirRel = opts.instanceDirRel ?? '';
+  const specsPrefix =
+    opts.specsPrefix ??
+    (instanceDirRel === '' ? DEFAULT_SPECS_PREFIX : `${instanceDirRel}/llmanspec/specs/`);
+
+  const onNonDefaultBranch =
+    !opts.worktree && here !== null && here !== '' && defBranch !== null && here !== defBranch;
+  const boundOtherHere = onNonDefaultBranch
+    ? discoverActiveChangeBranches(git, io, { instanceDirRel }).some(
+        (entry) => entry.branch === here && entry.id !== id,
+      )
+    : false;
+  const willAttachCurrentBranch = onNonDefaultBranch && !boundOtherHere;
+
+  if (willAttachCurrentBranch && !opts.force) {
     const existing = readBinding(proposalRaw);
     if (existing !== null) {
       throw new LifecycleError(
@@ -303,7 +311,7 @@ function resolveStartDecision(
     const dirty = dirtyCount(git);
     if (dirty > 0) throw new LifecycleError(dirtyTree('change start'));
   }
-  if (here === null) throw new LifecycleError(detachedHead('change start'));
+  if (here === null || here === '') throw new LifecycleError(detachedHead('change start'));
   const branchPrefix = opts.branchPrefix ?? 'sdd/';
   const branch = `${branchPrefix}${id}`;
 
@@ -311,19 +319,15 @@ function resolveStartDecision(
     assertLocalBase(
       git,
       opts.base,
-      !opts.worktree && here !== defBranch ? here : branch,
-      !opts.worktree && here !== defBranch ? 'bound' : 'new',
+      willAttachCurrentBranch ? here : branch,
+      willAttachCurrentBranch ? 'bound' : 'new',
     );
   }
 
-  const instanceDirRel = opts.instanceDirRel ?? '';
-  const specsPrefix =
-    opts.specsPrefix ??
-    (instanceDirRel === '' ? DEFAULT_SPECS_PREFIX : `${instanceDirRel}/llmanspec/specs/`);
   const depsParsed = readDepsStrict(proposalRaw);
   const dependsOn = depsParsed.kind === 'list' ? depsParsed.items : [];
 
-  if (!opts.worktree && defBranch !== null && here !== defBranch) {
+  if (willAttachCurrentBranch && defBranch !== null) {
     const fork =
       opts.base !== undefined
         ? { branch: opts.base, source: 'flag' as const }
@@ -385,7 +389,7 @@ function resolveStartDecision(
 
   const repoProposalPath = instanceDirRel === '' ? path : `${instanceDirRel}/${path}`;
   const willCarryDraft =
-    baseSource === 'stack' &&
+    baseBranch !== here &&
     git.runOpt(['cat-file', '-e', `${baseBranch}:${repoProposalPath}`]) === null;
 
   const worktreePath = opts.worktree
@@ -454,12 +458,12 @@ export function startChange(
     };
   }
 
-  const { branch, baseBranch, baseSource, stackedOnChangeId } = decision;
-  const draftSnapshot =
-    baseSource === 'stack'
-      ? snapshotDirFiles(io, `${CHANGES_DIR}/${id}`)
-      : new Map<string, string>();
-  const startPointArgs = baseSource === 'stack' ? [baseBranch] : [];
+  const { branch, baseBranch, baseSource, stackedOnChangeId, willCarryDraft } = decision;
+  const draftSnapshot = willCarryDraft
+    ? snapshotDirFiles(io, `${CHANGES_DIR}/${id}`)
+    : new Map<string, string>();
+  const hereNow = currentBranch(git);
+  const startPointArgs = baseBranch !== hereNow ? [baseBranch] : [];
 
   if (decision.mode === 'worktree') {
     if (git.runOpt(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]) !== null) {
@@ -475,7 +479,7 @@ export function startChange(
     const wtIo = ioAt(io, wtRoot);
     let carriedDraft = false;
     if (!wtIo.exists(path)) {
-      if (baseSource === 'stack' && draftSnapshot.size > 0) {
+      if (willCarryDraft && draftSnapshot.size > 0) {
         materializeDirFiles(wtIo, `${CHANGES_DIR}/${id}`, draftSnapshot);
         carriedDraft = true;
       } else {
@@ -509,7 +513,7 @@ export function startChange(
   }
   git.run(['switch', '-c', branch, ...startPointArgs]);
   let carriedDraft = false;
-  if (!io.exists(path) && baseSource === 'stack' && draftSnapshot.size > 0) {
+  if (!io.exists(path) && willCarryDraft && draftSnapshot.size > 0) {
     materializeDirFiles(io, `${CHANGES_DIR}/${id}`, draftSnapshot);
     carriedDraft = true;
   }
