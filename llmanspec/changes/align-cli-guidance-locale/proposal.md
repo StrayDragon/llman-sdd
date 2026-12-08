@@ -1,6 +1,6 @@
 ---
 title: 按项目 locale 统一 CLI 引导面语义提示语言与术语口径
-depends_on: []
+depends_on: [add-graph-human-ascii-output]
 needs_specs_change: true
 ---
 

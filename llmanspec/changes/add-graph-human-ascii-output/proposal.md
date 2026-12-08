@@ -1,6 +1,6 @@
 ---
 title: 为 llman-sdd graph 新增 --output human|code 终端 ASCII 渲染模式
-depends_on: []
+depends_on: [unify-llmanspec-subdir-agents]
 needs_specs_change: true
 ---
 
@@ -20,7 +20,7 @@ needs_specs_change: true
   - 引入纯 TypeScript、零 DOM 依赖、全同步渲染的 `beautiful-mermaid`（`renderMermaidAscii`），将现有 `graphMermaid` 产出的 Mermaid 文本直接渲染为终端框线图；
   - 覆盖单连通分量、多连通分量（`subgraph`）、`missing` 缺失节点与空图场景，确认 `beautiful-mermaid` 渲染输出美观且无异常报错（必要时对 `classDef` 等纯样式行做轻度清洗再送入 ASCII 渲染器）。
 - **规格与测试补齐**：
-  - 在 `llmanspec/specs/` 对应规格（`peripheral-commands` / `cli-surface`）补充 `--output human|code` 的合约场景；
+  - 在 `llmanspec/specs/` 对应规格（`cli-output`）补充 `--output human|code` 的合约场景；
   - 补充单测、BDD 与双运行时/二进制冒烟验证。
 
 ## 定理前置核对

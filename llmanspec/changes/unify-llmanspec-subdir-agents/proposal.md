@@ -33,6 +33,9 @@ needs_specs_change: true
 ### 4. 一致性门禁（防止未来新增子目录遗漏）
 - 纳入 `tests/unit/` 模板与结构奇偶门禁：受控子目录注册表中的每一项 **MUST** 拥有对应的 `zh-Hans` 模板、通过托管块渲染测试与非墓碑/稳定锚点校验，确保未来在 `llmanspec/` 下新增受控目录时强制配套子目录 `AGENTS.md` 注入面。
 
+### 5. `[[引导面]]` Studio 结束语观测规则（顺手补齐）
+- 在 `llman-sdd-specs` 与 `llman-sdd-studio` 技能模板及对应引导中固化规则：凡涉及 `[[图谱标签]]`（`@state`/`@flow`/`@decision_table`/`@nodes`）的新增或修改，Agent 在向人类汇报/结束语前须确认后台已拉起 Studio（复用活 Hub 或 `llman-sdd studio open --no-open`），并在结束语中拼接并附上可直接点击的目标图 Studio 地址，方便人类观测与及时 review。
+
 ## 定理前置核对
 
 - `core-zero-io`：受控子目录注册表与模板渲染纯逻辑落 `packages/core/src/`，所有读写经 `InitIo` / `FsPort` 注入。
