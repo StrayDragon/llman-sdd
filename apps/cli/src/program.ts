@@ -14,6 +14,7 @@ import { Command } from 'commander';
 import { CliError, versionDisplay, type CliContext } from './cli-shared.ts';
 import { registerChange } from './commands/change.ts';
 import { registerConfig } from './commands/config.ts';
+import { registerGlossary } from './commands/glossary.ts';
 import { registerGraph } from './commands/graph.ts';
 import { registerInit } from './commands/init.ts';
 import { registerList } from './commands/list.ts';
@@ -58,6 +59,7 @@ export function createProgram(ctx: CliContext): Command {
   registerSelf(program, ctx);
   registerStudio(program, ctx);
   registerTheorem(program, ctx);
+  registerGlossary(program, ctx);
 
   const attachPureParentUsage = (group: Command): void => {
     group.action(() => {
@@ -65,7 +67,7 @@ export function createProgram(ctx: CliContext): Command {
       throw new CliError('', 2);
     });
   };
-  for (const name of ['change', 'spec', 'project', 'self', 'studio', 'theorem']) {
+  for (const name of ['change', 'spec', 'project', 'self', 'studio', 'theorem', 'glossary']) {
     const group = program.commands.find((c) => c.name() === name);
     if (group === undefined) continue;
     attachPureParentUsage(group);

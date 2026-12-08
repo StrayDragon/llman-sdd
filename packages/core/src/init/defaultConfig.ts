@@ -6,7 +6,7 @@
 import { DEFAULT_LOCALE } from '../locale.ts';
 
 export const LLMANSPEC_SCHEMA_URL =
-  'https://raw.githubusercontent.com/StrayDragon/llman/main/artifacts/schema/configs/en/llmanspec-config.schema.json';
+  'https://raw.githubusercontent.com/StrayDragon/llman-sdd/main/artifacts/schema/configs/en/llmanspec-config.schema.json';
 
 export const DEFAULT_CONFIG_ZH_HANS = `schema: spec-driven
 locale: zh-Hans

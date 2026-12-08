@@ -12,7 +12,7 @@ metadata:
 
 # llman-sdd-specs：高层锚点与分层图谱对齐
 
-`llmanspec/specs/*.feature` 聚焦核心状态机、业务主流程与系统边界；具体实现细节由代码与常规测试承载。
+`llmanspec/specs/*.feature` 聚焦核心状态机、业务主流程与系统边界，通过受控规格标签（图谱标签 `@state`/`@flow`/`@decision_table`/`@nodes` 与锚点标签 `@req:rN`）表达机器可解析锚点；具体实现细节由代码与常规测试承载。
 
 ## 主动分层图对齐（先图后码 + 人类确认）
 

@@ -109,6 +109,20 @@ export function hintForTheoremCheckFailure(): CliHint {
   };
 }
 
+export function hintForGlossaryNotFound(query: string): CliHint {
+  return {
+    kind: 'fix',
+    text: `未找到术语 \`${query}\`：运行 \`llman-sdd glossary list\` 查看全部词条，或直接在 \`llmanspec/glossary/\` 增补该项目的专属术语（name/aliases 使用 \`[[术语]]\` 形态）`,
+  };
+}
+
+export function hintForGlossaryCheckFailure(): CliHint {
+  return {
+    kind: 'fix',
+    text: '修正 llmanspec/glossary/ 中的 YAML Schema 或重复 id/别名冲突；name 与 aliases 须保持 `[[术语]]` 字面形态，软锚点 WARNING 不会阻断校验',
+  };
+}
+
 export function hintForArchiveMergeConflict(opts: {
   id: string;
   featureBranch: string;
@@ -170,7 +184,7 @@ export function hintForValidationIssue(message: string): CliHint | null {
   if (message.includes('concurrent spec overlap')) {
     return {
       kind: 'fix',
-      text: '同级并发活跃分支修改了同一 .feature 规格文件：若应串行推进请在 proposal.md 声明 depends_on 并执行 `llman-sdd change restack`，否则拆分到不同能力文件避免合入冲突',
+      text: '同级并发活跃分支修改了同一 .feature 规格文件：若应串行推进请在 proposal.md 声明 depends_on 并执行 `llman-sdd change restack --onto <前驱分支>`，否则拆分到不同能力文件避免合入冲突',
     };
   }
   return null;

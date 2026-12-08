@@ -38,7 +38,7 @@ const templateIo: TemplateIo = {
 };
 
 /** Equivalent to the repo's llmanspec/config.yaml (locale zh-Hans + specs-on). */
-export const CONFIG_YAML = `# yaml-language-server: $schema=https://raw.githubusercontent.com/StrayDragon/llman/main/artifacts/schema/configs/en/llmanspec-config.schema.json
+export const CONFIG_YAML = `# yaml-language-server: $schema=https://raw.githubusercontent.com/StrayDragon/llman-sdd/main/artifacts/schema/configs/en/llmanspec-config.schema.json
 schema: spec-driven
 locale: zh-Hans
 

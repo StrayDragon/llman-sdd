@@ -11,6 +11,7 @@ import {
   detectSiblingSpecOverlaps,
   discoverRoots,
   formatTotals,
+  hintForGlossaryCheckFailure,
   hintForValidateCheckPass,
   hintForValidationIssue,
   renderMachine,
@@ -45,6 +46,7 @@ import {
 } from '../cli-shared.ts';
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
+import { runGlossaryCheck } from './glossary.ts';
 import { runTheoremCheck } from './theorem.ts';
 
 interface VItem {
@@ -464,6 +466,28 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           console.error('Error: theorem check failed');
           exitWith(1);
           return;
+        }
+        const glossaryResult = runGlossaryCheck(eff);
+        const glossaryMode = resolveOutMode(options.output, options.json, options.compactJson);
+        if (!glossaryResult.ok) {
+          for (const issue of glossaryResult.issues) {
+            if (issue.level !== 'ERROR') continue;
+            const scope =
+              issue.termId !== undefined ? `${issue.filePath}#${issue.termId}` : issue.filePath;
+            console.error(`[ERROR] glossary (${scope}): ${issue.message}`);
+          }
+          emitCliHint(hintForGlossaryCheckFailure(), glossaryMode);
+          console.error('Error: glossary check failed');
+          exitWith(1);
+          return;
+        }
+        if (glossaryMode !== 'json' && glossaryMode !== 'compact-json') {
+          for (const issue of glossaryResult.issues) {
+            if (issue.level !== 'WARNING') continue;
+            const scope =
+              issue.termId !== undefined ? `${issue.filePath}#${issue.termId}` : issue.filePath;
+            console.error(`[WARNING] glossary (${scope}): ${issue.message}`);
+          }
         }
       }
 

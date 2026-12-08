@@ -11,6 +11,7 @@ export const CAPABILITY_DOMAIN_PREFIXES = [
   'skills',
   'studio',
   'theorem',
+  'glossary',
   'config',
   'scope',
   'review',

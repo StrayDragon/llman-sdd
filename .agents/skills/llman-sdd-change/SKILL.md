@@ -23,9 +23,9 @@ metadata:
 
 ## 标准推进
 
-1. **立项与栈式绑定**：`llman-sdd change new <id>`（或 `--from "<描述>"`）；开工时在干净工作树运行 `llman-sdd change start <id>`（并行加 `--worktree`，先预演加 `--dry-run`）。若 `depends_on` 恰有唯一已绑定活跃前驱，`change start` 自动从该前驱分支栈式分叉（并按需携带草案），可用 `--no-stack` 或 `--base <branch>` 覆写；菱形多前驱会零写入拒绝，待前驱归档后再启动。
+1. **立项与栈式绑定**：`llman-sdd change new <id>`（或 `--from "<描述>"`）；开工时在干净工作树运行 `llman-sdd change start <id>`（并行加 `--worktree`，先预演加 `--dry-run`），约定统一使用 `sdd/` 分支前缀以区分常规 `feat/`/`fix/` 分支。若 `depends_on` 恰有唯一已绑定活跃前驱，`change start` 自动从该前驱分支栈式分叉（并按需携带草案），可用 `--no-stack` 或 `--base <branch>` 覆写；菱形多前驱会零写入拒绝，待前驱归档后再启动。
 2. **先对齐规格再按需实现**：可在绑定分支先仅改 `llmanspec/specs/` 并跑 `llman-sdd validate --specs --strict` + `llman-sdd studio validate --specs`，再用 `llman-sdd studio open` 相对 `base_branch` 增量预览；实现阶段编码并测试（编辑与验证串行）；仅高层边界、状态或主流程变化时更新 `llmanspec/specs/`，否则在 `proposal.md` 置 `needs_specs_change: false`。
-3. **重栈与并发预检**：上游推进或归档冲突恢复时用 `llman-sdd change restack [id]`（支持 `--onto <branch>` / `--dry-run`）对齐整棵栈；同级无依赖活跃分支不得并发修改同一 `.feature` 文件（`validate --changes` 会发出 `concurrent spec overlap` 告警）。
+3. **重栈与并发预检**：上游推进或归档冲突恢复时用 `llman-sdd change restack [id]`（支持 `--onto <branch>` / `--dry-run`）对齐整棵栈；同级无依赖活跃分支不得并发修改同一 `.feature` 文件（`validate --changes --strict` 会阻断 `concurrent spec overlap` 告警）。
 4. **门禁与独立裁判**：逐级验证至 `llman-sdd validate <id> --check --strict`，再加载 `llman-sdd-review` 完成独立只读审查。
 5. **状态查询**：`llman-sdd show <id>`、`llman-sdd list`、`llman-sdd graph <id>`、`llman-sdd change diff <id>`。
 

@@ -33,6 +33,7 @@ import './steps/studio-mcp.ts';
 import './steps/studio-web.ts';
 import './steps/studio-worldline-noise.ts';
 import './steps/capability-naming.ts';
+import './steps/glossary.ts';
 
 const FEATURES_DIR = join(import.meta.dirname, 'features');
 const SPECS_DIR = join(import.meta.dirname, '..', '..', 'llmanspec', 'specs');

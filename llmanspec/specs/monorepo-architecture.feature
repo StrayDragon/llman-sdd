@@ -78,7 +78,7 @@
 
   @req:r204
   规则: specs capability DDD 命名与域前缀门禁
-    本仓 llmanspec/specs/*.feature 的全部 capability id MUST 遵守平铺 DDD 有界上下文命名契约:采用至少两段小写 kebab-case（`<domain>-<subject>`，禁止单词名）、首段 `<domain>` MUST 属于本仓已登记域前缀白名单（`spec`/`change`/`cli`/`init`/`skills`/`studio`/`theorem`/`config`/`scope`/`review`/`eval`/`monorepo`），且 MUST NOT 使用无主题筐名或实现层杂糅名（禁止整名为 `validation`/`utils`/`misc`/`common`/`helpers`/`core`/`cli`/`completion`，禁止 `<subject>` 为 `utils`/`misc`/`common`/`helpers`/`core`）；该门禁 MUST 仅约束本仓自身（纳入 `bun test` 与 `bun run qa`），MUST NOT 强加给外部用户项目。
+    本仓 llmanspec/specs/*.feature 的全部 capability id MUST 遵守平铺 DDD 有界上下文命名契约:采用至少两段小写 kebab-case（`<domain>-<subject>`，禁止单词名）、首段 `<domain>` MUST 属于本仓已登记域前缀白名单（`spec`/`change`/`cli`/`init`/`skills`/`studio`/`theorem`/`glossary`/`config`/`scope`/`review`/`eval`/`monorepo`），且 MUST NOT 使用无主题筐名或实现层杂糅名（禁止整名为 `validation`/`utils`/`misc`/`common`/`helpers`/`core`/`cli`/`completion`，禁止 `<subject>` 为 `utils`/`misc`/`common`/`helpers`/`core`）；该门禁 MUST 仅约束本仓自身（纳入 `bun test` 与 `bun run qa`），MUST NOT 强加给外部用户项目。
 
     场景: 本仓全部现有 capability 均满足 DDD 命名与域前缀门禁
       假如 扫描当前仓库 llmanspec/specs 下全部 .feature 的 specId

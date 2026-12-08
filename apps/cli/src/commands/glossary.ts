@@ -1,0 +1,246 @@
+/**
+ * CLI `glossary` command group (glossary-management r213/r214/r215):
+ * list / show / check / init — no-MCP-first term alignment over
+ * `llmanspec/glossary/*.yaml` with warning-only soft-anchor checks.
+ */
+import {
+  DEFAULT_GLOSSARY_AGENTS_MD,
+  DEFAULT_LOCALE,
+  GLOSSARY_DIR_REL,
+  GLOSSARY_SCHEMA_URL,
+  TEMPLATES_ROOT,
+  discoverGlossaryFiles,
+  findGlossaryTerm,
+  hintForGlossaryCheckFailure,
+  hintForGlossaryNotFound,
+  loadLocaleResource,
+  localeFallbacks,
+  normalizeLocale,
+  renderGlossaryIndexTable,
+  renderGlossaryStarterYaml,
+  renderGlossaryTermDetail,
+  upsertGlossarySchemaHeader,
+  validateGlossarySet,
+  type GlossarySourceFile,
+  type GlossaryValidationResult,
+} from '@llman-sdd/core';
+import type { Command } from 'commander';
+
+import {
+  CliError,
+  addReportOutputOptions,
+  addSpecDirOption,
+  assertCompactJsonPairing,
+  emitCliHint,
+  emitReport,
+  exitWith,
+  loadCliConfig,
+  reRootContext,
+  resolveOutMode,
+  templateIo,
+  type CliContext,
+} from '../cli-shared.ts';
+
+function loadGlossarySources(ctx: CliContext): {
+  dirExists: boolean;
+  files: GlossarySourceFile[];
+} {
+  if (!ctx.io.exists(GLOSSARY_DIR_REL) || !ctx.io.isDirectory(GLOSSARY_DIR_REL)) {
+    return { dirExists: false, files: [] };
+  }
+  const relPaths = discoverGlossaryFiles(GLOSSARY_DIR_REL, ctx.io);
+  const files: GlossarySourceFile[] = relPaths.map((filePath) => ({
+    filePath,
+    content: ctx.io.readText(filePath),
+  }));
+  return { dirExists: true, files };
+}
+
+/** Run glossary structural + uniqueness + soft-anchor validation for one instance root. */
+export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
+  dirExists: boolean;
+  fileCount: number;
+} {
+  const { dirExists, files } = loadGlossarySources(ctx);
+  if (!dirExists || files.length === 0) {
+    return { dirExists, fileCount: 0, ok: true, entries: [], issues: [] };
+  }
+  const result = validateGlossarySet(files, {
+    anchorExists: (relPath) => ctx.io.exists(relPath),
+  });
+  return { dirExists, fileCount: files.length, ...result };
+}
+
+function loadGlossaryAgentsStub(ctx: CliContext): string {
+  const cfgLocale = loadCliConfig(ctx.root)?.locale ?? DEFAULT_LOCALE;
+  const fallbacks = localeFallbacks(normalizeLocale(cfgLocale));
+  try {
+    return (
+      loadLocaleResource(templateIo, TEMPLATES_ROOT, fallbacks, 'glossary-agents-stub.md') ??
+      DEFAULT_GLOSSARY_AGENTS_MD
+    );
+  } catch {
+    return DEFAULT_GLOSSARY_AGENTS_MD;
+  }
+}
+
+export function registerGlossary(program: Command, ctx: CliContext): void {
+  const glossary = program
+    .command('glossary')
+    .description('Project Glossary: list / show / check / init (no-MCP-first term alignment)');
+
+  const listCmd = glossary
+    .command('list')
+    .description('List project glossary terms as a compact L0 index')
+    .option('--domain <domain>', 'filter terms by domain');
+  addReportOutputOptions(listCmd, { outputHint: 'toon | json | compact-json | human' });
+  addSpecDirOption(listCmd);
+  listCmd.action(
+    (options: {
+      domain?: string;
+      json?: boolean;
+      output?: string;
+      compactJson?: boolean;
+      directory?: string;
+    }) => {
+      assertCompactJsonPairing(options);
+      const rctx = reRootContext(ctx, options.directory);
+      const result = runGlossaryCheck(rctx);
+      const filtered =
+        options.domain !== undefined
+          ? result.entries.filter((entry) => entry.domain === options.domain)
+          : result.entries;
+      const items = filtered.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        ...(entry.aliases && entry.aliases.length > 0 ? { aliases: entry.aliases } : {}),
+        domain: entry.domain,
+        summary: entry.summary,
+        filePath: entry.filePath,
+      }));
+      const payload = { total: items.length, items };
+      emitReport(payload, options, () => renderGlossaryIndexTable(filtered));
+    },
+  );
+
+  const showCmd = glossary
+    .command('show')
+    .description('Show full details for one glossary term by id, [[name]], or alias')
+    .argument('<query>', 'term id, [[name]], bare name, [[alias]], or bare alias');
+  addReportOutputOptions(showCmd, { outputHint: 'toon | json | compact-json | human' });
+  addSpecDirOption(showCmd);
+  showCmd.action(
+    (
+      query: string,
+      options: {
+        json?: boolean;
+        output?: string;
+        compactJson?: boolean;
+        directory?: string;
+      },
+    ) => {
+      assertCompactJsonPairing(options);
+      const rctx = reRootContext(ctx, options.directory);
+      const result = runGlossaryCheck(rctx);
+      const found = findGlossaryTerm(result.entries, query);
+      if (found === null) {
+        const mode = resolveOutMode(options.output, options.json, options.compactJson);
+        emitCliHint(hintForGlossaryNotFound(query), mode);
+        throw new CliError(`glossary term not found: ${query}`);
+      }
+      emitReport(found, options, () => renderGlossaryTermDetail(found));
+    },
+  );
+
+  const checkCmd = glossary
+    .command('check')
+    .description('Validate llmanspec/glossary/ YAML schema, uniqueness, and warning-only anchors');
+  addReportOutputOptions(checkCmd, { outputHint: 'toon | json | compact-json | human' });
+  addSpecDirOption(checkCmd);
+  checkCmd.action(
+    (options: { json?: boolean; output?: string; compactJson?: boolean; directory?: string }) => {
+      assertCompactJsonPairing(options);
+      const rctx = reRootContext(ctx, options.directory);
+      const result = runGlossaryCheck(rctx);
+      const errors = result.issues.filter((issue) => issue.level === 'ERROR');
+      const warnings = result.issues.filter((issue) => issue.level === 'WARNING');
+      const payload = {
+        ok: result.ok,
+        dirExists: result.dirExists,
+        fileCount: result.fileCount,
+        termCount: result.entries.length,
+        errorCount: errors.length,
+        warningCount: warnings.length,
+        issues: result.issues,
+      };
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      emitReport(payload, options, () => {
+        if (!result.dirExists || result.fileCount === 0) {
+          return 'glossary check: ok (no glossary files under llmanspec/glossary/)';
+        }
+        const lines: string[] = [
+          `glossary check: ${result.ok ? 'ok' : 'failed'} (${result.fileCount} file(s), ${result.entries.length} term(s), ${errors.length} error(s), ${warnings.length} warning(s))`,
+        ];
+        for (const issue of result.issues) {
+          const scope =
+            issue.termId !== undefined ? `${issue.filePath}#${issue.termId}` : issue.filePath;
+          lines.push(`  [${issue.level}] ${scope}: ${issue.message}`);
+        }
+        return lines.join('\n');
+      });
+      if (!result.ok) {
+        emitCliHint(hintForGlossaryCheckFailure(), mode);
+        exitWith(1);
+      }
+    },
+  );
+
+  const initCmd = glossary
+    .command('init')
+    .description(
+      'Initialize llmanspec/glossary/ AGENTS.md & starter YAML, or refresh $schema headers',
+    )
+    .option(
+      '--refresh-schema',
+      'idempotently add or refresh the `# yaml-language-server: $schema=...` header on all glossary YAML files',
+    )
+    .option('--schema <ref>', 'custom schema URL or relative path to write in $schema header');
+  addSpecDirOption(initCmd);
+  initCmd.action((options: { refreshSchema?: boolean; schema?: string; directory?: string }) => {
+    const rctx = reRootContext(ctx, options.directory);
+    const schemaRef = options.schema ?? GLOSSARY_SCHEMA_URL;
+    const agentsPath = `${GLOSSARY_DIR_REL}/AGENTS.md`;
+    const created: string[] = [];
+    const updated: string[] = [];
+
+    if (!rctx.io.exists(agentsPath)) {
+      rctx.io.writeText(agentsPath, loadGlossaryAgentsStub(rctx));
+      created.push(agentsPath);
+    }
+
+    const existingYaml = discoverGlossaryFiles(GLOSSARY_DIR_REL, rctx.io);
+    if (existingYaml.length === 0 && options.refreshSchema !== true) {
+      const starterPath = `${GLOSSARY_DIR_REL}/core.yaml`;
+      rctx.io.writeText(starterPath, renderGlossaryStarterYaml({ schemaRef, domain: 'core' }));
+      created.push(starterPath);
+    }
+
+    if (options.refreshSchema === true) {
+      for (const relPath of discoverGlossaryFiles(GLOSSARY_DIR_REL, rctx.io)) {
+        const before = rctx.io.readText(relPath);
+        const next = upsertGlossarySchemaHeader(before, schemaRef);
+        if (next.changed) {
+          rctx.io.writeText(relPath, next.content);
+          updated.push(relPath);
+        }
+      }
+    }
+
+    if (created.length === 0 && updated.length === 0) {
+      console.log('glossary already up to date');
+      return;
+    }
+    for (const file of created) console.log(`created ./${file}`);
+    for (const file of updated) console.log(`refreshed $schema header in ./${file}`);
+  });
+}

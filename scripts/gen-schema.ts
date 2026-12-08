@@ -4,6 +4,7 @@
  * Targets:
  *   artifacts/schema/configs/en/llmanspec-config.schema.json  (SddConfig, config-schema r6)
  *   artifacts/schema/theorems/llmanspec-theorem.schema.json   (TheoremDocument, r188)
+ *   artifacts/schema/glossary/llmanspec-glossary.schema.json  (GlossaryDocument, r213)
  *
  * `--check [artifactPath]` exits non-zero on drift instead of writing (lefthook/CI
  * gate); an explicit artifact path compares against that copy only — the repo
@@ -14,7 +15,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
-import { TheoremDocumentSchema, sddConfigSchema } from '@llman-sdd/core';
+import { GlossaryDocumentSchema, TheoremDocumentSchema, sddConfigSchema } from '@llman-sdd/core';
 import { z } from 'zod';
 
 import { isVerbose } from './qa-verbose.ts';
@@ -48,6 +49,17 @@ const TARGETS: readonly SchemaTarget[] = [
     schema: TheoremDocumentSchema,
     io: 'output',
   },
+  {
+    rel: 'artifacts/schema/glossary/llmanspec-glossary.schema.json',
+    fileUrl: new URL(
+      '../artifacts/schema/glossary/llmanspec-glossary.schema.json',
+      import.meta.url,
+    ),
+    title: 'GlossaryDocument',
+    description: 'One Project Glossary domain file (llmanspec/glossary/**/<domain>.yaml).',
+    schema: GlossaryDocumentSchema,
+    io: 'output',
+  },
 ];
 
 function render(target: SchemaTarget): string {
@@ -73,11 +85,13 @@ const check = args.includes('--check');
 const artifactPath = args.find((arg) => !arg.startsWith('--'));
 
 let failed = false;
+let matchedArtifact = false;
 for (const target of TARGETS) {
   const serialized = render(target);
   const path = target.fileUrl.pathname;
   if (check) {
     const sameFile = artifactPath !== undefined && basename(artifactPath) === basename(path);
+    if (sameFile) matchedArtifact = true;
     const comparePath = sameFile ? (artifactPath as string) : path;
     const existing = readFileSync(comparePath, 'utf8');
     if (existing !== serialized) {
@@ -94,6 +108,10 @@ for (const target of TARGETS) {
 }
 
 if (check) {
+  if (artifactPath !== undefined && !matchedArtifact) {
+    console.error(`unknown schema artifact target: ${artifactPath}`);
+    process.exit(1);
+  }
   if (failed) process.exit(1);
   if (isVerbose()) console.log('schema artifacts up to date');
 }
