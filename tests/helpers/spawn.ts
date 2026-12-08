@@ -14,7 +14,11 @@ export function runCli(
   cwd: string = REPO_ROOT,
   env?: NodeJS.ProcessEnv,
 ): SpawnSyncReturns<string> {
-  return spawnSync('bun', [CLI, ...args], { cwd, encoding: 'utf8', env });
+  return spawnSync('bun', [CLI, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: env === undefined ? undefined : { ...process.env, ...env },
+  });
 }
 
 /** `git init` on `branch` with a repo-local identity (CI runners have no global one). */
