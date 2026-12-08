@@ -404,6 +404,43 @@ bdd.thenStep('报 unsupported --format 且退出码为 2', (ctx) => {
   }
 });
 
+bdd.when('依次运行 graph --output code、graph --output human 与 graph --output json', (ctx) => {
+  const root = (ctx.fixtures['工作区'] as { root: string }).root;
+  ctx.fixtures['graph输出模式结果'] = {
+    def: runCliAt(root, ['graph']),
+    code: runCliAt(root, ['graph', '--output', 'code']),
+    human: runCliAt(root, ['graph', '--output', 'human']),
+    invalid: runCliAt(root, ['graph', '--output', 'json']),
+  };
+});
+
+bdd.thenStep('code 模式输出 Mermaid 源码、human 模式输出终端框线图且非法值退出码为 2', (ctx) => {
+  const res = ctx.fixtures['graph输出模式结果'] as {
+    def: RemovedSurfaceResult;
+    code: RemovedSurfaceResult;
+    human: RemovedSurfaceResult;
+    invalid: RemovedSurfaceResult;
+  };
+  if (
+    res.code.code !== 0 ||
+    !res.code.stdout.includes('flowchart TD') ||
+    res.code.stdout !== res.def.stdout
+  ) {
+    throw new Error(`unexpected code mode: ${JSON.stringify(res.code)}`);
+  }
+  if (
+    res.human.code !== 0 ||
+    res.human.stdout.includes('flowchart TD') ||
+    !/[┌┐└┘─│]/u.test(res.human.stdout) ||
+    !res.human.stdout.includes('live-change')
+  ) {
+    throw new Error(`unexpected human mode: ${JSON.stringify(res.human)}`);
+  }
+  if (res.invalid.code !== 2 || !res.invalid.stderr.includes('unsupported --output')) {
+    throw new Error(`expected exit 2 unsupported --output, got ${JSON.stringify(res.invalid)}`);
+  }
+});
+
 bdd.when('运行 show 该 change --output 且附加已删除的前代修饰 token', (ctx) => {
   const root = (ctx.fixtures['工作区'] as { root: string }).root;
   const token = ['delta', 's'].join('');

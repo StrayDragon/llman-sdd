@@ -1,3 +1,5 @@
+import { renderMermaidASCII } from 'beautiful-mermaid';
+
 import {
   buildDefaultNodes,
   buildSeedNeighborhood,
@@ -6,6 +8,9 @@ import {
 } from './analysis.ts';
 import { parseScope } from './graphData.ts';
 import type { DepEdge, GraphFsIo, GraphNode, GraphOptions } from './types.ts';
+
+export const GRAPH_OUTPUT_MODES = ['code', 'human'] as const;
+export type GraphOutputMode = (typeof GRAPH_OUTPUT_MODES)[number];
 
 function componentLabel(nodes: GraphNode[], ids: Set<string>): string {
   const comp = nodes.filter((n) => ids.has(n.id));
@@ -74,4 +79,23 @@ function renderNodesAndEdges(
     if (!ids.has(edge.from)) continue;
     lines.push(`${pad}${sanitize(edge.from)} -->|depends on| ${sanitize(edge.to)}`);
   }
+}
+
+/** Strip style-only `classDef` lines and `:::class` suffixes before ASCII rendering. */
+function sanitizeMermaidForAscii(mermaidLines: readonly string[]): string {
+  return mermaidLines
+    .filter((line) => !/^\s*classDef\s+/u.test(line))
+    .map((line) => line.replace(/:::[A-Za-z0-9_-]+\s*$/u, ''))
+    .join('\n');
+}
+
+/** Synchronously render Mermaid flowchart lines into terminal Unicode/ASCII box art (cli-output r217). */
+export function renderMermaidToHumanAscii(mermaidLines: readonly string[]): string {
+  const source = sanitizeMermaidForAscii(mermaidLines);
+  return renderMermaidASCII(source, { colorMode: 'none' });
+}
+
+/** Generate the human-readable terminal box-art dependency graph for `llman-sdd graph --output human`. */
+export function graphHuman(io: GraphFsIo, root: string, opts: GraphOptions = {}): string {
+  return renderMermaidToHumanAscii(graphMermaid(io, root, opts));
 }

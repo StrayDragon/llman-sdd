@@ -1,4 +1,4 @@
-import { graphMermaid } from '@llman-sdd/core';
+import { GRAPH_OUTPUT_MODES, graphHuman, graphMermaid } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
 import {
@@ -12,9 +12,14 @@ import {
 export function registerGraph(program: Command, ctx: CliContext): void {
   const graph = program
     .command('graph')
-    .description('Generate a change dependency graph (mermaid)')
+    .description('Generate a change dependency graph (mermaid code or human terminal art)')
     .argument('[change]', 'seed change id (BFS over depends_on)')
     .option('--format <format>', 'output format', 'mermaid')
+    .option(
+      '--output <mode>',
+      'output mode: code (default, raw mermaid) | human (terminal art)',
+      'code',
+    )
     .option('--scope <scope>', 'active (archived changes live in git history)', 'active')
     .option(
       '--depth <n>',
@@ -24,10 +29,19 @@ export function registerGraph(program: Command, ctx: CliContext): void {
   graph.action(
     (
       change: string | undefined,
-      options: { format: string; scope?: string; depth?: string; directory?: string },
+      options: {
+        format: string;
+        output: string;
+        scope?: string;
+        depth?: string;
+        directory?: string;
+      },
     ) => {
       if (options.format !== 'mermaid') {
         throw new CliError(`unsupported --format: ${options.format} (mermaid only)`, 2);
+      }
+      if (!GRAPH_OUTPUT_MODES.includes(options.output as (typeof GRAPH_OUTPUT_MODES)[number])) {
+        throw new CliError(`unsupported --output: ${options.output} (code or human only)`, 2);
       }
       const depth = options.depth !== undefined ? Number(options.depth) : undefined;
       if (depth !== undefined && (!Number.isInteger(depth) || depth < 0)) {
@@ -39,9 +53,12 @@ export function registerGraph(program: Command, ctx: CliContext): void {
         seed: change,
         maxScanDepth: cliMaxScanDepth(program),
       };
-      console.log(
-        graphMermaid(ctx.io, resolveCommandRoot(ctx, options.directory), graphOpts).join('\n'),
-      );
+      const root = resolveCommandRoot(ctx, options.directory);
+      if (options.output === 'human') {
+        console.log(graphHuman(ctx.io, root, graphOpts));
+        return;
+      }
+      console.log(graphMermaid(ctx.io, root, graphOpts).join('\n'));
     },
   );
 }

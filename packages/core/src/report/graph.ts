@@ -12,4 +12,10 @@ export { GraphError, type GraphFsIo } from './graph/types.ts';
 export type { GraphOptions, GraphNodeIr, GraphEdgeIr, GraphDataIr } from './graph/types.ts';
 export { parseDeps } from './graph/deps.ts';
 export { graphData } from './graph/graphData.ts';
-export { graphMermaid } from './graph/render.ts';
+export {
+  GRAPH_OUTPUT_MODES,
+  graphHuman,
+  graphMermaid,
+  renderMermaidToHumanAscii,
+  type GraphOutputMode,
+} from './graph/render.ts';

@@ -116,7 +116,7 @@
 
   @req:r54
   规则: graph 范围与深度
-    `graph` 聚焦活跃任务队列，MUST 支持 `--scope active`（缺省 `active`，不支持的 scope 报错）、`--depth <N>`（缺省 1）与位置参数 `[change]`（种子）；`--format` MUST 仅接受 `mermaid`（缺省 `mermaid`），其他值 MUST 报 `unsupported --format: <v> (mermaid only)` 且以退出码 2 退出。
+    `graph` 聚焦活跃任务队列，MUST 支持 `--scope active`（缺省 `active`，不支持的 scope 报错）、`--depth <N>`（缺省 1）、`--output <code|human>`（缺省 `code`，见 r217）与位置参数 `[change]`（种子）；`--format` MUST 仅接受 `mermaid`（缺省 `mermaid`），其他值 MUST 报 `unsupported --format: <v> (mermaid only)` 且以退出码 2 退出。
     `--depth` MUST 同时约束种子与无种子全图模式：无种子时以活跃 scope 内节点为根，`--depth 0` MUST 仅输出 scope 内节点（不拉入缺失依赖 target），`--depth 1`（缺省）MUST 输出 scope 内节点及其直接依赖 target，`--depth N(≥2)` MUST 沿 depends_on 递归展开 N 层；种子模式 MUST 保持既有的依赖+反向 BFS 展开语义（缺省 1）；`--depth` 不得在任一模式被静默忽略。
 
     场景: scope 与种子子图
@@ -158,3 +158,14 @@
       那么 review 信号不含该深层 change 且 graph 输出不含该深层 change 节点
       当 运行 review --max-scan-depth 8 与 graph --max-scan-depth 8
       那么 review 信号含该深层 change 且 graph 输出含该深层 change 节点
+
+  @req:r217
+  规则: graph --output code|human 终端渲染模式
+    `graph` MUST 提供独立的 `--output <code|human>` 选项（不共享报告命令的 `--output <toon|json|compact-json|human>`，避免改变 r76 报告输出旗标面），缺省值为 `code`；传入 `code` 或省略 `--output` 时 MUST 维持既有行为直接输出原始 Mermaid 源码，确保脚本与管道零破坏。
+    传入 `--output human` 时，MUST 基于 `packages/core/` 纯内存、零 DOM、全同步渲染引擎（`beautiful-mermaid`）将 `graphMermaid` 产出的 Mermaid 流程图渲染为终端可读的 ASCII/Unicode 框线图，完整覆盖单连通分量、多连通分量（`subgraph`）、含缺失依赖节点（`missing`）与空图场景（对 `classDef`/`:::missing` 等样式指令做无损预处理，确保稳定渲染不抛错且保留节点与依赖边信息），并满足 `core-zero-io` 与 `cli-dual-runtime`（Bun 与 Node 双运行时一致）。
+    传入除 `code`、`human` 以外的 `--output` 值时，MUST 输出清晰错误并以退出码 `2` 退出。
+
+    场景: graph 支持 --output code 与 human 且非法值退出码为 2
+      假如 一个含活跃 change 的临时工作区
+      当 依次运行 graph --output code、graph --output human 与 graph --output json
+      那么 code 模式输出 Mermaid 源码、human 模式输出终端框线图且非法值退出码为 2

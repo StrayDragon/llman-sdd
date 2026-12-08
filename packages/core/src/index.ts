@@ -348,7 +348,16 @@ export {
   type UnboundFeed,
   type UnboundRequirement,
 } from './report/unbound.ts';
-export { graphData, graphMermaid, type GraphDataIr, type GraphFsIo } from './report/graph.ts';
+export {
+  GRAPH_OUTPUT_MODES,
+  graphData,
+  graphHuman,
+  graphMermaid,
+  renderMermaidToHumanAscii,
+  type GraphDataIr,
+  type GraphFsIo,
+  type GraphOutputMode,
+} from './report/graph.ts';
 export { parseDeps } from './report/graph.ts';
 export { renderMachine, type MachineFormat } from './render/machine.ts';
 export { showChangeJson, type ShowDeps, type ShowFsIo } from './report/show.ts';
