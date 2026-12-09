@@ -2,7 +2,9 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
-## 0.13.1 (未发布)
+## 0.13.1 (2026-12-09)
+
+补丁：Studio 命令面收口。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.13.0 --to-version 0.13.1`；AI Coding Agent 一键升级提示词见 [migrations/v0.13.0-v0.13.1/UPGRADE_PROMPT.md](migrations/v0.13.0-v0.13.1/UPGRADE_PROMPT.md)。
 
 - **Studio 命令面（Breaking）**：`studio open` 退役，统一为 `llman-sdd studio serve [--open]`；`serve` 恒前台常驻、缺省不打开浏览器，启动前探测 `~/.llman-sdd/studio-hub.json` 与 `/api/health`，已有活 Hub 时打印现有入口 URL 与 `studio stop` 提示并退出 1；删除 `--no-open`、`--foreground` 与自动后台拉起。引导面同步改为「人类启动、Agent 只拼深链」，Agent 不得自行拉起 Hub。
 

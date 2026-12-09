@@ -29,7 +29,7 @@
     },
     "apps/cli": {
       "name": "@llman-sdd/cli",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "bin": {
         "llman-sdd": "./src/main.ts",
       },
@@ -45,7 +45,7 @@
     },
     "apps/studio": {
       "name": "@llman-sdd/studio",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "dependencies": {
         "@llman-sdd/core": "workspace:*",
         "@xyflow/react": "^12.8.0",
@@ -71,7 +71,7 @@
     },
     "packages/core": {
       "name": "@llman-sdd/core",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "dependencies": {
         "@cucumber/gherkin": "^43.0.0",
         "@cucumber/messages": "^35.0.0",
