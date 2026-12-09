@@ -1,7 +1,7 @@
 # v0.7.4 → v0.7.5 升级参考（agent prompt）
 
 把下面整段交给你的 coding agent 执行即可完成升级。先由人把 CLI 升到 0.7.5
-（`npm i -g @llman-sdd/cli@0.7.5` 或源码检出 `git pull && just link`），再执行本 prompt。
+（`bun add -g @llman-sdd/cli@0.7.5` 或源码检出 `git pull && just link`），再执行本 prompt。
 
 **与 0.7.4 的关键区别：本版含一处字段级 breaking——proposal frontmatter `title`
 成为必填**（缺/空 → validate ERROR），prompt 第 3 步做迁移；另有冻结平铺卡格式与

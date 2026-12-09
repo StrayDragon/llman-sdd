@@ -16,7 +16,7 @@
 
 ## 步骤
 ### Step 1：确认 CLI 并探测现状
-1. 运行 `llman-sdd --version`，必须是 `0.13.x`；否则停止并提醒我先升级 CLI（`npm i -g @llman-sdd/cli@0.13.0`，需 PATH 具备 Bun >= 1.4.0）。
+1. 运行 `llman-sdd --version`，必须是 `0.13.x`；否则停止并提醒我先升级 CLI（`bun add -g @llman-sdd/cli@0.13.0`，需 PATH 具备 Bun >= 1.4.0）。
 2. 探测并汇报：
    - 是否存在 `llmanspec/.sdd-state.json` 或 `llmanspec/.context/sdd-state.json`（0.13 起退役）。
    - 是否存在 `llmanspec/changes/archive/`，或自建的延后目录（如 `llmanspec/delay/`、`llmanspec/deferred/`）。

@@ -22,9 +22,9 @@ llman-sdd project migrate prompt --from-version 0.12.2 --to-version 0.13.0
 ### 安装
 
 ```bash
-npm i -g @llman-sdd/cli@0.13.0
+bun add -g @llman-sdd/cli@0.13.0
 ```
 
-需 PATH 具备 Bun >= 1.4.0。v0.13.0 起不再提供 GitHub Releases 单文件二进制，统一通过 npm 安装。
+需 PATH 具备 Bun >= 1.4.0。v0.13.0 起不再提供 GitHub Releases 单文件二进制，统一通过 npm registry 安装（`bun add -g` 或 `npm i -g` 均可）。
 
 **Full Changelog**: https://github.com/StrayDragon/llman-sdd/compare/v0.12.2...v0.13.0

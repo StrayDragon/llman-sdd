@@ -16,7 +16,7 @@
 
 ## 步骤
 ### Step 1：确认 CLI 并探测现状
-1. 运行 `llman-sdd --version`，必须是 `0.13.1`；否则停止并提醒我先升级 CLI（`npm i -g @llman-sdd/cli@0.13.1`，需 PATH 具备 Bun >= 1.4.0）。
+1. 运行 `llman-sdd --version`，必须是 `0.13.1`；否则停止并提醒我先升级 CLI（`bun add -g @llman-sdd/cli@0.13.1`，需 PATH 具备 Bun >= 1.4.0）。
 2. 探测并汇报：
    - 项目脚本、文档、CI、提示词中是否使用 `llman-sdd studio open`（含 `--no-open`、`--foreground`、`--directory` 变体；历史 change 提案文档豁免）。
    - 是否有 agent 脚本依赖 `studio open --no-open` 打印 URL 并退出 0 的后台启动行为。
