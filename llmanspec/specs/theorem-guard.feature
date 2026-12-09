@@ -56,6 +56,11 @@
       当 运行 theorem check --strict
       那么 退出码为 1 且提示至少需要一条 active 定理
 
+    场景: theorem check --require-theorems --quiet 在零定理仓库保留失败诊断
+      假如 一个不含 llmanspec/theorems 目录的临时仓库
+      当 运行 theorem check --require-theorems --quiet
+      那么 退出码为 1 且 stdout 含 "ok: false" 且 stderr 含 "theorem check failed"
+
     场景: theorem check --quiet 在定理未锁时输出锁提醒
       假如 一个含未锁人类定理的临时仓库
       当 运行 theorem check --strict --quiet

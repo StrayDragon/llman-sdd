@@ -158,11 +158,11 @@ export function nativeCommands(
   const quoted = files.map((file) => "'" + file + "'").join(' ');
   if (platform === 'darwin') {
     // macOS chflags rejects `--` as end-of-options and exits 1 even after applying
-    // the flag, so the commands stay positional. ~keep
+    // the flag, so the chflags commands stay positional. ~keep
     return {
       lock: ['sudo chflags schg ' + quoted],
       unlock: ['sudo chflags noschg ' + quoted],
-      inspect: ["stat -f '%Sf' " + quoted],
+      inspect: ["stat -f '%Sf' -- " + quoted],
     };
   }
   if (platform === 'win32') {

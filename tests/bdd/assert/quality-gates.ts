@@ -71,7 +71,9 @@ if (scripts['check:hygiene'] !== 'bun scripts/check-file-hygiene.ts --all --chec
 if (scripts['check:dangling-bdd'] !== 'bun scripts/check-dangling-bdd.ts') {
   fail(`check:dangling-bdd script 漂移: ${String(scripts['check:dangling-bdd'])}`);
 }
-if (scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --strict --quiet') {
+if (
+  scripts['check:theorems'] !== 'bun apps/cli/src/main.ts theorem check --require-theorems --quiet'
+) {
   fail(`check:theorems script 漂移: ${String(scripts['check:theorems'])}`);
 }
 if (scripts['check:comments'] !== 'uncomment --check --quiet .') {

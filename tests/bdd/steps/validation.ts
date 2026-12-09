@@ -2394,6 +2394,10 @@ bdd.when('运行 theorem check --quiet --json', (ctx) => {
   runQuietCli(ctx, ['theorem', 'check', '--quiet', '--json']);
 });
 
+bdd.when('运行 theorem check --require-theorems --quiet', (ctx) => {
+  runQuietCli(ctx, ['theorem', 'check', '--require-theorems', '--quiet']);
+});
+
 bdd.when('运行 theorem check --strict 与 theorem check --require-theorems', (ctx) => {
   const { dir } = ctx.fixtures['quietRepo'] as { dir: string };
   try {
