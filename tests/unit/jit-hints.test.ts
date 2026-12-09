@@ -297,14 +297,21 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
       expect(JSON.parse(verifyFailJson.stdout)).toMatchObject({ ok: false });
       expect(verifyFailJson.stderr).not.toContain('[hint]');
 
-      const strictMissing = runCli(
+      const strictEmpty = runCli(
         ['theorem', 'check', '--strict', '--output', 'human', '--directory', emptyRoot],
         emptyRoot,
       );
-      expect(strictMissing.status).not.toBe(0);
-      expect(strictMissing.stderr).not.toContain('[违背硬项目定理');
-      expect(strictMissing.stderr).toContain('[hint] fix:');
-      expect(strictMissing.stderr).toContain('theorem doctor');
+      expect(strictEmpty.status).toBe(0);
+      expect(strictEmpty.stderr).not.toContain('[hint]');
+
+      const requireMissing = runCli(
+        ['theorem', 'check', '--require-theorems', '--output', 'human', '--directory', emptyRoot],
+        emptyRoot,
+      );
+      expect(requireMissing.status).not.toBe(0);
+      expect(requireMissing.stderr).not.toContain('[违背硬项目定理');
+      expect(requireMissing.stderr).toContain('[hint] fix:');
+      expect(requireMissing.stderr).toContain('theorem doctor');
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(emptyRoot, { recursive: true, force: true });
