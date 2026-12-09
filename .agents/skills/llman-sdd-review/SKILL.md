@@ -2,7 +2,7 @@
 name: llman-sdd-review
 description: 代码改动后执行独立只读代码审查、合入前门禁复验、项目定理语义违背排查与注释卫生（~keep/uncomment）核验时使用；严禁选手自审。
 metadata:
-  version: "0.13.1"
+  version: "0.13.2"
   ethics.risk_level: high
   ethics.prohibited_actions: 选手自审放行；传递选手推理历史；不复跑 --check --strict 与 theorem check。
   ethics.required_evidence: 独立裁判亲自复跑 `theorem list --full`、`theorem check --deny-changes --run-verify` 与 `validate --check --strict`。

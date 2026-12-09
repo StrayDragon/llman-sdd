@@ -2,7 +2,7 @@
 name: llman-sdd-specs
 description: 编写或体检 llmanspec/specs/*.feature 行为规格（Gherkin、@req、@state/@flow/@decision_table/@nodes）、熟悉老项目梳理核心业务、排查孤立 BDD 或压降裸规则时使用；Studio 草稿协商与漂移对账用 llman-sdd-studio。
 metadata:
-  version: "0.13.1"
+  version: "0.13.2"
   ethics.risk_level: medium
   ethics.prohibited_actions: 默认分支改写 specs；为过测试倒改规格；平行注册重复 BDD 绑定。
   ethics.required_evidence: 须通过 `validate --specs --strict`；含图时加 `studio validate --specs`。

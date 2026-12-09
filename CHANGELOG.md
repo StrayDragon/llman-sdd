@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.13.2 (2026-12-09)
+
+补丁：修复 macOS 定理加锁误报与零定理项目 strict 门禁误报。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.13.1 --to-version 0.13.2`；AI Coding Agent 一键升级提示词见 [migrations/v0.13.1-v0.13.2/UPGRADE_PROMPT.md](migrations/v0.13.1-v0.13.2/UPGRADE_PROMPT.md)。
+
+- **macOS 定理加锁**：`theorem lock`/`unlock` 与 `--print-commands` 不再向 `chflags` 传入 `--`。macOS `chflags` 不支持该选项，会把 `--` 当作文件路径并以退出码 1 结束，但 flag 实际已生效，导致 CLI 误报失败；命令改为位置参数形式。
+- **零定理项目门禁**：`theorem check --strict` 在缺少或空 `llmanspec/theorems/` 时视为健康零定理态（`S0_ABSENT`/`S1_EMPTY`）并退出 0，仅在目录含定理文件时要求至少一条 `active` 定理；新增 `--require-theorems` 供需要强制非空定理集的项目显式启用。
+- **测试**：补充 macOS 原生命令逐字断言，以及无定理目录、空定理目录与仅含 deprecated 定理的 BDD 场景。
+
 ## 0.13.1 (2026-12-09)
 
 补丁：Studio 命令面收口。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.13.0 --to-version 0.13.1`；AI Coding Agent 一键升级提示词见 [migrations/v0.13.0-v0.13.1/UPGRADE_PROMPT.md](migrations/v0.13.0-v0.13.1/UPGRADE_PROMPT.md)。

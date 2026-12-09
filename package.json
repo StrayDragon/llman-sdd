@@ -1,6 +1,6 @@
 {
   "name": "llman-sdd",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "private": true,
   "description": "Spec-driven development workflow for LLM agent collaboration",
   "license": "MIT",
@@ -40,7 +40,7 @@
     "check:dangling-bdd": "bun scripts/check-dangling-bdd.ts",
     "gen:schema": "bun scripts/gen-schema.ts",
     "check:schema": "bun scripts/gen-schema.ts --check",
-    "check:theorems": "bun apps/cli/src/main.ts theorem check --strict --quiet",
+    "check:theorems": "bun apps/cli/src/main.ts theorem check --require-theorems --quiet",
     "check:comments": "uncomment --check --quiet .",
     "check:comments:full": "uncomment --check ."
   },
