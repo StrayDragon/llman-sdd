@@ -5,9 +5,9 @@
 
   @req:r161
   规则: 人类定理（Human Theorems）结构化 YAML、跨平台 OS 强锁与纵深门禁
-    项目 MAY 在 `llmanspec/theorems/` 下以单文件单定理（`llmanspec/theorems/**/<id>.yaml`，支持可选子目录递归扫描）沉淀少量由人类维护的硬不变量；目录内 MUST NOT 存放 `.theorems.lock.json` 等派生锁文件；缺失该目录时缺省 MUST 保持零报错向后兼容，`check --strict` 则 MUST 要求目录存在且至少含一条合法 `active` 定理。
+    项目 MAY 在 `llmanspec/theorems/` 下以单文件单定理（`llmanspec/theorems/**/<id>.yaml`，支持可选子目录递归扫描）沉淀少量由人类维护的硬不变量；目录内 MUST NOT 存放 `.theorems.lock.json` 等派生锁文件；缺失该目录或目录为空时缺省与 `check --strict` 均 MUST 视为健康零定理态（`S0_ABSENT`/`S1_EMPTY`）并保持零报错向后兼容；`check --strict` 仅在目录含定理文件时 MUST 要求至少一条合法 `active` 定理，`check --require-theorems` 则 MUST 要求目录存在且至少含一条合法 `active` 定理。
     每条定理 YAML MUST 经纯域 Zod 契约校验（零 I/O）：必填 `id`（kebab-case、全工作区唯一且与文件基名一致）、`title`、`statement`、`rationale`，可选 `severity`（`hard | advisory`，缺省 `hard`）、`status`（`active | deprecated`，缺省 `active`）、`scope`（glob 数组，供按路径召回）、`tags` 与 `verify`（`{ command, timeout_sec }`，缺省 60 秒超时上限）；检测到除受控目录说明 `AGENTS.md` 之外的旧版 `*.md` 或 `.theorems.lock.json` 时 MUST 报 `S7_LEGACY_CONFLICT` 迁移提示而非静默忽略（`llmanspec/theorems/AGENTS.md` 为合法目录引导说明，MUST 被遗留扫描与定理变动阻断门禁豁免，不参与定理校验也不施加 OS 强锁）。
-    CLI MUST 严格区分只读面与人类专属写面（语义提示语种与「项目定理（人类维护，只读）」口径见 cli-surface r218，保留机器字段键名与 `S0_ABSENT`–`S8_UNSUPPORTED_FS` 状态码英文稳定）：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--full] [--include-deprecated]`（缺省输出中文只读声明 `notice` 与全量紧凑索引表，含 `id`/`severity`/`scope`/`tags`/`title`/`filePath` 并在非 JSON 模式附 `[hint] next:` 指引，传 `--full` 输出含 `statement`/`rationale`/`verify`/`lockStrength` 的完整信息）、`theorem show <id>`、`theorem check [--strict] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes] [-q|--quiet]`（非 JSON 模式失败时向 stderr 输出中文违背定理详情与 `[hint] fix:` 修复指引）与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝并输出中文人类升级指引，且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。`theorem check` MAY 支持 `-q|--quiet` 静默门禁模式：健康态（`S0_ABSENT`/`S1_EMPTY`/`S2_LOCKED_STRONG`）零输出且退出码 0；降级锁态（`S3_LOCKED_WEAK`/`S4_UNLOCKED`/`S5_SPLIT_BRAIN`/`S8_UNSUPPORTED_FS`）向 stderr 输出锁提醒且退出码 0；失败时保留完整诊断且退出码非 0；与 `--json`、`--compact-json` 或 `--output json|compact-json` 互斥并以退出码 2 拒绝。
+    CLI MUST 严格区分只读面与人类专属写面（语义提示语种与「项目定理（人类维护，只读）」口径见 cli-surface r218，保留机器字段键名与 `S0_ABSENT`–`S8_UNSUPPORTED_FS` 状态码英文稳定）：只读命令 `theorem list [--for <path>...] [--changed] [--tag <tag>] [--full] [--include-deprecated]`（缺省输出中文只读声明 `notice` 与全量紧凑索引表，含 `id`/`severity`/`scope`/`tags`/`title`/`filePath` 并在非 JSON 模式附 `[hint] next:` 指引，传 `--full` 输出含 `statement`/`rationale`/`verify`/`lockStrength` 的完整信息）、`theorem show <id>`、`theorem check [--strict] [--require-theorems] [--require-locked] [--run-verify] [--base <ref>] [--deny-changes] [-q|--quiet]`（非 JSON 模式失败时向 stderr 输出中文违背定理详情与 `[hint] fix:` 修复指引）与 `theorem status`/`doctor`（输出 9 态诊断 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）供 Agent 与人类调用；写命令 `theorem add`/`edit`/`remove`/`lock`/`unlock`/`migrate` MUST 强制 TTY 门禁（非交互终端直接以退出码 1 拒绝并输出中文人类升级指引，且 MUST NOT 提供 `--yes` 绕过），采用「内存/临时副本编辑 → 校验 → Unified Diff 预演与免责声明确认 → 毫秒级解锁/原子覆写/重锁事务」防中断破坏。`theorem check` MAY 支持 `-q|--quiet` 静默门禁模式：健康态（`S0_ABSENT`/`S1_EMPTY`/`S2_LOCKED_STRONG`）零输出且退出码 0；降级锁态（`S3_LOCKED_WEAK`/`S4_UNLOCKED`/`S5_SPLIT_BRAIN`/`S8_UNSUPPORTED_FS`）向 stderr 输出锁提醒且退出码 0；失败时保留完整诊断且退出码非 0；与 `--json`、`--compact-json` 或 `--output json|compact-json` 互斥并以退出码 2 拒绝。
     跨平台 OS 文件强锁 MUST 仅施加于 `.yaml` 文件（不锁目录，避免阻塞新增与 Git/worktree 协同）：Linux 使用 `sudo chattr +i`/`lsattr -d`，macOS 使用 `sudo chflags schg`/`stat -f '%Sf'`，Windows 使用基于 SID 的 `icacls`（Owner 设为 `*S-1-5-18` 且显式拒绝当前用户 `(W,D,WDAC,WO)`）/`takeown`；环境不支持强锁时 MUST 报 `S8_UNSUPPORTED_FS`（仅显式 `--fallback-readonly` 才降级为 `weak` 锁并持续告警），并提供 `--print-commands` 纯原生命令输出。
     `theorem hook` 命令 MUST NOT 存在；定理守卫 MUST 由 `lefthook.yml` 的 `theorem-guard` 调用 `scripts/check-theorem-hook.ts` 承担（拦截未锁提交、非法 YAML 与重复 ID）；`theorem check` MUST 接入 `bun run qa`、CI、`validate --check` 与 `change archive`，其中相对 `merge-base` 触及 `llmanspec/theorems/**` 的变更在 `--deny-changes` 或非交互 `change archive` 中 MUST 被阻断，`--run-verify` MUST 按 `verify.timeout_sec` 强制限时执行；`validate --check`（在非 `LLMAN_SDD_HARNESS_ACTIVE=1` 下）MUST 启用 `--run-verify` 并在失败时输出中文 `[hint] fix:` 修复指引，`theorem check` 任意非 JSON 失败态同样 MUST 输出 `[hint] fix:`。
 
@@ -40,6 +40,21 @@
       假如 一个不含 llmanspec/theorems 目录的临时仓库
       当 运行 theorem check --quiet
       那么 退出码为 0 且 stdout 与 stderr 均为空
+
+    场景: theorem check 在零定理仓库放行且 --require-theorems 拒绝
+      假如 一个不含 llmanspec/theorems 目录的临时仓库
+      当 运行 theorem check --strict 与 theorem check --require-theorems
+      那么 theorem check --strict 退出码为 0 且 --require-theorems 以非零退出码拒绝并提示目录必须存在
+
+    场景: theorem check --strict 在空定理目录跳过
+      假如 一个含空 llmanspec/theorems 目录的临时仓库
+      当 运行 theorem check --strict 与 theorem check --require-theorems
+      那么 theorem check --strict 退出码为 0 且 --require-theorems 以非零退出码拒绝并提示至少一条 active 定理
+
+    场景: theorem check --strict 要求存在 active 定理
+      假如 一个仅含 deprecated 人类定理的临时仓库
+      当 运行 theorem check --strict
+      那么 退出码为 1 且提示至少需要一条 active 定理
 
     场景: theorem check --quiet 在定理未锁时输出锁提醒
       假如 一个含未锁人类定理的临时仓库
@@ -123,7 +138,7 @@
     场景大纲: 定理防护 9 态节点说明
       例子:
         | 节点               | 人类说明                                                             |
-        | 未启用(S0)         | 无 llmanspec/theorems/ 目录；缺省零报错，check --strict 要求存在     |
+        | 未启用(S0)         | 无 llmanspec/theorems/ 目录；缺省与 check --strict 零报错，--require-theorems 才要求存在 |
         | 空目录(S1)         | 目录存在但无合法 .yaml；运行 llman-sdd theorem add 新增首条定理      |
         | 已强锁(S2)         | 目标健康态：全部 .yaml 合法且 OS 强锁生效，日常不改定理的 git pull 顺畅 |
         | 弱只读降级(S3)     | 仅显式 --fallback-readonly 触发的弱只读态，同用户可绕需靠 Hook+CI    |

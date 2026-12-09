@@ -45,11 +45,23 @@ describe('native command construction per platform (r161)', () => {
     expect(commands.inspect[0]).toContain('lsattr -d');
   });
 
-  test('darwin uses chflags schg and stat -f for inspection', () => {
+  test('darwin uses positional chflags schg and stat -f, never the unsupported --', () => {
     const commands = nativeCommands('darwin', ['llmanspec/theorems/a.yaml']);
-    expect(commands.lock[0]).toContain('chflags schg');
-    expect(commands.unlock[0]).toContain('chflags noschg');
-    expect(commands.inspect[0]).toContain("stat -f '%Sf'");
+    expect(commands.lock).toEqual(["sudo chflags schg 'llmanspec/theorems/a.yaml'"]);
+    expect(commands.unlock).toEqual(["sudo chflags noschg 'llmanspec/theorems/a.yaml'"]);
+    expect(commands.inspect).toEqual(["stat -f '%Sf' 'llmanspec/theorems/a.yaml'"]);
+  });
+
+  test('darwin quotes every file path positionally', () => {
+    const commands = nativeCommands('darwin', [
+      'llmanspec/theorems/a.yaml',
+      'llmanspec/theorems/b.yaml',
+    ]);
+    expect(commands.lock).toEqual([
+      "sudo chflags schg 'llmanspec/theorems/a.yaml' 'llmanspec/theorems/b.yaml'",
+    ]);
+    expect(commands.unlock[0]).not.toContain(' -- ');
+    expect(commands.inspect[0]).not.toContain(' -- ');
   });
 
   test('windows sets the SYSTEM owner and denies write and delete to the user SID', () => {

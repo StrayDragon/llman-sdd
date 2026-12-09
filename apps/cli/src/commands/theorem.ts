@@ -268,7 +268,14 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
   const check = theorem
     .command('check')
     .description('Validate theorems (YAML/Zod/id, legacy leftovers, locks, verify)')
-    .option('--strict', 'require the directory to exist with at least one active theorem')
+    .option(
+      '--strict',
+      'require at least one active theorem when llmanspec/theorems/ holds theorem files',
+    )
+    .option(
+      '--require-theorems',
+      'require llmanspec/theorems/ to exist with at least one active theorem',
+    )
     .option('--require-locked', 'every theorem file must be natively locked')
     .option('--run-verify', 'execute each verify.command under its timeout')
     .option('--base <ref>', 'base ref for the changed-theorems check (default: merge-base)')
@@ -282,6 +289,7 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
   check.action(
     (options: {
       strict?: boolean;
+      requireTheorems?: boolean;
       requireLocked?: boolean;
       runVerify?: boolean;
       base?: string;
@@ -352,6 +360,7 @@ export interface TheoremCheckResult {
 
 export interface TheoremCheckOptions {
   strict?: boolean;
+  requireTheorems?: boolean;
   requireLocked?: boolean;
   runVerify?: boolean;
   base?: string;
@@ -387,10 +396,20 @@ export function runTheoremCheckDetailed(
   }
 
   if (options.strict === true) {
-    if (!workspace.directoryExists) {
-      failures.push(`strict mode requires ${THEOREMS_DIR_REL}/ to exist`);
-    } else if (!workspace.theorems.some((entry) => entry.status === 'active')) {
+    if (
+      workspace.directoryExists &&
+      workspace.theorems.length > 0 &&
+      !workspace.theorems.some((entry) => entry.status === 'active')
+    ) {
       failures.push('strict mode requires at least one active theorem');
+    }
+  }
+
+  if (options.requireTheorems === true) {
+    if (!workspace.directoryExists) {
+      failures.push(`--require-theorems requires ${THEOREMS_DIR_REL}/ to exist`);
+    } else if (!workspace.theorems.some((entry) => entry.status === 'active')) {
+      failures.push('--require-theorems requires at least one active theorem');
     }
   }
 

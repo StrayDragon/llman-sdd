@@ -2345,6 +2345,34 @@ bdd.given('一个含非法 YAML 人类定理的临时仓库', (ctx) => {
   ctx.fixtures['quietRepo'] = { dir };
 });
 
+bdd.given('一个含空 llmanspec/theorems 目录的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-strict-empty-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  ctx.fixtures['quietRepo'] = { dir };
+});
+
+bdd.given('一个仅含 deprecated 人类定理的临时仓库', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-strict-deprecated-'));
+  mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+  mkdirSync(join(dir, 'llmanspec', 'theorems'), { recursive: true });
+  writeFileSync(join(dir, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  writeFileSync(
+    join(dir, 'llmanspec', 'theorems', 'guard.yaml'),
+    [
+      'id: guard',
+      'title: Guard',
+      'statement: |-',
+      '  v1',
+      'rationale: |-',
+      '  Because it matters.',
+      'status: deprecated',
+    ].join('\n') + '\n',
+  );
+  ctx.fixtures['quietRepo'] = { dir };
+});
+
 function runQuietCli(ctx: { fixtures: Record<string, unknown> }, args: string[]): void {
   const { dir } = ctx.fixtures['quietRepo'] as { dir: string };
   try {
@@ -2364,6 +2392,83 @@ bdd.when('运行 theorem check --strict --quiet', (ctx) => {
 
 bdd.when('运行 theorem check --quiet --json', (ctx) => {
   runQuietCli(ctx, ['theorem', 'check', '--quiet', '--json']);
+});
+
+bdd.when('运行 theorem check --strict 与 theorem check --require-theorems', (ctx) => {
+  const { dir } = ctx.fixtures['quietRepo'] as { dir: string };
+  try {
+    const strictRes = runCli(['theorem', 'check', '--strict'], dir);
+    const requireRes = runCli(['theorem', 'check', '--require-theorems'], dir);
+    ctx.fixtures['strictRes'] = { strictRes, requireRes };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+bdd.when('运行 theorem check --strict', (ctx) => {
+  const { dir } = ctx.fixtures['quietRepo'] as { dir: string };
+  try {
+    ctx.fixtures['strictRes'] = { strictRes: runCli(['theorem', 'check', '--strict'], dir) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+bdd.thenStep(
+  'theorem check --strict 退出码为 0 且 --require-theorems 以非零退出码拒绝并提示目录必须存在',
+  (ctx) => {
+    const res = ctx.fixtures['strictRes'] as {
+      strictRes: QuietResult;
+      requireRes: QuietResult;
+    };
+    if (res.strictRes.status !== 0) {
+      throw new Error(
+        `zero-theorem workspace must pass check --strict, got ${String(res.strictRes.status)}: ${res.strictRes.stderr}`,
+      );
+    }
+    if (res.requireRes.status === 0) {
+      throw new Error('--require-theorems must reject a project without llmanspec/theorems/');
+    }
+    const text = res.requireRes.stderr + res.requireRes.stdout;
+    if (!text.includes('llmanspec/theorems/') || !text.includes('exist')) {
+      throw new Error(`--require-theorems must report the missing directory: ${text}`);
+    }
+  },
+);
+
+bdd.thenStep(
+  'theorem check --strict 退出码为 0 且 --require-theorems 以非零退出码拒绝并提示至少一条 active 定理',
+  (ctx) => {
+    const res = ctx.fixtures['strictRes'] as {
+      strictRes: QuietResult;
+      requireRes: QuietResult;
+    };
+    if (res.strictRes.status !== 0) {
+      throw new Error(
+        `empty theorem directory must pass check --strict, got ${String(res.strictRes.status)}: ${res.strictRes.stderr}`,
+      );
+    }
+    if (res.requireRes.status === 0) {
+      throw new Error('--require-theorems must reject an empty theorem directory');
+    }
+    const text = res.requireRes.stderr + res.requireRes.stdout;
+    if (!text.includes('at least one active theorem')) {
+      throw new Error(`--require-theorems must demand an active theorem: ${text}`);
+    }
+  },
+);
+
+bdd.thenStep('退出码为 1 且提示至少需要一条 active 定理', (ctx) => {
+  const res = ctx.fixtures['strictRes'] as { strictRes: QuietResult };
+  if (res.strictRes.status !== 1) {
+    throw new Error(
+      `deprecated-only theorem set must fail check --strict, got ${String(res.strictRes.status)}`,
+    );
+  }
+  const text = res.strictRes.stderr + res.strictRes.stdout;
+  if (!text.includes('strict mode requires at least one active theorem')) {
+    throw new Error(`strict must demand an active theorem: ${text}`);
+  }
 });
 
 bdd.thenStep('退出码为 0 且 stdout 与 stderr 均为空', (ctx) => {
