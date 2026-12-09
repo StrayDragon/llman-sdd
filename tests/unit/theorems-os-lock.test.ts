@@ -45,7 +45,7 @@ describe('native command construction per platform (r161)', () => {
     expect(commands.inspect[0]).toContain('lsattr -d');
   });
 
-  test('darwin uses positional chflags schg and stat -f, never the unsupported --', () => {
+  test('darwin never passes -- to chflags while stat -f keeps its end-of-options guard', () => {
     const commands = nativeCommands('darwin', ['llmanspec/theorems/a.yaml']);
     expect(commands.lock).toEqual(["sudo chflags schg 'llmanspec/theorems/a.yaml'"]);
     expect(commands.unlock).toEqual(["sudo chflags noschg 'llmanspec/theorems/a.yaml'"]);
