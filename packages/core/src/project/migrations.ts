@@ -397,6 +397,34 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
       },
     ],
   },
+  {
+    version: '0.13.2',
+    items: [
+      {
+        title: 'macOS theorem locks: `chflags` commands no longer pass `--`',
+        steps: [
+          'No manual edit is required: `llman-sdd theorem lock`/`unlock` and `--print-commands` now emit `sudo chflags schg <file>` / `sudo chflags noschg <file>` without `--`, which macOS `chflags` rejects. Re-run `llman-sdd theorem lock` and confirm the reported status matches the real flags.',
+        ],
+        checks: [
+          'On macOS, `llman-sdd theorem lock --print-commands` prints no `chflags ... --` line.',
+        ],
+      },
+      {
+        title:
+          'Zero-theorem projects pass `theorem check --strict`; opt in with `--require-theorems`',
+        steps: [
+          '`llman-sdd theorem check --strict` now treats a missing or empty `llmanspec/theorems/` as a healthy zero-theorem state instead of failing; it only requires at least one active theorem when the directory holds theorem files.',
+          'Replace `llman-sdd theorem check --strict` with `llman-sdd theorem check --require-theorems` in scripts and CI that must enforce a non-empty theorem set.',
+          'Run `llman-sdd init --update` to refresh managed AGENTS blocks and agent skills.',
+        ],
+        checks: [
+          '`llman-sdd theorem check --strict` exits 0 in a project without `llmanspec/theorems/`.',
+          '`llman-sdd theorem check --require-theorems` exits non-zero in the same project and names the missing directory.',
+          '`llman-sdd init --check` exits 0.',
+        ],
+      },
+    ],
+  },
 ];
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/u;
