@@ -20,6 +20,7 @@ describe('per-version migration registry (r100 project migrate prompt)', () => {
       '0.11.0',
       '0.12.0',
       '0.13.0',
+      '0.13.1',
     ]);
     for (const doc of MIGRATIONS) {
       expect(isValidVersion(doc.version)).toBe(true);

@@ -376,6 +376,27 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
       },
     ],
   },
+  {
+    version: '0.13.1',
+    items: [
+      {
+        title: 'Studio CLI: `studio open` retired, `studio serve [--open]` is the only entry',
+        steps: [
+          'Replace `llman-sdd studio open` and `llman-sdd studio open --no-open` in scripts, docs, and prompts with `llman-sdd studio serve` (foreground; add `--open` to launch the browser). The detached auto-start and the `--no-open`/`--foreground` flags no longer exist.',
+          'If an agent script relied on `studio open --no-open` printing the workspace URL and exiting 0, ask the human to run `llman-sdd studio serve --open` and pass the `<base>` URL to the agent instead; agents must not start the Hub themselves.',
+          'If you mounted a second worktree on a running Hub via `studio open --directory <path>`, that path is gone: run `llman-sdd studio stop`, then start `llman-sdd studio serve` from the worktree you want to inspect.',
+          'Run `llman-sdd init --update` to refresh managed AGENTS blocks and agent skills.',
+          'Run `llman-sdd validate --all --strict` — it must pass.',
+        ],
+        checks: [
+          'No `studio open` invocation remains in project scripts, CI, or docs (historical change proposals are exempt).',
+          '`llman-sdd studio serve --help` lists `--open` and no longer lists `--no-open` or `--foreground`.',
+          'A second `llman-sdd studio serve` while a Hub is running exits 1 with the running URL and a `studio stop` hint.',
+          '`llman-sdd init --check` exits 0.',
+        ],
+      },
+    ],
+  },
 ];
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/u;

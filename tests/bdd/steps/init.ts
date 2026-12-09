@@ -204,7 +204,7 @@ bdd.thenStep(
       'llman-sdd studio validate --specs',
       'llman-sdd spec transitions',
       'llman-sdd validate --specs --strict',
-      'llman-sdd studio open',
+      'llman-sdd studio serve',
       '@state',
       '@flow',
       '@nodes',
@@ -247,7 +247,7 @@ bdd.thenStep(
       join(root, '.agents', 'skills', 'llman-sdd-studio', 'playbooks', 'collab.md'),
       'utf8',
     );
-    for (const marker of ['llman-sdd studio open', 'llman-sdd studio validate']) {
+    for (const marker of ['llman-sdd studio serve', 'llman-sdd studio validate']) {
       if (!onboard.includes(marker)) {
         throw new Error(`llman-sdd-studio/playbooks/onboard.md missing marker: ${marker}`);
       }

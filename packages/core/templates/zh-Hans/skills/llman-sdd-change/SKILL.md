@@ -30,7 +30,7 @@ metadata:
    - `depends_on` 恰有唯一已绑定活跃前驱时自动从前驱分支栈式分叉（可用 `--no-stack` 或 `--base <branch>` 覆写；菱形多前驱零写入拒绝）。`--worktree` 模式下建议先提交绑定元数据以免阻塞下游重栈。
 2. **先对齐规格再实现**：
    - 仅高层边界、状态、流程或决策矩阵变化时在绑定分支更新 `llmanspec/specs/`，否则在 `proposal.md` 置 `needs_specs_change: false`。
-   - 可先仅提交规格改动，跑 `llman-sdd validate --specs --strict` + `llman-sdd studio validate --specs`，用 `llman-sdd studio open --no-open` 增量预览；实现阶段编辑与验证串行。
+   - 可先仅提交规格改动，跑 `llman-sdd validate --specs --strict` + `llman-sdd studio validate --specs`；需要图谱预览时提示人类运行 `llman-sdd studio serve --open`。实现阶段编辑与验证串行。
 3. **重栈与并发检查**：
    - 上游推进或冲突恢复时运行 `llman-sdd change restack <id>`（支持 `--onto <branch>` / `--dry-run`）。
    - 同级无依赖活跃分支不得并发修改同一 `.feature`（`llman-sdd validate --changes` 会报 `concurrent spec overlap`）。

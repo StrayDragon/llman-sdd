@@ -41,7 +41,8 @@ metadata:
 ## 5. 收尾检查与 Studio 直链（必守）
 
 1. **校验顺序**：`llman-sdd validate --specs --strict` → `llman-sdd studio validate --specs` → 全量验收 `llman-sdd validate --specs --check --strict`。
-2. **图谱变更结束语直达**：凡新增或修改 `@state`/`@flow`/`@decision_table`/`@nodes`，暂停等待确认或回复结束语前**必先运行 `llman-sdd studio open --no-open`**（自动复用或后台拉起 Hub 并打印当前分支 `<base>` URL），并在结束语同时附上：
+2. **图谱变更结束语直达**：凡新增或修改 `@state`/`@flow`/`@decision_table`/`@nodes`，暂停等待确认或回复结束语前，若人类已运行 `llman-sdd studio serve --open` 并给出 `<base>`，在结束语同时附上：
    - 变动 `.feature` 文件的可点击路径链接；
    - 按 `llman-sdd-studio/SKILL.md` 深链公式拼接的可点击 Studio 目标图链接（`#` 须编为 `%23`；`<base>` 含 `?auth=` 时用 `&kind=` 拼接）；
    - 精简结构预览，请人类确认主干边界与子图下钻粒度后再大规模编码。
+   Agent MUST NOT 自行运行 `llman-sdd studio serve` 获取 `<base>`；人类未启动时只附 `.feature` 链接并提示运行 `llman-sdd studio serve --open`。

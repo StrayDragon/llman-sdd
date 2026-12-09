@@ -11,7 +11,7 @@
    - 参照 `llman-sdd-specs` 的 `references/graph-dsl.md`（或运行 `llman-sdd spec transitions` 查看图方言列名与校验规则），用 `llman-sdd spec new <capability>` 创建骨架，移除骨架占位 `TODO-acceptance` 后写出 0 步 `@state` / `@flow` / `@decision_table` / `@nodes` 场景大纲。
 4. **校验并拉起审阅**：
    - 运行 `llman-sdd studio validate --specs` 与 `llman-sdd validate --specs --strict` 确保 0 error / 0 warning。
-   - Agent 运行 `llman-sdd studio open --no-open` 获取 `<base>` 地址并在结束语附直达链接（人类本地可直接运行 `llman-sdd studio open`）。
+   - 提示人类运行 `llman-sdd studio serve --open` 打开工作台；Agent MUST NOT 自行启动 Hub，只在人类给出 `<base>` 后于结束语附直达链接。
 
 ## 反向提炼最小图大纲示例
 

@@ -3,7 +3,7 @@
  * All pure graph validation, semantic diff, revision, storage, and lossless .feature rendering
  * delegate directly to `@llman-sdd/core` — zero domain logic duplication here.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -1207,9 +1207,8 @@ export function registerStudio(program: Command, ctx: CliContext): void {
   const registerServeOpts = (cmd: Command): Command =>
     cmd
       .option('--port <port>', 'port to listen on', '4710')
-      .option('--host <addr>', 'bind host address (default 127.0.0.1)', '127.0.0.1')
-      .option('--no-open', 'do not open browser automatically')
-      .option('--foreground', 'run server in the foreground')
+      .option('--host <addr>', 'bind host address', '127.0.0.1')
+      .option('--open', 'open the browser once the Hub is ready')
       .option('--demo', 'load built-in self-hosting studio-web and sample drafts')
       .option('--directory <path>', 'target project directory');
 
@@ -1217,7 +1216,6 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     port?: string;
     host?: string;
     open?: boolean;
-    foreground?: boolean;
     demo?: boolean;
     directory?: string;
   }
@@ -1234,25 +1232,50 @@ export function registerStudio(program: Command, ctx: CliContext): void {
 
   const runStudioHubForeground = async (options: ServeCliOpts): Promise<void> => {
     const { host, port, dir } = parseServeBind(options);
+    const live = await resolveLiveHub(defaultHubFilePath());
+    if (live !== null) {
+      const base = `${formatLoopbackUrl(live.info.host, live.info.port)}/`;
+      const entryUrl =
+        live.info.token !== undefined
+          ? `${base}?auth=${encodeURIComponent(live.info.token)}`
+          : base;
+      throw new CliError(
+        `Studio Hub already running at ${entryUrl}; run \`llman-sdd studio stop\` before starting another one`,
+        1,
+      );
+    }
     const envToken = (process.env.LLMAN_SDD_STUDIO_AUTH_TOKEN ?? '').trim();
     const authEnabled = envToken !== '' || !isLoopbackHost(host);
-    const hub = await startStudioHub({
-      initialDirectory: dir,
-      host,
-      port,
-      ...(envToken !== '' ? { authToken: envToken } : {}),
-      authEnabled,
-      version: cliVersion,
-      demo: options.demo === true,
-    });
+    let hub: Awaited<ReturnType<typeof startStudioHub>>;
+    try {
+      hub = await startStudioHub({
+        initialDirectory: dir,
+        host,
+        port,
+        ...(envToken !== '' ? { authToken: envToken } : {}),
+        authEnabled,
+        version: cliVersion,
+        demo: options.demo === true,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code = (error as { code?: unknown }).code;
+      if (code === 'EADDRINUSE' || message.includes('EADDRINUSE') || /in use/iu.test(message)) {
+        throw new CliError(
+          `port ${String(port)} is already in use; pass --port <port> to choose another one`,
+          1,
+        );
+      }
+      throw error;
+    }
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
     if (authEnabled && envToken === '' && hub.token !== null) {
       const entryUrl = `${wsUrl}?auth=${encodeURIComponent(hub.token)}`;
       console.log(`Studio: ${entryUrl} (workspace ${hub.activeWsKey})`);
-      if (options.open !== false) openInBrowser(entryUrl);
+      if (options.open === true) openInBrowser(entryUrl);
     } else {
       console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
-      if (options.open !== false) openInBrowser(wsUrl);
+      if (options.open === true) openInBrowser(wsUrl);
     }
     const shutdown = (): void => {
       void hub.close().finally(() => process.exit(0));
@@ -1265,130 +1288,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
   registerServeOpts(
     studio
       .command('serve')
-      .description('Start the local Studio Web workbench server (loopback by default)'),
+      .description(
+        'Start the local Studio Web workbench server in the foreground (loopback by default; pass --open to launch the browser)',
+      ),
   ).action(async (options: ServeCliOpts) => {
-    await runStudioHubForeground(options);
-  });
-
-  const attachLiveHub = async (
-    live: NonNullable<Awaited<ReturnType<typeof resolveLiveHub>>>,
-    dir: string,
-    shouldOpenBrowser: boolean,
-  ): Promise<boolean> => {
-    const liveBase = formatLoopbackUrl(live.info.host, live.info.port);
-    try {
-      const headers: Record<string, string> = {
-        'content-type': 'application/json',
-      };
-      if (live.info.token !== undefined) {
-        headers['x-studio-token'] = live.info.token;
-      }
-      const res = await fetch(`${liveBase}/api/workspaces`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ directory: dir }),
-      });
-      if (!res.ok) return false;
-      const payload = (await res.json()) as { activeWsKey: string };
-      const wsUrl = `${liveBase}/p/${encodeURIComponent(payload.activeWsKey)}`;
-      const entryUrl =
-        live.info.token !== undefined
-          ? `${wsUrl}?auth=${encodeURIComponent(live.info.token)}`
-          : wsUrl;
-      console.log(`Studio: ${entryUrl} (workspace ${payload.activeWsKey})`);
-      if (shouldOpenBrowser) openInBrowser(entryUrl);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const spawnDetachedStudioHub = async (
-    options: ServeCliOpts,
-    dir: string,
-    hubFile: string,
-  ): Promise<NonNullable<Awaited<ReturnType<typeof resolveLiveHub>>>> => {
-    const { host, port } = parseServeBind(options);
-    const serveArgs = [
-      'studio',
-      'serve',
-      '--no-open',
-      '--host',
-      host,
-      '--port',
-      String(port),
-      '--directory',
-      dir,
-    ];
-    if (options.demo === true) serveArgs.push('--demo');
-
-    const entryScript = process.argv[1];
-    const resolvedEntryScript =
-      typeof entryScript === 'string' && entryScript !== '' && !entryScript.startsWith('/$bunfs/')
-        ? resolve(entryScript)
-        : null;
-    const hasScriptArg = resolvedEntryScript !== null && existsSync(resolvedEntryScript);
-    const spawnArgs = hasScriptArg
-      ? [...process.execArgv, resolvedEntryScript, ...serveArgs]
-      : serveArgs;
-
-    const spawnState: { error: Error | null; exited: number | null } = {
-      error: null,
-      exited: null,
-    };
-    const child = spawn(process.execPath, spawnArgs, {
-      cwd: dir,
-      env: process.env,
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.once('error', (err) => {
-      spawnState.error = err;
-    });
-    child.once('exit', (code) => {
-      spawnState.exited = code ?? 1;
-    });
-    child.unref();
-
-    const deadline = Date.now() + 8000;
-    while (Date.now() < deadline) {
-      if (spawnState.error !== null) {
-        throw new CliError(`failed to start background Studio Hub: ${spawnState.error.message}`, 1);
-      }
-      const live = await resolveLiveHub(hubFile);
-      if (live) return live;
-      if (spawnState.exited !== null) {
-        throw new CliError(
-          `background Studio Hub exited early (code ${String(spawnState.exited)}); retry with \`llman-sdd studio serve --no-open\``,
-          1,
-        );
-      }
-      await new Promise<void>((r) => setTimeout(r, 60));
-    }
-    throw new CliError(
-      'timed out waiting for background Studio Hub to become ready; retry with `llman-sdd studio serve --no-open`',
-      1,
-    );
-  };
-
-  registerServeOpts(
-    studio
-      .command('open')
-      .description('Open Studio Web in the browser (reuses running local Hub if available)'),
-  ).action(async (options: ServeCliOpts) => {
-    const { dir } = parseServeBind(options);
-    const hubFile = defaultHubFilePath();
-    const live = await resolveLiveHub(hubFile);
-    if (live && (await attachLiveHub(live, dir, options.open !== false))) {
-      return;
-    }
-    if (options.open === false && options.foreground !== true) {
-      const started = await spawnDetachedStudioHub(options, dir, hubFile);
-      if (await attachLiveHub(started, dir, false)) {
-        return;
-      }
-      throw new CliError('Studio Hub started but failed to register workspace', 1);
-    }
     await runStudioHubForeground(options);
   });
 

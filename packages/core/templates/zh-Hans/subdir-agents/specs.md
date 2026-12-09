@@ -10,7 +10,7 @@
 2. **受控规格标签**：每条 `规则:` 挂唯一 `@req:rN`（`llman-sdd spec next-req-id` 分配）；状态机、主流程与多条件决策矩阵用 0 步 `@state`、`@flow`、`@decision_table`、`@nodes` 表达，经人类在 Studio 确认主干与下钻粒度后再编码。
 3. **稳定锚点引用**：正文与 `@nodes` 人类说明指向包/目录边界、`@req` 或稳定 CLI 入口，不绑易碎内部源码文件名。
 4. **可执行场景与就地改绑定**：可自动化判定的行为优先写嵌套 `场景:`（GWT），改标题或步骤时就地更新测试绑定，禁止倒改规格迁就测试。
-5. **图谱变更可观测**：新增或修改图谱后，结束语前先运行 `llman-sdd studio open --no-open` 获取当前工作区 `<base>` URL，并附上变动 `.feature` 链接与目标图 Studio 直达链接。
+5. **图谱变更可观测**：新增或修改图谱后，结束语前附变动 `.feature` 链接；人类已运行 `llman-sdd studio serve --open` 并给出 `<base>` 时，再附目标图 Studio 直达链接。Agent MUST NOT 自行启动 Hub。
 
 ## 常用命令
 

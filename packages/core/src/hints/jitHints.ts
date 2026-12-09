@@ -51,7 +51,7 @@ export function hintForChangeStartStacked(opts: {
 }): CliHint {
   return {
     kind: 'next',
-    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。可先仅编辑并提交 llmanspec/specs/** 后用 \`llman-sdd studio open --no-open\` 增量预览，实现完成再运行 \`llman-sdd validate ${opts.id} --check --strict\``,
+    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。在当前分支实现并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**），完成后运行 \`llman-sdd validate ${opts.id} --check --strict\``,
   };
 }
 

@@ -14,13 +14,16 @@ metadata:
 
 ## 1. 核心命令与深链公式（全仓唯一权威）
 
-- 人类交互打开工作台（前台 + 自动开浏览器）：`llman-sdd studio open`
-- Agent 非阻塞获取工作区地址（自动复用或后台拉起 Hub，打印 `Studio: <base> (workspace <wsKey>)` 后立即退出）：`llman-sdd studio open --no-open`
+- 人类启动工作台（恒前台常驻，缺省不开浏览器）：`llman-sdd studio serve`
+- 人类启动并打开浏览器：`llman-sdd studio serve --open`
+- 已有活 Hub 时 `serve` 打印现有入口 URL 并退出 1；先 `llman-sdd studio stop` 再重启
 - 校验图谱与查看草稿差异：`llman-sdd studio validate --specs`、`llman-sdd studio diff <draft-id>`
+
+Agent MUST NOT 运行 `llman-sdd studio serve`（前台常驻会阻塞会话），也不得自行拉起或复用 Hub。
 
 ### 结束语 Studio 直达深链拼接规范
 
-凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，输出结束语前先执行 `llman-sdd studio open --no-open` 拿到 `<base>`（形如 `http://127.0.0.1:<port>/p/<encodedWsKey>`；若带 `?auth=<token>` 则下列参数首字符 `?` 改用 `&`），并同时附上**变动 `.feature` 路径链接**与对应直达链接：
+人类已运行 `llman-sdd studio serve --open` 并给出 `<base>` 时，凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，输出结束语前拼接直达链接（`<base>` 形如 `http://127.0.0.1:<port>/p/<encodedWsKey>`；若带 `?auth=<token>` 则下列参数首字符 `?` 改用 `&`），并同时附上**变动 `.feature` 路径链接**：
 
 | 目标类型 | 拼接格式 | 关键编码注意 |
 | --- | --- | --- |

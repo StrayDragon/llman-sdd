@@ -16,7 +16,7 @@ metadata:
 ## 1. 启动前预检（写第一行代码前）
 
 1. **全量定理与队列结构预检**：运行 `llman-sdd theorem list`、`llman-sdd theorem check --deny-changes --run-verify` 与 `llman-sdd validate --changes`（此处不加 `--strict`，避免未开始的 `tasks.md` 或未落盘 specs 误锁起步，重点拦截结构/未知依赖 `ERROR` 与 `concurrent spec overlap` 警告）。将全部待执行目标逐一对照活跃项目定理，命中任意冲突**立即停机汇报**。
-2. **图谱确认门检查**：若待执行项涉及新增或变更核心状态机/业务主流程且尚未经人类确认图谱主干，先停机拉起 Studio 对齐图谱，获确认后再进入编码。
+2. **图谱确认门检查**：若待执行项涉及新增或变更核心状态机/业务主流程且尚未经人类确认图谱主干，先停机并请人类运行 `llman-sdd studio serve --open` 对齐图谱，获确认后再进入编码；Agent MUST NOT 自行启动 Hub。
 3. **环境与预算确认**：确认支持可运行只读校验命令的独立子代理（否则停机询问人工分步或门禁交接），明确拓扑顺序与最大返工轮次（默认 3 轮）。
 
 ## 2. 自治闭环

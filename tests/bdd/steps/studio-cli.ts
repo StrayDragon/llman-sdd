@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +21,7 @@ import { makeNodeStudioStateIo } from '../../../apps/cli/src/commands/studio.ts'
 import { createStudioHubApp } from '../../../apps/cli/src/studio-server/server.ts';
 import { initGitRepo } from '../../helpers/spawn.ts';
 import { bdd } from '../runner.ts';
-import { CLI, REPO_ROOT } from './shared.ts';
+import { CLI, makeTempRepo, REPO_ROOT, type TempRepo } from './shared.ts';
 
 interface CliResult {
   code: number;
@@ -29,12 +29,17 @@ interface CliResult {
   stderr: string;
 }
 
-function runCliIn(args: string[], cwd: string, input?: string): CliResult {
+function runCliIn(
+  args: string[],
+  cwd: string,
+  input?: string,
+  extraEnv?: NodeJS.ProcessEnv,
+): CliResult {
   const { LLMAN_SDD_HARNESS_ACTIVE: _guard, ...env } = process.env;
   const proc = spawnSync('bun', [CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env,
+    env: extraEnv === undefined ? env : { ...env, ...extraEnv },
     input,
   });
   return { code: proc.status ?? 1, stdout: proc.stdout ?? '', stderr: proc.stderr ?? '' };
@@ -782,8 +787,8 @@ bdd.when('运行 studio apply nope', (ctx) => {
   ctx.fixtures['studioCmd'] = runCliIn(['studio', 'apply', 'nope'], root);
 });
 
-bdd.when('运行 studio open --help', (ctx) => {
-  ctx.fixtures['studioCmd'] = runCliIn(['studio', 'open', '--help'], REPO_ROOT);
+bdd.when('运行 studio serve --help', (ctx) => {
+  ctx.fixtures['studioCmd'] = runCliIn(['studio', 'serve', '--help'], REPO_ROOT);
 });
 
 bdd.thenStep('退出码为 0 且输出含 source: specs', (ctx) => {
@@ -804,6 +809,11 @@ bdd.thenStep(
   'stderr 含 "studio state not found: nope" 且含 "Available:" 且含 alpha-draft',
   (ctx) => {
     const r = ctx.fixtures['studioCmd'] as CliResult;
+    if (r.code !== 1 || !r.stderr.startsWith('Error:')) {
+      throw new Error(
+        `expected Error prefix and exit 1, got ${r.code}: ${JSON.stringify(r.stderr)}`,
+      );
+    }
     if (
       !r.stderr.includes('studio state not found: nope') ||
       !r.stderr.includes('Available:') ||
@@ -827,5 +837,124 @@ bdd.thenStep('stdout 不含重复的 port 默认值标注', (ctx) => {
     r.stdout.includes('(default: 4710) (default:')
   ) {
     throw new Error(`duplicated default annotation:\n${r.stdout}`);
+  }
+});
+
+bdd.thenStep('stdout 含 --open 且不含 --no-open 与 --foreground', (ctx) => {
+  const r = ctx.fixtures['studioCmd'] as CliResult;
+  if (!r.stdout.includes('--open')) {
+    throw new Error(`help output missing --open:\n${r.stdout}`);
+  }
+  for (const retired of ['--no-open', '--foreground']) {
+    if (r.stdout.includes(retired)) {
+      throw new Error(`help output still lists ${retired}:\n${r.stdout}`);
+    }
+  }
+  const hostDefaults = r.stdout.match(/\(default: "127\.0\.0\.1"\)/gu) ?? [];
+  if (hostDefaults.length !== 1) {
+    throw new Error(`--host default should appear once, got ${hostDefaults.length}:\n${r.stdout}`);
+  }
+});
+
+bdd.when('运行 studio open', (ctx) => {
+  ctx.fixtures['studioCmd'] = runCliIn(['studio', 'open'], REPO_ROOT);
+});
+
+bdd.thenStep('退出码为 2 且 stderr 含 too many arguments', (ctx) => {
+  const r = ctx.fixtures['studioCmd'] as CliResult;
+  if (r.code !== 2 || !r.stderr.includes('too many arguments')) {
+    throw new Error(
+      `expected exit 2 with too many arguments, got ${r.code}: ${JSON.stringify(r.stderr)}`,
+    );
+  }
+});
+
+interface HubGuardFixture {
+  repo: TempRepo;
+  home: string;
+  env: NodeJS.ProcessEnv;
+  child: ReturnType<typeof spawn>;
+  hubPort: number;
+}
+
+function cleanupHubGuard(fixture: HubGuardFixture): void {
+  runCliIn(['studio', 'stop'], fixture.repo.root, undefined, fixture.env);
+  fixture.child.kill();
+  rmSync(fixture.home, { recursive: true, force: true });
+  rmSync(fixture.repo.root, { recursive: true, force: true });
+}
+
+bdd.given('一个已有活 Hub 注册的临时工作区', async (ctx) => {
+  const repo = makeTempRepo({ prefix: 'llman-sdd-hub-guard-' });
+  const home = mkdtempSync(join(tmpdir(), 'llman-sdd-hub-home-'));
+  const { LLMAN_SDD_HARNESS_ACTIVE: _guard, ...baseEnv } = process.env;
+  const env: NodeJS.ProcessEnv = { HOME: home, LLMAN_SDD_STUDIO_AUTH_TOKEN: '' };
+  const child = spawn('bun', [CLI, 'studio', 'serve', '--port', '0', '--directory', repo.root], {
+    cwd: repo.root,
+    env: { ...baseEnv, ...env },
+    stdio: 'ignore',
+  });
+  try {
+    const hubFile = join(home, '.llman-sdd', 'studio-hub.json');
+    const deadline = Date.now() + 20_000;
+    while (!existsSync(hubFile) && Date.now() < deadline) {
+      await new Promise<void>((resolveWait) => setTimeout(resolveWait, 100));
+    }
+    if (!existsSync(hubFile)) {
+      throw new Error('studio serve did not write the hub file');
+    }
+    const hubPort = (JSON.parse(readFileSync(hubFile, 'utf8')) as { port: number }).port;
+    let healthy = false;
+    const healthDeadline = Date.now() + 20_000;
+    while (!healthy && Date.now() < healthDeadline) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${String(hubPort)}/api/health`);
+        healthy = res.ok;
+      } catch {
+        healthy = false;
+      }
+      if (!healthy) await new Promise<void>((resolveWait) => setTimeout(resolveWait, 100));
+    }
+    if (!healthy) {
+      throw new Error(`studio serve did not become healthy on port ${String(hubPort)}`);
+    }
+    ctx.fixtures['hubGuard'] = { repo, home, env, child, hubPort } satisfies HubGuardFixture;
+  } catch (error) {
+    cleanupHubGuard({ repo, home, env, child, hubPort: 0 });
+    throw error;
+  }
+});
+
+bdd.when('再次运行 studio serve', (ctx) => {
+  const { repo, env } = ctx.fixtures['hubGuard'] as HubGuardFixture;
+  ctx.fixtures['hubGuardResult'] = runCliIn(
+    ['studio', 'serve', '--directory', repo.root],
+    repo.root,
+    undefined,
+    env,
+  );
+});
+
+bdd.thenStep('退出码为 1 且 stderr 含 already running、studio stop 与现有入口 URL', (ctx) => {
+  const fixture = ctx.fixtures['hubGuard'] as HubGuardFixture;
+  try {
+    const r = ctx.fixtures['hubGuardResult'] as CliResult;
+    if (r.code !== 1) {
+      throw new Error(`expected exit 1, got ${r.code}\nstdout=${r.stdout}\nstderr=${r.stderr}`);
+    }
+    for (const marker of [
+      'already running',
+      'studio stop',
+      `127.0.0.1:${String(fixture.hubPort)}`,
+    ]) {
+      if (!r.stderr.includes(marker)) {
+        throw new Error(`stderr missing ${marker}: ${JSON.stringify(r.stderr)}`);
+      }
+    }
+    if (fixture.child.exitCode !== null) {
+      throw new Error('the first studio serve exited instead of staying in the foreground');
+    }
+  } finally {
+    cleanupHubGuard(fixture);
   }
 });

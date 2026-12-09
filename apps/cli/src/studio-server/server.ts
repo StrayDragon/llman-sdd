@@ -16,7 +16,7 @@ import {
   writeFileSync,
   type FSWatcher,
 } from 'node:fs';
-import { createServer as createNetServer, type AddressInfo } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { serve, type ServerType } from '@hono/node-server';
@@ -496,22 +496,6 @@ function writeTextfoldCache(
   const tmp = join(dir, `.textfold-cache.tmp.${String(process.pid)}.${String(atomicWriteSeq)}`);
   writeFileSync(tmp, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
   renameSync(tmp, target);
-}
-
-async function findAvailablePort(host: string, preferredPort: number): Promise<number> {
-  if (preferredPort === 0) return 0;
-  for (let offset = 0; offset < 25; offset += 1) {
-    const candidate = preferredPort + offset;
-    const ok = await new Promise<boolean>((resolvePromise) => {
-      const probe = createNetServer();
-      probe.once('error', () => resolvePromise(false));
-      probe.listen(candidate, host, () => {
-        probe.close(() => resolvePromise(true));
-      });
-    });
-    if (ok) return candidate;
-  }
-  return 0;
 }
 
 export interface CreatedStudioHubApp {
@@ -1555,8 +1539,7 @@ export async function startStudioHub(options: StudioHubOptions): Promise<Running
   const hubFilePath = options.hubFilePath ?? defaultHubFilePath();
   const version = options.version ?? '0.12.0';
   const created = createStudioHubApp(options);
-  const preferredPort = options.port ?? 4710;
-  const listenPort = await findAvailablePort(created.host, preferredPort);
+  const listenPort = options.port ?? 4710;
   let boundPort = listenPort;
   let serverRef: ServerType;
   await new Promise<void>((resolveListen, rejectListen) => {

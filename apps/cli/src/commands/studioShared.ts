@@ -18,10 +18,8 @@ import { CliError, formatNotFound } from '../cli-shared.ts';
 import { makeIo } from '../io.ts';
 
 export const EMPTY_DRAFT_NEXT = {
-  diff: 'run `llman-sdd studio open` to create one, or `llman-sdd studio validate --specs` to check machines straight from llmanspec/specs/.',
-  prompt: 'run `llman-sdd studio open` to create one.',
-  apply: 'run `llman-sdd studio open` to create one, then retry with a draft id.',
-  revise: 'run `llman-sdd studio open` to create one, then retry with a draft id.',
+  diff: 'ask the human to run `llman-sdd studio serve --open` and create one in the Studio UI, or run `llman-sdd studio validate --specs` to check machines straight from llmanspec/specs/.',
+  prompt: 'ask the human to run `llman-sdd studio serve --open` and create one in the Studio UI.',
 } as const;
 
 /**

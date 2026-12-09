@@ -100,8 +100,7 @@ sequenceDiagram
 ## Studio Web 工作台与人机协商
 
 ```bash
-llman-sdd studio open      # 启动或复用本地 Hub 并打开浏览器工作台
-llman-sdd studio serve     # 启动回环服务（默认 127.0.0.1:4710，npm 包内置前端产物）
+llman-sdd studio serve --open  # 前台启动本地 Hub 并打开浏览器工作台（默认 127.0.0.1:4710，npm 包内置前端产物）
 llman-sdd studio validate  # 校验本地草稿或从 specs 抽取的状态机/流程图
 llman-sdd studio drift     # 0-Token 离线 Runtime Trace 对账与 @llmanspec: 最小影响切片
 llman-sdd studio mcp       # 启动 Studio MCP 桥接服务

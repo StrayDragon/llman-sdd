@@ -172,7 +172,7 @@ test.skipIf(!existsSync(BIN))(
     const init = spawnSync(BIN, ['init'], { cwd: dir, encoding: 'utf8' });
     expect(init.status).toBe(0);
 
-    const child = spawn(BIN, ['studio', 'serve', '--port', '0', '--no-open'], {
+    const child = spawn(BIN, ['studio', 'serve', '--port', '0'], {
       cwd: dir,
       env: { ...process.env, HOME: dir, USERPROFILE: dir },
       stdio: ['ignore', 'pipe', 'pipe'],

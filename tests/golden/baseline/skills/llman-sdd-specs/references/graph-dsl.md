@@ -35,5 +35,5 @@
 
 - 校验图拓扑与规格：`llman-sdd studio validate --specs`、`llman-sdd validate --specs --strict`
 - 查看图方言列名与校验规则：`llman-sdd spec transitions`
-- 人类交互预览：`llman-sdd studio open`
-- Agent 获取当前分支 `<base>` 地址（完整深链拼法见 `llman-sdd-studio/SKILL.md`）：`llman-sdd studio open --no-open`
+- 人类交互预览（恒前台，`--open` 同时打开浏览器）：`llman-sdd studio serve --open`
+- Agent MUST NOT 运行 `llman-sdd studio serve`（前台常驻阻塞会话）；`<base>` 由人类启动后提供

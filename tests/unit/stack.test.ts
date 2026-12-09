@@ -87,7 +87,7 @@ describe('M2 stack & concurrency JIT hints', () => {
     });
     expect(stacked.kind).toBe('next');
     expect(stacked.text).toContain('dep-a');
-    expect(stacked.text).toContain('llman-sdd studio open');
+    expect(stacked.text).toContain('llman-sdd validate dep-b');
 
     const diamond = hintForStackDiamondConflict({
       id: 'dep-c',

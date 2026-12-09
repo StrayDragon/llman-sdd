@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { makeNodeStudioStateIo } from '../../apps/cli/src/commands/studioShared.ts';
-import { runCli } from '../helpers/spawn.ts';
+import { CLI, runCli } from '../helpers/spawn.ts';
 
 const cleanupDirs: string[] = [];
 
@@ -35,29 +35,55 @@ afterEach(() => {
 });
 
 describe('guidance CLI contract regressions (fix-guidance-cli-contract-gaps)', () => {
-  test('studio open --no-open cold-starts detached Hub, prints /p/<encodedWsKey>, and exits 0', async () => {
+  test('studio serve refuses a second Hub and points at studio stop', async () => {
     const root = makeTempGitRepo();
     const fakeHome = mkdtempSync(join(tmpdir(), 'llman-studio-home-'));
     cleanupDirs.push(fakeHome);
-    const port = 49100 + Math.floor(Math.random() * 700);
     const env = { HOME: fakeHome, LLMAN_SDD_STUDIO_AUTH_TOKEN: '' };
-
+    let hubStdout = '';
+    const hubProc = spawn('bun', [CLI, 'studio', 'serve', '--port', '0', '--directory', root], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    hubProc.stdout?.on('data', (chunk: Buffer) => {
+      hubStdout += chunk.toString('utf8');
+    });
     try {
-      const openProc = runCli(
-        ['studio', 'open', '--no-open', '--port', String(port), '--directory', root],
-        root,
-        env,
-      );
-      expect(openProc.status).toBe(0);
-      const line = openProc.stdout.trim();
-      expect(line).toMatch(
-        new RegExp(`^Studio: http://127\\.0\\.0\\.1:${String(port)}/p/[^\\s]+ \\(workspace .+\\)$`),
-      );
-
-      const healthRes = await fetch(`http://127.0.0.1:${String(port)}/api/health`);
-      expect(healthRes.ok).toBe(true);
+      const hubFile = join(fakeHome, '.llman-sdd', 'studio-hub.json');
+      const fileDeadline = Date.now() + 15_000;
+      while (!existsSync(hubFile) && Date.now() < fileDeadline) {
+        await new Promise<void>((r) => setTimeout(r, 100));
+      }
+      const hubPort = (JSON.parse(readFileSync(hubFile, 'utf8')) as { port: number }).port;
+      let healthy = false;
+      const healthDeadline = Date.now() + 15_000;
+      while (!healthy && Date.now() < healthDeadline) {
+        try {
+          const res = await fetch(`http://127.0.0.1:${String(hubPort)}/api/health`);
+          healthy = res.ok;
+        } catch {
+          healthy = false;
+        }
+        if (!healthy) await new Promise<void>((r) => setTimeout(r, 100));
+      }
+      expect(healthy).toBe(true);
+      const studioLineDeadline = Date.now() + 15_000;
+      while (
+        !/^Studio: http:\/\/127\.0\.0\.1:\d+\/ \(workspace .+\)$/mu.test(hubStdout) &&
+        Date.now() < studioLineDeadline
+      ) {
+        await new Promise<void>((r) => setTimeout(r, 100));
+      }
+      expect(hubStdout).toMatch(/^Studio: http:\/\/127\.0\.0\.1:\d+\/ \(workspace .+\)$/mu);
+      const serveProc = runCli(['studio', 'serve', '--directory', root], root, env);
+      expect(serveProc.status).toBe(1);
+      expect(serveProc.stderr).toContain('already running');
+      expect(serveProc.stderr).toContain('studio stop');
+      expect(serveProc.stderr).toContain(`127.0.0.1:${String(hubPort)}`);
     } finally {
       runCli(['studio', 'stop'], root, env);
+      hubProc.kill();
     }
   });
 
