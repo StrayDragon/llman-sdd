@@ -12,7 +12,7 @@
 | --- | --- |
 | 纯 TS 引擎 + WASM 给 Rust | xylitol CI 无 Node；Wasmtime 跑 TS 编译的 wasm 不是本仓栈，且 `packages/core` 依赖 nunjucks/zod/7z-wasm，无法整包进内核 |
 | 全仓重写 Rust | CLI、Hono Hub、Studio React、freeze、git port 体量大且已钉双运行时（`llmanspec/specs/monorepo-structure.feature` r1–r3） |
-| CLI dump JSON 当用户契约 | #14 已否决；列族会漂到每个仓 |
+| CLI dump JSON 当用户契约 | 不作用户契约；列族会漂到每个仓 |
 | 长期 TS + Rust 双引擎 | 违反单引擎；列/E 门会再次分叉 |
 
 必须改的题面假设：
@@ -293,14 +293,16 @@ kernel `analyze`；`fixtures/conformance` 从本仓 specs 生成期望 JSON（TS
 `@llman-sdd/spec` 发布；`packages/core` 的 `parseCapability` / `extractStudioMachines` / `validateMachineGraph` / `validateTransitionsForRule` **删除**，改为转发。CLI / Studio import spec。`studio-web` 自举测：`LlmanSpec.fromEntries([studio-web.feature])` 的 r143 边驱动 XState，**禁止** `buildDemoStudioWebDrafts` 当边真源（`demos.ts` L58–88）。`--demo` 可保留合成机。  
 检查：`rg extractStudioMachines packages/core` 仅 re-export；`rg from '@cucumber/gherkin' packages/core` 为零。
 
-**Phase 3 — Rust SDK → xylitol，关 #14**  
+**Phase 3 — Rust SDK → xylitol，重新评估 #14**  
 `llmanspec` crate；xylitol 加 oracle 测（`for e in machine.edges` 打 `TurnCoordinator`）。**现有 `#[scenario]` 图绑定在 oracle 绿之前不删。** 绿后删手写 `.feature` 解析。rstest-bdd 继续跑非图场景。  
 检查：xylitol 无自写列解析；`cargo test` 无 Node；错边（#14 的 `streaming|finish|turn_id_stale`）红。
 
 **Phase 4 — Python**  
-bindgen + conformance。不阻塞 #14。
+bindgen + conformance。不阻塞 #14 的重新评估。
 
-## 7. GitHub #14 关闭标准
+## 7. GitHub #14 重新评估标准
+
+当前判断：图方言标签未稳定，机器可读边与 runner 契约推迟；下游自 fork 的 gherkin 与 rstest-bdd 绑定覆盖当前需求。以下标准作为重新评估的检查清单。
 
 自动可验：
 
@@ -311,7 +313,7 @@ bindgen + conformance。不阻塞 #14。
 5. 本仓 `rg "buildDemoStudioWebDrafts"` 测试不再用其 `transitions` 当期望边集。
 6. Drift gate 在改 `.wit` 的 PR 上失败，直到生成物提交。
 
-仅发 TS SDK、Rust 未落地：**不得关 #14**（报告者是 xylitol）。
+仅发 TS SDK、Rust 未落地：**不得宣称 #14 的问题已解决**（报告者是 xylitol）。
 
 ## 8. 风险矩阵与降级
 

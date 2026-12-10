@@ -37,7 +37,7 @@ llman-sdd 是 spec 驱动开发 CLI（Bun + TypeScript monorepo）。用户项�
 
 真实代价：xylitol（Rust，第一外部用户）自己 parse `.feature` 表驱动 `TurnCoordinator::transition`，第一张 11 行表就打中错边；门禁始终绿。本仓自举 `studio-web` 九行 `@state` 同样空洞：XState 测读手写 `demos.ts`，不是活规格。
 
-### 已否决
+### 否决方向
 
 - **用户契约做成 CLI dump JSON**（`spec transitions --json` 或 validate 载荷加 `edges`）。每个仓会再 parse 一遍中文列名；DSL 语义散落在用户胶水里。JSON 最多当 SDK 内部实现细节。
 - **每个语言手写一套 SDK、各 parse Gherkin。** 我们要的是：一份引擎 + 自动生成各语言客户端（或等价的「单实现、多语言面」），而不是 N 份手维护绑定。
@@ -121,7 +121,7 @@ Rust / Python / 其它语言必须是**同一语义**：`load` → `machine` →
 2. **对比表**：方案 ×（单引擎、TS、Rust、Python、生成管线、xylitol 路径、版本对齐、风险）。
 3. **推荐架构草图**（mermaid）：哪一块是人写引擎、哪一块生成、用户测试依赖什么包。
 4. **最小 API 面**：`load` / `machines()` / `machine(key)` / `edges` / 校验（可选跑 E 门）各语言签名草案。边字段用方言列名还是 `from/event/to`？给出取舍（本产品列族锁定中文，但 Rust ident 不能用 `当前` 当字段名——必须给映射方案）。
-5. **对 #14 的关闭条件**：怎样才算 xylitol 能删手写 parser；TS-only 第一刀算不算只关问题 1 的一半。
+5. **对 #14 的重新评估条件**：怎样才算 xylitol 能删手写 parser；TS-only 第一刀算不算只解决问题 1 的一半。
 6. **引用列表**。
 
 字数：事实紧，散文 < 1500 词。表可以密。

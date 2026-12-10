@@ -85,4 +85,4 @@ SDK 守住的 DSL 面（与现有校验同一套规则，不另起列名）：
 
 ## Further Notes
 
-- 架构 RFC（Rust kernel + WIT + TS 壳，Clean-Break）：`research/rfc-wit-kernel.md`。结论：可行；内核必须包含整份 `parseCapability` 而非只抽边；Phase 1 对拍期双跑；WASM 禁止 WASI import；Gherkin 主选投影解析器 + corpus 对拍 `@cucumber/gherkin@43`，不选官方 C、不把 cucumber-rs 0.16 当长期引擎。#14 须等 Rust crate 落地再关。
+- 架构 RFC（Rust kernel + WIT + TS 壳，Clean-Break）：`research/rfc-wit-kernel.md`。结论：可行；内核必须包含整份 `parseCapability` 而非只抽边；Phase 1 对拍期双跑；WASM 禁止 WASI import；Gherkin 主选投影解析器 + corpus 对拍 `@cucumber/gherkin@43`，不选官方 C、不把 cucumber-rs 0.16 当长期引擎。机器可读边与 runner 契约待图方言标签稳定后再评估；Rust crate 落地是重新评估的前置。
