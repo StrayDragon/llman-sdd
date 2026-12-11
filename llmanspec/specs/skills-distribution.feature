@@ -5,7 +5,7 @@
 
   @req:r66
   规则: 主动分层图对齐与可执行场景判据
-    `llman-sdd-specs` 撰写引导 MUST 将「主动以分层 `@state`/`@flow` 图谱对齐（顶层主图 + `@nodes` `引用` 子图下钻 + 经人类确认粒度后再实施）」置于显要位置，并保留「可执行场景优先判据」：项目配置了可执行 BDD 时，可自动化判定行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；同时避免在模板中保留历史标签或已移除命令的墓碑式描述，并明确要求凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，Agent 在向人类汇报/结束语前 MUST 附变动 `.feature` 链接；人类已运行 `llman-sdd studio serve --open` 并给出 `<base>` 时 MUST 追加目标图 Studio 深链，人类未提供 `<base>` 时 MUST 附 `llman-sdd studio serve --open` 启动提示，Agent MUST NOT 自行启动或复用 Studio Hub。判据 MUST 在内置 zh-Hans 模板中存在。
+    `llman-sdd-specs` 撰写引导 MUST 将「主动以分层 `@state`/`@flow` 图谱对齐（顶层主图 + `@nodes` `引用` 子图下钻 + 经人类确认粒度后再实施）」置于显要位置，并保留「可执行场景优先判据」：项目配置了可执行 BDD 时，可自动化判定行为优先写成嵌套 `场景:`（GWT），抽象边界保留为裸 `规则:`；同时避免在模板中保留历史标签或已移除命令的墓碑式描述，并明确要求凡涉及 `@state`/`@flow`/`@decision_table`/`@nodes` 图谱新增或修改，Agent 在向人类汇报/结束语前 MUST 附变动 `.feature` 链接；人类已运行 `llman-sdd studio serve --open` 并给出 `<base>` 时 MUST 追加目标图 Studio 深链，人类未提供 `<base>` 时 MUST 附 `llman-sdd studio serve --open` 启动提示，Agent MUST NOT 自行启动或复用 Studio Hub。图谱标签口径 MUST 由 `BUILTIN_GLOSSARY` 生成单元注入并与 `llman-sdd spec transitions` 一致，模板 MUST NOT 手写第二份标签表。判据 MUST 在内置 zh-Hans 模板中存在。
 
     场景: 配对判据入渲染产物
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
@@ -44,7 +44,7 @@
 
   @req:r70
   规则: 模板指引语义对齐
-    模板 skills(含嵌套 playbooks/references)与 units(内置 zh-Hans)中对 CLI 的行为性指引 MUST 与实际值域与行为一致:review 人审检查点 MUST 用无旗标调用(--capability 值域仅限 spec id)、已删除的兼容旗标 MUST NOT 再被推荐、change archive 收口 MUST 表述为自动提交 `archive(sdd)` 且要求干净工作区、定位规格 MUST 用 `list --specs` 再直读 `.feature` 且 MUST NOT 推荐 `index` 或 `context`、引用不存在的 JSON 字段 MUST NOT 出现;change 模板 MUST 声明 tasks.md 为可选且只列实现与验证任务,收口(change archive)是流水线步骤 MUST NOT 列为任务;review 模板 MUST 含 `review-agent-env-preflight` 预检(禁止选手自审、无子代理环境按 `review.handoff_mode` 停机交接、有子代理环境按多侧面派发独立只读裁判)与真实 harness 证据约束(`--check --strict`,MUST NOT 采信实现者报告,不符为 CRITICAL)。对账 MUST 以自动门禁纳入 bun test 套件(随 qa 运行),以禁用模式与必含标记声明(模式 MUST 覆盖已移除命令 checkpoint/change delta/feature_delta/solidify/project import 与已删除旗标及修饰符),违例 MUST 逐条报出来源模板与违例原因,缺失必含标记 MUST 同样报出模板与缺失标记;对账面为 packages/core/templates/** 模板源头。模板源头 MUST 自洽:围栏代码块之外的行加粗标记 MUST 成对(`**` 计数为偶数);模板中以 `# language:` 头声明的示例块 MUST 能被本仓 spec 解析器解析;`UNIT_FILES` 的每个单元 MUST 至少被一处模板 `unit("<id>")` 引用。
+    模板 skills(含嵌套 playbooks/references)与 units(内置 zh-Hans)中对 CLI 的行为性指引 MUST 与实际值域与行为一致:review 人审检查点 MUST 用无旗标调用(--capability 值域仅限 spec id)、已删除的兼容旗标 MUST NOT 再被推荐、change archive 收口 MUST 表述为自动提交 `archive(sdd)` 且要求干净工作区、定位规格 MUST 用 `list --specs` 再直读 `.feature` 且 MUST NOT 推荐 `index` 或 `context`、引用不存在的 JSON 字段 MUST NOT 出现;change 模板 MUST 声明 tasks.md 为可选且只列实现与验证任务,收口(change archive)是流水线步骤 MUST NOT 列为任务;review 模板 MUST 含 `review-agent-env-preflight` 预检(禁止选手自审、无子代理环境按 `review.handoff_mode` 停机交接、有子代理环境按多侧面派发独立只读裁判)与真实 harness 证据约束(`--check --strict`,MUST NOT 采信实现者报告,不符为 CRITICAL)。对账 MUST 以自动门禁纳入 bun test 套件(随 qa 运行),以禁用模式与必含标记声明(模式 MUST 覆盖已移除命令 checkpoint/change delta/feature_delta/solidify/project import 与已删除旗标及修饰符),违例 MUST 逐条报出来源模板与违例原因,缺失必含标记 MUST 同样报出模板与缺失标记;对账面为 packages/core/templates/** 模板源头。模板源头 MUST 自洽:围栏代码块之外的行加粗标记 MUST 成对(`**` 计数为偶数);模板中以 `# language:` 头声明的示例块 MUST 能被本仓 spec 解析器解析;`UNIT_FILES` 的每个单元 MUST 至少被一处模板 `unit("<id>")` 引用;生成单元的标签集合 MUST 与 `BUILTIN_GLOSSARY` 及 `DIALECT_TAGS` 一致,有固定列族的标签列名 MUST 与 `TRANSITIONS_INTROSPECTION` 一致,形态与边界为编辑口径;模板中的 `@tag` MUST 属于 `DIALECT_TAGS` 加 `@req`,`@llmanspec` 漂移锚点命名空间除外;托管块与受控子目录 AGENTS 渲染 MUST 加载单元注册表。
 
     场景: 指引语义对齐门禁通过
       假如 工作目录是仓库根
@@ -267,7 +267,7 @@
 
   @req:r175
   规则: specs 图方言选型参考与基线同步
-    内置 zh-Hans 模板中的 `llman-sdd-specs`（含 `references/graph-dsl.md`）MUST 引导按五类形态选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`），写明四 tag 白名单、0 步骤约定、`引用` 与 `验证` 语义、zh-Hans 中文列名、已合入 CLI 命令面（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio serve`）、图大纲与可执行测试边界以及图谱改动结束语附 Studio 目标图直达地址规则。顶层 `SKILL.md` MUST 通过 ethics 治理门与 golden 基线一致性比对。
+    内置 zh-Hans 模板中的 `llman-sdd-specs`（含 `references/graph-dsl.md`）MUST 引导按五类形态选型（状态机 `@state`、流程图 `@flow`、决策表 `@decision_table`、节点属性 `@nodes`、嵌套列 `引用`），写明四 tag 白名单、0 步骤约定、`引用` 与 `验证` 语义、zh-Hans 中文列名、已合入 CLI 命令面（`studio validate --specs`、`spec transitions`、`validate --specs --strict`、`studio serve`）、图大纲与可执行测试边界、`studio validate --specs` 与 `validate --specs --strict` 图大纲结论一致以及图谱改动结束语附 Studio 目标图直达地址规则。顶层 `SKILL.md` MUST 通过 ethics 治理门与 golden 基线一致性比对。
 
     场景: specs 技能与图方言参考含选型矩阵与真实命令面且通过门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

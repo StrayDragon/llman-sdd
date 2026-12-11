@@ -16,12 +16,14 @@ metadata:
 
 ## 1. 动笔前预检（默认分支禁改）
 
-- 先运行 `llman-sdd theorem list` 确认不触碰项目定理；若存在 `llmanspec/glossary/`，先运行 `llman-sdd glossary list` 对齐领域词表。
+- 先运行 `llman-sdd theorem list` 确认不触碰项目定理；再运行 `llman-sdd glossary list --include-builtin` 对齐领域词表；遇到 `[[词]]` 用 `llman-sdd glossary show "[[词]]"` 查询（内置术语无需项目 `llmanspec/glossary/`）。
 - 仅在非默认特性分支编辑 `.feature` 并提交（老项目首次反向梳理业务图谱时，同步参阅 `llman-sdd-studio` 的 `playbooks/onboard.md`）。
 
 ## 2. 主动分层图对齐（先图后码）
 
-- **主动触发**：生命周期/重试用 `@state`；多阶段业务主干用 `@flow`；多条件组合规则矩阵（2–3 维输入→单一结论）用 `@decision_table`。
+- **主动触发**：生命周期/重试用 `@state`；多阶段业务主干用 `@flow`；多条件组合规则矩阵（2–3 维输入→单一结论）用 `@decision_table`；节点类型、引用、执行方与说明用 `@nodes`。
+- **详细语法**：完整判定表见 `references/graph-dsl.md` 的「图谱标签判定表」。
+
 - **顶层与下钻**：顶层主图保持 5–9 个核心节点；复杂节点通过 `@nodes` 的 `引用` 列（`@req:<id>` 或 `@req:<id>#<场景名>`）下钻子图，简单节点保持黑盒并填一句 `人类说明`。
 
 ## 3. 编写与可执行场景边界
@@ -40,7 +42,7 @@ metadata:
 
 ## 5. 收尾检查与 Studio 直链（必守）
 
-1. **校验顺序**：`llman-sdd validate --specs --strict` → `llman-sdd studio validate --specs` → 全量验收 `llman-sdd validate --specs --check --strict`。
+1. **校验顺序**：`llman-sdd validate --specs --strict` → `llman-sdd studio validate --specs` → 全量验收 `llman-sdd validate --specs --check --strict`。`studio validate --specs` 与 `validate --specs --strict` 对图大纲结论一致；图大纲 ERROR 会使 `studio validate` FAIL，WARNING 只计数。
 2. **图谱变更结束语直达**：凡新增或修改 `@state`/`@flow`/`@decision_table`/`@nodes`，暂停等待确认或回复结束语前，若人类已运行 `llman-sdd studio serve --open` 并给出 `<base>`，在结束语同时附上：
    - 变动 `.feature` 文件的可点击路径链接；
    - 按 `llman-sdd-studio/SKILL.md` 深链公式拼接的可点击 Studio 目标图链接（`#` 须编为 `%23`；`<base>` 含 `?auth=` 时用 `&kind=` 拼接）；

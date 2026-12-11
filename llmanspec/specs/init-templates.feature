@@ -6,7 +6,7 @@
   @req:r17
   规则: 模板渲染语义
     模板变量 MUST 全部为字符串注入,未定义变量 MUST 渲染为空(Lenient);`unit(id)` MUST 递归展开对应单元内容(同环境同变量),嵌套深度 MUST 以 32
-    为上限,缺失 id MUST 报错;渲染产物 MUST 去除尾随空白,落盘时 MUST 以单一换行结尾。
+    为上限,缺失 id MUST 报错;渲染产物 MUST 去除尾随空白,落盘时 MUST 以单一换行结尾。托管块与受控子目录 AGENTS 渲染 MUST 加载与 skills 相同的单元注册表,缺失单元 MUST 报错。
 
     场景: 模板渲染语义可执行验收
       假如 模板引擎与样例单元表
@@ -192,7 +192,7 @@
     其中 `llmanspec/changes_deferred/` 作为延后变更的受控存放目录，不参与 `list`/`graph`/`validate --changes` 活跃队列扫描；其引导模板 MUST 明确「直接移动目录即表达延后语义，不要为标注延后原因而改写原提案正文，待移回 `llmanspec/changes/` 重启时再统一修订」。
     全部受控子目录 `AGENTS.md` MUST 采用 `<!-- LLMANSPEC:START/END -->` 托管块幂等写入与刷新，保留用户在标记外补充的正文，并保持面向外部用户项目的通用性（零墓碑措辞、零本仓专属硬编码、仅绑定包目录或稳定 CLI 入口）。
     当 `llmanspec/theorems/` 处于只读或强锁保护导致 `AGENTS.md` 无法写入时，`init` / `init --update` MUST 输出清晰 `WARNING` 并优雅跳过，严禁触碰定理 `.yaml` 文件或阻断其余目录刷新。
-    测试套件 MUST 提供注册表与模板奇偶一致门禁：注册表内每一受控子目录 MUST 具备对应内置 `zh-Hans` 模板、通过托管块幂等渲染校验与非墓碑/稳定锚点检查，防止未来新增 `llmanspec/` 受控子目录时遗漏注入面。
+    测试套件 MUST 提供注册表与模板奇偶一致门禁：注册表内每一受控子目录 MUST 具备对应内置 `zh-Hans` 模板、通过托管块幂等渲染校验与非墓碑/稳定锚点检查，防止未来新增 `llmanspec/` 受控子目录时遗漏注入面。受控子目录模板 MUST 支持 `unit()` 注入，渲染 MUST 加载单元注册表。
 
     @decision_table
     场景大纲: 受控子目录 AGENTS.md 注入与保护决策表

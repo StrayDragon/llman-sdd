@@ -64,6 +64,57 @@ const EXPENSE_FEATURE = `# language: zh-CN
         | 待审批 | 驳回 |  | 已驳回 |
 `;
 
+const BAD_GRAPH_FEATURE = `# language: zh-CN
+# purpose: 验证图大纲假 PASS
+功能: bad-graph
+
+  @req:r999
+  规则: 坏决策表与坏节点表
+    @decision_table
+    场景大纲: 单列决策表
+      例子:
+        | 结论 |
+        | 通过 |
+
+    @nodes
+    场景大纲: 叶子节点表
+      例子:
+        | 节点 | 类型 |
+        | A | 步骤 |
+`;
+
+const NESTED_BAD_GRAPH_FEATURE = `# language: zh-CN
+# purpose: 验证嵌套规格目录假 PASS
+功能: sub/bad
+
+  @req:r998
+  规则: 嵌套坏决策表
+    @decision_table
+    场景大纲: 单列决策表
+      例子:
+        | 结论 |
+        | 通过 |
+`;
+
+const WARNING_GRAPH_FEATURE = `# language: zh-CN
+# purpose: 验证图大纲 WARNING 不阻断
+功能: warn-graph
+
+  @req:r997
+  规则: 图大纲警告
+    @flow
+    场景大纲: 主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 |
+        | 开始 | 走 | 结束 |
+
+    @nodes
+    场景大纲: 节点表
+      例子:
+        | 节点 | 类型 |
+        | 开始 | 步骤 |
+`;
+
 function makeTempStudioRepo(): string {
   const root = mkdtempSync(join(tmpdir(), 'llman-sdd-bdd-studio-cli-'));
   initGitRepo(root, 'main');
@@ -765,6 +816,31 @@ bdd.given('一个仅含一份带转移表规格且无 Studio 草稿的临时仓�
   ctx.fixtures['studioEmptyRoot'] = makeTempStudioRepo();
 });
 
+bdd.given('一个含坏决策表与坏节点表且无 Studio 草稿的临时仓库', (ctx) => {
+  const root = makeTempStudioRepo();
+  writeFileSync(join(root, 'llmanspec', 'specs', 'bad-graph.feature'), BAD_GRAPH_FEATURE);
+  spawnSync('git', ['add', '-A'], { cwd: root });
+  spawnSync('git', ['commit', '-qm', 'bad-graph'], { cwd: root });
+  ctx.fixtures['studioBadGraphRoot'] = root;
+});
+
+bdd.given('一个含嵌套规格目录坏决策表且无 Studio 草稿的临时仓库', (ctx) => {
+  const root = makeTempStudioRepo();
+  mkdirSync(join(root, 'llmanspec', 'specs', 'sub'), { recursive: true });
+  writeFileSync(join(root, 'llmanspec', 'specs', 'sub', 'bad.feature'), NESTED_BAD_GRAPH_FEATURE);
+  spawnSync('git', ['add', '-A'], { cwd: root });
+  spawnSync('git', ['commit', '-qm', 'nested-bad-graph'], { cwd: root });
+  ctx.fixtures['studioNestedBadGraphRoot'] = root;
+});
+
+bdd.given('一个含图大纲 WARNING 且无 Studio 草稿的临时仓库', (ctx) => {
+  const root = makeTempStudioRepo();
+  writeFileSync(join(root, 'llmanspec', 'specs', 'warn-graph.feature'), WARNING_GRAPH_FEATURE);
+  spawnSync('git', ['add', '-A'], { cwd: root });
+  spawnSync('git', ['commit', '-qm', 'warn-graph'], { cwd: root });
+  ctx.fixtures['studioWarningGraphRoot'] = root;
+});
+
 bdd.given('一个含 Studio 草稿 alpha-draft 与 beta-draft 的临时仓库', (ctx) => {
   const root = makeTempStudioRepo();
   seedDraft(root, 'alpha-draft');
@@ -775,6 +851,30 @@ bdd.given('一个含 Studio 草稿 alpha-draft 与 beta-draft 的临时仓库', 
 bdd.when('运行 studio validate', (ctx) => {
   const root = ctx.fixtures['studioEmptyRoot'] as string;
   ctx.fixtures['studioCmd'] = runCliIn(['studio', 'validate'], root);
+});
+
+bdd.when('运行 studio validate --specs 与 validate --specs --strict --json', (ctx) => {
+  const root = ctx.fixtures['studioBadGraphRoot'] as string;
+  ctx.fixtures['studioBadGraphOut'] = {
+    studio: runCliIn(['studio', 'validate', '--specs', '--json'], root),
+    strict: runCliIn(['validate', '--specs', '--strict', '--json'], root),
+  };
+});
+
+bdd.when('运行 studio validate --specs 与 validate --specs --strict --json（嵌套样本）', (ctx) => {
+  const root = ctx.fixtures['studioNestedBadGraphRoot'] as string;
+  ctx.fixtures['studioBadGraphOut'] = {
+    studio: runCliIn(['studio', 'validate', '--specs', '--json'], root),
+    strict: runCliIn(['validate', '--specs', '--strict', '--json'], root),
+  };
+});
+
+bdd.when('运行 studio validate --specs 与 validate --specs --strict --json（警告样本）', (ctx) => {
+  const root = ctx.fixtures['studioWarningGraphRoot'] as string;
+  ctx.fixtures['studioBadGraphOut'] = {
+    studio: runCliIn(['studio', 'validate', '--specs', '--json'], root),
+    strict: runCliIn(['validate', '--specs', '--strict', '--json'], root),
+  };
 });
 
 bdd.when('运行 studio diff', (ctx) => {
@@ -796,6 +896,50 @@ bdd.thenStep('退出码为 0 且输出含 source: specs', (ctx) => {
   if (r.code !== 0 || !r.stdout.includes('source: specs')) {
     throw new Error(`expected exit 0 with source: specs, got ${r.code}\n${r.stdout}\n${r.stderr}`);
   }
+});
+
+function assertGraphDiagnosticsMatch(studio: CliResult, strict: CliResult): void {
+  const strictJson = JSON.parse(strict.stdout) as {
+    items?: { issues?: { level: string; path: string; message: string }[] }[];
+  };
+  const studioJson = JSON.parse(studio.stdout) as {
+    graphs?: { diagnostics: { level: string; id: string; message: string }[] }[];
+  };
+  const strictIssues = (strictJson.items ?? [])
+    .flatMap((item) => item.issues ?? [])
+    .map((issue) => ({ level: issue.level, id: issue.path, message: issue.message }));
+  const studioIssues = (studioJson.graphs ?? []).flatMap((graph) => graph.diagnostics);
+  const keyOf = (issue: { level: string; id: string; message: string }): string =>
+    `${issue.level}\0${issue.id}\0${issue.message}`;
+  const strictKeys = strictIssues.map(keyOf).sort();
+  const studioKeys = studioIssues.map(keyOf).sort();
+  if (JSON.stringify(strictKeys) !== JSON.stringify(studioKeys)) {
+    throw new Error(
+      `graph diagnostics differ:\nstrict=${JSON.stringify(strictKeys)}\nstudio=${JSON.stringify(studioKeys)}`,
+    );
+  }
+}
+
+bdd.thenStep('两者均退出码 1 且图大纲诊断逐条一致', (ctx) => {
+  const { studio, strict } = ctx.fixtures['studioBadGraphOut'] as {
+    studio: CliResult;
+    strict: CliResult;
+  };
+  if (studio.code !== 1 || strict.code !== 1) {
+    throw new Error(`expected exit 1 for both, got studio=${studio.code} strict=${strict.code}`);
+  }
+  assertGraphDiagnosticsMatch(studio, strict);
+});
+
+bdd.thenStep('两者均退出码 0 且图大纲诊断逐条一致', (ctx) => {
+  const { studio, strict } = ctx.fixtures['studioBadGraphOut'] as {
+    studio: CliResult;
+    strict: CliResult;
+  };
+  if (studio.code !== 0 || strict.code !== 0) {
+    throw new Error(`expected exit 0 for both, got studio=${studio.code} strict=${strict.code}`);
+  }
+  assertGraphDiagnosticsMatch(studio, strict);
 });
 
 bdd.thenStep('stderr 以 "Error:" 开头且含 "Next:" 且退出码为 1', (ctx) => {

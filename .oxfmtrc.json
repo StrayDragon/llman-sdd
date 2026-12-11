@@ -24,6 +24,7 @@
     ".agents/skills/",
     "tests/golden/baseline/",
     "packages/core/templates/",
+    "packages/core/src/glossary/builtin-terms.generated.ts",
     "llmanspec/",
     "AGENTS.md",
     "artifacts/",

@@ -39,10 +39,10 @@ terms:
     aliases:
       - "[[graph tag]]"
       - "[[Graph Tag]]"
-    summary: "触发 Studio 抽图的四白名单标签（@state/@flow 等）"
+    summary: "触发 Studio 抽图的白名单标签（@state/@flow 等）"
     meaning: >-
-      属于 [[规格标签]] 的图谱建模子类，专指被 Studio 抽取为状态机、流程图、决策表或节点元信息表的四个白名单 tag：
-      @state、@flow、@decision_table 与 @nodes；仅标记了这四类标签的 0 步场景大纲会被抽图。
+      属于 [[规格标签]] 的图谱建模子类，专指被 Studio 抽取为状态机、流程图、决策表或节点元信息表的白名单 tag：
+      @state、@flow、@decision_table 与 @nodes；仅标记这些标签的 0 步场景大纲会被抽图。
     not:
       - "不包含 @req:rN 追溯锚点标签"
       - "不包含带 假如/当/那么 步骤的可执行 BDD 场景"

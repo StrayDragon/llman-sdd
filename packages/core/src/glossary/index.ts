@@ -26,3 +26,23 @@ export {
   renderGlossaryStarterYaml,
   renderGlossaryTermDetail,
 } from './format.ts';
+export {
+  BUILTIN_GLOSSARY,
+  BUILTIN_GLOSSARY_DOMAIN,
+  BUILTIN_GLOSSARY_FILE_PATH,
+  BUILTIN_TAG_DISPLAY_ORDER,
+  BUILTIN_TAG_GUIDANCE,
+  builtinGlossaryEntries,
+  builtinTagLiterals,
+  findBuiltinGlossaryTerm,
+  type BuiltinTagGuidance,
+} from './builtin.ts';
+export {
+  GUIDANCE_UNIT_TARGETS,
+  findGuidanceUnitDrift,
+  guidanceColumnsFor,
+  renderSpecTagIndexUnit,
+  renderSpecTagsUnit,
+  type GuidanceUnitDrift,
+  type GuidanceUnitIo,
+} from './guidance.ts';

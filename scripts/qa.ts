@@ -41,6 +41,18 @@ export const STEPS: readonly Step[] = [
     full: 'check:dangling-bdd',
   },
   { name: 'check:schema', tag: 'pass', quiet: 'check:schema', full: 'check:schema' },
+  {
+    name: 'check:guidance-terms',
+    tag: 'pass',
+    quiet: 'check:guidance-terms',
+    full: 'check:guidance-terms',
+  },
+  {
+    name: 'check:builtin-glossary',
+    tag: 'pass',
+    quiet: 'check:builtin-glossary',
+    full: 'check:builtin-glossary',
+  },
   { name: 'check:comments', tag: 'pass', quiet: 'check:comments', full: 'check:comments:full' },
   { name: 'check:theorems', tag: 'pass', quiet: 'check:theorems', full: 'check:theorems' },
   {

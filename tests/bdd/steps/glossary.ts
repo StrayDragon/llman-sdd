@@ -1,10 +1,18 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { GLOSSARY_SCHEMA_URL } from '@llman-sdd/core';
+import {
+  BUILTIN_GLOSSARY,
+  BUILTIN_TAG_GUIDANCE,
+  DIALECT_TAGS,
+  GLOSSARY_SCHEMA_URL,
+  GlossaryDocumentSchema,
+} from '@llman-sdd/core';
 
 import { bdd } from '../runner.ts';
-import { CLI, makeTempRepo, type TempRepo } from './shared.ts';
+import { CLI, REPO_ROOT, makeTempRepo, type TempRepo } from './shared.ts';
 
 function seedGlossaryRepo(yamlContent: string): TempRepo {
   const repo = makeTempRepo();
@@ -187,5 +195,191 @@ bdd.thenStep('顶部 yaml-language-server schema 头被幂等补齐', (ctx) => {
   const second = repo.run('bun', [CLI, 'glossary', 'init', '--refresh-schema']);
   if (second.code !== 0 || !second.stdout.includes('already up to date')) {
     throw new Error(`refresh-schema must be idempotent: ${second.stdout}${second.stderr}`);
+  }
+});
+
+bdd.given('一个内置术语表', () => {});
+
+bdd.when('校验内置表结构与标签集合', (ctx) => {
+  const parsed = GlossaryDocumentSchema.safeParse(BUILTIN_GLOSSARY);
+  const tags = BUILTIN_TAG_GUIDANCE.map((entry) => entry.tag);
+  ctx.fixtures['内置表校验'] = { parsed, tags };
+});
+
+bdd.thenStep('内置表通过 Schema 且标签集合等于方言白名单', (ctx) => {
+  const { parsed, tags } = ctx.fixtures['内置表校验'] as {
+    parsed: { success: boolean };
+    tags: string[];
+  };
+  if (!parsed.success) throw new Error('builtin glossary failed GlossaryDocumentSchema');
+  const expected = [...DIALECT_TAGS].toSorted();
+  if (tags.toSorted().join(',') !== expected.join(',')) {
+    throw new Error(`builtin tags ${tags.join(',')} != dialect tags ${expected.join(',')}`);
+  }
+});
+
+bdd.given('一个含同名项目词条与合法别名的临时工作区', (ctx) => {
+  const repo = seedGlossaryRepo(
+    [
+      `# yaml-language-server: $schema=${GLOSSARY_SCHEMA_URL}`,
+      'domain: core',
+      'terms:',
+      '  - id: graph-tag',
+      '    name: "[[图谱标签]]"',
+      '    aliases:',
+      '      - "[[graph tag]]"',
+      '    summary: "项目自定义图谱标签"',
+    ].join('\n'),
+  );
+  ctx.fixtures['glossary仓库'] = { repo };
+});
+
+bdd.given('一个不含项目术语表的临时工作区', (ctx) => {
+  ctx.fixtures['glossary仓库'] = { repo: makeTempRepo() };
+});
+
+bdd.when('运行 glossary show "[[图谱标签]]" --json', (ctx) => {
+  const { repo } = ctx.fixtures['glossary仓库'] as { repo: TempRepo };
+  ctx.fixtures['glossaryShow结果'] = repo.run('bun', [
+    CLI,
+    'glossary',
+    'show',
+    '[[图谱标签]]',
+    '--json',
+  ]);
+});
+
+bdd.thenStep('show 退出码为 0 且返回内置 [[图谱标签]]', (ctx) => {
+  const r = ctx.fixtures['glossaryShow结果'] as {
+    code: number;
+    stdout: string;
+    stderr: string;
+  };
+  if (r.code !== 0) throw new Error(`glossary show failed: ${r.stdout}${r.stderr}`);
+  const parsed = JSON.parse(r.stdout) as { id: string; domain: string };
+  if (parsed.id !== 'graph-tag' || parsed.domain !== 'llman-sdd') {
+    throw new Error(`unexpected builtin show payload: ${r.stdout}`);
+  }
+});
+
+bdd.when('运行 glossary list --json 与 glossary list --include-builtin --json', (ctx) => {
+  const { repo } = ctx.fixtures['glossary仓库'] as { repo: TempRepo };
+  ctx.fixtures['glossaryList默认结果'] = repo.run('bun', [CLI, 'glossary', 'list', '--json']);
+  ctx.fixtures['glossaryList内置结果'] = repo.run('bun', [
+    CLI,
+    'glossary',
+    'list',
+    '--include-builtin',
+    '--json',
+  ]);
+});
+
+bdd.thenStep('默认 list 为空且 include-builtin 列出内置词条', (ctx) => {
+  const plain = ctx.fixtures['glossaryList默认结果'] as {
+    code: number;
+    stdout: string;
+    stderr: string;
+  };
+  const included = ctx.fixtures['glossaryList内置结果'] as {
+    code: number;
+    stdout: string;
+    stderr: string;
+  };
+  if (plain.code !== 0) throw new Error(`glossary list failed: ${plain.stdout}${plain.stderr}`);
+  if (included.code !== 0) {
+    throw new Error(`glossary list --include-builtin failed: ${included.stdout}${included.stderr}`);
+  }
+  const plainJson = JSON.parse(plain.stdout) as { total: number };
+  const includedJson = JSON.parse(included.stdout) as {
+    total: number;
+    items: { id: string; domain: string }[];
+  };
+  if (plainJson.total !== 0) throw new Error(`default list must stay empty: ${plain.stdout}`);
+  if (includedJson.total !== 3) throw new Error(`expected 3 builtin terms: ${included.stdout}`);
+  if (!includedJson.items.every((item) => item.domain === 'llman-sdd')) {
+    throw new Error(`expected builtin domain only: ${included.stdout}`);
+  }
+});
+
+bdd.when('运行 gen-guidance-terms --check', (ctx) => {
+  ctx.fixtures['guidanceCheck结果'] = spawnSync(
+    'bun',
+    ['scripts/gen-guidance-terms.ts', '--check'],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+});
+
+bdd.thenStep('生成单元与模板一致且退出码为 0', (ctx) => {
+  const r = ctx.fixtures['guidanceCheck结果'] as {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+  };
+  if (r.status !== 0) throw new Error(`guidance check failed: ${r.stdout}${r.stderr}`);
+});
+
+bdd.given('一个含被篡改 spec-tags 单元的临时单元目录', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-units-'));
+  const unitsDir = join(REPO_ROOT, 'packages', 'core', 'templates', 'zh-Hans', 'units');
+  writeFileSync(
+    join(dir, 'spec-tags.md'),
+    `${readFileSync(join(unitsDir, 'spec-tags.md'), 'utf8')}\n<!-- tampered -->\n`,
+  );
+  writeFileSync(
+    join(dir, 'spec-tag-index.md'),
+    readFileSync(join(unitsDir, 'spec-tag-index.md'), 'utf8'),
+  );
+  ctx.fixtures['临时单元目录'] = dir;
+});
+
+bdd.when('运行 gen-guidance-terms --check 指向临时单元目录', (ctx) => {
+  const dir = ctx.fixtures['临时单元目录'] as string;
+  ctx.fixtures['guidanceCheck结果'] = spawnSync(
+    'bun',
+    ['scripts/gen-guidance-terms.ts', '--check', '--unit-dir', dir],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+});
+
+bdd.thenStep('check 报出 spec-tags 漂移且退出码非零', (ctx) => {
+  const r = ctx.fixtures['guidanceCheck结果'] as {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+  };
+  if (r.status === 0) throw new Error(`expected drift exit, got 0: ${r.stdout}`);
+  if (!r.stderr.includes('spec-tags')) {
+    throw new Error(`expected spec-tags drift line: ${r.stderr}`);
+  }
+});
+
+bdd.given('一个含被篡改内置词条生成物的临时文件', (ctx) => {
+  const dir = mkdtempSync(join(tmpdir(), 'llman-sdd-builtin-'));
+  const target = join(dir, 'builtin-terms.generated.ts');
+  writeFileSync(
+    target,
+    "import type { GlossaryTerm } from './schema.ts';\n\nexport const BUILTIN_TERMS: readonly GlossaryTerm[] = [];\n",
+  );
+  ctx.fixtures['临时内置词条文件'] = target;
+});
+
+bdd.when('运行 gen-builtin-glossary --check 指向临时文件', (ctx) => {
+  const target = ctx.fixtures['临时内置词条文件'] as string;
+  ctx.fixtures['builtinCheck结果'] = spawnSync(
+    'bun',
+    ['scripts/gen-builtin-glossary.ts', '--check', '--target', target],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+});
+
+bdd.thenStep('check 报出内置词条漂移且退出码非零', (ctx) => {
+  const r = ctx.fixtures['builtinCheck结果'] as {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+  };
+  if (r.status === 0) throw new Error(`expected drift exit, got 0: ${r.stdout}`);
+  if (!r.stderr.includes('drift')) {
+    throw new Error(`expected builtin drift line: ${r.stderr}`);
   }
 });

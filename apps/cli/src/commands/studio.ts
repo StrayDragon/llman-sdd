@@ -31,10 +31,13 @@ import {
   readStudioState,
   reconcileRuntimeTrace,
   renderUpdatedFeatureSource,
+  specIdOf,
   replyStudioComment,
   StudioSyncError,
+  validateFlowAndNesting,
   validateMachineGraph,
   validateStateId,
+  validateTransitionsForRule,
   usedReqIds,
   writeStudioState,
   type DriftSlicePacket,
@@ -45,6 +48,7 @@ import {
   type RuntimeTraceReconcileResult,
   type SemanticAnchor,
   type StudioStateDoc,
+  type ValidationItem,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
@@ -69,6 +73,7 @@ import {
 } from '../studio-server/hub.ts';
 import { startStudioHub } from '../studio-server/server.ts';
 import { collectDiskSyncPreview } from '../studio-server/syncDisk.ts';
+import { capabilityForAnchor } from './specAnchors.ts';
 import { registerStudioMcp } from './studioMcp.ts';
 import {
   EMPTY_DRAFT_NEXT,
@@ -368,6 +373,13 @@ interface MachineValidationSummary {
   diagnostics: MachineDiagnostic[];
 }
 
+interface GraphValidationSummary {
+  capability: string;
+  sourceFile: string;
+  valid: boolean;
+  diagnostics: ValidationItem[];
+}
+
 export function registerStudio(program: Command, ctx: CliContext): void {
   const studio = program
     .command('studio')
@@ -581,15 +593,17 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         options.specs === true ||
         (stateIdArg === undefined && noDrafts && options.patch === undefined);
       if (useSpecs) {
-        const extracted = extractStudioMachines(loadRootSpecEntries(undefined, rctx.io));
+        const entries = loadRootSpecEntries(undefined, rctx.io);
+        const extracted = extractStudioMachines(entries);
         const results: MachineValidationSummary[] = [];
+        const graphResults: GraphValidationSummary[] = [];
         let errorCount = 0;
         let warningCount = 0;
         for (const item of extracted) {
           const diagnostics = validateMachineGraph(item.machine);
           for (const d of diagnostics) {
             if (d.severity === 'error') errorCount += 1;
-            else warningCount += 1;
+            else if (d.severity === 'warning') warningCount += 1;
           }
           results.push({
             machineKey: item.machine.machineKey,
@@ -599,6 +613,54 @@ export function registerStudio(program: Command, ctx: CliContext): void {
             diagnostics,
           });
         }
+        const machineWarningMessages = new Set(
+          results.flatMap((m) =>
+            m.diagnostics.filter((d) => d.severity === 'warning').map((d) => d.message),
+          ),
+        );
+
+        const graphItems: ValidationItem[] = [];
+        const seenGraph = new Set<string>();
+        const addGraph = (item: ValidationItem): void => {
+          const key = `${item.level}\0${item.id}\0${item.message}`;
+          if (seenGraph.has(key)) return;
+          seenGraph.add(key);
+          graphItems.push(item);
+        };
+        for (const entry of entries) {
+          const cap = specIdOf(entry);
+          for (const rule of entry.doc.rules) {
+            for (const item of validateTransitionsForRule(cap, rule)) addGraph(item);
+          }
+        }
+        for (const item of validateFlowAndNesting(entries)) addGraph(item);
+
+        const caps = entries.map((entry) => specIdOf(entry));
+        const graphByCap = new Map<string, ValidationItem[]>();
+        for (const item of graphItems) {
+          const cap = capabilityForAnchor(item.id, caps) ?? 'unknown';
+          const list = graphByCap.get(cap) ?? [];
+          list.push(item);
+          graphByCap.set(cap, list);
+        }
+        for (const item of graphItems) {
+          if (item.level === 'ERROR') errorCount += 1;
+          else if (item.level === 'WARNING' && !machineWarningMessages.has(item.message)) {
+            warningCount += 1;
+          }
+        }
+        for (const [cap, diagnostics] of [...graphByCap.entries()].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          const entry = entries.find((candidate) => specIdOf(candidate) === cap);
+          graphResults.push({
+            capability: cap,
+            sourceFile: entry?.fileName ?? '',
+            valid: diagnostics.every((d) => d.level !== 'ERROR'),
+            diagnostics,
+          });
+        }
+
         const valid = errorCount === 0;
         const payload = {
           source: 'specs' as const,
@@ -608,6 +670,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           errorCount,
           warningCount,
           machines: results,
+          graphs: graphResults,
         };
         emitStudioOutput(payload, options, () => {
           const lines: string[] = ['source: specs'];
@@ -616,6 +679,12 @@ export function registerStudio(program: Command, ctx: CliContext): void {
             for (const d of m.diagnostics) {
               const loc = d.targetId ? `${d.targetKind}:${d.targetId}` : d.targetKind;
               lines.push(`  [${d.code}/${d.severity}] (${loc}) ${d.message}`);
+            }
+          }
+          for (const g of graphResults) {
+            lines.push(`${g.valid ? 'PASS' : 'FAIL'} graph ${g.capability} (${g.sourceFile})`);
+            for (const d of g.diagnostics) {
+              lines.push(`  [${d.level}] (${d.id}) ${d.message}`);
             }
           }
           lines.push(
@@ -634,7 +703,14 @@ export function registerStudio(program: Command, ctx: CliContext): void {
             const firstFix = ordered
               .map((d) => hintForStudioDiagnostic(d.code))
               .find((h) => h !== null);
-            emitCliHint(firstFix, 'human');
+            const graphHasFailures = graphResults.some((g) => !g.valid);
+            const fallback = graphHasFailures
+              ? {
+                  kind: 'fix' as const,
+                  text: '修复图大纲诊断后重跑 `studio validate --specs`；`validate --specs --strict` 为权威门禁',
+                }
+              : null;
+            emitCliHint(firstFix ?? fallback, 'human');
           }
           exitWith(1);
         }

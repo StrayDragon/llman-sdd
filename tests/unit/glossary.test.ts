@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  BUILTIN_GLOSSARY_FILE_PATH,
   GLOSSARY_SCHEMA_URL,
+  builtinGlossaryEntries,
+  findBuiltinGlossaryTerm,
   findGlossaryTerm,
   normalizeGlossaryTermKey,
   renderGlossaryIndexTable,
@@ -164,6 +167,91 @@ describe('glossary pure domain validation & lookup', () => {
     const refreshedBom = upsertGlossarySchemaHeader(bomWithHeader);
     expect(refreshedBom.changed).toBe(true);
     expect(refreshedBom.content.match(/yaml-language-server/gu)?.length).toBe(1);
+  });
+});
+
+describe('builtin glossary (r219/r220)', () => {
+  test('exposes [[规格标签]]/[[图谱标签]]/[[锚点标签]] as read-only entries', () => {
+    const entries = builtinGlossaryEntries();
+    expect(entries.map((entry) => entry.id)).toEqual(['spec-tag', 'graph-tag', 'anchor-tag']);
+    expect(entries.every((entry) => entry.domain === 'llman-sdd')).toBe(true);
+    expect(entries.every((entry) => entry.filePath === BUILTIN_GLOSSARY_FILE_PATH)).toBe(true);
+    expect(findBuiltinGlossaryTerm('spec tag')?.name).toBe('[[规格标签]]');
+    expect(findBuiltinGlossaryTerm('[[图谱标签]]')?.id).toBe('graph-tag');
+  });
+
+  test('glossary show falls back to builtin terms without project glossary', () => {
+    const dir = mkWorkspace();
+    const showRes = runCli(['glossary', 'show', '[[图谱标签]]', '--json'], dir);
+    expect(showRes.status).toBe(0);
+    const parsed = JSON.parse(showRes.stdout) as { id: string; domain: string };
+    expect(parsed.id).toBe('graph-tag');
+    expect(parsed.domain).toBe('llman-sdd');
+    expect(showRes.stderr).not.toContain('[NOTE]');
+  });
+
+  test('glossary show emits [NOTE] for builtin terms in human output', () => {
+    const dir = mkWorkspace();
+    const showRes = runCli(['glossary', 'show', '[[图谱标签]]', '--output', 'human'], dir);
+    expect(showRes.status).toBe(0);
+    expect(showRes.stdout).toContain('[[图谱标签]]');
+    expect(showRes.stderr).toContain('[NOTE]');
+  });
+
+  test('a project id collision also shadows the builtin fallback', () => {
+    const dir = mkWorkspace();
+    mkdirSync(join(dir, 'llmanspec', 'glossary'), { recursive: true });
+    writeFileSync(
+      join(dir, 'llmanspec', 'glossary', 'core.yaml'),
+      [
+        `# yaml-language-server: $schema=${GLOSSARY_SCHEMA_URL}`,
+        'domain: core',
+        'terms:',
+        '  - id: graph-tag',
+        '    name: "[[自定义图谱]]"',
+        '    summary: "项目自定义词条"',
+      ].join('\n'),
+    );
+    const showRes = runCli(['glossary', 'show', '[[图谱标签]]', '--json'], dir);
+    expect(showRes.status).toBe(1);
+    const listRes = runCli(['glossary', 'list', '--include-builtin', '--json'], dir);
+    const payload = JSON.parse(listRes.stdout) as { items: { id: string; domain: string }[] };
+    expect(
+      payload.items.some((item) => item.id === 'graph-tag' && item.domain === 'llman-sdd'),
+    ).toBe(false);
+  });
+
+  test('glossary list keeps builtin terms behind --include-builtin and shadows project terms', () => {
+    const dir = mkWorkspace();
+    const plain = runCli(['glossary', 'list', '--json'], dir);
+    expect((JSON.parse(plain.stdout) as { total: number }).total).toBe(0);
+
+    const included = runCli(['glossary', 'list', '--include-builtin', '--json'], dir);
+    expect(included.status).toBe(0);
+    const payload = JSON.parse(included.stdout) as { total: number; items: { id: string }[] };
+    expect(payload.total).toBe(3);
+    expect(payload.items.map((item) => item.id)).toEqual(['spec-tag', 'graph-tag', 'anchor-tag']);
+
+    mkdirSync(join(dir, 'llmanspec', 'glossary'), { recursive: true });
+    writeFileSync(
+      join(dir, 'llmanspec', 'glossary', 'core.yaml'),
+      [
+        `# yaml-language-server: $schema=${GLOSSARY_SCHEMA_URL}`,
+        'domain: core',
+        'terms:',
+        '  - id: graph-tag',
+        '    name: "[[图谱标签]]"',
+        '    summary: "项目自定义图谱标签"',
+      ].join('\n'),
+    );
+    const shadowed = runCli(['glossary', 'list', '--include-builtin', '--json'], dir);
+    const shadowedPayload = JSON.parse(shadowed.stdout) as {
+      total: number;
+      items: { id: string; domain: string }[];
+    };
+    expect(shadowedPayload.total).toBe(3);
+    expect(shadowedPayload.items.find((item) => item.id === 'graph-tag')?.domain).toBe('core');
+    expect(shadowedPayload.items.filter((item) => item.domain === 'llman-sdd')).toHaveLength(2);
   });
 });
 

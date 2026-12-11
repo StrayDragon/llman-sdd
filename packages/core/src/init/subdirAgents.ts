@@ -6,7 +6,12 @@
 import type { SddConfig } from '../config/schema.ts';
 import { localeFallbacks } from '../locale.ts';
 import { renderTemplate } from '../templates/engine.ts';
-import { buildTemplateVars, loadLocaleResource, type TemplateIo } from '../templates/skills.ts';
+import {
+  buildTemplateVars,
+  loadLocaleResource,
+  loadUnitRegistry,
+  type TemplateIo,
+} from '../templates/skills.ts';
 import { type FsPort } from '../util/fsPort.ts';
 import { updateFileWithMarkers } from './markers.ts';
 
@@ -131,7 +136,7 @@ export function renderManagedSubdirAgentBody(
       `template resource missing: ${spec.templateRel} (locales tried: ${locales.join(', ')})`,
     );
   }
-  return renderTemplate(raw, new Map(), vars);
+  return renderTemplate(raw, loadUnitRegistry(templates, templatesRoot, locales), vars);
 }
 
 /** Idempotently create or refresh the managed block of one controlled subdir AGENTS.md. */

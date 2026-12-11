@@ -109,6 +109,7 @@ export { validateAllSpecs, validateCapability } from './validation/validate.ts';
 export { buildDuplicatesFor, formatTotals } from './validation/validate.ts';
 export { validateFlowAndNesting } from './validation/flowAndNesting.ts';
 export {
+  DIALECT_TAGS,
   TRANSITIONS_INTROSPECTION,
   extractTransitions,
   isJudgmentKind,
@@ -124,6 +125,8 @@ export {
   DECISION_TABLE_TAG,
   namedExitsInGraph,
   validateDecisionScenario,
+  validateTransitionsForRule,
+  type DialectTag,
   type EdgeColumnMap,
   type NodesColumnMap,
   type NestRef,
@@ -800,7 +803,13 @@ export {
   type UnknownMachineFinding,
 } from './studio/drift.ts';
 export {
+  BUILTIN_GLOSSARY,
+  BUILTIN_GLOSSARY_DOMAIN,
+  BUILTIN_GLOSSARY_FILE_PATH,
+  BUILTIN_TAG_DISPLAY_ORDER,
+  BUILTIN_TAG_GUIDANCE,
   DEFAULT_GLOSSARY_AGENTS_MD,
+  GUIDANCE_UNIT_TARGETS,
   GLOSSARY_DIR_REL,
   GLOSSARY_ID_RE,
   GLOSSARY_SCHEMA_HEADER_RE,
@@ -808,15 +817,23 @@ export {
   GLOSSARY_TERM_SIGIL_RE,
   GlossaryDocumentSchema,
   GlossaryTermSchema,
+  builtinGlossaryEntries,
+  builtinTagLiterals,
   discoverGlossaryFiles,
+  findBuiltinGlossaryTerm,
   findGlossaryTerm,
+  findGuidanceUnitDrift,
+  guidanceColumnsFor,
   hasGlossarySchemaHeader,
   normalizeGlossaryTermKey,
   renderGlossaryIndexTable,
   renderGlossaryStarterYaml,
   renderGlossaryTermDetail,
+  renderSpecTagIndexUnit,
+  renderSpecTagsUnit,
   upsertGlossarySchemaHeader,
   validateGlossarySet,
+  type BuiltinTagGuidance,
   type GlossaryDiscoverIo,
   type GlossaryDocument,
   type GlossaryEntry,
@@ -826,6 +843,8 @@ export {
   type GlossarySourceFile,
   type GlossaryTerm,
   type GlossaryValidationResult,
+  type GuidanceUnitDrift,
+  type GuidanceUnitIo,
 } from './glossary/index.ts';
 export {
   formatCliHint,

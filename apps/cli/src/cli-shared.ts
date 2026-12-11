@@ -440,6 +440,15 @@ export function emitCliHint(hint: CliHint | null | undefined, mode: OutMode = 'h
 }
 
 /**
+ * Emit a single-line `[NOTE]` to stderr in non-JSON modes.
+ * Keeps stdout 100% pure for JSON / compact-json consumers.
+ */
+export function emitCliNote(note: string, mode: OutMode = 'human'): void {
+  if (!note || !shouldEmitCliHint(mode)) return;
+  console.error(`[NOTE] ${note}`);
+}
+
+/**
  * Tolerant specs-dir half of the root fork (show gates trailer): bare
  * changes-only workspaces have no resolvable instance root; there the legacy
  * relative identity is kept so discovery yields an empty set (predecessor

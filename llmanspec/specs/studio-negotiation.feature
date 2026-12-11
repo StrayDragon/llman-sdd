@@ -75,13 +75,28 @@
 
   @req:r170
   规则: 无草稿降级、--specs 与错误下一步
-    `studio validate --specs` MUST 不读草稿、对 `extractStudioMachines` 结果跑 `validateMachineGraph`，输出结构与有草稿时一致且标注 `source: specs`、`stateId` 为空，MUST NOT 写 `.llman-sdd`。无草稿且未给 `--specs` 时 MUST 自动按 `--specs` 执行。
+    `studio validate --specs` MUST 不读草稿，对 `extractStudioMachines` 结果跑机器校验，并对全部规格运行与 `validate --specs --strict` 相同的图大纲校验（`@state`/`@flow`/`@decision_table`/`@nodes`），将图大纲结论与机器诊断合并；图大纲 ERROR MUST 使 `valid` 为 false（镜像 `validate --specs --strict` 的图大纲结论），WARNING MUST 只计数；输出 MUST 含 `source: specs`、`stateId` 为空与 `graphs` 数组，MUST NOT 写 `.llman-sdd`。无草稿且未给 `--specs` 时 MUST 自动按 `--specs` 执行。
     无草稿时 `studio diff`/`prompt` MUST 以 `Error:` 开头、含 `Next:` 建议行，退出码仍为 1；`studio apply`/`revise` 对未知 id MUST 以 `Error:` 开头，退出码 1；存在候选草稿时 MUST 列出候选。`studio serve --help` 的 `--port`/`--host` 默认值 MUST NOT 重复显示。`studio serve` 启动成功 MUST 向 stdout 打印一行 `Studio: http://<host>:<port>/ (workspace <name>)`（启用鉴权时打印含 `?auth=<token>` 的入口 URL）；`serve` MUST 恒前台常驻、缺省不打开浏览器，仅在显式 `--open` 时打开浏览器；`studio open` 子命令与 `--no-open`/`--foreground` 旗标 MUST NOT 存在。
 
     场景: 无草稿 studio validate 从规格校验
       假如 一个仅含一份带转移表规格且无 Studio 草稿的临时仓库
       当 运行 studio validate
       那么 退出码为 0 且输出含 source: specs
+
+    场景: studio validate --specs 与 strict 的图大纲结论一致
+      假如 一个含坏决策表与坏节点表且无 Studio 草稿的临时仓库
+      当 运行 studio validate --specs 与 validate --specs --strict --json
+      那么 两者均退出码 1 且图大纲诊断逐条一致
+
+    场景: studio validate --specs 镜像嵌套规格目录图大纲结论
+      假如 一个含嵌套规格目录坏决策表且无 Studio 草稿的临时仓库
+      当 运行 studio validate --specs 与 validate --specs --strict --json（嵌套样本）
+      那么 两者均退出码 1 且图大纲诊断逐条一致
+
+    场景: studio validate --specs 对图大纲 WARNING 与 strict 同口径
+      假如 一个含图大纲 WARNING 且无 Studio 草稿的临时仓库
+      当 运行 studio validate --specs 与 validate --specs --strict --json（警告样本）
+      那么 两者均退出码 0 且图大纲诊断逐条一致
 
     场景: 无草稿 studio diff 给出 Next 行
       假如 一个仅含一份带转移表规格且无 Studio 草稿的临时仓库

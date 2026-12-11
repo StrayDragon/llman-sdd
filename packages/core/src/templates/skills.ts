@@ -42,7 +42,7 @@ export const DEFAULT_SKILL_FILES: readonly string[] = SKILL_PACKAGES.map((p) => 
 
 export const OPTIONAL_SKILL_FILES: readonly string[] = [];
 
-export const UNIT_FILES: readonly string[] = [];
+export const UNIT_FILES: readonly string[] = ['spec-tags.md', 'spec-tag-index.md'];
 
 export const ETHICS_KEYS: readonly string[] = [
   'ethics.risk_level',

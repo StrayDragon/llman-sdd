@@ -17,7 +17,7 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   self: [],
   studio: ['spec', 'theorems', 'util', 'validation'],
   theorems: [],
-  glossary: [],
+  glossary: ['validation'],
   util: [],
   validation: ['change', 'git', 'spec', 'util'],
   templates: ['config', 'root'],

@@ -40,6 +40,10 @@
     "check:dangling-bdd": "bun scripts/check-dangling-bdd.ts",
     "gen:schema": "bun scripts/gen-schema.ts",
     "check:schema": "bun scripts/gen-schema.ts --check",
+    "gen:guidance-terms": "bun scripts/gen-guidance-terms.ts",
+    "check:guidance-terms": "bun scripts/gen-guidance-terms.ts --check",
+    "gen:builtin-glossary": "bun scripts/gen-builtin-glossary.ts",
+    "check:builtin-glossary": "bun scripts/gen-builtin-glossary.ts --check",
     "check:theorems": "bun apps/cli/src/main.ts theorem check --require-theorems --quiet",
     "check:comments": "uncomment --check --quiet .",
     "check:comments:full": "uncomment --check ."

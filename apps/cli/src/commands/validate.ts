@@ -53,6 +53,7 @@ import {
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
 import { runGlossaryCheck } from './glossary.ts';
+import { capabilityForAnchor } from './specAnchors.ts';
 import { runTheoremCheckDetailed } from './theorem.ts';
 
 interface VItem {
@@ -100,8 +101,10 @@ function specV1Items(
       matchedViaPrefix: false,
     });
   }
+  const caps = entries.map((entry) => specIdOf(entry));
   for (const extra of validateFlowAndNesting(entries)) {
-    const cap = extra.id.split('/')[0] ?? '';
+    const cap = capabilityForAnchor(extra.id, caps);
+    if (cap === null) continue;
     const target = items.find((i) => i.id === cap);
     if (!target) continue;
     target.issues = [

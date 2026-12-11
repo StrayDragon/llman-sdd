@@ -9,12 +9,15 @@ import {
   GLOSSARY_DIR_REL,
   GLOSSARY_SCHEMA_URL,
   TEMPLATES_ROOT,
+  builtinGlossaryEntries,
   discoverGlossaryFiles,
+  findBuiltinGlossaryTerm,
   findGlossaryTerm,
   findManagedSubdirAgent,
   hintForGlossaryCheckFailure,
   hintForGlossaryNotFound,
   normalizeLocale,
+  normalizeGlossaryTermKey,
   renderGlossaryIndexTable,
   renderGlossaryStarterYaml,
   renderGlossaryTermDetail,
@@ -22,6 +25,7 @@ import {
   updateFileWithMarkers,
   upsertGlossarySchemaHeader,
   validateGlossarySet,
+  type GlossaryEntry,
   type GlossarySourceFile,
   type GlossaryValidationResult,
   type SddConfig,
@@ -34,6 +38,7 @@ import {
   addSpecDirOption,
   assertCompactJsonPairing,
   emitCliHint,
+  emitCliNote,
   emitReport,
   exitWith,
   loadCliConfig,
@@ -72,6 +77,22 @@ export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
     anchorExists: (relPath) => ctx.io.exists(relPath),
   });
   return { dirExists, fileCount: files.length, ...result };
+}
+
+function normalizedEntryKeys(entry: GlossaryEntry): string[] {
+  return [entry.name, ...(entry.aliases ?? [])].map((literal) => normalizeGlossaryTermKey(literal));
+}
+
+/** A project term shadows a builtin term when it shares an id, name, or alias. */
+function isEntryShadowed(entry: GlossaryEntry, projectEntries: readonly GlossaryEntry[]): boolean {
+  if (projectEntries.some((project) => project.id === entry.id)) return true;
+  const projectKeys = new Set(projectEntries.flatMap((project) => normalizedEntryKeys(project)));
+  return normalizedEntryKeys(entry).some((key) => projectKeys.has(key));
+}
+
+/** Builtin entries not shadowed by a project term (same id, name, or alias). */
+function unshadowedBuiltinEntries(projectEntries: readonly GlossaryEntry[]): GlossaryEntry[] {
+  return builtinGlossaryEntries().filter((entry) => !isEntryShadowed(entry, projectEntries));
 }
 
 function syncGlossaryAgentsDoc(ctx: CliContext): 'created' | 'updated' | 'unchanged' {
@@ -114,12 +135,14 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
   const listCmd = glossary
     .command('list')
     .description('List project glossary terms as a compact L0 index')
-    .option('--domain <domain>', 'filter terms by domain');
+    .option('--domain <domain>', 'filter terms by domain')
+    .option('--include-builtin', 'append llman-sdd builtin terms not shadowed by project terms');
   addReportOutputOptions(listCmd, { outputHint: 'toon | json | compact-json | human' });
   addSpecDirOption(listCmd);
   listCmd.action(
     (options: {
       domain?: string;
+      includeBuiltin?: boolean;
       json?: boolean;
       output?: string;
       compactJson?: boolean;
@@ -132,7 +155,24 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
         options.domain !== undefined
           ? result.entries.filter((entry) => entry.domain === options.domain)
           : result.entries;
-      const items = filtered.map((entry) => ({
+      const builtin =
+        options.includeBuiltin === true
+          ? unshadowedBuiltinEntries(result.entries).filter(
+              (entry) => options.domain === undefined || entry.domain === options.domain,
+            )
+          : [];
+      const combined = [...filtered, ...builtin];
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      if (result.entries.length === 0 && options.includeBuiltin !== true) {
+        emitCliHint(
+          {
+            kind: 'fix',
+            text: '未发现项目术语；可用 `llman-sdd glossary list --include-builtin` 查看 llman-sdd 内置术语；项目术语用 `llman-sdd glossary init` 初始化',
+          },
+          mode,
+        );
+      }
+      const items = combined.map((entry) => ({
         id: entry.id,
         name: entry.name,
         ...(entry.aliases && entry.aliases.length > 0 ? { aliases: entry.aliases } : {}),
@@ -141,7 +181,7 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
         filePath: entry.filePath,
       }));
       const payload = { total: items.length, items };
-      emitReport(payload, options, () => renderGlossaryIndexTable(filtered));
+      emitReport(payload, options, () => renderGlossaryIndexTable(combined));
     },
   );
 
@@ -165,12 +205,21 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
       const rctx = reRootContext(ctx, options.directory);
       const result = runGlossaryCheck(rctx);
       const found = findGlossaryTerm(result.entries, query);
-      if (found === null) {
-        const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      const builtinCandidate = found === null ? findBuiltinGlossaryTerm(query) : null;
+      const builtin =
+        builtinCandidate !== null && !isEntryShadowed(builtinCandidate, result.entries)
+          ? builtinCandidate
+          : null;
+      const entry = found ?? builtin;
+      const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      if (entry === null) {
         emitCliHint(hintForGlossaryNotFound(query), mode);
         throw new CliError(`glossary term not found: ${query}`);
       }
-      emitReport(found, options, () => renderGlossaryTermDetail(found));
+      if (found === null && builtin !== null) {
+        emitCliNote('命中 llman-sdd 内置术语（未写入 llmanspec/glossary/）', mode);
+      }
+      emitReport(entry, options, () => renderGlossaryTermDetail(entry));
     },
   );
 

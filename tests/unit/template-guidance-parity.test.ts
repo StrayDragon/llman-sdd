@@ -1,9 +1,20 @@
 import { expect, test } from 'bun:test';
 // semantic drift: a flag whose VALUE DOMAIN is wrong (`review --capability`
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { MANAGED_SUBDIR_AGENTS, updateFileWithMarkers } from '@llman-sdd/core';
+import {
+  BUILTIN_GLOSSARY,
+  BUILTIN_TAG_GUIDANCE,
+  DIALECT_TAGS,
+  MANAGED_SUBDIR_AGENTS,
+  TRANSITIONS_INTROSPECTION,
+  findGuidanceUnitDrift,
+  guidanceColumnsFor,
+  renderSpecTagIndexUnit,
+  renderSpecTagsUnit,
+  updateFileWithMarkers,
+} from '@llman-sdd/core';
 
 import { makeCliContext } from '../../apps/cli/src/cli-shared.ts';
 import { createProgram } from '../../apps/cli/src/program.ts';
@@ -350,7 +361,7 @@ test('managed subdir AGENTS.md registry parity, idempotency, and external portab
 
   const repoSpecificLeaks = [
     /\b(stable-anchor-references|core-zero-io|cli-dual-runtime|studio-production-hygiene)\b/u,
-    /\[\[(引导面|规格标签|图谱标签|锚点标签)\]\]/u,
+    /\[\[(引导面|规格标签|锚点标签)\]\]/u,
     /\b(?:packages|apps|src)\/[A-Za-z0-9_./-]+\.(?:ts|tsx|js|jsx)\b/u,
   ];
 
@@ -366,6 +377,51 @@ test('managed subdir AGENTS.md registry parity, idempotency, and external portab
     const second = updateFileWithMarkers(first, raw);
     expect(second).toBe(first);
   }
+});
+
+test('guidance units match builtin glossary SSOT and dialect whitelist (r221)', () => {
+  expect(new Set(BUILTIN_TAG_GUIDANCE.map((entry) => entry.tag))).toEqual(new Set(DIALECT_TAGS));
+  expect(
+    new Set(TRANSITIONS_INTROSPECTION.tags.map((entry) => entry.tag.replace('@', ''))),
+  ).toEqual(new Set(DIALECT_TAGS));
+  const graphTag = BUILTIN_GLOSSARY.terms.find((term) => term.id === 'graph-tag');
+  const mentioned = new Set(
+    (graphTag?.meaning ?? '').matchAll(/@([a-z][a-z0-9_]*)/gu).map((match) => match[1]!),
+  );
+  expect(mentioned).toEqual(new Set(DIALECT_TAGS));
+  expect(UNIT_FILES.toSorted()).toEqual(['spec-tag-index.md', 'spec-tags.md']);
+
+  for (const guidance of BUILTIN_TAG_GUIDANCE) {
+    if (guidance.columns !== undefined) continue;
+    const family =
+      TRANSITIONS_INTROSPECTION.columnFamilies[guidance.tag as 'state' | 'flow' | 'nodes'];
+    expect(guidanceColumnsFor(guidance)).toEqual({
+      required: family.required,
+      optional: family.optional,
+    });
+  }
+
+  const unitsDir = join(TEMPLATES_DIR, 'zh-Hans', 'units');
+  const drift = findGuidanceUnitDrift(
+    { exists: existsSync, readText: (path) => readFileSync(path, 'utf8') },
+    unitsDir,
+  );
+  expect(drift).toEqual([]);
+  expect(renderSpecTagsUnit()).toContain('`@state`');
+  expect(renderSpecTagIndexUnit()).toContain('[[图谱标签]]');
+});
+
+test('template tag mentions stay inside the dialect whitelist (r70)', () => {
+  const allowed = new Set<string>([...DIALECT_TAGS, 'req', 'llmanspec']);
+  const violations: string[] = [];
+  for (const rel of collectAllTemplateRels()) {
+    const text = readFileSync(templatePath('zh-Hans', rel), 'utf8');
+    for (const match of text.matchAll(/@([a-z][a-z0-9_]*)/gu)) {
+      const tag = match[1]!;
+      if (!allowed.has(tag)) violations.push(`[zh-Hans/${rel}] @${tag}`);
+    }
+  }
+  expect(violations).toEqual([]);
 });
 
 interface CliCommandNode {

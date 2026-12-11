@@ -20,6 +20,7 @@ import {
   enforceEthicsGovernance,
   loadLocaleResource,
   loadSkillTemplates,
+  loadUnitRegistry,
   skillCandidates,
   type TemplateIo,
 } from '../templates/skills.ts';
@@ -142,7 +143,7 @@ function writeManagedBlocks(
   }
   const agentsPath = 'llmanspec/AGENTS.md';
   const existing = io.exists(agentsPath) ? io.readText(agentsPath) : '';
-  const body = renderTemplate(stubRaw, new Map(), vars);
+  const body = renderTemplate(stubRaw, loadUnitRegistry(templates, TEMPLATES_ROOT, locales), vars);
   io.writeText(agentsPath, updateFileWithMarkers(existing, body));
   syncAllManagedSubdirAgents(io, templates, TEMPLATES_ROOT, config, version, onWarning);
   stripRootAgents(io);

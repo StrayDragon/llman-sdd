@@ -126,7 +126,7 @@ export function hintForTheoremDoctor(): CliHint {
 export function hintForGlossaryNotFound(query: string): CliHint {
   return {
     kind: 'fix',
-    text: `未找到术语 \`${query}\`：运行 \`llman-sdd glossary list\` 查看全部词条；若尚未初始化术语表先运行 \`llman-sdd glossary init\`，再在 \`llmanspec/glossary/\` 增补（name/aliases 使用 \`[[术语]]\` 形态）`,
+    text: `未找到术语 \`${query}\`：运行 \`llman-sdd glossary list --include-builtin\` 查看项目与内置词条；若尚未初始化术语表先运行 \`llman-sdd glossary init\`，再在 \`llmanspec/glossary/\` 增补（name/aliases 使用 \`[[术语]]\` 形态）；项目词条与内置词条同 id/name/alias 时会遮蔽内置词条`,
   };
 }
 
