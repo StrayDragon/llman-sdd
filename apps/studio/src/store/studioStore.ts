@@ -65,6 +65,7 @@ import {
   ALL_LEGEND_KINDS,
   soloLegendKindFilter,
   toggleLegendKindFilter,
+  type ArtifactKind,
 } from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { primaryMachineKey, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
@@ -256,7 +257,7 @@ export interface StudioStoreState {
   tier: CardTier;
   showMinimap: boolean;
   showLegend: boolean;
-  legendKindFilter: Set<SpecIndexItem['kind']>;
+  legendKindFilter: Set<ArtifactKind>;
   textfoldEndpoint: string;
 
   dirtyState: boolean;
@@ -288,7 +289,7 @@ export interface StudioStoreState {
   switchActiveTabToMachine: (machineKey: string, title?: string) => void;
   switchActiveTabToDoc: (spec: SpecIndexItem) => Promise<void>;
   toggleExpandSpec: (specId: string) => void;
-  expandAllMultiGraphSpecs: () => void;
+  expandSpecsByIds: (ids: string[]) => void;
   collapseAllSpecs: () => void;
   openNewTabPage: () => void;
   createForestTab: (
@@ -460,8 +461,8 @@ export interface StudioStoreState {
   setTier: (tier: CardTier) => void;
   setShowMinimap: (show: boolean) => void;
   setShowLegend: (show: boolean) => void;
-  toggleLegendKind: (kind: SpecIndexItem['kind']) => void;
-  soloLegendKind: (kind: SpecIndexItem['kind']) => void;
+  toggleLegendKind: (kind: ArtifactKind) => void;
+  soloLegendKind: (kind: ArtifactKind) => void;
   resetLegendKindFilter: () => void;
   setTextfoldEndpoint: (url: string) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -897,7 +898,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     tier: 'map',
     showMinimap: true,
     showLegend: true,
-    legendKindFilter: new Set(['machine', 'flow', 'decision', 'doc', 'composite']),
+    legendKindFilter: new Set(ALL_LEGEND_KINDS),
     textfoldEndpoint: '',
 
     dirtyState: false,
@@ -1242,11 +1243,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       set({ expandedSpecIds: next });
     },
 
-    expandAllMultiGraphSpecs: () => {
-      const ids = get()
-        .specs.filter((sp) => (sp.graphItems?.length ?? 0) > 1)
-        .map((sp) => sp.id);
-      set({ expandedSpecIds: new Set(ids) });
+    expandSpecsByIds: (ids) => {
+      set({ expandedSpecIds: new Set([...get().expandedSpecIds, ...ids]) });
     },
 
     collapseAllSpecs: () => {

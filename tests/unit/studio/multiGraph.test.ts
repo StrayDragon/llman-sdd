@@ -170,22 +170,37 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     expect(isExpandableMultiGraph(inventory)).toBe(false);
     expect(specOpensOnGraphCanvas(checkout)).toBe(true);
     expect(formatKindBreakdown(checkout).map((c) => `${c.kind}:${c.count}`)).toEqual([
-      'flow:2',
       'machine:1',
+      'flow:2',
       'decision:1',
       'doc:2',
     ]);
 
-    expect(specMatchesLegendFilter(checkout, new Set(['composite']))).toBe(true);
-    expect(specMatchesLegendFilter(inventory, new Set(['composite']))).toBe(false);
+    expect(specMatchesLegendFilter(checkout, new Set(['doc']))).toBe(true);
+    expect(specMatchesLegendFilter(inventory, new Set(['doc']))).toBe(false);
     expect(specMatchesLegendFilter(inventory, new Set(['machine']))).toBe(true);
 
     const exp = computeExpandedCapabilityLayout(checkout);
-    expect(exp.placements.length).toBe(5);
+    expect(exp.placements.length).toBe(4);
+    expect(exp.footerDocItem?.kind).toBe('doc');
     expect(exp.internalEdges.length).toBe(2);
     const mainPos = exp.placements.find((p) => p.item.reqId === 'r2')!;
     const payPos = exp.placements.find((p) => p.item.reqId === 'r3')!;
     expect(mainPos.dx).toBeLessThan(payPos.dx);
+
+    const flowOnlyExp = computeExpandedCapabilityLayout(checkout, {
+      kindFilter: new Set(['flow']),
+    });
+    expect(flowOnlyExp.placements.every((p) => p.item.kind === 'flow')).toBe(true);
+    expect(flowOnlyExp.placements.length).toBe(2);
+    expect(flowOnlyExp.footerDocItem).toBeUndefined();
+
+    const docSoloExp = computeExpandedCapabilityLayout(checkout, {
+      kindFilter: new Set(['doc']),
+    });
+    expect(docSoloExp.placements.length).toBe(1);
+    expect(docSoloExp.placements[0]?.item.kind).toBe('doc');
+    expect(docSoloExp.footerDocItem).toBeUndefined();
 
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(specs, new Set());
     const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {}, 'map', {
@@ -196,9 +211,9 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     expect(iPos.x).toBeGreaterThanOrEqual(cPos.x + exp.width);
 
     const scopedCounts = computeLegendKindCounts([checkout]);
-    expect(scopedCounts).toEqual({ machine: 1, flow: 2, decision: 1, doc: 0, composite: 1 });
+    expect(scopedCounts).toEqual({ machine: 1, flow: 2, decision: 1, doc: 1 });
     const fullCounts = computeLegendKindCounts([checkout, inventory]);
-    expect(fullCounts).toEqual({ machine: 2, flow: 2, decision: 1, doc: 0, composite: 1 });
+    expect(fullCounts).toEqual({ machine: 2, flow: 2, decision: 1, doc: 1 });
     expect(specMatchesLegendFilter(checkout, new Set(['flow']))).toBe(true);
     expect(specMatchesLegendFilter(inventory, new Set(['flow']))).toBe(false);
   });
@@ -229,9 +244,9 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     expect(legendFilterMode(soloToPartial)).toBe('partial');
     expect([...soloToPartial].toSorted()).toEqual(['doc', 'flow']);
 
-    const partialToSolo = soloLegendKindFilter(partial, 'composite');
+    const partialToSolo = soloLegendKindFilter(partial, 'decision');
     expect(legendFilterMode(partialToSolo)).toBe('solo');
-    expect([...partialToSolo]).toEqual(['composite']);
+    expect([...partialToSolo]).toEqual(['decision']);
   });
 
   test('pickMacroEdgeHandles selects nearest facing handles for expanded containers (r200)', () => {

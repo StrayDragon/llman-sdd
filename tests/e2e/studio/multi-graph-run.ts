@@ -183,8 +183,16 @@ async function main(): Promise<number> {
     if ((await container.count()) !== 1) {
       failures.push('expanded capabilityContainer not found');
     }
-    if ((await subCards.count()) !== 5) {
-      failures.push(`expected 5 subGraphCard nodes, got ${String(await subCards.count())}`);
+    if ((await subCards.count()) !== 4) {
+      failures.push(
+        `expected 4 graph subGraphCard nodes (doc folded to footer), got ${String(await subCards.count())}`,
+      );
+    }
+    const docFooterCount = await container.locator('[data-testid="cap-group-doc-footer"]').count();
+    if (docFooterCount !== 1) {
+      failures.push(
+        `expected 1 companion doc footer pill inside expanded group, got ${String(docFooterCount)}`,
+      );
     }
 
     const assertContainedInGroup = async (phase: string): Promise<void> => {

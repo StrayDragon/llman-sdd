@@ -50,6 +50,8 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
   CircleDot,
   Diamond,
   Eye,
@@ -135,6 +137,7 @@ import {
   isExpandableMultiGraph,
   pickMacroEdgeHandles,
   specMatchesLegendFilter,
+  type ArtifactKind,
 } from '../routing/multiGraph.ts';
 import {
   officialPathHitSamples,
@@ -173,6 +176,7 @@ interface SpecNodeData extends Record<string, unknown> {
   changeStatus?: 'added' | 'modified' | 'deleted';
   hasUncommitted?: boolean;
   isRelatedSpec?: boolean;
+  activeKinds?: ReadonlySet<ArtifactKind>;
   onOpen: () => void;
   onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
@@ -183,6 +187,9 @@ interface CapabilityContainerNodeData extends Record<string, unknown> {
   width: number;
   height: number;
   commentCount: number;
+  activeKinds?: ReadonlySet<ArtifactKind>;
+  footerDocItem?: SpecGraphItem;
+  footerDocChangeStatus?: 'added' | 'modified' | 'deleted';
   onCollapse: () => void;
   onOpenDoc: () => void;
   onComment: (x: number, y: number) => void;
@@ -285,7 +292,14 @@ const KIND_LABELS: Record<SpecIndexItem['kind'], string> = {
   flow: '流程图',
   decision: '决策表',
   doc: '规则',
-  composite: '复合',
+  composite: '组',
+};
+
+const ARTIFACT_COLOR_VAR: Record<ArtifactKind, string> = {
+  machine: 'var(--t-machine)',
+  flow: 'var(--t-flow)',
+  decision: 'var(--t-decision)',
+  doc: 'var(--t-doc)',
 };
 
 const HARDNESS_LABELS: Record<SpecIndexItem['hardness'], string> = {
@@ -360,6 +374,14 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
     );
   }
 
+  const toneAccent =
+    data.tone === 'teal'
+      ? 'var(--group-teal-bd)'
+      : data.tone === 'blue'
+        ? 'var(--group-blue-bd)'
+        : data.tone === 'amber'
+          ? 'var(--group-amber-bd)'
+          : 'var(--group-violet-bd)';
   return (
     <div
       data-group-members={data.memberIds.join(',')}
@@ -367,19 +389,24 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
       style={{ width: data.width, height: data.height }}
     >
       <div
-        className="absolute left-3 -top-[15px] pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-xs select-none"
+        className="domain-group-header absolute left-3 -top-[14px] pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs select-none transition-all"
         style={{
           background: 'var(--surface)',
           borderColor: 'var(--border)',
-          boxShadow: 'var(--shadow-card)',
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
         }}
       >
-        <Folder size={12} style={{ color: 'var(--text-secondary)' }} />
-        <span className="font-bold text-[11.5px]">{data.title}</span>
+        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: toneAccent }} />
+        <span
+          className="domain-group-title font-semibold text-[11.5px] tracking-tight"
+          style={{ color: 'var(--ink)' }}
+        >
+          {data.title}
+        </span>
         <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
           {data.memberIds.length}
         </span>
-        <div className="inline-flex items-center gap-0.5 ml-1">
+        <div className="domain-group-actions inline-flex items-center gap-0.5 ml-0.5">
           <button
             type="button"
             title="在专属 Tab 中专注编辑此分组"
@@ -462,29 +489,32 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
     changeStatus,
     hasUncommitted,
     isRelatedSpec,
+    activeKinds,
     onOpen,
     onToggleExpand,
     onComment,
   } = data;
   const expandable = isExpandableMultiGraph(spec);
   const breakdown = formatKindBreakdown(spec);
-  const Icon =
-    spec.kind === 'composite'
-      ? Layers
-      : spec.kind === 'machine'
-        ? Workflow
-        : spec.kind === 'flow'
-          ? GitMerge
-          : spec.kind === 'decision'
-            ? Table2
-            : FileText;
+  const isGroupCard = expandable || spec.kind === 'composite';
+  const Icon = isGroupCard
+    ? Layers
+    : spec.kind === 'machine'
+      ? Workflow
+      : spec.kind === 'flow'
+        ? GitMerge
+        : spec.kind === 'decision'
+          ? Table2
+          : FileText;
+  const iconBoxClass = isGroupCard ? 'group' : spec.kind;
+  const totalBreakdown = breakdown.reduce((acc, c) => acc + c.count, 0);
 
   if (tier === 'glyph') {
     return (
       <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
         <MacroCardHandles />
         <div
-          className={`type-icon-box ${spec.kind} w-[86px] h-[86px] rounded-[22px]`}
+          className={`type-icon-box ${iconBoxClass} w-[86px] h-[86px] rounded-[22px]`}
           style={{
             borderWidth: 2,
             boxShadow: selected
@@ -519,7 +549,13 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
           : undefined;
   return (
     <div
-      className={`studio-card studio-spec-card relative cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
+      onDoubleClick={(e) => {
+        if (expandable && onToggleExpand) {
+          e.stopPropagation();
+          onToggleExpand();
+        }
+      }}
+      className={`studio-card studio-spec-card relative overflow-hidden cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
       style={{
         width: isDetail ? 304 : 254,
         padding: isDetail ? '13px 14px' : '12px 13px',
@@ -531,6 +567,28 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
       }}
     >
       <MacroCardHandles />
+
+      {isGroupCard && totalBreakdown > 0 && (
+        <div
+          className="composition-bar absolute top-0 left-0 right-0 h-[3px] flex gap-[1px]"
+          aria-hidden="true"
+        >
+          {breakdown.map((chip) => {
+            const matched = !activeKinds || activeKinds.has(chip.kind);
+            return (
+              <span
+                key={chip.kind}
+                style={{
+                  flex: chip.count,
+                  background: ARTIFACT_COLOR_VAR[chip.kind],
+                  opacity: matched ? 0.85 : 0.16,
+                  transition: 'opacity 0.15s ease',
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {commentCount > 0 && (
         <button
@@ -548,7 +606,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
       )}
 
       <div className="flex items-center gap-2.5 mb-2">
-        <span className={`type-icon-box ${spec.kind} w-[30px] h-[30px]`}>
+        <span className={`type-icon-box ${iconBoxClass} w-[30px] h-[30px]`}>
           <Icon size={15} />
         </span>
         <div className="min-w-0 flex-1">
@@ -584,9 +642,11 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5">
+          <div className="spec-card-meta flex items-center gap-1.5 mt-0.5">
             <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-              {KIND_LABELS[spec.kind]} · {spec.ruleCount}r
+              {isGroupCard
+                ? `组 · ${spec.graphItems?.length ?? totalBreakdown} 项 · ${spec.ruleCount}r`
+                : `${KIND_LABELS[spec.kind]} · ${spec.ruleCount}r`}
             </span>
             <span className={`hardness-pill ${spec.hardness}`}>
               {HARDNESS_LABELS[spec.hardness]}
@@ -618,20 +678,28 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
 
       {expandable && breakdown.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 mb-2">
-          {breakdown.map((chip) => (
-            <span
-              key={chip.kind}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium"
-              style={{
-                background: 'var(--surface-subtle)',
-                color: 'var(--text-secondary)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <span>{chip.count}</span>
-              <span>{chip.label}</span>
-            </span>
-          ))}
+          {breakdown.map((chip) => {
+            const matched = !activeKinds || activeKinds.has(chip.kind);
+            return (
+              <span
+                key={chip.kind}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium transition-opacity"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--border)',
+                  opacity: matched ? 1 : 0.32,
+                }}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ background: ARTIFACT_COLOR_VAR[chip.kind] }}
+                />
+                <span>{chip.count}</span>
+                <span>{chip.label}</span>
+              </span>
+            );
+          })}
         </div>
       )}
 
@@ -640,7 +708,8 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         style={{ borderColor: 'var(--surface-subtle)' }}
       >
         <span className="font-mono truncate max-w-[110px]" style={{ color: 'var(--text-muted)' }}>
-          {spec.tags[0] ?? (isDetail ? spec.file.split('/').pop() : `#${spec.kind}`)}
+          {spec.tags[0] ??
+            (isDetail ? spec.file.split('/').pop() : isGroupCard ? '#group' : `#${spec.kind}`)}
         </span>
         <div className="mini-act-row inline-flex items-center gap-1">
           {expandable && onToggleExpand && (
@@ -685,49 +754,96 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
 }
 
 function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityContainerNodeData>>) {
-  const { spec, width, height, commentCount, onCollapse, onOpenDoc, onComment } = data;
+  const {
+    spec,
+    width,
+    height,
+    commentCount,
+    activeKinds,
+    footerDocItem,
+    footerDocChangeStatus,
+    onCollapse,
+    onOpenDoc,
+    onComment,
+  } = data;
   const breakdown = formatKindBreakdown(spec);
+  const footerChangeColor =
+    footerDocChangeStatus === 'added'
+      ? 'var(--green)'
+      : footerDocChangeStatus === 'deleted'
+        ? 'var(--red)'
+        : footerDocChangeStatus === 'modified'
+          ? 'var(--amber)'
+          : undefined;
   return (
     <div
-      className="relative rounded-2xl border-[1.5px] border-dashed select-none"
+      className="cap-group-container relative rounded-[14px] border select-none flex flex-col justify-between"
       style={{
         width,
         height,
-        background: 'rgba(15, 23, 42, 0.02)',
-        borderColor: selected ? 'var(--ink)' : 'var(--border-strong)',
-        boxShadow: 'var(--shadow-card)',
+        background: 'rgba(255, 255, 255, 0.14)',
+        borderColor: selected ? 'var(--ink)' : 'var(--border)',
+        boxShadow: selected
+          ? '0 0 0 1px var(--ink), var(--shadow-float)'
+          : '0 2px 10px rgba(15, 23, 42, 0.045)',
       }}
     >
       <MacroCardHandles />
 
       <div
-        className="flex items-center justify-between gap-2 px-3.5 py-2 border-b rounded-t-[14px]"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onCollapse();
+        }}
+        className="flex items-center justify-between gap-2 px-3 py-1.5 border-b rounded-t-[13px]"
         style={{
-          borderColor: 'var(--border)',
+          borderColor: 'rgba(148, 163, 184, 0.22)',
           background: 'var(--surface)',
         }}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="font-bold text-[13px] truncate" style={{ color: 'var(--ink)' }}>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCollapse();
+            }}
+            className="nodrag p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
+            style={{ color: 'var(--text-muted)' }}
+            title="原地收起此组"
+          >
+            <ChevronDown size={13} />
+          </button>
+          <span
+            className="cap-group-title font-bold text-[12.5px] truncate"
+            style={{ color: 'var(--ink)' }}
+          >
             {spec.title}
           </span>
-          <div className="hidden sm:flex items-center gap-1">
-            {breakdown.map((chip) => (
-              <span
-                key={chip.kind}
-                className="rounded px-1.5 py-0.5 font-mono text-[9.5px]"
-                style={{
-                  background: 'var(--surface)',
-                  color: 'var(--text-muted)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                {chip.count} {chip.label}
-              </span>
-            ))}
+          <div className="hidden sm:flex items-center gap-1 ml-0.5">
+            {breakdown.map((chip) => {
+              const matched = !activeKinds || activeKinds.has(chip.kind);
+              return (
+                <span
+                  key={chip.kind}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9.5px] transition-opacity"
+                  style={{
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-secondary)',
+                    opacity: matched ? 1 : 0.28,
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ background: ARTIFACT_COLOR_VAR[chip.kind] }}
+                  />
+                  <span>{chip.count}</span>
+                </span>
+              );
+            })}
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="cap-group-actions flex items-center gap-1 shrink-0">
           {commentCount > 0 && (
             <button
               type="button"
@@ -753,7 +869,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
               background: 'var(--surface)',
               color: 'var(--text-secondary)',
             }}
-            title="打开该 capability 完整规格文档"
+            title="打开该组完整规格文档"
           >
             <FileText size={10} />
             <span>全文</span>
@@ -770,13 +886,61 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
               background: 'var(--surface)',
               color: 'var(--ink)',
             }}
-            title="收起回 L0 能力卡片"
+            title="原地收起此组"
           >
             <Minimize2 size={10} />
             <span>收起</span>
           </button>
         </div>
       </div>
+
+      {footerDocItem && (
+        <button
+          type="button"
+          data-testid="cap-group-doc-footer"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenDoc();
+          }}
+          className="nodrag mx-2.5 mb-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[11px] cursor-pointer transition-colors hover:border-[#14171f]"
+          style={{
+            background: 'var(--surface)',
+            borderColor: 'var(--border)',
+            borderLeft: footerChangeColor ? `3px solid ${footerChangeColor}` : undefined,
+            color: 'var(--text-secondary)',
+          }}
+          title="查看该组伴生文档规则"
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <span className="type-icon-box doc w-[18px] h-[18px] shrink-0">
+              <FileText size={10} />
+            </span>
+            <span className="font-medium truncate" style={{ color: 'var(--ink)' }}>
+              {footerDocItem.title}
+            </span>
+            <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+              {footerDocItem.ruleCount ?? 0} 条规则
+            </span>
+            {footerDocChangeStatus && footerChangeColor && (
+              <span
+                className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  color: footerChangeColor,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {footerDocChangeStatus === 'added'
+                  ? '新增'
+                  : footerDocChangeStatus === 'deleted'
+                    ? '已删'
+                    : '已改'}
+              </span>
+            )}
+          </span>
+          <ArrowUpRight size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+        </button>
+      )}
     </div>
   );
 }
@@ -1932,6 +2096,7 @@ function StateMachineCanvasInner() {
     macroSessionPositions,
     layoutSessionPositions,
     focusAdjacencyCapId,
+    zoomPercent,
     zoomTrigger,
     focusStateUid,
     canvasFocus,
@@ -2382,7 +2547,7 @@ function StateMachineCanvasInner() {
       const cardSizes: Record<string, { w: number; h: number }> = {};
       for (const sp of visibleSpecs) {
         if (expandedSpecIds.has(sp.id) && isExpandableMultiGraph(sp)) {
-          const exp = computeExpandedCapabilityLayout(sp);
+          const exp = computeExpandedCapabilityLayout(sp, { kindFilter: legendKindFilter });
           expandedLayouts.set(sp.id, exp);
           cardSizes[sp.id] = { w: exp.width, h: exp.height };
         }
@@ -2477,6 +2642,11 @@ function StateMachineCanvasInner() {
 
         const exp = expandedLayouts.get(sp.id);
         if (exp) {
+          const capTouchedForFooter = touchedByCapId.get(sp.id);
+          const footerDocChangeStatus =
+            exp.footerDocItem && capTouchedForFooter && capTouchedForFooter.touchedReqIds.length > 0
+              ? capTouchedForFooter.status
+              : undefined;
           specNodes.push({
             id: sp.id,
             type: 'capabilityContainer',
@@ -2495,6 +2665,9 @@ function StateMachineCanvasInner() {
               width: exp.width,
               height: exp.height,
               commentCount: cCount,
+              activeKinds: legendKindFilter,
+              footerDocItem: exp.footerDocItem,
+              footerDocChangeStatus,
               onCollapse: () => toggleExpandSpec(sp.id),
               onOpenDoc: () => void openSpecDocTab(sp),
               onComment: (x, y) =>
@@ -2584,6 +2757,7 @@ function StateMachineCanvasInner() {
             changeStatus: spTouched?.status,
             hasUncommitted: spTouched?.hasUncommitted,
             isRelatedSpec: relatedCapIds.has(sp.id),
+            activeKinds: legendKindFilter,
             onOpen: () => void openSpecTab(sp),
             onToggleExpand: isExpandableMultiGraph(sp) ? () => toggleExpandSpec(sp.id) : undefined,
             onComment: (x, y) =>
@@ -3943,10 +4117,13 @@ function StateMachineCanvasInner() {
     return { ...e, selected: picked, data: { ...data, focused: picked } };
   });
 
+  const birdseye =
+    (activeTab?.kind === 'macro' || activeTab?.kind === 'forest') && zoomPercent < 42;
+
   return (
     <div
       ref={canvasRootRef}
-      className="w-full h-full relative"
+      className={`w-full h-full relative ${birdseye ? 'canvas-birdseye' : ''}`}
       data-canvas-focus={canvasFocus ? `${canvasFocus.kind}:${canvasFocus.id}` : undefined}
     >
       <ReactFlow

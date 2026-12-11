@@ -81,7 +81,7 @@ const KIND_PRIORITY: Record<SpecIndexItem['kind'], number> = {
 };
 
 const KIND_LABEL: Record<SpecIndexItem['kind'], string> = {
-  composite: '复合',
+  composite: '组',
   machine: '状态机',
   flow: '流程图',
   decision: '决策表',

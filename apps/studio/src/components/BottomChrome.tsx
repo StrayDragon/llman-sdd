@@ -40,8 +40,10 @@ import {
 } from '../ergonomics/exportSnapshot.ts';
 import {
   computeLegendKindCounts,
+  isExpandableMultiGraph,
   legendFilterMode,
   resolveVisibleMacroScopeSpecs,
+  specMatchesLegendFilter,
 } from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { useStudioStore, type CardTier, type StudioSkin } from '../store/studioStore.ts';
@@ -80,7 +82,7 @@ export function BottomChrome() {
     focusAdjacencyCapId,
     expandedSpecIds,
     setTier,
-    expandAllMultiGraphSpecs,
+    expandSpecsByIds,
     collapseAllSpecs,
     setSkin,
     setEdgePreset,
@@ -162,7 +164,11 @@ export function BottomChrome() {
 
   const kindCounts = computeLegendKindCounts(scopedSpecs);
   const filterMode = legendFilterMode(legendKindFilter);
-  const expandableCount = scopedSpecs.filter((s) => (s.graphItems?.length ?? 0) > 1).length;
+  const matchingExpandableIds = scopedSpecs
+    .filter((s) => isExpandableMultiGraph(s) && specMatchesLegendFilter(s, legendKindFilter))
+    .map((s) => s.id);
+  const collapsedMatchingIds = matchingExpandableIds.filter((id) => !expandedSpecIds.has(id));
+  const expandableCount = matchingExpandableIds.length;
   const anyExpanded = expandedSpecIds.size > 0;
 
   const legendItems = [
@@ -170,7 +176,6 @@ export function BottomChrome() {
     { kind: 'flow' as const, label: '流程图', Icon: GitMerge, count: kindCounts.flow },
     { kind: 'decision' as const, label: '决策表', Icon: Table2, count: kindCounts.decision },
     { kind: 'doc' as const, label: '规则', Icon: FileText, count: kindCounts.doc },
-    { kind: 'composite' as const, label: '复合', Icon: Layers, count: kindCounts.composite },
   ];
 
   const outgoingSimTransitions =
@@ -227,6 +232,23 @@ export function BottomChrome() {
                 </button>
               );
             })}
+            {filterMode !== 'all' && collapsedMatchingIds.length > 0 && (
+              <button
+                type="button"
+                data-testid="legend-expand-matching"
+                onClick={() => expandSpecsByIds(collapsedMatchingIds)}
+                title="原地展开所有包含命中项的组"
+                className="ml-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border transition-colors hover:bg-black/5"
+                style={{
+                  borderColor: 'var(--accent-border)',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <Layers size={10} />
+                <span>展开命中 ({collapsedMatchingIds.length})</span>
+              </button>
+            )}
             {filterMode !== 'all' && (
               <button
                 type="button"
@@ -343,15 +365,13 @@ export function BottomChrome() {
           )}
 
           {}
-          {isForestView && expandableCount > 0 && (
+          {isForestView && (expandableCount > 0 || anyExpanded) && (
             <button
               type="button"
-              onClick={() => (anyExpanded ? collapseAllSpecs() : expandAllMultiGraphSpecs())}
-              title={
-                anyExpanded
-                  ? '将已展开的多图 capability 全部收起回 L0 能力卡片'
-                  : '在主视图上展开所有多图 capability 为 L1 子图容器'
+              onClick={() =>
+                anyExpanded ? collapseAllSpecs() : expandSpecsByIds(matchingExpandableIds)
               }
+              title={anyExpanded ? '将已展开的组全部原地收起' : '原地展开当前可见的所有组'}
               className="inline-flex items-center gap-1 h-7 rounded-md px-2 text-[11px] font-medium cursor-pointer transition-colors hover:bg-black/5"
               style={{
                 background: anyExpanded ? 'var(--accent-soft)' : 'transparent',
@@ -359,7 +379,7 @@ export function BottomChrome() {
               }}
             >
               <Layers size={12} />
-              <span>{anyExpanded ? '收起子图' : `展开子图 (${expandableCount})`}</span>
+              <span>{anyExpanded ? '收起全部组' : `展开全部组 (${expandableCount})`}</span>
             </button>
           )}
 

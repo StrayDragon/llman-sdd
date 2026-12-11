@@ -185,8 +185,8 @@ async function run(): Promise<void> {
       return container ? window.getComputedStyle(container).borderStyle : '';
     });
     assert(
-      containerBorderStyle === 'dashed',
-      `expected dashed composite container border, got "${containerBorderStyle}"`,
+      containerBorderStyle === 'solid',
+      `expected solid group container border, got "${containerBorderStyle}"`,
     );
 
     const topSlots1 = await countVisibleTopSlots(page);
@@ -201,7 +201,6 @@ async function run(): Promise<void> {
           flow: read('flow'),
           decision: read('decision'),
           doc: read('doc'),
-          composite: read('composite'),
           mode:
             document
               .querySelector('[data-testid="macro-legend-bar"]')
@@ -211,11 +210,11 @@ async function run(): Promise<void> {
 
     const changedLegend = await readLegendCounts();
     assert(
-      changedLegend.composite === '1' &&
-        changedLegend.flow === '1' &&
+      changedLegend.flow === '1' &&
         changedLegend.machine === '1' &&
-        changedLegend.doc === '0',
-      `expected scoped legend counts (composite=1,flow=1,machine=1,doc=0) in changed view, got ${JSON.stringify(changedLegend)}`,
+        changedLegend.decision === '0' &&
+        changedLegend.doc === '1',
+      `expected scoped legend counts (flow=1,machine=1,decision=0,doc=1) in changed view, got ${JSON.stringify(changedLegend)}`,
     );
 
     await page.getByRole('button', { name: /\+ 关联规格/u }).click();
@@ -225,8 +224,11 @@ async function run(): Promise<void> {
 
     const relatedLegend = await readLegendCounts();
     assert(
-      relatedLegend.composite === '1' && relatedLegend.doc === '1',
-      `expected legend counts to update with related spec (composite=1,doc=1), got ${JSON.stringify(relatedLegend)}`,
+      relatedLegend.flow === '1' &&
+        relatedLegend.machine === '1' &&
+        relatedLegend.decision === '0' &&
+        relatedLegend.doc === '2',
+      `expected scoped legend counts with related spec (flow=1,machine=1,decision=0,doc=2), got ${JSON.stringify(relatedLegend)}`,
     );
 
     const checkMacroEdgeAnchors = () =>
@@ -291,9 +293,13 @@ async function run(): Promise<void> {
       .locator('.react-flow__node[data-id="order-checkout"]')
       .count();
     const soloHasInv = await page.locator('.react-flow__node[data-id="inventory-service"]').count();
+    const soloSubCards = await page.locator('.react-flow__node-subGraphCard').count();
+    const soloDocFooter = await page
+      .locator('.react-flow__node[data-id="order-checkout"] [data-testid="cap-group-doc-footer"]')
+      .count();
     assert(
-      soloHasCheckout === 0 && soloHasInv === 1,
-      `expected solo doc to keep only inventory-service, got checkout=${soloHasCheckout} inv=${soloHasInv}`,
+      soloHasCheckout === 1 && soloHasInv === 1 && soloSubCards === 1 && soloDocFooter === 0,
+      `expected solo doc to penetrate expanded group (checkout=1,inv=1,subCards=1,docFooter=0), got checkout=${soloHasCheckout} inv=${soloHasInv} subCards=${soloSubCards} docFooter=${soloDocFooter}`,
     );
 
     await page.locator('[data-legend-kind="doc"]').click({ modifiers: ['Alt'] });
@@ -304,6 +310,14 @@ async function run(): Promise<void> {
       `expected second Alt+click to restore all mode, got ${restoredLegend.mode}`,
     );
     await page.waitForSelector('.react-flow__node[data-id="order-checkout"]', { timeout: 5000 });
+    const restoredSubCards = await page.locator('.react-flow__node-subGraphCard').count();
+    const restoredDocFooter = await page
+      .locator('.react-flow__node[data-id="order-checkout"] [data-testid="cap-group-doc-footer"]')
+      .count();
+    assert(
+      restoredSubCards === 2 && restoredDocFooter === 1,
+      `expected restored all-mode group to show 2 graph leaves + 1 doc footer, got subCards=${restoredSubCards} docFooter=${restoredDocFooter}`,
+    );
 
     const relatedNodes = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.react-flow__node')).map((n) => ({
@@ -322,8 +336,11 @@ async function run(): Promise<void> {
     await page.waitForSelector('.react-flow__node[data-id="billing-archive"]', { timeout: 5000 });
     const allLegend = await readLegendCounts();
     assert(
-      allLegend.doc === '2' && allLegend.composite === '1',
-      `expected all-scope legend counts (doc=2,composite=1), got ${JSON.stringify(allLegend)}`,
+      allLegend.flow === '1' &&
+        allLegend.machine === '1' &&
+        allLegend.decision === '0' &&
+        allLegend.doc === '3',
+      `expected all-scope legend counts (flow=1,machine=1,decision=0,doc=3), got ${JSON.stringify(allLegend)}`,
     );
 
     await page.getByRole('button', { name: /本次变更/u }).click();

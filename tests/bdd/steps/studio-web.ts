@@ -1549,7 +1549,7 @@ bdd.thenStep(
   },
 );
 
-bdd.given('一份包含复合能力与单状态机能力的 SpecIndexItem 列表', (ctx) => {
+bdd.given('一份包含多工件组能力与单状态机能力的 SpecIndexItem 列表', (ctx) => {
   const specs: SpecIndexItem[] = [
     {
       id: 'order-checkout',
@@ -1641,13 +1641,16 @@ bdd.given('一份包含复合能力与单状态机能力的 SpecIndexItem 列表
   ctx.fixtures['r193Specs'] = specs;
 });
 
-bdd.when('计算复合能力的展开容器布局并按复合图例过滤', (ctx) => {
+bdd.when('计算可展开组的容器布局并按原子工件图例过滤', (ctx) => {
   const specs = ctx.fixtures['r193Specs'] as SpecIndexItem[];
   const composite = specs.find((s) => s.id === 'order-checkout')!;
   const layout = computeExpandedCapabilityLayout(composite);
-  const filtered = specs.filter((s) => specMatchesLegendFilter(s, new Set(['composite'])));
+  const filtered = specs.filter((s) => specMatchesLegendFilter(s, new Set(['flow'])));
+  const filteredLayout = computeExpandedCapabilityLayout(composite, {
+    kindFilter: new Set(['flow']),
+  });
   const breakdown = formatKindBreakdown(composite);
-  ctx.fixtures['r193Res'] = { layout, filtered, breakdown };
+  ctx.fixtures['r193Res'] = { layout, filtered, filteredLayout, breakdown };
 });
 
 bdd.thenStep('展开布局将顶层项排在左列、被嵌套子图排在右列并生成内部引用连线', (ctx) => {
@@ -1662,15 +1665,19 @@ bdd.thenStep('展开布局将顶层项排在左列、被嵌套子图排在右列
   expect(layout.internalEdges.length).toBe(2);
 });
 
-bdd.thenStep('仅勾选复合图例时只保留复合能力卡片且构成徽章完整列出各类计数', (ctx) => {
-  const { filtered, breakdown } = ctx.fixtures['r193Res'] as {
+bdd.thenStep('按原子工件过滤时仅保留命中组与命中叶子且构成徽章完整列出各类计数', (ctx) => {
+  const { filtered, filteredLayout, breakdown } = ctx.fixtures['r193Res'] as {
     filtered: SpecIndexItem[];
+    filteredLayout: ReturnType<typeof computeExpandedCapabilityLayout>;
     breakdown: ReturnType<typeof formatKindBreakdown>;
   };
   expect(filtered.map((s) => s.id)).toEqual(['order-checkout']);
+  expect(filteredLayout.placements.length).toBe(2);
+  expect(filteredLayout.placements.every((p) => p.item.kind === 'flow')).toBe(true);
+  expect(filteredLayout.footerDocItem).toBeUndefined();
   expect(breakdown.map((b) => `${b.kind}:${b.count}`)).toEqual([
-    'flow:2',
     'machine:1',
+    'flow:2',
     'decision:1',
     'doc:2',
   ]);
@@ -1779,7 +1786,7 @@ bdd.thenStep(
   },
 );
 
-bdd.given('一份包含复合能力与跨能力依赖边的 SpecIndexItem 列表及 changeScope 载荷', (ctx) => {
+bdd.given('一份包含多工件组能力与跨能力依赖边的 SpecIndexItem 列表及 changeScope 载荷', (ctx) => {
   const specs: SpecIndexItem[] = [
     {
       id: 'cap-main',
@@ -1883,7 +1890,7 @@ bdd.when('分别以本次变更模式、开启关联规格与全部规格模式�
   };
 });
 
-bdd.thenStep('本次变更模式仅保留受影响能力并自动展开含改动子图的复合能力', (ctx) => {
+bdd.thenStep('本次变更模式仅保留受影响能力并自动展开含改动子图的多工件组', (ctx) => {
   const { changed } = ctx.fixtures['r200MacroRes'] as {
     changed: ReturnType<typeof projectMacroSpecsForChangeScope>;
   };

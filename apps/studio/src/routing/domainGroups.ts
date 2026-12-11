@@ -166,33 +166,71 @@ export function layoutMainViewWithGroups(
 
   const specPositions: Record<string, { x: number; y: number }> = {};
   const groupBoxes: GroupLayoutResult['groupBoxes'] = [];
-  let cursorY = 72;
 
-  for (const group of groups) {
+  const hasAnySaved = Object.keys(savedPositions).length > 0;
+  const useTwoColMasonry = groups.length >= 4 && !hasAnySaved;
+  const effectiveMaxCols = useTwoColMasonry ? Math.min(maxCols, 4) : maxCols;
+
+  const measureGroup = (
+    group: VisualDomainGroup,
+  ): { w: number; h: number; cols: number; rows: number } => {
+    if (collapsedGroups.has(group.id)) {
+      return { w: 280, h: 132, cols: 1, rows: 1 };
+    }
+    const cols = Math.min(effectiveMaxCols, Math.max(1, group.memberIds.length));
+    const rows = Math.ceil(group.memberIds.length / cols);
+    let maxRowW = 0;
+    let totalH = padTop;
+    for (let r = 0; r < rows; r += 1) {
+      let rowW = 0;
+      let rowMaxH = cardH;
+      for (let c = 0; c < cols; c += 1) {
+        const id = group.memberIds[r * cols + c];
+        if (!id) break;
+        const sz = sizeOf(id);
+        rowW += sz.w + (c > 0 ? colGap : 0);
+        rowMaxH = Math.max(rowMaxH, sz.h);
+      }
+      maxRowW = Math.max(maxRowW, rowW);
+      totalH += rowMaxH + (r < rows - 1 ? rowGap : 0);
+    }
+    return { w: maxRowW + padX * 2, h: totalH + padBottom, cols, rows };
+  };
+
+  const measured = groups.map((g) => ({ group: g, dim: measureGroup(g) }));
+  const leftColWidth = useTwoColMasonry
+    ? Math.max(...measured.map((m) => m.dim.w), 4 * (cardW + colGap) + padX * 2)
+    : 0;
+  const bandColX = [48, 48 + leftColWidth + 56];
+  const bandColY = [72, 72];
+
+  for (const { group, dim } of measured) {
+    const lane = useTwoColMasonry ? (bandColY[0]! <= bandColY[1]! ? 0 : 1) : 0;
+    const originX = bandColX[lane]!;
+    const originY = bandColY[lane]!;
     const collapsed = collapsedGroups.has(group.id);
     if (collapsed) {
       groupBoxes.push({
         group,
-        x: 48,
-        y: cursorY,
+        x: originX,
+        y: originY,
         width: 280,
         height: 132,
         collapsed: true,
       });
-      cursorY += 168;
+      bandColY[lane] = originY + 168;
       continue;
     }
 
-    const cols = Math.min(maxCols, Math.max(1, group.memberIds.length));
-    const rows = Math.ceil(group.memberIds.length / cols);
+    const { cols, rows } = dim;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    let curRowY = cursorY + padTop;
+    let curRowY = originY + padTop;
     for (let r = 0; r < rows; r += 1) {
-      let curColX = 48 + padX;
+      let curColX = originX + padX;
       let rowMaxH = cardH;
       for (let c = 0; c < cols; c += 1) {
         const idx = r * cols + c;
@@ -212,8 +250,8 @@ export function layoutMainViewWithGroups(
       curRowY += rowMaxH + rowGap;
     }
 
-    const boxX = Number.isFinite(minX) ? minX - padX : 48;
-    const boxY = Number.isFinite(minY) ? minY - padTop : cursorY;
+    const boxX = Number.isFinite(minX) ? minX - padX : originX;
+    const boxY = Number.isFinite(minY) ? minY - padTop : originY;
     const boxW = Number.isFinite(maxX) ? maxX - boxX + padX : cols * (cardW + colGap) + padX * 2;
     const boxH = Number.isFinite(maxY)
       ? maxY - boxY + padBottom
@@ -227,8 +265,9 @@ export function layoutMainViewWithGroups(
       height: boxH,
       collapsed: false,
     });
-    cursorY = Math.max(curRowY - rowGap + padBottom, boxY + boxH) + 46;
+    bandColY[lane] = Math.max(curRowY - rowGap + padBottom, boxY + boxH) + 46;
   }
+  const cursorY = useTwoColMasonry ? Math.max(bandColY[0]!, bandColY[1]!) : bandColY[0]!;
 
   const specSet = new Set(specs.map((s) => s.id));
   const validUngrouped = ungroupedIds.filter((id) => specSet.has(id));
