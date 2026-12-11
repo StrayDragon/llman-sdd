@@ -23,15 +23,15 @@ export const UNHEALTHY_STATES: readonly TheoremStateCode[] = [
 ];
 
 export const RECOVERY_ACTIONS: Readonly<Record<TheoremStateCode, string>> = {
-  S0_ABSENT: 'Run `llman-sdd theorem add` to declare the first theorem.',
-  S1_EMPTY: 'Run `llman-sdd theorem add` to add the first theorem file.',
-  S2_LOCKED_STRONG: 'Healthy: every theorem is valid and natively locked.',
-  S3_LOCKED_WEAK: 'Run `llman-sdd theorem lock` from a filesystem that supports strong locks.',
-  S4_UNLOCKED: 'Run `llman-sdd theorem lock` to apply native OS locks.',
-  S5_SPLIT_BRAIN: 'Audit the listed files, then run `llman-sdd theorem lock` to unify locks.',
-  S6_SCHEMA_INVALID: 'Fix the reported YAML/id errors, then run `llman-sdd theorem edit <id>`.',
-  S7_LEGACY_CONFLICT: 'Run `llman-sdd theorem migrate` to convert legacy Markdown files.',
-  S8_UNSUPPORTED_FS: 'Re-run with `--fallback-readonly` or move to a filesystem with strong locks.',
+  S0_ABSENT: '运行 `llman-sdd theorem add` 声明第一条项目定理。',
+  S1_EMPTY: '运行 `llman-sdd theorem add` 添加第一条定理文件。',
+  S2_LOCKED_STRONG: '健康：所有项目定理均合法且已施加原生 OS 强锁。',
+  S3_LOCKED_WEAK: '请在支持强锁的文件系统上运行 `llman-sdd theorem lock`。',
+  S4_UNLOCKED: '运行 `llman-sdd theorem lock` 施加原生 OS 锁。',
+  S5_SPLIT_BRAIN: '核查上述文件后，运行 `llman-sdd theorem lock` 统一加锁。',
+  S6_SCHEMA_INVALID: '修复上述 YAML/id 错误，或运行 `llman-sdd theorem edit <id>`。',
+  S7_LEGACY_CONFLICT: '运行 `llman-sdd theorem migrate` 将旧版 Markdown 定理迁移为单文件 YAML。',
+  S8_UNSUPPORTED_FS: '可加 `--fallback-readonly` 重跑，或移至支持原生强锁的文件系统。',
 };
 
 export interface TheoremFileState {

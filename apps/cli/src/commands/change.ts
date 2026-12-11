@@ -69,17 +69,19 @@ function runValidateSweep(ctx: CliContext): boolean {
 const BASE_SOURCE_HUMAN: Record<string, string> = {
   flag: '--base',
   config: 'branch.<name>.base',
-  upstream: 'local upstream',
-  worktree: 'current branch (worktree mode)',
-  stack: 'stacked depends_on predecessor',
-  default: 'default-branch resolution',
+  upstream: '本地 upstream',
+  worktree: '当前分支（worktree 模式）',
+  stack: '堆叠前置依赖 depends_on',
+  default: '默认分支推断',
 };
 
 function warnSiblingSpecTouches(touches: readonly SiblingSpecTouch[] | undefined): void {
   if (touches === undefined || touches.length === 0) return;
-  for (const touch of touches) {
+  for (const [idx, touch] of touches.entries()) {
+    const changeLabel = idx === 0 ? '变更 (change)' : '变更';
+    const specsLabel = idx === 0 ? '规格 (specs)' : '规格';
     console.error(
-      `[WARNING] active sibling change \`${touch.id}\` (\`${touch.branch}\`) already modified specs: ${touch.touchedSpecs.join(', ')} — avoid editing overlapping .feature files concurrently`,
+      `[WARNING] 并发活跃${changeLabel} \`${touch.id}\`（\`${touch.branch}\`）已修改${specsLabel}：${touch.touchedSpecs.join(', ')} — 请避免同时编辑重叠的 .feature 文件`,
     );
   }
 }
@@ -95,20 +97,18 @@ function reportRestackSummary(summary: RestackSummary): void {
   for (const item of summary.outcomes) {
     if (item.status === 'succeeded') {
       const mode = item.amendedCommit
-        ? 'amended restack commit'
+        ? '已修订 restack 提交'
         : item.committed
-          ? 'recorded binding'
-          : 'rebased';
+          ? '已记录绑定'
+          : '已变基';
       console.log(
-        `restacked \`${item.id}\` (\`${item.branch}\`) -> base \`${item.newBaseBranch}\` (${mode})`,
+        `已重排 \`${item.id}\`（\`${item.branch}\`）-> 基准 \`${item.newBaseBranch}\`（${mode}）`,
       );
     } else if (item.status === 'up_to_date') {
-      console.log(
-        `restack \`${item.id}\` (\`${item.branch}\`): already up to date with \`${item.newBaseBranch}\``,
-      );
+      console.log(`重排 \`${item.id}\`（\`${item.branch}\`）：已与 \`${item.newBaseBranch}\` 同步`);
     } else if (item.status === 'conflict') {
       console.error(
-        `[CONFLICT] restack \`${item.id}\` (\`${item.branch}\` onto \`${item.newBaseBranch}\`): ${item.reason ?? 'conflict'}`,
+        `[CONFLICT] 重排 \`${item.id}\`（\`${item.branch}\` 到 \`${item.newBaseBranch}\`）：${item.reason ?? '存在冲突'}`,
       );
       for (const file of item.conflictFiles) console.error(`    - ${file}`);
       failedForHint.push({
@@ -119,7 +119,7 @@ function reportRestackSummary(summary: RestackSummary): void {
       });
     } else if (item.status === 'skipped_dirty') {
       console.error(
-        `[WARNING] restack skipped \`${item.id}\` (\`${item.branch}\`): ${item.reason ?? 'dirty worktree'}`,
+        `[WARNING] 跳过重排 \`${item.id}\`（\`${item.branch}\`）：${item.reason ?? '工作区有未提交变更'}`,
       );
       failedForHint.push({
         id: item.id,
@@ -129,7 +129,7 @@ function reportRestackSummary(summary: RestackSummary): void {
       });
     } else {
       console.error(
-        `[WARNING] restack skipped \`${item.id}\` (\`${item.branch}\`): ${item.reason ?? 'upstream did not restack'}`,
+        `[WARNING] 跳过重排 \`${item.id}\`（\`${item.branch}\`）：${item.reason ?? '上游未完成重排'}`,
       );
     }
   }
@@ -155,9 +155,7 @@ function warnBaseBranchDeviation(
   if (result.baseBranch === def) return;
   const human = BASE_SOURCE_HUMAN[result.baseSource] ?? result.baseSource;
   console.error(
-    `[WARNING] base_branch \`${result.baseBranch}\` deviates from default branch \`${def}\` ` +
-      `(source: ${human}); merge target defaults to \`${result.baseBranch}\` — ` +
-      'pass --base <branch> to override',
+    `[WARNING] base_branch \`${result.baseBranch}\` 偏离默认分支 \`${def}\`（来源：${human}）；合并目标默认指向 \`${result.baseBranch}\` — 可传 --base <branch> 覆盖`,
   );
 }
 
@@ -179,7 +177,7 @@ function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): 
     throw new CliError(`close-out aborted: ${decision.message}`);
   }
   if (decision.kind === 'skip') {
-    if (decision.announce) console.error('spec check skipped: --no-check');
+    if (decision.announce) console.error('已跳过规格 (specs) 检查：--no-check');
     if (decision.warning !== undefined) console.error(`[WARNING] ${decision.warning}`);
   } else {
     const result = makeCliHarnessRunner().run(decision.command, ctx.root);
@@ -354,7 +352,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
       }
       if (options.from !== undefined) {
         const derived = deriveNewId(rctx, options.from, options.verb);
-        console.log(`derived change id: ${derived}`);
+        console.log(`已生成变更 (change) id：${derived}`);
         const result = newChange(rctx.io, { id: derived, force: options.force });
         console.log(`./${result.path}`);
         emitCliHint(hintForChangeNew(derived), 'human');
@@ -421,18 +419,17 @@ export function registerChange(program: Command, ctx: CliContext): void {
           const plan = planStartChange(git, rctx.io, resolved.id, startOpts);
           const sourceLabel = BASE_SOURCE_HUMAN[plan.baseSource] ?? plan.baseSource;
           console.log(
-            `Would ${plan.mode} change \`${plan.id}\` -> branch \`${plan.branch}\` base-branch \`${plan.baseBranch}\` (source: ${sourceLabel})`,
+            `将 ${plan.mode} 变更 (change) \`${plan.id}\` -> 分支 \`${plan.branch}\`，base-branch \`${plan.baseBranch}\`（来源：${sourceLabel}）`,
           );
           if (plan.stackedOnChangeId !== undefined) {
             console.log(
-              `Would stack on \`${plan.stackedOnChangeId}\` (\`${plan.baseBranch}\`)${plan.willCarryDraft ? ' and carry draft docs from HEAD' : ''}`,
+              `将堆叠于 \`${plan.stackedOnChangeId}\`（\`${plan.baseBranch}\`）${plan.willCarryDraft ? '，并携带 HEAD 中的草案文档' : ''}`,
             );
           }
-          if (plan.worktreePath !== undefined)
-            console.log(`Would create worktree ${plan.worktreePath}`);
+          if (plan.worktreePath !== undefined) console.log(`将创建 worktree ${plan.worktreePath}`);
           if (plan.unboundPredecessors.length > 0) {
             console.error(
-              `[WARNING] depends_on predecessor(s) not bound to a branch yet: ${plan.unboundPredecessors.join(', ')}`,
+              `[WARNING] depends_on 前置变更尚未绑定分支：${plan.unboundPredecessors.join(', ')}`,
             );
           }
           warnSiblingSpecTouches(plan.siblingSpecTouches);
@@ -441,17 +438,17 @@ export function registerChange(program: Command, ctx: CliContext): void {
         const result = startChange(git, rctx.io, resolved.id, startOpts);
         if (result.unboundPredecessors !== undefined && result.unboundPredecessors.length > 0) {
           console.error(
-            `[WARNING] depends_on predecessor(s) still unbound drafts: ${result.unboundPredecessors.join(', ')} — run \`change start\` on the predecessor first if you want a stacked branch`,
+            `[WARNING] depends_on 前置变更仍为未绑定草案：${result.unboundPredecessors.join(', ')} — 如需堆叠分支，请先对前置变更执行 \`change start\``,
           );
         }
         warnSiblingSpecTouches(result.siblingSpecTouches);
         warnBaseBranchDeviation(git, result);
         console.log(
-          `started change \`${resolved.id}\` → branch \`${result.branch}\` base \`${result.baseSha}\` base-branch \`${result.baseBranch}\``,
+          `已启动变更 (change) \`${resolved.id}\` → 分支 \`${result.branch}\` base \`${result.baseSha}\` base-branch \`${result.baseBranch}\``,
         );
         if (result.stackedOnChangeId !== undefined) {
           console.log(
-            `stacked on \`${result.stackedOnChangeId}\` (\`${result.baseBranch}\`)${result.carriedDraft ? ' (carried draft docs from HEAD)' : ''}`,
+            `已堆叠于 \`${result.stackedOnChangeId}\`（\`${result.baseBranch}\`）${result.carriedDraft ? '（已携带 HEAD 中的草案文档）' : ''}`,
           );
         }
         if (result.worktreePath !== undefined) console.log(`worktree ${result.worktreePath}`);
@@ -533,7 +530,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         const nodes = [plan.root, ...plan.downstream];
         for (const node of nodes) {
           console.log(
-            `Would restack \`${node.id}\` (\`${node.branch}\`): ${node.oldBaseBranch} -> ${node.newBaseBranch}`,
+            `将重排 \`${node.id}\`（\`${node.branch}\`）：${node.oldBaseBranch} -> ${node.newBaseBranch}`,
           );
         }
         return;
@@ -557,16 +554,16 @@ export function registerChange(program: Command, ctx: CliContext): void {
       const harvest = harvestForRoot(rctx);
       const human = (): string => {
         const lines: string[] = [];
-        if (harvest.maxNumber === null) lines.push('no numbered change dirs found in tree');
-        else lines.push(`max number in tree: ${harvest.maxNumber}`);
-        lines.push(`next free number: ${harvest.nextNumber}`);
+        if (harvest.maxNumber === null) lines.push('目录树中未找到带编号的变更 (change) 目录');
+        else lines.push(`当前最大编号：${harvest.maxNumber}`);
+        lines.push(`下一个可用编号：${harvest.nextNumber}`);
         return lines.join('\n');
       };
       const bare =
         options.output === undefined && options.json !== true && options.compactJson !== true;
       if (bare) console.log(human());
       else emitReport(harvest, options, human);
-      for (const w of harvest.warnings) console.error(`warning: ${w}`);
+      for (const w of harvest.warnings) console.error(`[WARNING] ${w}`);
     },
   );
 
@@ -621,36 +618,36 @@ export function registerChange(program: Command, ctx: CliContext): void {
           noRestack: options.restack === false,
         });
         console.log(
-          `Would merge ${plan.branch} -> ${plan.target} (${plan.method}) and remove ${plan.removeDir}`,
+          `将合并 ${plan.branch} -> ${plan.target}（${plan.method}）并移除 ${plan.removeDir}`,
         );
         if (plan.unblocked.length > 0) {
-          console.log(`Would prune \`${id}\` from depends_on: ${plan.unblocked.join(', ')}`);
+          console.log(`将从下游 depends_on 移除 \`${id}\`：${plan.unblocked.join(', ')}`);
         }
         if (plan.restackPlan.length > 0) {
           const desc = plan.restackPlan
             .map((node) => `${node.id} (${node.branch} -> ${node.newBaseBranch})`)
             .join(', ');
-          console.log(`Would restack downstream: ${desc}`);
+          console.log(`将重排下游分支：${desc}`);
         }
         console.log(
           plan.willDeleteBranch
-            ? `Would delete merged branch \`${plan.branch}\``
-            : `Would keep merged branch \`${plan.branch}\` for review`,
+            ? `将删除已合并分支 \`${plan.branch}\``
+            : `将保留已合并分支 \`${plan.branch}\` 供审查`,
         );
-        console.log(`Commit subject: ${plan.commitSubject}`);
+        console.log(`提交标题：${plan.commitSubject}`);
         return;
       }
       const tasksPath = `llmanspec/changes/${id}/tasks.md`;
       const gate = archiveTaskGate(rctx.io.exists(tasksPath) ? rctx.io.readText(tasksPath) : null);
       if (gate.blocked) {
-        console.error(`Archive blocked: ${gate.pendingLines.length} unchecked task(s).`);
+        console.error(`归档受阻：尚有 ${gate.pendingLines.length} 项未勾选任务。`);
         for (const line of gate.pendingLines) {
           console.error(`  - [ ] ${line.replace(/^-\s+\[ \]\s*/u, '').trim()}`);
         }
         const closeOut = closeOutTaskLines(gate.pendingLines);
         if (closeOut.length > 0) {
           console.error(
-            `  task "${closeOut[0]?.replace(/^-\s+\[ \]\s*/u, '').trim() ?? ''}" looks like a close-out step; ${CLOSE_OUT_TASK_HINT}`,
+            `  任务 "${closeOut[0]?.replace(/^-\s+\[ \]\s*/u, '').trim() ?? ''}" 像是收尾归档步骤；${CLOSE_OUT_TASK_HINT}`,
           );
         }
         throw new CliError('archive blocked by unchecked tasks');
@@ -682,16 +679,14 @@ export function registerChange(program: Command, ctx: CliContext): void {
         if (error instanceof ArchiveConflictError) {
           const c = error.context;
           console.error(
-            `[CONFLICT] change archive \`${c.id}\`: ${c.featureBranch} -> ${c.targetBranch} (${c.method})`,
+            `[CONFLICT] 归档 \`${c.id}\`：${c.featureBranch} -> ${c.targetBranch}（${c.method}）`,
           );
-          console.error(`  worktree: ${c.worktreePath} (rolled back cleanly)`);
+          console.error(`  worktree：${c.worktreePath}（已干净回滚）`);
           if (c.conflictFiles.length > 0) {
-            console.error(`  conflicting files (${c.conflictFiles.length}):`);
+            console.error(`  冲突文件（${c.conflictFiles.length} 个）：`);
             for (const file of c.conflictFiles) console.error(`    - ${file}`);
           } else {
-            console.error(
-              '  cause: fast-forward merge rejected because target branch has diverged',
-            );
+            console.error('  原因：目标分支已分叉，无法 fast-forward 合并');
           }
           emitCliHint(
             hintForArchiveMergeConflict({
@@ -709,22 +704,22 @@ export function registerChange(program: Command, ctx: CliContext): void {
       for (const w of result.warnings) console.error(`[WARNING] ${w}`);
       if (options.commit === false) {
         console.log(
-          `archived \`${id}\` (removed ${result.removedDir} on ${result.target}; close-out commit skipped — run: git add -A && git commit -m "${result.commitSubject}")`,
+          `已归档 \`${id}\`（已在 ${result.target} 移除 ${result.removedDir}；已跳过收尾提交 — 请运行：git add -A && git commit -m "${result.commitSubject}"）`,
         );
       } else {
         console.log(
-          `archived \`${id}\` (removed ${result.removedDir}; commit "${result.commitSubject}" on ${result.target})`,
+          `已归档 \`${id}\`（已移除 ${result.removedDir}；已在 ${result.target} 提交 "${result.commitSubject}"）`,
         );
       }
       if (result.unblocked.length > 0) {
-        console.log(`pruned \`${id}\` from downstream: ${result.unblocked.join(', ')}`);
+        console.log(`已从下游移除 \`${id}\`：${result.unblocked.join(', ')}`);
       }
       reportRestackSummary(result.restack);
       if (result.branchDeleted) {
-        console.log(`deleted merged branch`);
+        console.log('已删除已合并分支');
       }
       if (result.executedIn !== null) {
-        console.log(`executed in target worktree ${result.executedIn}`);
+        console.log(`已在目标 worktree 执行：${result.executedIn}`);
       }
     },
   );
@@ -756,14 +751,14 @@ export function registerChange(program: Command, ctx: CliContext): void {
       const diff = changeDiff(git, rctx.io, id);
       if (options.exportPatch !== undefined) {
         ctx.io.writeText(options.exportPatch, diff);
-        console.log(`wrote ${options.exportPatch}`);
+        console.log(`已写入 ${options.exportPatch}`);
         return;
       }
       if (resolveOutMode(options.output, options.json, options.compactJson) !== 'human') {
         emitReport(changeDiffInfo(git, rctx.io, id), options);
         return;
       }
-      if (diff.trim() === '') console.log('no differences against the base (empty diff)');
+      if (diff.trim() === '') console.log('相对基准无差异（空 diff）');
       else console.log(diff);
     },
   );

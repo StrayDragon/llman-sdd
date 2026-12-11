@@ -83,7 +83,7 @@ describe('checkSkillVersions', () => {
   test('newer major.minor is ahead and rejected', () => {
     const result = checkSkillVersions(skills('1.0.0'), '0.12.2');
     expect(result).toMatchObject({ ok: false, state: 'ahead' });
-    expect(result.message).toContain('newer than CLI');
+    expect(result.message).toContain('超前于 CLI');
   });
 
   test('disagreeing major.minor is mixed', () => {
@@ -107,7 +107,7 @@ describe('checkSkillVersions', () => {
       ['llman-sdd-specs', 'llman-sdd-change'],
     );
     expect(result).toMatchObject({ ok: false, state: 'incomplete' });
-    expect(result.message).toContain('missing bundled skills: llman-sdd-change');
+    expect(result.message).toContain('缺少内置 skills：llman-sdd-change');
   });
 
   test('legacy flat .md entries match their package name', () => {

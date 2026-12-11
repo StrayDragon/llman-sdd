@@ -83,7 +83,7 @@ describe('showChangeJson outcome-oriented gates', () => {
     const byName = Object.fromEntries(gates.map((g) => [g.name, g]));
     expect(byName['stage-complete']?.pass).toBe(true);
     expect(byName['tasks-done']?.pass).toBe(false);
-    expect(byName['tasks-done']?.hint).toBe('1 unchecked tasks');
+    expect(byName['tasks-done']?.hint).toBe('1 个未勾选任务');
     expect(out['readyToImplement']).toBe(false);
   });
 

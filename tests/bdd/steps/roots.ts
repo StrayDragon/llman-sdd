@@ -370,7 +370,7 @@ bdd.thenStep('init check 与 update 同给时退出码非零', (ctx) => {
 bdd.thenStep('init check 退出码非零且报出版本不一致', (ctx) => {
   const r = ctx.fixtures['空目录init结果'] as RunResult;
   if (r.code === 0) throw new Error('mixed skill versions were accepted');
-  if (!r.out.includes('disagree on version')) {
+  if (!r.out.includes('版本不一致')) {
     throw new Error(`missing mixed-version report:\n${r.out}`);
   }
 });
@@ -383,13 +383,13 @@ bdd.thenStep('init check 退出码为 0', (ctx) => {
 bdd.thenStep('init check 退出码非零且报出技能版本超前', (ctx) => {
   const r = ctx.fixtures['空目录init结果'] as RunResult;
   if (r.code === 0) throw new Error('ahead skill bundle was accepted');
-  if (!r.out.includes('newer than CLI')) throw new Error(`missing ahead report:\n${r.out}`);
+  if (!r.out.includes('超前于 CLI')) throw new Error(`missing ahead report:\n${r.out}`);
 });
 
 bdd.thenStep('init check 退出码非零且报出缺失技能包', (ctx) => {
   const r = ctx.fixtures['空目录init结果'] as RunResult;
   if (r.code === 0) throw new Error('missing skill package was accepted');
-  if (!r.out.includes('missing bundled skills')) {
+  if (!r.out.includes('缺少内置 skills')) {
     throw new Error(`missing incomplete report:\n${r.out}`);
   }
 });

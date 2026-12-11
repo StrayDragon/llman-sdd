@@ -70,12 +70,12 @@ describe('guidance CLI contract regressions (fix-guidance-cli-contract-gaps)', (
       expect(healthy).toBe(true);
       const studioLineDeadline = Date.now() + 15_000;
       while (
-        !/^Studio: http:\/\/127\.0\.0\.1:\d+\/ \(workspace .+\)$/mu.test(hubStdout) &&
+        !/^Studio：http:\/\/127\.0\.0\.1:\d+\/（工作区 .+）$/mu.test(hubStdout) &&
         Date.now() < studioLineDeadline
       ) {
         await new Promise<void>((r) => setTimeout(r, 100));
       }
-      expect(hubStdout).toMatch(/^Studio: http:\/\/127\.0\.0\.1:\d+\/ \(workspace .+\)$/mu);
+      expect(hubStdout).toMatch(/^Studio：http:\/\/127\.0\.0\.1:\d+\/（工作区 .+）$/mu);
       const serveProc = runCli(['studio', 'serve', '--directory', root], root, env);
       expect(serveProc.status).toBe(1);
       expect(serveProc.stderr).toContain('already running');

@@ -226,7 +226,7 @@ describe('single-root --all-roots byte lock (r91 iron rule)', () => {
   test('human output is unchanged: no observation section, no hint line', () => {
     const proc = runCli(['validate', '--all-roots', '--output', 'human'], makeSoloRoot());
     expect(proc.status).toBe(0);
-    expect(proc.stdout).toBe('root .\nOK spec/solo\nTotals: 1 passed, 0 failed (1 items)\n');
+    expect(proc.stdout).toBe('实例根 .\n通过 spec/solo\n合计：1 通过，0 失败（共 1 项）\n');
     expect(proc.stderr ?? '').not.toContain('--directory');
   });
 
@@ -293,16 +293,12 @@ describe('cross-root observation exit-code neutrality (r114)', () => {
       makeCollidingRoots(false),
     );
     expect(proc.status).toBe(0);
-    expect(proc.stdout).toContain('Cross-root id collisions');
+    expect(proc.stdout).toContain('跨实例根 id 冲突');
     expect(proc.stdout).toContain('spec/shared: ., packages/tui');
     expect(proc.stdout).toContain('req/r1: ., packages/tui');
     expect(proc.stdout).toContain('change/demo: ., packages/tui');
     expect(
-      proc.stdout
-        ?.trimEnd()
-        .endsWith(
-          'Use --directory <path> to target one instance root; collisions never affect the exit code.',
-        ),
+      proc.stdout?.trimEnd().endsWith('用 --directory <path> 指定单个实例根；冲突不影响退出码。'),
     ).toBe(true);
   });
 

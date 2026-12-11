@@ -15,8 +15,8 @@ export type GraphOutputMode = (typeof GRAPH_OUTPUT_MODES)[number];
 function componentLabel(nodes: GraphNode[], ids: Set<string>): string {
   const comp = nodes.filter((n) => ids.has(n.id));
   const allActive = comp.every((n) => n.present);
-  if (allActive) return 'Active';
-  return 'Mixed';
+  if (allActive) return '活跃';
+  return '混合';
 }
 
 const sanitize = (id: string): string => id.replaceAll('-', '_');
@@ -36,8 +36,8 @@ export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {
     return [
       'flowchart TD',
       opts.seed !== undefined
-        ? `    empty["Change '${opts.seed}' not found or has no relationships"]`
-        : `    empty["No changes in scope '${scope}'"]`,
+        ? `    empty["未找到变更 (change) '${opts.seed}' 或其无依赖关系"]`
+        : `    empty["作用域 '${scope}' 内没有变更 (changes)"]`,
     ];
   }
 
@@ -72,12 +72,12 @@ function renderNodesAndEdges(
   const pad = indented ? '        ' : '    ';
   for (const node of nodes) {
     if (!ids.has(node.id)) continue;
-    if (!node.present) lines.push(`${pad}${sanitize(node.id)}["${node.id} ⚠ missing"]:::missing`);
+    if (!node.present) lines.push(`${pad}${sanitize(node.id)}["${node.id} ⚠ 缺失"]:::missing`);
     else lines.push(`${pad}${sanitize(node.id)}["${node.id}"]`);
   }
   for (const edge of edges) {
     if (!ids.has(edge.from)) continue;
-    lines.push(`${pad}${sanitize(edge.from)} -->|depends on| ${sanitize(edge.to)}`);
+    lines.push(`${pad}${sanitize(edge.from)} -->|依赖| ${sanitize(edge.to)}`);
   }
 }
 

@@ -11,9 +11,9 @@ export function renderConfigOverview(source: string): string[] {
   const archiveConfigured =
     archive !== null && archive !== undefined && archive.strict_defer === true;
   return [
-    `schema: ${config.schema}`,
-    `locale: ${config.locale}`,
-    `specs: ${config.specs ? 'on' : 'off'}`,
-    `archive: ${archiveConfigured ? 'configured' : 'default'}`,
+    `schema：${config.schema}`,
+    `语言：${config.locale}`,
+    `规格 (specs)：${config.specs ? '开启' : '关闭'}`,
+    `归档：${archiveConfigured ? '已配置' : '默认'}`,
   ];
 }

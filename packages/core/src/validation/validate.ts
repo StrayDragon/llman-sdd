@@ -165,7 +165,7 @@ export function buildDuplicatesFor(entries: readonly SpecEntry[]): (reqId: strin
 
 /** `Totals:` report line — single wording source for the engine and the CLI. */
 export function formatTotals(passed: number, failed: number, total: number): string {
-  return `Totals: ${passed} passed, ${failed} failed (${total} items)`;
+  return `合计：${passed} 通过，${failed} 失败（共 ${total} 项）`;
 }
 
 export function validateAllSpecs(
@@ -197,7 +197,7 @@ export function validateAllSpecs(
 
   const lines: string[] = [];
   for (const v of verdicts) {
-    lines.push(`${v.ok ? 'OK' : 'FAIL'} spec/${v.capability}`);
+    lines.push(`${v.ok ? '通过' : '失败'} spec/${v.capability}`);
     for (const item of v.items) {
       lines.push(`  [${item.level}] ${item.id}: ${item.message}`);
     }

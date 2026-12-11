@@ -141,11 +141,11 @@ describe('interactive draft wizard (C1)', () => {
   });
 
   test('id and timeout validators reject what the schema would reject', () => {
-    expect(idValidator(['guard'])('guard')).toContain('already exists');
+    expect(idValidator(['guard'])('guard')).toContain('已存在');
     expect(idValidator([])('Bad_Id')).toContain('kebab-case');
     expect(idValidator([])('guard')).toBe(true);
-    expect(timeoutValidator('0')).toContain('between 1 and 600');
-    expect(timeoutValidator('601')).toContain('between 1 and 600');
+    expect(timeoutValidator('0')).toContain('1 到 600');
+    expect(timeoutValidator('601')).toContain('1 到 600');
     expect(timeoutValidator('60')).toBe(true);
     expect(timeoutValidator('')).toBe(true);
   });
@@ -218,7 +218,7 @@ describe('unified diff preview (C1)', () => {
     const body = theoremBody('Same');
     expect(renderTheoremUnifiedDiff({ filePath: 'a.yaml', before: body, after: body })).toBe('');
     expect(renderDiff({ targetFile: 'a.yaml', yaml: body, deleteInstead: false }, body)).toBe(
-      '(no textual change)',
+      '（无文本变更）',
     );
   });
 

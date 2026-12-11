@@ -128,15 +128,15 @@ export function registerInit(program: Command, _ctx: CliContext): void {
               refreshed.push(sub.rootDir);
             }
           }
-          if (refreshed.length > 0) swept = `, blocks refreshed: ${refreshed.join(', ')}`;
+          if (refreshed.length > 0) swept = `，已刷新受管块：${refreshed.join(', ')}`;
         }
-        const removed = result.removed.length > 0 ? `, removed: ${result.removed.join(', ')}` : '';
+        const removed = result.removed.length > 0 ? `，已移除：${result.removed.join(', ')}` : '';
         const uncommentNote =
           result.uncomment?.changed === true
-            ? `, ${result.uncomment.path} patched (+${String(result.uncomment.addedPreserve.length)} preserve, +${String(result.uncomment.addedExclude.length)} exclude)`
+            ? `，已更新 ${result.uncomment.path}（+${String(result.uncomment.addedPreserve.length)} preserve，+${String(result.uncomment.addedExclude.length)} exclude）`
             : '';
         console.log(
-          `initialized llmanspec (${String(result.skills.length)} skills${removed}${swept}${uncommentNote})`,
+          `已初始化 llmanspec（${String(result.skills.length)} 个技能${removed}${swept}${uncommentNote}）`,
         );
         if (options.update !== true) {
           emitCliHint(hintForInitNext(), 'human');

@@ -46,7 +46,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     const written = scaffoldSpec(ctx.io, specsDir, capability, locale, {
       force: options.force,
     });
-    console.log(`wrote ${written}`);
+    console.log(`已写入 ${written}`);
   });
 
   const nextReq = spec
@@ -140,11 +140,11 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     if (resolved === null) {
       throw new CliError(`req id not found: ${reqId}`);
     }
-    console.log(`reqId: ${resolved.reqId}`);
-    console.log(`capability: ${resolved.capability}`);
-    console.log(`title: ${resolved.title}`);
-    console.log(`statement: ${resolved.statement.replaceAll('\n', ' ')}`);
-    console.log('harness:');
+    console.log(`需求 id：${resolved.reqId}`);
+    console.log(`所属规格 (spec)：${resolved.capability}`);
+    console.log(`标题：${resolved.title}`);
+    console.log(`描述：${resolved.statement.replaceAll('\n', ' ')}`);
+    console.log('验证入口：');
     for (const h of resolved.harness) console.log(`  - ${h}`);
   });
 
@@ -156,15 +156,15 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     if (options.directory !== undefined) resolveCommandRoot(ctx, options.directory);
     const info = TRANSITIONS_INTROSPECTION;
     console.log(info.note);
-    console.log('columns:');
+    console.log('列定义：');
     for (const [role, fam] of Object.entries(info.columnFamilies)) {
       console.log(`  ${role}: ${fam.required.join(' | ')}`);
-      if (fam.optional.length > 0) console.log(`    optional: ${fam.optional.join(' | ')}`);
+      if (fam.optional.length > 0) console.log(`    可选列：${fam.optional.join(' | ')}`);
     }
-    console.log(`discovery: ${info.discovery}`);
-    console.log('tags:');
+    console.log(`发现规则：${info.discovery}`);
+    console.log('标签：');
     for (const t of info.tags) console.log(`  ${t.tag} — ${t.semantics}`);
-    console.log('gates:');
+    console.log('门禁：');
     for (const g of info.gates) console.log(`  - ${g}`);
   });
 

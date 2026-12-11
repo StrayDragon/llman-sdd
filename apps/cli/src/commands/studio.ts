@@ -434,7 +434,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           1,
         );
       }
-      console.log(`Pruned studio state: ${targetId}`);
+      console.log(`已清理 Studio 状态：${targetId}`);
       return;
     }
     const states = listStudioStates(io);
@@ -442,7 +442,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     for (const s of states) {
       if (deleteStudioState(io, s.id)) count += 1;
     }
-    console.log(`Pruned ${String(count)} studio state(s).`);
+    console.log(`已清理 ${String(count)} 个 Studio 状态。`);
   });
 
   const diffCmd = studio
@@ -521,13 +521,13 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       };
 
       emitStudioOutput(payload, options, () => {
-        const lines: string[] = [`# Studio Diff: ${doc.id} — ${doc.title}`];
+        const lines: string[] = [`# Studio 差异：${doc.id} — ${doc.title}`];
         for (const m of machineDiffs) {
           lines.push('', `## ${m.machineKey} (${m.mode}) [${m.sourceFile}]`, m.semanticSummary);
           if (includeUnified && m.unifiedDiff) {
-            lines.push('', '### Unified Diff Preview', m.unifiedDiff.trimEnd());
+            lines.push('', '### Diff 预览', m.unifiedDiff.trimEnd());
           } else if (m.unifiedDiffError) {
-            lines.push('', `[preview unavailable: ${m.unifiedDiffError}]`);
+            lines.push('', `[预览不可用：${m.unifiedDiffError}]`);
           }
         }
         if (diskSync.stale) {
@@ -539,16 +539,16 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           }
         }
         if (openComments.length > 0) {
-          lines.push('', `## Open Comments (${String(openComments.length)})`);
+          lines.push('', `## 未解决评论（${String(openComments.length)}）`);
           for (const c of openComments) {
             lines.push(`- [${c.id}] (${c.author}, ${formatAnchor(c.anchor)}): ${c.body}`);
           }
         }
         if (pendingRevisions.length > 0) {
-          lines.push('', `## Pending Revisions (${String(pendingRevisions.length)})`);
+          lines.push('', `## 待处理修订（${String(pendingRevisions.length)}）`);
           for (const r of pendingRevisions) {
             lines.push(
-              `- [${r.id}] (${r.machineKey}): ${r.rationale} (${String(r.ops.length)} op(s))`,
+              `- [${r.id}]（${r.machineKey}）：${r.rationale}（${String(r.ops.length)} 项操作）`,
             );
           }
         }
@@ -673,22 +673,22 @@ export function registerStudio(program: Command, ctx: CliContext): void {
           graphs: graphResults,
         };
         emitStudioOutput(payload, options, () => {
-          const lines: string[] = ['source: specs'];
+          const lines: string[] = ['来源：规格 (specs)'];
           for (const m of results) {
-            lines.push(`${m.valid ? 'PASS' : 'FAIL'} ${m.machineKey} (${m.sourceFile})`);
+            lines.push(`${m.valid ? '通过' : '失败'} ${m.machineKey}（${m.sourceFile}）`);
             for (const d of m.diagnostics) {
               const loc = d.targetId ? `${d.targetKind}:${d.targetId}` : d.targetKind;
               lines.push(`  [${d.code}/${d.severity}] (${loc}) ${d.message}`);
             }
           }
           for (const g of graphResults) {
-            lines.push(`${g.valid ? 'PASS' : 'FAIL'} graph ${g.capability} (${g.sourceFile})`);
+            lines.push(`${g.valid ? '通过' : '失败'} graph ${g.capability}（${g.sourceFile}）`);
             for (const d of g.diagnostics) {
               lines.push(`  [${d.level}] (${d.id}) ${d.message}`);
             }
           }
           lines.push(
-            `studio validate (specs): ${valid ? 'PASS' : 'FAIL'} (${String(errorCount)} error(s), ${String(warningCount)} warning(s))`,
+            `studio validate (specs)：${valid ? '通过' : '失败'}（${String(errorCount)} 个错误，${String(warningCount)} 条警告）`,
           );
           return lines.join('\n');
         });
@@ -786,14 +786,14 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       emitStudioOutput(payload, options, () => {
         const lines: string[] = [];
         for (const m of results) {
-          lines.push(`${m.valid ? 'PASS' : 'FAIL'} ${m.machineKey} (${m.sourceFile})`);
+          lines.push(`${m.valid ? '通过' : '失败'} ${m.machineKey}（${m.sourceFile}）`);
           for (const d of m.diagnostics) {
             const loc = d.targetId ? `${d.targetKind}:${d.targetId}` : d.targetKind;
             lines.push(`  [${d.code}/${d.severity}] (${loc}) ${d.message}`);
           }
         }
         lines.push(
-          `studio validate (${doc.id}): ${valid ? 'PASS' : 'FAIL'} (${String(errorCount)} error(s), ${String(warningCount)} warning(s))`,
+          `studio validate (${doc.id})：${valid ? '通过' : '失败'}（${String(errorCount)} 个错误，${String(warningCount)} 条警告）`,
         );
         return lines.join('\n');
       });
@@ -832,10 +832,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       const lines: string[] = [
         `# Studio Negotiation Prompt: ${doc.title}`,
         '',
-        `- State ID: \`${doc.id}\``,
-        `- Updated: ${doc.updatedAt}`,
+        `- 状态 id：\`${doc.id}\``,
+        `- 更新时间：${doc.updatedAt}`,
         '',
-        '## Machines & Semantic Diffs',
+        '## 状态机与语义差异',
       ];
 
       for (const [machineKey, draft] of Object.entries(doc.machines)) {
@@ -851,7 +851,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         if (draft.mode !== 'remove' && draft.current) {
           const diags = validateMachineGraph(draft.current);
           if (diags.length > 0) {
-            lines.push('', 'Diagnostics:');
+            lines.push('', '诊断：');
             for (const d of diags) {
               lines.push(`- [${d.code}/${d.severity}] ${d.message}`);
             }
@@ -861,7 +861,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
 
       const openComments = doc.comments.filter((c) => c.status === 'open');
       if (openComments.length > 0) {
-        lines.push('', '## Open Comments');
+        lines.push('', '## 未解决评论');
         for (const c of openComments) {
           lines.push(`- \`${c.id}\` (${c.author}, ${formatAnchor(c.anchor)}): ${c.body}`);
         }
@@ -869,23 +869,23 @@ export function registerStudio(program: Command, ctx: CliContext): void {
 
       const pendingRevisions = doc.revisions.filter((r) => r.status === 'pending');
       if (pendingRevisions.length > 0) {
-        lines.push('', '## Pending Revisions');
+        lines.push('', '## 待处理修订');
         for (const r of pendingRevisions) {
           lines.push(
-            `- \`${r.id}\` (${r.machineKey}): ${r.rationale} (${String(r.ops.length)} op(s))`,
+            `- \`${r.id}\`（${r.machineKey}）：${r.rationale}（${String(r.ops.length)} 项操作）`,
           );
         }
       }
 
       lines.push(
         '',
-        '## CLI Callback Commands',
-        `- Inspect full diff: \`llman-sdd studio diff ${doc.id}\``,
-        `- Pre-validate a patch: \`llman-sdd studio validate ${doc.id} --patch -\``,
-        `- Reply to a comment: \`llman-sdd studio comment reply ${doc.id} <comment-id> --body "<reply>"\``,
-        `- Propose non-destructive revision: \`llman-sdd studio revise ${doc.id} --file <ops.json> --rationale "<why>"\``,
-        `- Preview .feature sync: \`llman-sdd studio apply ${doc.id} --dry-run\``,
-        '- Never edit `llmanspec/specs/` on the default branch; run `llman-sdd change start <id>` before `llman-sdd studio apply`.',
+        '## CLI 回调命令',
+        `- 查看完整差异：\`llman-sdd studio diff ${doc.id}\``,
+        `- 预校验补丁：\`llman-sdd studio validate ${doc.id} --patch -\``,
+        `- 回复评论：\`llman-sdd studio comment reply ${doc.id} <comment-id> --body "<reply>"\``,
+        `- 提交非破坏性修订建议：\`llman-sdd studio revise ${doc.id} --file <ops.json> --rationale "<why>"\``,
+        `- 预览 .feature 同步：\`llman-sdd studio apply ${doc.id} --dry-run\``,
+        '- 禁止在默认分支直接编辑 `llmanspec/specs/`；执行 `llman-sdd studio apply` 前请先运行 `llman-sdd change start <id>`。',
       );
 
       const promptText = lines.join('\n');
@@ -894,9 +894,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       if (options.copy === true) {
         const copied = tryCopyToClipboard(promptText);
         if (copied) {
-          console.error('Copied prompt to clipboard.');
+          console.error('已将提示词复制到剪贴板。');
         } else {
-          console.error('[WARNING] clipboard utility not available; prompt printed to stdout');
+          console.error('[WARNING] 剪贴板工具不可用，已将提示词输出到标准输出');
         }
       }
     },
@@ -936,7 +936,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       writeStudioState(io, nextDoc);
       const replyId = nextDoc.comments.at(-1)?.id ?? '';
       console.log(
-        `Replied to ${commentId} as ${replyId}${options.resolve ? ' (resolved)' : ''} in studio state ${doc.id}`,
+        `已在 Studio 状态 ${doc.id} 中回复评论 ${commentId}（回复 id：${replyId}${options.resolve ? '，已解决' : ''}）`,
       );
     },
   );
@@ -978,7 +978,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       writeStudioState(io, nextDoc);
       const revId = nextDoc.revisions.at(-1)?.id ?? '';
       console.log(
-        `Proposed revision ${revId} for ${machineKey} (${String(ops.length)} op(s), status: pending) in studio state ${doc.id}`,
+        `已在 Studio 状态 ${doc.id} 中为 ${machineKey} 提交修订建议 ${revId}（${String(ops.length)} 项操作，状态：pending）`,
       );
     },
   );
@@ -1047,7 +1047,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
 
     if (options.dryRun === true) {
       if (patches.length === 0) {
-        console.log(`No spec changes to apply for studio state ${doc.id}.`);
+        console.log(`Studio 状态 ${doc.id} 没有需要应用的规格 (specs) 变更。`);
         return;
       }
       console.log(patches.map((p) => p.patch.trimEnd()).join('\n\n'));
@@ -1057,7 +1057,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     assertNonDefaultBranch(rctx.git);
 
     if (patches.length === 0) {
-      console.log(`No spec changes to apply for studio state ${doc.id}.`);
+      console.log(`Studio 状态 ${doc.id} 没有需要应用的规格 (specs) 变更。`);
       return;
     }
 
@@ -1073,14 +1073,14 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       });
     }
 
-    console.log(`Applied studio state '${doc.id}' to ${String(patches.length)} file(s):`);
+    console.log(`已将 Studio 状态 '${doc.id}' 应用到 ${String(patches.length)} 个文件：`);
     for (const p of patches) {
       console.log(`  - ${p.file}`);
     }
     for (const a of plan.allocations) {
-      console.log(`  allocated @req:${a.reqId} for ${a.machineKey}`);
+      console.log(`  已为 ${a.machineKey} 分配 @req:${a.reqId}`);
     }
-    console.log("Next: run 'llman-sdd validate' and commit the updated specs.");
+    console.log("下一步：运行 'llman-sdd validate' 并提交更新后的规格。");
   });
 
   const driftCmd = studio
@@ -1207,9 +1207,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       };
 
       emitStudioOutput(payload, options, () => {
-        const lines: string[] = ['# Studio Drift Report (0-Token Offline)'];
+        const lines: string[] = ['# Studio 漂移报告（离线零 Token）'];
         if (parseErrors.length > 0) {
-          lines.push('', `## Trace Parse Errors (${String(parseErrors.length)})`);
+          lines.push('', `## 轨迹解析错误（${String(parseErrors.length)}）`);
           for (const err of parseErrors) {
             lines.push(`- L${String(err.line)}: ${err.message}`);
           }
@@ -1217,10 +1217,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         if (reconcile) {
           lines.push(
             '',
-            `## Runtime Trace Reconciliation (${String(reconcile.totalEvents)} events, ${String(reconcile.matchedEvents)} matched)`,
-            `- Shadow transitions: ${String(reconcile.shadowTransitions.length)}`,
-            `- Uncovered spec transitions: ${String(reconcile.uncoveredTransitions.length)}`,
-            `- Unknown machines: ${String(reconcile.unknownMachines.length)}`,
+            `## 运行时轨迹对账（共 ${String(reconcile.totalEvents)} 条事件，已匹配 ${String(reconcile.matchedEvents)} 条）`,
+            `- 影子迁移：${String(reconcile.shadowTransitions.length)}`,
+            `- 未覆盖规格迁移：${String(reconcile.uncoveredTransitions.length)}`,
+            `- 未知状态机：${String(reconcile.unknownMachines.length)}`,
           );
           for (const sh of reconcile.shadowTransitions) {
             const g = sh.condition ? ` [${sh.condition}]` : '';
@@ -1237,15 +1237,15 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         if (writtenState) {
           lines.push(
             '',
-            `Wrote drift-trace proposal(s) [${writtenState.addedProposalIds.join(', ') || 'unchanged'}] to ${writtenState.path} (state: ${writtenState.stateId}; llmanspec/specs/ untouched).`,
+            `已将漂移轨迹建议 [${writtenState.addedProposalIds.join(', ') || '无变更'}] 写入 ${writtenState.path}（状态：${writtenState.stateId}；未改动 llmanspec/specs/）。`,
           );
         }
         if (slicePacket) {
           lines.push(
             '',
-            `## Minimal Anchor Slice (--since ${slicePacket.sinceRef ?? ''})`,
-            `- Changed files: ${String(slicePacket.changedFileCount)} (anchored: ${String(slicePacket.matchedFiles.length)}, unanchored: ${String(slicePacket.unanchoredFiles.length)})`,
-            `- Impacted specs: ${String(slicePacket.impactedSpecs.length)}`,
+            `## 最小锚点切片（--since ${slicePacket.sinceRef ?? ''}）`,
+            `- 变更文件：${String(slicePacket.changedFileCount)}（已锚定 ${String(slicePacket.matchedFiles.length)}，未锚定 ${String(slicePacket.unanchoredFiles.length)}）`,
+            `- 受影响规格：${String(slicePacket.impactedSpecs.length)}`,
           );
           for (const sp of slicePacket.impactedSpecs) {
             lines.push(
@@ -1347,10 +1347,10 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
     if (authEnabled && envToken === '' && hub.token !== null) {
       const entryUrl = `${wsUrl}?auth=${encodeURIComponent(hub.token)}`;
-      console.log(`Studio: ${entryUrl} (workspace ${hub.activeWsKey})`);
+      console.log(`Studio：${entryUrl}（工作区 ${hub.activeWsKey}）`);
       if (options.open === true) openInBrowser(entryUrl);
     } else {
-      console.log(`Studio: ${hub.url}/ (workspace ${hub.activeWsKey})`);
+      console.log(`Studio：${hub.url}/（工作区 ${hub.activeWsKey}）`);
       if (options.open === true) openInBrowser(wsUrl);
     }
     const shutdown = (): void => {
@@ -1379,14 +1379,14 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       const hubFile = defaultHubFilePath();
       const live = await resolveLiveHub(hubFile);
       if (!live) {
-        console.log('No running llman-sdd Studio Hub found.');
+        console.log('未发现运行中的 llman-sdd Studio Hub。');
         return;
       }
       try {
         process.kill(live.info.pid, 'SIGTERM');
       } catch {}
       removeHubInfoFile(hubFile);
-      console.log(`Stopped llman-sdd Studio Hub (pid ${String(live.info.pid)}).`);
+      console.log(`已停止 llman-sdd Studio Hub（pid ${String(live.info.pid)}）。`);
     });
 
   registerStudioMcp(studio, ctx);

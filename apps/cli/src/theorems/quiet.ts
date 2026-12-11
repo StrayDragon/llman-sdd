@@ -16,6 +16,6 @@ export function quietAction(result: TheoremCheckResult, culprits: readonly strin
   const suffix = culprits.length > 0 ? ` (${culprits.join(', ')})` : '';
   return {
     kind: 'reminder',
-    message: `theorem check: ${result.stateCode}${suffix} — ${recovery}`,
+    message: `项目定理 (theorem) 校验：${result.stateCode}${suffix} — ${recovery}`,
   };
 }

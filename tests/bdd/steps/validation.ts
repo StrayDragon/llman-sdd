@@ -60,8 +60,8 @@ bdd.when('运行 specs 校验', (ctx) => {
 bdd.thenStep('FAIL 集合恰为缺 @req 与重复 req_id 涉事的 capability', (ctx) => {
   const result = ctx.fixtures['校验结果'] as ValidateResult | undefined;
   const failCaps = (result?.lines ?? [])
-    .filter((l) => l.startsWith('FAIL spec/'))
-    .map((l) => l.slice('FAIL spec/'.length))
+    .filter((l) => l.startsWith('失败 spec/'))
+    .map((l) => l.slice('失败 spec/'.length))
     .toSorted();
   const expected = ['dupa', 'dupb', 'noreq'].toSorted();
   if (JSON.stringify(failCaps) !== JSON.stringify(expected)) {
@@ -90,8 +90,8 @@ bdd.given('一个单 capability 文件内两条规则挂同一 @req 的 specs �
 bdd.thenStep('FAIL 集合恰为该 capability', (ctx) => {
   const result = ctx.fixtures['校验结果'] as ValidateResult | undefined;
   const failCaps = (result?.lines ?? [])
-    .filter((l) => l.startsWith('FAIL spec/'))
-    .map((l) => l.slice('FAIL spec/'.length));
+    .filter((l) => l.startsWith('失败 spec/'))
+    .map((l) => l.slice('失败 spec/'.length));
   if (JSON.stringify(failCaps) !== JSON.stringify(['dupsame'])) {
     throw new Error(
       `FAIL set must be exactly dupsame (同文件重复 req_id 涉事 capability), got: ${failCaps.join(', ')}`,
@@ -566,7 +566,7 @@ const requireIssues = (ctx: {
 }): { level: string; path: string; message: string }[] => {
   const r = ctx.fixtures['命令结果'] as { stdout: string };
   let text = r.stdout;
-  const trimmed = text.replace(/\nError: validation failed\s*$/u, '');
+  const trimmed = text.replace(/\nError: 校验失败\s*$/u, '');
   if (trimmed.trim() !== '') text = trimmed;
   const parsed = JSON.parse(text) as {
     items: { issues: { level: string; path: string; message: string }[] }[];
@@ -953,18 +953,18 @@ bdd.thenStep('stdout 为 TOON 且退出码为 0', (ctx) => {
   }
 });
 
-bdd.thenStep('stdout 含 Totals 收尾且不含 "Next steps"', (ctx) => {
+bdd.thenStep('stdout 含 合计 收尾且不含 "下一步"', (ctx) => {
   const r = ctx.fixtures['命令结果'] as { code: number; stdout: string };
   if (r.code !== 0) throw new Error(`human green run must exit 0:\n${r.stdout}`);
-  if (!r.stdout.includes('Totals: ')) {
+  if (!r.stdout.includes('合计：')) {
     throw new Error(`human mode must end with Totals line:\n${r.stdout}`);
   }
-  if (r.stdout.includes('Next steps')) {
+  if (r.stdout.includes('下一步：')) {
     throw new Error('Next steps guidance must not appear for green runs');
   }
 });
 
-bdd.thenStep('stdout 为含 items、summary 与 version 的 JSON 且不含 "Next steps"', (ctx) => {
+bdd.thenStep('stdout 为含 items、summary 与 version 的 JSON 且不含 "下一步"', (ctx) => {
   const r = ctx.fixtures['validate结果'] as { code: number; stdout: string };
   if (r.code !== 0) throw new Error(`green json run must exit 0:\n${r.stdout}`);
   const parsed = JSON.parse(r.stdout) as Record<string, unknown>;
@@ -2498,7 +2498,7 @@ bdd.thenStep('退出码为 0 且 stdout 为空且 stderr 含定理锁状态提�
       `degraded quiet pass must keep stdout empty, got ${JSON.stringify(res.stdout)}`,
     );
   }
-  if (!/theorem check: S(3|4|5|8)/u.test(res.stderr)) {
+  if (!/项目定理 \(theorem\) 校验：S(3|4|5|8)/u.test(res.stderr)) {
     throw new Error(`missing lock reminder: ${JSON.stringify(res.stderr)}`);
   }
   if (!res.stderr.includes('lock')) {

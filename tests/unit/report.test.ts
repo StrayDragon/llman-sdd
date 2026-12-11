@@ -87,9 +87,9 @@ describe('collectChanges', () => {
   test('list rendering annotates idle only for no-tasks rows', () => {
     const changes = collectChanges(fakeChangeIo(), '.', NOW);
     const lines = renderChangesList(changes, NOW);
-    expect(lines[0]).toBe('Active changes:');
-    expect(lines[1]).not.toContain('(idle');
-    expect(lines[2]).toContain('(idle 5d)');
+    expect(lines[0]).toBe('活跃变更 (changes)：');
+    expect(lines[1]).not.toContain('（闲置');
+    expect(lines[2]).toContain('（闲置 5 天）');
   });
 });
 
@@ -107,9 +107,9 @@ describe('graphMermaid', () => {
     const lines = graphMermaid(io, '.');
     expect(lines[0]).toBe('flowchart TD');
     expect(lines).toContain('    add_alpha["add-alpha"]');
-    expect(lines).toContain('    add_missing["add-missing ⚠ missing"]:::missing');
-    expect(lines).toContain('    add_alpha -->|depends on| add_beta');
-    expect(lines).toContain('    add_alpha -->|depends on| add_missing');
+    expect(lines).toContain('    add_missing["add-missing ⚠ 缺失"]:::missing');
+    expect(lines).toContain('    add_alpha -->|依赖| add_beta');
+    expect(lines).toContain('    add_alpha -->|依赖| add_missing');
     expect(lines.at(-1)).toContain('classDef missing');
   });
 
@@ -125,8 +125,8 @@ describe('graphMermaid', () => {
     });
     const flow = graphMermaid(mkIo('depends_on: [add-beta, add-gamma]'), '.');
     expect(flow).toContain('    add_gamma["add-gamma"]');
-    expect(flow).toContain('    add_alpha -->|depends on| add_beta');
-    expect(flow).toContain('    add_alpha -->|depends on| add_gamma');
+    expect(flow).toContain('    add_alpha -->|依赖| add_beta');
+    expect(flow).toContain('    add_alpha -->|依赖| add_gamma');
     const block = graphMermaid(mkIo('depends_on:\n  - add-beta\n  - add-gamma'), '.');
     expect(flow).toEqual(block);
   });

@@ -197,10 +197,11 @@
         | default 或 human | 失败或未过门禁 | 否 | 输出 1–2 行中文 `[hint] fix:` 修复指引（定理校验违背时附违背块） |
 
   @req:r218
-  规则: CLI 引导面语义提示语种分层与术语口径统一
-    承接 `init-templates` r18 的内置单语 `zh-Hans` 架构，CLI 输出 MUST 严格区分「语义引导面」与「机器/技术契约面」：
-    属于引导面的高优先级语义提示与人类升级声明（包括 `theorem list` 的只读声明 `notice` 与表头、非交互 TTY 调用定理写命令的拒绝与人类升级提示、`theorem` 检查摘要/违背诊断块与 `change` 涉及定理改动的阻断提示、以及全部事件驱动 `[hint]` 文案）MUST 统一输出中文并使用「项目定理（人类维护，只读）」一致口径，避免同一条 CLI 输出的 stdout 与 stderr 出现中英割裂或沿用旧称 `Human Theorems`。
-    机器结构字段键名（如 `stateCode`、`items`、`ok`、`filePath`、`id`、`notice`）、状态码枚举（如 `S0_ABSENT`–`S8_UNSUPPORTED_FS`）、以及常规 CLI `--help` 与底层技术校验错误关键字 MUST 保持英文，维持稳定机器契约与低维护成本。
+  规则: CLI 人类可读输出与引导面全量中文化与机器契约分层
+    承接 `init-templates` r18 的内置单语 `zh-Hans` 架构，CLI 输出 MUST 严格区分「人类可读/引导面」与「机器/技术契约面」：
+    全部人类可读输出与交互提示（包括 `--output human` 与默认人读文本、`theorem list` 与 `glossary list` Markdown 索引表头、非交互 TTY 拒绝与人类升级声明、`theorem` 交互式输入/确认/锁操作与检查摘要/恢复建议/违背诊断块、`change`/`validate`/`show`/`list`/`review`/`spec`/`config`/`init`/`project`/`studio` 的固定文案，以及全部事件驱动 `[hint]` 文案）MUST 统一输出中文并使用一致口径（如「项目定理（人类维护，只读）」「规格」「门禁」「分支锁定」「现行规格」），避免终端出现中英割裂或沿用旧称 `Human Theorems`；人读表格列对齐 MUST 按终端显示宽度计算，兼容全角中文。
+    出现在 `llmanspec/**/` 受控目录名（`specs`、`changes`、`glossary`、`theorems`、`config`、`studio` 等）及对应 CLI 子命令的中文表达 MUST 遵循 `中文 (英文)` 首次标注原则（如 `术语 (glossary)`、`术语表 (glossary)`、`规格 (specs)` / `规格 (spec)`、`变更 (changes)` / `变更 (change)`、`项目定理 (theorem)`），仅在同一次输出/同位置首次出现时标注一次，后续行或同语境不反复加注括号英文。
+    标识符 `id` MUST 保持小写英文 `id` 不翻译为 `编号` 或 `ID`（例如 `theorem list` 表头为 `| id | 严重度 | ... |`，`change next-id` 的数字序号语义除外）；机器结构字段键名（如 `stateCode`、`items`、`ok`、`filePath`、`id`、`notice`）、JSON/TOON 原始枚举与状态码（如 `S0_ABSENT`–`S8_UNSUPPORTED_FS`、`draft`/`strong`）、常规 CLI `--help`、统一日志前缀（`Error:`、`[ERROR]`、`[WARNING]`、`[CONFLICT]`、`[hint]`、`[NOTE]`）以及路径、命令名与 `@req:rN` MUST 保持英文，维持稳定机器契约与低维护成本。
 
     场景: 引导面只读声明统一中文项目定理口径且机器键名保持英文
       假如 工作目录是仓库根

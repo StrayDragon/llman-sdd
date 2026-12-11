@@ -58,12 +58,12 @@ export function collectSpecs(entries: readonly SpecEntry[]): SpecSummary[] {
 }
 
 export function renderSpecsList(summaries: readonly SpecSummary[]): string[] {
-  const lines = ['Available specs:'];
+  const lines = ['可用规格 (specs)：'];
   const idWidth = Math.max(...summaries.map((s) => s.id.length), 0) + 2;
   for (const s of summaries) {
     const m = s.morphology;
     lines.push(
-      `  ${pad(s.id, idWidth)}requirements ${s.requirementCount}  bound ${m.requirementBoundCount}  unbound ${m.requirementUnboundCount}  acceptance ${m.acceptanceCount}`,
+      `  ${pad(s.id, idWidth)}规则 ${s.requirementCount}  已绑定 ${m.requirementBoundCount}  未绑定 ${m.requirementUnboundCount}  验收场景 ${m.acceptanceCount}`,
     );
   }
   return lines;

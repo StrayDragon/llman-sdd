@@ -30,8 +30,8 @@ describe('quietAction', () => {
       const action = quietAction(result({ stateCode }), []);
       expect(action.kind).toBe('reminder');
       if (action.kind !== 'reminder') throw new Error('expected reminder');
-      expect(action.message).toContain(`theorem check: ${stateCode}`);
-      expect(action.message).toContain('lock');
+      expect(action.message).toContain(`项目定理 (theorem) 校验：${stateCode}`);
+      expect(action.message).toMatch(/lock|锁/u);
     }
   });
 

@@ -193,7 +193,7 @@ bdd.thenStep('顶部 yaml-language-server schema 头被幂等补齐', (ctx) => {
     throw new Error(`missing refreshed $schema header:\n${content}`);
   }
   const second = repo.run('bun', [CLI, 'glossary', 'init', '--refresh-schema']);
-  if (second.code !== 0 || !second.stdout.includes('already up to date')) {
+  if (second.code !== 0 || !second.stdout.includes('术语表 (glossary) 已是最新')) {
     throw new Error(`refresh-schema must be idempotent: ${second.stdout}${second.stderr}`);
   }
 });

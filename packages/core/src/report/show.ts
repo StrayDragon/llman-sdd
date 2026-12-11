@@ -74,18 +74,18 @@ export function showChangeJson(
   const specReport = validateAllSpecs(discoverSpecs(deps.specsDir, io));
   const validateOk = !specReport.failed && tasksDone;
 
-  const tasksHint = tasksDone ? '' : `${total - completed} unchecked tasks`;
+  const tasksHint = tasksDone ? '' : `${total - completed} 个未勾选任务`;
 
   const gateChecks = [
     {
       name: 'clean-tree',
       pass: cleanTree,
-      hint: cleanTree ? '' : 'commit/stash before change start',
+      hint: cleanTree ? '' : '执行 change start 前请先提交或暂存工作区改动',
     },
     {
       name: 'on-bound-branch',
       pass: onBoundBranch,
-      hint: onBoundBranch ? '' : 'change is not attached; run `llman-sdd change start <id>`',
+      hint: onBoundBranch ? '' : '变更 (change) 尚未绑定分支；运行 `llman-sdd change start <id>`',
     },
     {
       name: 'stage-complete',
@@ -98,7 +98,7 @@ export function showChangeJson(
       hint:
         landedOnBranch || !needsSpecsChange
           ? ''
-          : `edit live specs under ${specsPrefix} on the bound branch and commit (or set needs_specs_change to false)`,
+          : `请在绑定分支编辑 ${specsPrefix} 下的现行规格并提交（如无规格改动请将 needs_specs_change 设为 false）`,
     },
     {
       name: 'tasks-done',
@@ -108,7 +108,7 @@ export function showChangeJson(
     {
       name: 'validate',
       pass: validateOk,
-      hint: validateOk ? '' : 'fix issues reported by `llman-sdd validate <id> --strict`',
+      hint: validateOk ? '' : '请修复 `llman-sdd validate <id> --strict` 报告的问题',
     },
   ];
 

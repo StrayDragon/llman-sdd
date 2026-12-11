@@ -891,9 +891,9 @@ bdd.when('运行 studio serve --help', (ctx) => {
   ctx.fixtures['studioCmd'] = runCliIn(['studio', 'serve', '--help'], REPO_ROOT);
 });
 
-bdd.thenStep('退出码为 0 且输出含 source: specs', (ctx) => {
+bdd.thenStep('退出码为 0 且输出含 来源：规格 (specs)', (ctx) => {
   const r = ctx.fixtures['studioCmd'] as CliResult;
-  if (r.code !== 0 || !r.stdout.includes('source: specs')) {
+  if (r.code !== 0 || !r.stdout.includes('来源：规格 (specs)')) {
     throw new Error(`expected exit 0 with source: specs, got ${r.code}\n${r.stdout}\n${r.stderr}`);
   }
 });

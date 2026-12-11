@@ -195,7 +195,7 @@ test('T1: bare studio, studio state, studio comment exit 2 with Usage; state lis
 
     const emptyValidate = runCliIn(['studio', 'validate'], repo.root);
     expect(emptyValidate.code).toBe(0);
-    expect(emptyValidate.stdout).toContain('source: specs');
+    expect(emptyValidate.stdout).toContain('来源：规格 (specs)');
     expect(existsSync(join(repo.root, STUDIO_STATES_REL))).toBe(false);
 
     seedExpenseDraft(repo.root, 'draft-a');

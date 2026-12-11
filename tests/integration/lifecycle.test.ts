@@ -750,7 +750,7 @@ describe('M2 stacked change branches, topological restack, sibling preflight, an
       [cliPath, 'change', 'restack', 'branch-only-b', '--onto', 'main'],
       { cwd: root, encoding: 'utf8' },
     );
-    expect(out).toContain('restacked `branch-only-b`');
+    expect(out).toContain('已重排 `branch-only-b`');
     const updated = git.run([
       'show',
       'sdd/branch-only-b:llmanspec/changes/branch-only-b/proposal.md',

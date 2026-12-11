@@ -132,13 +132,13 @@ describe('Theorem compact index & violation formatting', () => {
 
   test('renderTheoremIndexTable handles default columns, status column, empty scope/tags, and GFM escaping', () => {
     const table = renderTheoremIndexTable([SAMPLE_THEOREM]);
-    expect(table).toContain('| id | severity | scope | tags | title | file |');
+    expect(table).toContain('| id | 严重度 | 作用域 | 标签 | 标题 | 文件 |');
     expect(table).toContain(
       '| core-zero-io | hard | packages/core/src/** | architecture,purity | 核心域零副作用与零墙钟 | llmanspec/theorems/architecture/core-zero-io.yaml |',
     );
 
     const tableWithStatus = renderTheoremIndexTable([ADVISORY_THEOREM], { includeStatus: true });
-    expect(tableWithStatus).toContain('| id | severity | status | scope | tags | title | file |');
+    expect(tableWithStatus).toContain('| id | 严重度 | 状态 | 作用域 | 标签 | 标题 | 文件 |');
     expect(tableWithStatus).toContain(
       '| legacy-note | advisory | deprecated | * | - | A\\\\\\|B 换行标题 | llmanspec/theorems/legacy-note.yaml |',
     );
@@ -227,7 +227,7 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
         root,
       );
       expect(humanCompact.status).toBe(0);
-      expect(humanCompact.stdout).toContain('| id | severity | scope | tags | title | file |');
+      expect(humanCompact.stdout).toContain('| id | 严重度 | 作用域 | 标签 | 标题 | 文件 |');
       expect(humanCompact.stdout).toContain('| active-rule | hard | src/** | safety |');
       expect(humanCompact.stderr).toContain('[hint] next:');
 
@@ -237,7 +237,7 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
       );
       expect(humanDeprecated.status).toBe(0);
       expect(humanDeprecated.stdout).toContain(
-        '| id | severity | status | scope | tags | title | file |',
+        '| id | 严重度 | 状态 | 作用域 | 标签 | 标题 | 文件 |',
       );
       expect(humanDeprecated.stdout).toContain('| old-rule | advisory | deprecated |');
 
@@ -255,8 +255,8 @@ describe('theorem CLI compact list, --full, and violation Error-as-Prompt', () =
         root,
       );
       expect(humanFull.status).toBe(0);
-      expect(humanFull.stdout).toContain('status:    active');
-      expect(humanFull.stdout).toContain('status:    deprecated');
+      expect(humanFull.stdout).toContain('状态：active');
+      expect(humanFull.stdout).toContain('状态：deprecated');
       expect(humanFull.stderr).not.toContain('[hint]');
 
       const emptyHuman = runCli(

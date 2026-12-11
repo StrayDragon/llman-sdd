@@ -169,10 +169,10 @@ describe('config command surface (r37/r38)', () => {
 
   test('overview renders the four elements', () => {
     expect(renderConfigOverview(BASE)).toEqual([
-      'schema: spec-driven',
-      'locale: en',
-      'specs: off',
-      'archive: default',
+      'schema：spec-driven',
+      '语言：en',
+      '规格 (specs)：关闭',
+      '归档：默认',
     ]);
     const full = renderConfigOverview(`schema: spec-driven
 locale: zh-Hans
@@ -185,10 +185,10 @@ specs:
   check_command: pytest
 `);
     expect(full).toEqual([
-      'schema: spec-driven',
-      'locale: zh-Hans',
-      'specs: on',
-      'archive: configured',
+      'schema：spec-driven',
+      '语言：zh-Hans',
+      '规格 (specs)：开启',
+      '归档：已配置',
     ]);
   });
 });

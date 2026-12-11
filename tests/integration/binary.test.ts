@@ -187,7 +187,7 @@ test.skipIf(!existsSync(BIN))(
         }, 20_000);
         child.stdout?.on('data', (chunk: Buffer) => {
           stdout += chunk.toString('utf8');
-          const match = /Studio:\s*(http:\/\/127\.0\.0\.1:\d+)\//u.exec(stdout);
+          const match = /Studio[：:]\s*(http:\/\/127\.0\.0\.1:\d+)\//u.exec(stdout);
           if (match?.[1]) {
             clearTimeout(timer);
             resolveUrl(match[1]);

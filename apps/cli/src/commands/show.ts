@@ -8,6 +8,7 @@ import {
   renderMachine,
   showChangeJson,
   specIdOf,
+  stageHuman,
   discoverSpecs,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
@@ -201,9 +202,9 @@ export function registerShow(program: Command, ctx: CliContext): void {
         const raw = readFileSync(specPath, 'utf8').trimEnd();
         const summary = collectSpecs(specEntries()).find((x) => x.id === item);
         const morphology = summary
-          ? `\n\n## Morphology\nrequirements=${summary.requirementCount} bound=${summary.morphology.requirementBoundCount} unbound=${summary.morphology.requirementUnboundCount} acceptanceCount=${summary.morphology.acceptanceCount}`
+          ? `\n\n## 规格结构\n规则=${summary.requirementCount} 已绑定=${summary.morphology.requirementBoundCount} 未绑定=${summary.morphology.requirementUnboundCount} 验收场景数=${summary.morphology.acceptanceCount}`
           : '';
-        console.log(`## Spec\n${raw}${morphology}`);
+        console.log(`## 规格 (spec)\n${raw}${morphology}`);
         return;
       }
 
@@ -236,8 +237,8 @@ export function registerShow(program: Command, ctx: CliContext): void {
         maxScanDepth: cliMaxScanDepth(program),
       });
       const change = changes.find((c) => c.name === changeId);
-      console.log(`Stage: ${change?.stage ?? 'draft'}`);
-      console.log(`path: ${changeId}`);
+      console.log(`阶段：${stageHuman(change?.stage ?? 'draft')}`);
+      console.log(`路径：${changeId}`);
       process.stdout.write(proposal);
       if (!proposal.endsWith('\n')) console.log();
       const gates = showChangeJson(deps, changeId).gateChecks as {
@@ -246,8 +247,8 @@ export function registerShow(program: Command, ctx: CliContext): void {
         hint: string;
       }[];
       const passCount = gates.filter((g) => g.pass).length;
-      console.log(`Gates: ${passCount}/${gates.length} pass`);
-      for (const g of gates.filter((g) => !g.pass)) console.log(`✗ ${g.name}: ${g.hint}`);
+      console.log(`门禁：${passCount}/${gates.length} 通过`);
+      for (const g of gates.filter((g) => !g.pass)) console.log(`✗ ${g.name}：${g.hint}`);
     },
   );
 }

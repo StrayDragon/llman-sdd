@@ -181,13 +181,13 @@ bdd.thenStep('限定子根时报告子根冲突重映射,不限定时报根注�
     unscopedOut: string;
   };
   if (r.scopedCode !== 0) throw new Error(`scoped dedupe failed: ${r.scopedOut}`);
-  if (!r.scopedOut.includes('r5 → r6') || !r.scopedOut.includes('1 remapping(s)')) {
+  if (!r.scopedOut.includes('r5 → r6') || !r.scopedOut.includes('共 1 项重映射')) {
     throw new Error(`sub-root remap missing:\n${r.scopedOut}`);
   }
-  if (r.scopedOut.includes('No colliding')) {
+  if (r.scopedOut.includes('没有冲突')) {
     throw new Error(`sub-root registry looked empty:\n${r.scopedOut}`);
   }
-  if (!r.unscopedOut.includes('No colliding req_id values in llmanspec/specs.')) {
+  if (!r.unscopedOut.includes('llmanspec/specs 下没有冲突的 req_id。')) {
     throw new Error(`launch root registry must stay collision-free:\n${r.unscopedOut}`);
   }
 });
@@ -561,7 +561,7 @@ bdd.when('在仓库根运行 project dedupe-req-ids --directory 子根', (ctx) =
 bdd.thenStep('子根注册表被重映射且根实例 llmanspec 树逐字节未变', (ctx) => {
   const r = ctx.fixtures['写面结果'] as WriteFaceResult;
   if (r.code !== 0) throw new Error(`scoped dedupe failed: ${r.out}`);
-  if (!r.out.includes('remapping(s)')) throw new Error(`no remap reported:\n${r.out}`);
+  if (!r.out.includes('项重映射')) throw new Error(`no remap reported:\n${r.out}`);
   if (r.subBefore === r.subAfter) throw new Error('sub-root registry was not rewritten');
   if (r.before !== r.after) {
     throw new Error('launch root instance was modified by a sub-root write (r116 violation)');
@@ -796,7 +796,7 @@ bdd.thenStep('两形态的 gate 结论逐项一致且 validate 门按子根注�
       `机器面 validate 门未按子根注册表判红(注册表被读空?): ${JSON.stringify(validate)}`,
     );
   }
-  const gates = /Gates: (\d+)\/(\d+) pass/u.exec(r.humanOut);
+  const gates = /门禁：(\d+)\/(\d+) 通过/u.exec(r.humanOut);
   if (gates === null) throw new Error(`human 形态缺 Gates 段:\n${r.humanOut}`);
   const machinePass = parsed.gateChecks.filter((g) => g.pass).length;
   if (Number(gates[2]) !== parsed.gateChecks.length || Number(gates[1]) !== machinePass) {

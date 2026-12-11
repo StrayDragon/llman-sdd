@@ -344,7 +344,7 @@ export {
   type ChangeStatus,
   type ChangeSummary,
 } from './change/collect.ts';
-export { renderChangesJson, renderChangesList } from './report/collect.ts';
+export { renderChangesJson, renderChangesList, stageHuman } from './report/collect.ts';
 export {
   buildUnboundFeed,
   collectUnboundRequirements,

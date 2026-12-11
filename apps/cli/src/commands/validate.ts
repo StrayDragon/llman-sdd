@@ -204,9 +204,9 @@ function renderValidateText(items: VItem[]): void {
   const failed = items.length - passed;
   for (const item of items) {
     if (item.valid) {
-      console.log(`OK ${item.type}/${item.id}`);
+      console.log(`通过 ${item.type}/${item.id}`);
     } else {
-      console.error(`FAIL ${item.type}/${item.id}`);
+      console.error(`失败 ${item.type}/${item.id}`);
       for (const issue of item.issues) {
         console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
       }
@@ -222,16 +222,14 @@ function renderValidateText(items: VItem[]): void {
  */
 function renderCrossRootCollisions(collisions: readonly CrossRootCollision[]): void {
   if (collisions.length === 0) {
-    console.log('Cross-root id collisions: none');
+    console.log('跨实例根 id 冲突：无');
   } else {
-    console.log('Cross-root id collisions (same id under multiple roots is legal):');
+    console.log('跨实例根 id 冲突（同一 id 出现在多个根下属合法）：');
     for (const collision of collisions) {
       console.log(`  ${collision.namespace}/${collision.value}: ${collision.roots.join(', ')}`);
     }
   }
-  console.log(
-    'Use --directory <path> to target one instance root; collisions never affect the exit code.',
-  );
+  console.log('用 --directory <path> 指定单个实例根；冲突不影响退出码。');
 }
 
 function gitToplevelOrCwd(ctx: CliContext): string {
@@ -273,14 +271,14 @@ function renderValidateReport(items: VItem[], mode: 'json' | 'compact-json' | 't
 }
 
 const SPEC_NEXT_STEPS = [
-  '- Ensure each .feature has a non-empty "# purpose:" header and a Feature title matching the assigned spec id',
-  '- Check @req:rN uniqueness and graph-tag tables (@state/@flow/@decision_table/@nodes) with `llman-sdd studio validate --specs`',
-  '- Re-run with --json to see structured report',
+  '- 确保每个 .feature 有非空 "# purpose:" 头，且 Feature 标题与分配的规格 id 一致',
+  '- 检查 @req:rN 唯一性与图谱标签表（@state/@flow/@decision_table/@nodes），可运行 `llman-sdd studio validate --specs`',
+  '- 加 --json 重跑以查看结构化报告',
 ];
 const CHANGE_NEXT_STEPS = [
-  '- Edit live specs (`llmanspec/specs/<capability>.feature`) on the bound feature branch (or set `needs_specs_change: false` in proposal frontmatter if no live contract edits); start a branch via `llman-sdd change start <id>`',
-  '- Keep `proposal.md` frontmatter valid (`design.md` and `tasks.md` are optional; if `tasks.md` exists, check off items before archive)',
-  '- Debug change state: llman-sdd show <id> --json --type change',
+  '- 在绑定特性分支编辑现行规格（`llmanspec/specs/<capability>.feature`）；无规格改动时在 proposal frontmatter 设 `needs_specs_change: false`；用 `llman-sdd change start <id>` 建分支',
+  '- 保持 `proposal.md` frontmatter 合法（`design.md` 与 `tasks.md` 可选；`tasks.md` 存在时归档前须勾完）',
+  '- 调试变更状态：`llman-sdd show <id> --json --type change`',
 ];
 
 /** r63: default-branch dirty live specs — workspace-level guard, once per run. */
@@ -433,7 +431,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         const collisions = computeCrossRootCollisions(namespaceValues);
         if (outMode === 'human') {
           for (const report of reports) {
-            console.log(`root ${report.root}`);
+            console.log(`实例根 ${report.root}`);
             renderValidateText(report.items);
           }
           if (collisions !== undefined) renderCrossRootCollisions(collisions);
@@ -457,7 +455,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
                 };
           console.log(renderMachine(payload, outMode));
         }
-        if (anyFail) console.error('Error: validation failed');
+        if (anyFail) console.error('Error: 校验失败');
         exitWith(anyFail ? 1 : 0);
         return;
       }
@@ -474,8 +472,9 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         });
         const theoremResult = theoremOutcome.result;
         if (!theoremResult.ok) {
-          for (const failure of theoremResult.failures) {
-            console.error(`[ERROR] theorem: ${failure}`);
+          for (const [idx, failure] of theoremResult.failures.entries()) {
+            const label = idx === 0 ? '项目定理 (theorem)' : '项目定理';
+            console.error(`[ERROR] ${label}：${failure}`);
           }
           if (shouldEmitCliHint(checkMode)) {
             if (theoremOutcome.violations.length > 0 || theoremOutcome.deniedChanges) {
@@ -487,30 +486,36 @@ export function registerValidate(program: Command, ctx: CliContext): void {
               emitCliHint(hintForTheoremDoctor(), checkMode);
             }
           }
-          console.error('Error: theorem check failed');
+          console.error('Error: 项目定理校验失败');
           exitWith(1);
           return;
         }
         const glossaryResult = runGlossaryCheck(eff);
         const glossaryMode = checkMode;
         if (!glossaryResult.ok) {
+          let annotatedGlossaryErr = false;
           for (const issue of glossaryResult.issues) {
             if (issue.level !== 'ERROR') continue;
             const scope =
               issue.termId !== undefined ? `${issue.filePath}#${issue.termId}` : issue.filePath;
-            console.error(`[ERROR] glossary (${scope}): ${issue.message}`);
+            const label = annotatedGlossaryErr ? '术语表' : '术语表 (glossary)';
+            annotatedGlossaryErr = true;
+            console.error(`[ERROR] ${label}（${scope}）：${issue.message}`);
           }
           emitCliHint(hintForGlossaryCheckFailure(), glossaryMode);
-          console.error('Error: glossary check failed');
+          console.error('Error: 术语表校验失败');
           exitWith(1);
           return;
         }
         if (glossaryMode !== 'json' && glossaryMode !== 'compact-json') {
+          let annotatedGlossaryWarn = false;
           for (const issue of glossaryResult.issues) {
             if (issue.level !== 'WARNING') continue;
             const scope =
               issue.termId !== undefined ? `${issue.filePath}#${issue.termId}` : issue.filePath;
-            console.error(`[WARNING] glossary (${scope}): ${issue.message}`);
+            const label = annotatedGlossaryWarn ? '术语表' : '术语表 (glossary)';
+            annotatedGlossaryWarn = true;
+            console.error(`[WARNING] ${label}（${scope}）：${issue.message}`);
           }
         }
       }
@@ -549,7 +554,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             return;
           }
           if (shown.valid) {
-            console.log(`Specification '${item}' is valid`);
+            console.log(`规格 (spec) '${item}' 校验通过`);
             if (options.check === true) {
               emitCliHint(
                 hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
@@ -557,17 +562,17 @@ export function registerValidate(program: Command, ctx: CliContext): void {
               );
             }
           } else {
-            console.error(`Specification '${item}' has issues`);
+            console.error(`规格 (spec) '${item}' 存在问题`);
             for (const issue of shown.issues)
               console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
-            console.error('Next steps:');
+            console.error('下一步：');
             for (const s of SPEC_NEXT_STEPS) console.error(s);
             const firstFix = shown.issues
               .map((i) => hintForValidationIssue(i.message))
               .find((h) => h !== null);
             emitCliHint(firstFix, outMode);
           }
-          if (!shown.valid) console.error('Error: validation failed');
+          if (!shown.valid) console.error('Error: 校验失败');
           exitWith(shown.valid ? 0 : 1);
           return;
         }
@@ -652,7 +657,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           return;
         }
         if (res.valid) {
-          console.log(`Change '${changeId}' is valid`);
+          console.log(`变更 (change) '${changeId}' 校验通过`);
           if (options.check === true) {
             emitCliHint(
               hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
@@ -660,10 +665,10 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             );
           }
         } else {
-          console.error(`Change '${changeId}' has issues`);
+          console.error(`变更 (change) '${changeId}' 存在问题`);
           for (const issue of res.issues.filter((i) => i.level !== 'INFO'))
             console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
-          console.error('Next steps:');
+          console.error('下一步：');
           for (const s of CHANGE_NEXT_STEPS) console.error(s);
           const firstFix = res.issues
             .map((i) => hintForValidationIssue(i.message))
@@ -673,7 +678,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         if (keepInfo) {
           for (const info of infos) console.error(`[${info.level}] ${info.path}: ${info.message}`);
         }
-        if (!res.valid) console.error('Error: validation failed');
+        if (!res.valid) console.error('Error: 校验失败');
         exitWith(res.valid ? 0 : 1);
         return;
       }
@@ -710,7 +715,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         renderValidateReport(items, outMode);
         const anyFailed = items.some((i) => !i.valid);
         if (anyFailed) {
-          console.error('Error: validation failed');
+          console.error('Error: 校验失败');
           const firstFix = items
             .flatMap((it) => it.issues)
             .map((i) => hintForValidationIssue(i.message))
@@ -729,11 +734,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       const anyFailed = items.some((i) => !i.valid);
       if (anyFailed) {
         const kinds = new Set(items.filter((i) => !i.valid).map((i) => i.type));
-        console.error('Next steps:');
+        console.error('下一步：');
         for (const kind of kinds) {
           for (const s of kind === 'spec' ? SPEC_NEXT_STEPS : CHANGE_NEXT_STEPS) console.error(s);
         }
-        console.error('Error: validation failed');
+        console.error('Error: 校验失败');
         const firstFix = items
           .flatMap((it) => it.issues)
           .map((i) => hintForValidationIssue(i.message))

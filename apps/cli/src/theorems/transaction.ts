@@ -85,12 +85,12 @@ export function waitForFinal(actor: {
 }
 
 export const OS_LOCK_NOTICE = [
-  '[OS Immutable Lock Notice]',
-  '- Locking applies native OS file immutability/ACL to .yaml files only (directory remains unlocked).',
-  '- Routine git pull / git checkout without theorem changes works normally.',
-  '- If a remote commit modifies a locked theorem or you remove a locked worktree, Git may report EPERM; run llman-sdd theorem unlock --for-git, finish the Git operation, then run llman-sdd theorem lock.',
-  '- Zero vendor lock-in: you can always unlock manually without llman-sdd using the native command printed below.',
-  '- Security boundary: OS locks stop non-privileged writes; if an agent runs as root/Admin or has passwordless sudo, rely on least-privilege execution plus Git hook and CI gates.',
+  '[操作系统不可变锁说明]',
+  '- 锁定仅对 .yaml 文件施加原生 OS 不可变/ACL 保护（目录本身保持未锁）。',
+  '- 不涉及定理变动的常规 git pull / git checkout 可正常执行。',
+  '- 若远端提交修改了已锁定定理或需删除含锁文件的 worktree，Git 可能报 EPERM；请先运行 llman-sdd theorem unlock --for-git，完成 Git 操作后再运行 llman-sdd theorem lock。',
+  '- 零工具绑定：无需依赖 llman-sdd，随时可用下方打印的原生命令手动解锁。',
+  '- 安全边界：OS 锁仅阻挡非特权写入；若 Agent 以 root/管理员身份运行或拥有免密 sudo，请配合最小权限运行及 Git hook / CI 门禁。',
 ].join('\n');
 
 export function renderDiff(plan: TransactionPlan, original: string): string {
@@ -99,7 +99,7 @@ export function renderDiff(plan: TransactionPlan, original: string): string {
     before: original,
     after: plan.yaml,
   });
-  return diff === '' ? '(no textual change)' : diff;
+  return diff === '' ? '（无文本变更）' : diff;
 }
 
 export function renderDeleteNotice(filePath: string): string {
@@ -149,11 +149,11 @@ export async function runWriteTransaction(
       out('');
       out(OS_LOCK_NOTICE);
       out('');
-      out('Target: ' + plan.targetFile);
-      out('Action: ' + (plan.deleteInstead ? 'DELETE this theorem file' : args.summary));
+      out('目标文件：' + plan.targetFile);
+      out('执行操作：' + (plan.deleteInstead ? '删除此定理文件' : args.summary));
       out('');
       try {
-        return await context.prompt.confirm('Apply this change?');
+        return await context.prompt.confirm('确认应用此变更？');
       } catch (error) {
         if (error instanceof PromptAborted) return false;
         throw error;
@@ -248,16 +248,16 @@ export async function editInTempCopy(
       const issues = validate(candidate);
       if (issues.length === 0) return candidate;
       const err = context.err ?? console.error;
-      err('The edited copy is not valid:');
+      err('编辑后的副本未通过校验：');
       for (const issue of issues) err('  - ' + issue);
-      err('The original file is still locked and unchanged.');
+      err('原文件仍处于锁定状态且未被改动。');
       let next: string;
       try {
         next = await context.prompt.select(
-          'What next?',
+          '下一步如何处理？',
           [
-            { name: 'Continue editing the temp copy', value: 'edit' },
-            { name: 'Abandon (original file untouched)', value: 'abandon' },
+            { name: '继续编辑临时副本', value: 'edit' },
+            { name: '放弃修改（原文件保持不变）', value: 'abandon' },
           ],
           { default: 'edit' },
         );

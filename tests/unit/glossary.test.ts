@@ -294,7 +294,7 @@ describe('glossary CLI surface & validate --check integration', () => {
     );
     const validateFail = runCli(['validate', '--specs', '--check'], dir);
     expect(validateFail.status).toBe(1);
-    expect(validateFail.stderr).toContain('glossary check failed');
+    expect(validateFail.stderr).toContain('术语表校验失败');
   });
 
   test('glossary schema artifact is deterministically generated and tamper-checked by gen-schema --check', () => {

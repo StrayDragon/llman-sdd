@@ -487,7 +487,7 @@ bdd.thenStep('输出含该 capability 与完整 statement', (ctx) => {
   const r = ctx.fixtures['resolve结果'] as ResolveResult & { statement: string };
   if (r.addCode !== 0) throw new Error(`add-req failed: ${r.addOut}`);
   if (r.code !== 0) throw new Error(`resolve-req failed: ${r.out}`);
-  if (!r.out.includes('capability: auth')) {
+  if (!r.out.includes('所属规格 (spec)：auth')) {
     throw new Error(`resolve output must name the capability:\n${r.out}`);
   }
   if (!r.out.includes(r.statement)) {

@@ -90,7 +90,7 @@ bdd.thenStep('活跃依赖边被解析且两节点均出现', (ctx) => {
   if (!out.includes('dep_base["dep-base"]')) {
     throw new Error(`active dep node missing from graph output:\n${out}`);
   }
-  if (!out.includes('main_feat -->|depends on| dep_base')) {
+  if (!out.includes('main_feat -->|依赖| dep_base')) {
     throw new Error(`depends-on edge missing from graph output:\n${out}`);
   }
 });
@@ -117,7 +117,7 @@ bdd.given('一个含块式 depends_on 与畸形 frontmatter 的临时工作区',
 
 bdd.thenStep('块式依赖边被解析且畸形条目不中断输出', (ctx) => {
   const { out } = ctx.fixtures['graph输出'] as GraphDepsResult;
-  if (!out.includes('block_feat -->|depends on| block_old')) {
+  if (!out.includes('block_feat -->|依赖| block_old')) {
     throw new Error(`block-style depends-on edge missing:\n${out}`);
   }
   if (!out.startsWith('flowchart TD')) {
@@ -356,7 +356,7 @@ bdd.thenStep('解析到 c2805-update-todo 且 stderr 含 prefix match 提示', (
   if (!r.stderr.includes("'c2805' -> 'c2805-update-todo' (prefix match)")) {
     throw new Error(`prefix match hint missing on stderr: ${r.stderr}`);
   }
-  if (!r.stdout.includes('path: c2805-update-todo')) {
+  if (!r.stdout.includes('路径：c2805-update-todo')) {
     throw new Error(`resolved id not used in output: ${r.stdout}`);
   }
 });

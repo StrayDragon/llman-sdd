@@ -58,8 +58,8 @@ describe('validateAllSpecs (native v2)', () => {
     ];
     const report = validateAllSpecs(entries);
     expect(report.failed).toBe(false);
-    expect(report.lines.at(-1)).toBe('Totals: 1 passed, 0 failed (1 items)');
-    expect(report.lines[0]).toBe('OK spec/a');
+    expect(report.lines.at(-1)).toBe('合计：1 通过，0 失败（共 1 项）');
+    expect(report.lines[0]).toBe('通过 spec/a');
   });
 
   test('rule description is free text: no MUST/SHALL enforcement (predecessor MUST gate removed)', () => {
@@ -136,9 +136,9 @@ describe('validateAllSpecs (native v2)', () => {
       ),
     });
     const report = validateAllSpecs([mk('a'), mk('b')]);
-    expect(report.lines[0]).toBe('FAIL spec/a');
-    expect(report.lines.filter((l) => l === 'FAIL spec/b')).toHaveLength(1);
-    expect(report.lines.at(-1)).toBe('Totals: 0 passed, 2 failed (2 items)');
+    expect(report.lines[0]).toBe('失败 spec/a');
+    expect(report.lines.filter((l) => l === '失败 spec/b')).toHaveLength(1);
+    expect(report.lines.at(-1)).toBe('合计：0 通过，2 失败（共 2 项）');
   });
 
   test('missing purpose header fails; empty purpose is ERROR', () => {
@@ -183,7 +183,7 @@ describe('validateAllSpecs (native v2)', () => {
     expect(report.failed).toBe(true);
     const joined = report.lines.join('\n');
     expect(joined).toInclude('duplicate assigned spec id');
-    expect(joined).toInclude('FAIL spec/dup');
+    expect(joined).toInclude('失败 spec/dup');
   });
 });
 

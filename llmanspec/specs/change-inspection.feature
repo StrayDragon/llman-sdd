@@ -43,7 +43,7 @@
   规则: next-id 数字编号计数
     `change next-id` MUST 无参数执行,递归扫描 `llmanspec/` 全树目录名(任意深度,跳过符号链接与点目录)提取编号:内置启发式 MUST 取 token 边界上的
     `c<数字>` 串(大小写不敏感,匹配 c2790、c10-active 与 2026-01-01-c20-slug 等形态),纯前导数字名(如 3-third)MUST NOT 计入;人读输出
-    MUST 为 `max number in tree: N`(无编号时 `no numbered change dirs found in tree`)加 `next free number: M`
+    MUST 为 `当前最大编号：N`（无编号时 `目录树中未找到带编号的变更 (change) 目录`）加 `下一个可用编号：M`
     两行;`--json` MUST 输出 {maxNumber, nextNumber, warnings},无编号时 maxNumber MUST 为 null 且 nextNumber MUST
     为 1;本命令 MUST 为只读,不创建任何目录;归档内条目扫描 SHALL 为 best-effort 扩展,当前最小实现不进入冻结包。
     扫描范围 MUST 为当前工作树加全部关联 git worktree(`git worktree list --porcelain`,路径去重)各自的 `llmanspec/`
@@ -79,7 +79,7 @@
       当 运行 change next-id --json
       那么 maxNumber 为 null 且 nextNumber 为 1
       当 运行 change next-id
-      那么 stdout 恰为 "no numbered change dirs found in tree" 与 "next free number: 1" 两行
+      那么 stdout 恰为 "目录树中未找到带编号的变更 (change) 目录" 与 "下一个可用编号：1" 两行
 
 
     场景: 符号链接目录不计编号

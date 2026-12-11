@@ -178,7 +178,7 @@ flowchart TB
 
 ## 语言约定
 
-- change 文档(proposal/design/tasks)用中文;代码、标识符、CLI 输出文案用英文。例外:长操作阶段进度提示随项目 config locale 提供 zh/en 短提示(走 stderr,实现在 `apps/cli/`),以及事件驱动 `[hint]` 动态引导文案使用中文(走 stderr,实现在 `packages/core/src/hints/`)
+- change 文档(proposal/design/tasks)、CLI 人类可读输出（`--output human`、默认人读文本、表头、交互式提示与 `[hint]` 引导面）统一用中文；`llmanspec/**/` 受控目录名（`specs`/`changes`/`glossary`/`theorems`/`config`/`studio` 等）及对应 CLI 子命令在人类可读输出中采用 `中文 (英文)` 首次标注原则（同一次输出/同位置仅首次标注一次，后续不反复加注括号英文）；标识符 `id` 保持英文小写 `id` 不翻译为 `编号` 或 `ID`（`change next-id` 的数字序号语义除外）；代码、标识符、`--help`、JSON/TOON 机器契约键名与原始枚举、状态码（`S0_ABSENT`–`S8_UNSUPPORTED_FS`）及日志前缀（`Error:` / `[ERROR]` / `[WARNING]` / `[CONFLICT]` / `[hint]` / `[NOTE]`）保持英文
 - commit message:conventional type 前缀(英文)+ 中文描述,如 `feat(sdd): 新增校验引擎`
 
 ## 并行开发

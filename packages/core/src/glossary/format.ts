@@ -10,8 +10,8 @@ function escapeMdCell(text: string): string {
 
 /** Render a compact L0 Markdown table for human or prompt consumption. */
 export function renderGlossaryIndexTable(entries: readonly GlossaryEntry[]): string {
-  if (entries.length === 0) return 'No glossary terms defined under llmanspec/glossary/.';
-  const lines = ['| Term | Aliases | Domain | Summary |', '| --- | --- | --- | --- |'];
+  if (entries.length === 0) return '未找到匹配的术语 (glossary) 条目。';
+  const lines = ['| 术语 (glossary) | 别名 | 领域 | 摘要 |', '| --- | --- | --- | --- |'];
   for (const entry of entries) {
     const aliases = entry.aliases && entry.aliases.length > 0 ? entry.aliases.join(', ') : '-';
     lines.push(
@@ -24,23 +24,23 @@ export function renderGlossaryIndexTable(entries: readonly GlossaryEntry[]): str
 /** Render a human-readable detail view for a single glossary entry. */
 export function renderGlossaryTermDetail(entry: GlossaryEntry): string {
   const lines = [
-    `${entry.name} (${entry.id})`,
-    `domain: ${entry.domain}`,
-    `file: ${entry.filePath}`,
-    `summary: ${entry.summary}`,
+    `${entry.name}（${entry.id}）`,
+    `领域：${entry.domain}`,
+    `文件：${entry.filePath}`,
+    `摘要：${entry.summary}`,
   ];
   if (entry.aliases && entry.aliases.length > 0) {
-    lines.push(`aliases: ${entry.aliases.join(', ')}`);
+    lines.push(`别名：${entry.aliases.join(', ')}`);
   }
   if (entry.meaning !== undefined) {
-    lines.push(`meaning: ${entry.meaning}`);
+    lines.push(`含义：${entry.meaning}`);
   }
   if (entry.not && entry.not.length > 0) {
-    lines.push('not:');
+    lines.push('排除：');
     for (const item of entry.not) lines.push(`  - ${item}`);
   }
   if (entry.anchors && entry.anchors.length > 0) {
-    lines.push('anchors:');
+    lines.push('锚点：');
     for (const item of entry.anchors) lines.push(`  - ${item}`);
   }
   return lines.join('\n');

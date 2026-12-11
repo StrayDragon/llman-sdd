@@ -62,40 +62,46 @@ export function buildReview(input: ReviewInput): ReviewResult {
     'locked',
     '-',
     0,
-    `${boundChangeCount} bound change(s); inspect with \`llman-sdd change diff <id>\``,
+    `${boundChangeCount} 个已绑定变更 (change)；运行 \`llman-sdd change diff <id>\` 查看`,
   );
   const sweepDetail =
-    sweepFailedCount > 0 ? 'validate --all failed; run `llman-sdd validate --all` for details' : '';
+    sweepFailedCount > 0 ? 'validate --all 校验失败；运行 `llman-sdd validate --all` 查看详情' : '';
   const strictDetail =
     strictChangeFails.length > 0
-      ? `${strictChangeFails.length} active change(s) with unchecked tasks: ${strictChangeFails
-          .map((c) => `${c.name} (${c.totalTasks - c.completedTasks} unchecked)`)
-          .join(', ')}`
+      ? `${strictChangeFails.length} 个活跃变更存在未勾选任务：${strictChangeFails
+          .map((c) => `${c.name}（${c.totalTasks - c.completedTasks} 项未勾选）`)
+          .join('，')}`
       : '';
   push(
     'validate',
     '-',
     failed.length,
-    [sweepDetail, strictDetail].filter(Boolean).join('; ') || 'ok',
+    [sweepDetail, strictDetail].filter(Boolean).join('；') || '通过',
   );
 
   const warningCount =
     signals.filter((s) => s.kind === 'unbound').reduce((acc, s) => acc + s.count, 0) + taskWarnings;
   const criticalCount = failed.length;
 
-  const lines: string[] = [`Review: critical=${criticalCount} warning=${warningCount}`];
+  const kindLabel: Readonly<Record<ReviewKind, string>> = {
+    unbound: '未绑定',
+    locked: '分支锁定',
+    validate: '校验',
+  };
+
+  const lines: string[] = [`审查 (review)：严重 ${criticalCount} 警告 ${warningCount}`];
   for (const cap of sorted.map((e) => specIdOf(e))) {
     for (const kind of ['unbound'] as const) {
       const s = signals.find((x) => x.kind === kind && x.capability === cap);
       if (!s) continue;
-      lines.push(`${kind}: ${cap} (${s.count})`);
+      lines.push(`${kindLabel[kind]}：${cap}（${s.count}）`);
       if (s.detail !== '') lines.push(`  - ${s.detail}`);
     }
   }
   for (const kind of ['locked', 'validate'] as const) {
     const s = signals.find((x) => x.kind === kind);
     if (!s) continue;
-    lines.push(`${kind}: ${s.capability} (${s.count})`);
+    lines.push(`${kindLabel[kind]}：${s.capability}（${s.count}）`);
     if (s.detail !== '') lines.push(`  - ${s.detail}`);
   }
 

@@ -113,7 +113,7 @@
   规则: finalize/archive worktree 感知目标执行
     `change archive` MUST 在合并前以 `git worktree list --porcelain` 检测目标分支的持有
     worktree:目标被其他 worktree 持有且该 worktree 工作树干净时,MUST 以该 worktree 为执行根完成合并、删盘、下游剪枝与收口提交,输出 MUST 含
-    `executed in target worktree <path>` 执行位置行;持有且工作树脏时 MUST 报错(错误信息 MUST 含该 worktree 路径与处置指引:清理该
+    `已在目标 worktree 执行：<path>` 执行位置行;持有且工作树脏时 MUST 报错(错误信息 MUST 含该 worktree 路径与处置指引:清理该
     worktree 或手动执行合并)且零写入;目标由当前 worktree 自己持有或未被任何 worktree 持有时 MUST 保持现行行为;`--into` 优先序(into >
     base_branch > 默认分支)与合并语义 MUST 不变。
 
@@ -121,7 +121,7 @@
       假如 一个目标分支被其他干净 worktree 持有且已完成 start 并有特性提交的临时仓库
       当 对其运行 change archive
       那么 目标分支获得 archive 提交
-      而且 输出含 "executed in target worktree"
+      而且 输出含 "已在目标 worktree 执行"
       而且 持有 worktree 内完成删盘收口与内容合并
 
 
@@ -134,7 +134,7 @@
     场景: 目标未被其他 worktree 持有时保持现行行为
       假如 一个已完成 start 并在特性分支有新提交的临时仓库
       当 对其运行 change archive
-      那么 输出不含 "executed in target worktree"
+      那么 输出不含 "已在目标 worktree 执行"
       而且 目标分支获得单条 archive(sdd) 提交
 
   @req:r81
@@ -145,7 +145,7 @@
     未配置 `specs.check_command` 时 MUST 跳过执行并输出 WARNING 引导配置(非阻断,正常收口)。环境变量 `LLMAN_SDD_HARNESS_ACTIVE=1`
     导致未执行时 MUST 以退出码 1 中止,输出含 `nested invocation`,且零写入;该跳过 MUST NOT 视为通过。`needs_specs_change: false`
     时 MUST NOT 要求执行验证命令,也 MUST NOT 因缺少命令而失败。`--no-check` MUST 跳过结构检查与验证命令,且标准错误 MUST 含
-    `spec check skipped: --no-check`。`archive --force` MUST NOT 跳过上述验收判定。
+    `已跳过规格 (specs) 检查：--no-check`。`archive --force` MUST NOT 跳过上述验收判定。
 
     场景: finalize 在合并前跑通验收命令
       假如 一个已完成 start、活规格含可执行场景且 check_command 写标记文件并成功的临时仓库
@@ -165,7 +165,7 @@
       假如 一个已完成 start、活规格含可执行场景且未配置 check_command 的临时仓库
       当 对其运行 change archive
       那么 标准错误含 "specs.check_command"
-      而且 标准错误不含 "spec check skipped: --no-check"
+      而且 标准错误不含 "已跳过规格 (specs) 检查：--no-check"
       而且 目标分支获得单条 archive(sdd) 提交
 
 
@@ -178,7 +178,7 @@
     场景: no-check 写明跳过验收并仍可收口
       假如 一个已完成 start、活规格含可执行场景且 check_command 以退出码 1 失败的临时仓库
       当 运行 change archive --no-check
-      那么 标准错误含 "spec check skipped: --no-check"
+      那么 标准错误含 "已跳过规格 (specs) 检查：--no-check"
       而且 目标分支获得单条 archive(sdd) 提交
 
 
@@ -230,7 +230,7 @@
     场景: no-check 跳过反向检查并仍可收口
       假如 一个已完成 start、活规格含可执行场景且 check_dangling_bdd_command 以退出码 1 失败的临时仓库
       当 运行 change archive --no-check
-      那么 标准错误含 "spec check skipped: --no-check"
+      那么 标准错误含 "已跳过规格 (specs) 检查：--no-check"
       而且 目标分支获得单条 archive(sdd) 提交
 
   @req:r211

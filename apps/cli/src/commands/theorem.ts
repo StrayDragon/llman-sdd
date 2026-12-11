@@ -178,24 +178,26 @@ function emitList(
       emitCliHint(hintForTheoremListCompact(), mode);
       return;
     }
+    const lockLabel = (s: string): string =>
+      s === 'strong' ? '强' : s === 'weak' ? '弱' : s === 'none' ? '无' : s;
     console.log(`项目定理（共 ${String(theorems.length)} 条，人类维护，只读）：`);
     for (const theorem of theorems) {
       const lock = workspace.lockStrengthByFile[theorem.filePath] ?? 'none';
-      console.log(`  - theorem:${theorem.id} (${theorem.title}) [${theorem.severity}]`);
-      console.log(`    status:    ${theorem.status}`);
-      console.log(`    file:      ${theorem.filePath} (lock: ${lock})`);
+      console.log(`  - 定理：${theorem.id}（${theorem.title}）[${theorem.severity}]`);
+      console.log(`    状态：${theorem.status}`);
+      console.log(`    文件：${theorem.filePath}（锁：${lockLabel(lock)}）`);
       if (theorem.scope !== undefined && theorem.scope.length > 0) {
-        console.log(`    scope:     ${theorem.scope.join(', ')}`);
+        console.log(`    作用域：${theorem.scope.join(', ')}`);
       }
       if (theorem.tags.length > 0) {
-        console.log(`    tags:      ${theorem.tags.join(', ')}`);
+        console.log(`    标签：${theorem.tags.join(', ')}`);
       }
-      console.log(`    statement: ${theorem.statement}`);
+      console.log(`    规则：${theorem.statement}`);
       if (theorem.rationale.trim() !== '') {
-        console.log(`    rationale: ${theorem.rationale}`);
+        console.log(`    依据：${theorem.rationale}`);
       }
       if (theorem.verify !== undefined) {
-        console.log(`    verify:    ${theorem.verify.command}`);
+        console.log(`    校验命令：${theorem.verify.command}`);
       }
     }
     return;
@@ -241,20 +243,28 @@ function registerShow(theorem: Command, ctx: CliContext): void {
         workspace.lockStrengthByFile[theoremEntry.filePath] ?? 'none',
       );
       if (mode === 'human') {
-        console.log(`theorem:${theoremEntry.id} — ${theoremEntry.title}`);
-        console.log(`  severity: ${theoremEntry.severity}`);
-        console.log(`  status:   ${theoremEntry.status}`);
-        console.log(`  file:     ${theoremEntry.filePath}`);
-        console.log(`  lock:     ${String(dto.lockStrength)}`);
+        const lockText =
+          dto.lockStrength === 'strong'
+            ? '强'
+            : dto.lockStrength === 'weak'
+              ? '弱'
+              : dto.lockStrength === 'none'
+                ? '无'
+                : String(dto.lockStrength);
+        console.log(`项目定理 (theorem)：${theoremEntry.id} — ${theoremEntry.title}`);
+        console.log(`  严重度：${theoremEntry.severity}`);
+        console.log(`  状态：${theoremEntry.status}`);
+        console.log(`  文件：${theoremEntry.filePath}`);
+        console.log(`  锁：${lockText}`);
         if (theoremEntry.scope !== undefined) {
-          console.log(`  scope:    ${theoremEntry.scope.join(', ')}`);
+          console.log(`  作用域：${theoremEntry.scope.join(', ')}`);
         }
         console.log('');
-        console.log(`Statement: ${theoremEntry.statement}`);
-        console.log(`Rationale: ${theoremEntry.rationale}`);
+        console.log(`规则：${theoremEntry.statement}`);
+        console.log(`依据：${theoremEntry.rationale}`);
         if (theoremEntry.verify !== undefined) {
           console.log(
-            `Verify: ${theoremEntry.verify.command} (timeout ${String(theoremEntry.verify.timeout_sec)}s)`,
+            `校验命令：${theoremEntry.verify.command}（超时 ${String(theoremEntry.verify.timeout_sec)} 秒）`,
           );
         }
         return;
@@ -328,8 +338,8 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
         for (const failure of result.failures) console.error(`  - ${failure}`);
         console.log(
           result.ok
-            ? `项目定理校验通过（共 ${String(result.theoremCount)} 条，状态 ${result.stateCode}）。`
-            : `项目定理校验失败（${String(result.failures.length)} 项问题，状态 ${result.stateCode}）。`,
+            ? `项目定理 (theorem) 校验通过（共 ${String(result.theoremCount)} 条，状态 ${result.stateCode}）。`
+            : `项目定理 (theorem) 校验失败（${String(result.failures.length)} 项问题，状态 ${result.stateCode}）。`,
         );
       } else {
         console.log(renderMachine(result, mode));
@@ -547,12 +557,14 @@ function registerStatus(theorem: Command, ctx: CliContext, name: 'status' | 'doc
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
       const payload = statusPayload(ctx, options.directory);
       if (mode === 'human') {
-        console.log(`platform:  ${String(payload.platform)} (${String(payload.mechanism)})`);
-        console.log(`state:     ${String(payload.stateCode)}`);
-        console.log(`theorems:  ${String(payload.theoremCount)}`);
-        console.log(`recovery:  ${String(payload.recovery)}`);
+        const lockText = (s: string): string =>
+          s === 'strong' ? '强' : s === 'weak' ? '弱' : s === 'none' ? '无' : s;
+        console.log(`平台：${String(payload.platform)}（${String(payload.mechanism)}）`);
+        console.log(`状态码：${String(payload.stateCode)}`);
+        console.log(`项目定理 (theorems) 数：${String(payload.theoremCount)}`);
+        console.log(`恢复建议：${String(payload.recovery)}`);
         for (const file of payload.files as Array<{ filePath: string; lockStrength: string }>) {
-          console.log(`  - ${file.filePath} (lock: ${file.lockStrength})`);
+          console.log(`  - ${file.filePath}（锁：${lockText(file.lockStrength)}）`);
         }
       } else {
         console.log(renderMachine(payload, mode));

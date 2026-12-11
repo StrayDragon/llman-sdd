@@ -48,7 +48,7 @@ describe('buildReview', () => {
     expect(pendingA?.count).toBe(0);
     const locked = result.signals.find((s) => s.kind === 'locked');
     expect(locked?.count).toBe(0);
-    expect(locked?.detail).toInclude('2 bound change(s)');
+    expect(locked?.detail).toInclude('2 个已绑定变更 (change)');
   });
 
   test('feature-level scenario emits no signal; unbound counts requirements without runnable scenarios', () => {
@@ -79,7 +79,7 @@ describe('buildReview', () => {
     const result = buildReview({ entries, boundChangeCount: 0 });
     const validate = result.signals.find((s) => s.kind === 'validate');
     expect(validate?.detail).toInclude('llman-sdd validate --all');
-    expect(validate?.detail).not.toInclude('unchecked');
+    expect(validate?.detail).not.toInclude('未勾选');
   });
 
   test('strict-only failure (unchecked tasks): detail names the change, no misleading sweep hint', () => {
@@ -95,8 +95,8 @@ describe('buildReview', () => {
     expect(result.exitCode).toBe(0);
     const validate = result.signals.find((s) => s.kind === 'validate');
     expect(validate?.count).toBe(0);
-    expect(validate?.detail).toInclude('c1-do-stuff (3 unchecked)');
-    expect(validate?.detail).not.toInclude('validate --all failed');
+    expect(validate?.detail).toInclude('c1-do-stuff（3 项未勾选）');
+    expect(validate?.detail).not.toInclude('validate --all 校验失败');
   });
 
   test('sweep + strict failures: detail reports both sources', () => {
@@ -113,8 +113,8 @@ describe('buildReview', () => {
     expect(validate?.count).toBe(1);
     expect(result.summary.criticalCount).toBe(1);
     expect(result.summary.warningCount).toBe(2);
-    expect(validate?.detail).toInclude('validate --all failed');
-    expect(validate?.detail).toInclude('c2-half-done (4 unchecked)');
+    expect(validate?.detail).toInclude('validate --all 校验失败');
+    expect(validate?.detail).toInclude('c2-half-done（4 项未勾选）');
   });
 
   test('locked detail uses the current command name', () => {
@@ -127,10 +127,10 @@ describe('buildReview', () => {
   test('text lines follow the predecessor layout', () => {
     const entries = [{ fileName: 'a.feature', doc: parseCapability(SPEC('a', 'r1'), 'a.feature') }];
     const result = buildReview({ entries, boundChangeCount: 0 });
-    expect(result.lines[0]).toBe('Review: critical=0 warning=0');
-    expect(result.lines).toContain('unbound: a (0)');
-    expect(result.lines.some((l) => l.startsWith('locked: - ('))).toBe(true);
-    expect(result.lines.some((l) => l.startsWith('validate: - (0)'))).toBe(true);
+    expect(result.lines[0]).toBe('审查 (review)：严重 0 警告 0');
+    expect(result.lines).toContain('未绑定：a（0）');
+    expect(result.lines.some((l) => l.startsWith('分支锁定：-（'))).toBe(true);
+    expect(result.lines.some((l) => l.startsWith('校验：-（0）'))).toBe(true);
   });
 });
 

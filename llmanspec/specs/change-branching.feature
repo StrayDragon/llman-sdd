@@ -242,7 +242,7 @@
       假如 topic 分支以 set-upstream-to 跟踪本地分支 feature/src
       当 对其运行 change start
       那么 attach 后 frontmatter base_branch 记录 feature/src
-      而且 标准错误含偏离 WARNING 且来源为 local upstream
+      而且 标准错误含偏离 WARNING 且来源为 本地 upstream
 
     场景: attach 无信号回退默认且不告警
       假如 一个已提交的临时 git 仓库切到 topic 分支且含 change "demo-plain" 的 proposal

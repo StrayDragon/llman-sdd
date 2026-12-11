@@ -61,8 +61,8 @@ describe('show resolves specs in both layouts', () => {
     const root = mkRepo('dirstyle', 'agent-hooks');
     const res = runCli(root, ['show', 'agent-hooks', '--output', 'human']);
     expect(res.status).toBe(0);
-    expect(res.stdout).toInclude('## Spec');
-    expect(res.stdout).toInclude('## Morphology');
+    expect(res.stdout).toInclude('## 规格 (spec)');
+    expect(res.stdout).toInclude('## 规格结构');
     expect(res.stdout).toInclude('功能: agent-hooks');
   });
 
@@ -94,12 +94,12 @@ describe('show resolves specs in both layouts', () => {
     const root = mkRepo('flat', 'loose-cap');
     const toon = runCli(root, ['show', 'loose-cap']);
     expect(toon.status).toBe(0);
-    expect(toon.stdout).not.toInclude('## Spec');
+    expect(toon.stdout).not.toInclude('## 规格 (spec)');
     expect(decode(toon.stdout)).toHaveProperty('id', 'loose-cap');
     const human = runCli(root, ['show', 'loose-cap', '--output', 'human']);
     expect(human.status).toBe(0);
-    expect(human.stdout).toInclude('## Spec');
-    expect(human.stdout).toInclude('## Morphology');
+    expect(human.stdout).toInclude('## 规格 (spec)');
+    expect(human.stdout).toInclude('## 规格结构');
   });
 });
 

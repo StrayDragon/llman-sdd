@@ -72,8 +72,8 @@ bdd.when('运行 show --output json', (ctx) => {
 bdd.thenStep('文本模式不设门且输出 Stage', (ctx) => {
   const r = ctx.fixtures['show结果'] as { beforeCode: number; beforeOut: string };
   if (r.beforeCode !== 0) throw new Error(`text show should render: ${r.beforeOut}`);
-  if (!r.beforeOut.includes('Stage:')) throw new Error(`Stage line missing: ${r.beforeOut}`);
-  if (!r.beforeOut.includes('Gates:')) throw new Error(`Gates trailer missing: ${r.beforeOut}`);
+  if (!r.beforeOut.includes('阶段：')) throw new Error(`Stage line missing: ${r.beforeOut}`);
+  if (!r.beforeOut.includes('门禁：')) throw new Error(`Gates trailer missing: ${r.beforeOut}`);
 });
 
 bdd.thenStep('--output json 正常输出该 change 载荷且退出码为 0', (ctx) => {
@@ -117,7 +117,7 @@ bdd.thenStep('文本模式 -r 与 meta-only 均为全量渲染', (ctx) => {
   };
   if (r.reqCode !== 0 || !r.reqOut.includes('规则一') || !r.reqOut.includes('规则二'))
     throw new Error(`-r must render the full spec in text (predecessor parity): ${r.reqOut}`);
-  if (r.metaCode !== 0 || !r.metaOut.includes('规则一') || !r.metaOut.includes('## Morphology'))
+  if (r.metaCode !== 0 || !r.metaOut.includes('规则一') || !r.metaOut.includes('## 规格结构'))
     throw new Error(
       `meta-only must render the full spec in text (predecessor parity): ${r.metaOut}`,
     );
@@ -209,7 +209,7 @@ bdd.thenStep('graph 以 flowchart TD 开头且节点下划线化并含依赖边'
   for (const marker of [
     'demo_change["demo-change"]',
     'base_dep["base-dep"]',
-    'demo_change -->|depends on| base_dep',
+    'demo_change -->|依赖| base_dep',
   ]) {
     if (!r.graph.stdout.includes(marker)) {
       throw new Error(`graph output missing "${marker}":\n${r.graph.stdout}`);

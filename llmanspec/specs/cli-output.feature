@@ -83,7 +83,7 @@
 
   @req:r52
   规则: show 文本输出与自由格式 proposal 兼容
-    `show <change>` 仅 `--output human` MUST 输出人类可读文本(含 `Stage:`、`path:`、proposal 全文与 `Gates: n/m pass`
+    `show <change>` 仅 `--output human` MUST 输出中文人类可读文本(含 `阶段：`、`路径：`、proposal 全文与 `门禁：n/m 通过`
     尾节);`show` 缺省(无 --output)MUST 输出 TOON(change/spec IR 与 json 同载荷),并 MUST 支持
     `--output <toon|json|compact-json|human>`;`--output compact-json` MUST 输出可 `JSON.parse` 的单行
     JSON(不得回落人读文本);无论 `--output human`、缺省 TOON 还是 `--output json|compact-json`,MUST NOT 对自由格式 `proposal.md` 强制要求 `## Why`/`## What Changes` 节标题,以便与自由工作区契约一致。
@@ -98,7 +98,7 @@
   @req:r53
   规则: show spec 检视与 output 修饰
     `show <spec>` 文本模式 MUST 忽略 `-r/--requirement`、`--output compact|meta-only|no-scenarios|reqs-only`
-    而渲染全量源码+Morphology(前代语义,修饰仅作用于 JSON);`--output json[,meta-only|no-scenarios|reqs-only]` MUST
+    而渲染全量源码+规格结构统计(前代语义,修饰仅作用于 JSON);`--output json[,meta-only|no-scenarios|reqs-only]` MUST
     按前代结构输出(items/requirements/scenarios/morphology)。
 
     场景: spec 检视与 output 修饰

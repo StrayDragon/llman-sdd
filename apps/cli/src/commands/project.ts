@@ -48,7 +48,7 @@ export function registerProject(program: Command, ctx: CliContext): void {
       const entries = loadRootSpecEntries(options.directory, ctx.io);
       const { duplicates } = buildReqRegistry(entries);
       if (duplicates.length === 0) {
-        console.log('No colliding req_id values in llmanspec/specs.');
+        console.log('llmanspec/specs 下没有冲突的 req_id。');
         return;
       }
       const io = ctx.io;
@@ -66,7 +66,7 @@ export function registerProject(program: Command, ctx: CliContext): void {
         const prefix = options.dryRun ? '[dry-run] ' : '';
         console.log(`${prefix}${cap}: ${item.reqId} → ${item.newReqId}`);
       }
-      console.log(`${plan.length} remapping(s)${options.dryRun ? ' (dry-run)' : ''}`);
+      console.log(`共 ${plan.length} 项重映射${options.dryRun ? '（dry-run）' : ''}`);
     });
   addSpecDirOption(dedupe);
 
@@ -92,9 +92,9 @@ export function registerProject(program: Command, ctx: CliContext): void {
         if (range === null) {
           console.log(
             [
-              'Migration playbook range is required.',
-              `Known migrations: ${knownMigrationVersions().join(', ')}`,
-              'Usage: llman-sdd project migrate prompt --from-version <from> --to-version <to>',
+              '需要指定迁移手册版本范围。',
+              `已知迁移版本：${knownMigrationVersions().join(', ')}`,
+              '用法：llman-sdd project migrate prompt --from-version <from> --to-version <to>',
             ].join('\n'),
           );
           return;

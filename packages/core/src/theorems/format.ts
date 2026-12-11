@@ -49,10 +49,10 @@ export function renderTheoremIndexTable(
   const showStatus = options?.includeStatus === true;
   const lines = showStatus
     ? [
-        '| id | severity | status | scope | tags | title | file |',
+        '| id | 严重度 | 状态 | 作用域 | 标签 | 标题 | 文件 |',
         '| --- | --- | --- | --- | --- | --- | --- |',
       ]
-    : ['| id | severity | scope | tags | title | file |', '| --- | --- | --- | --- | --- | --- |'];
+    : ['| id | 严重度 | 作用域 | 标签 | 标题 | 文件 |', '| --- | --- | --- | --- | --- | --- |'];
   for (const theorem of theorems) {
     const scope = theorem.scope && theorem.scope.length > 0 ? theorem.scope.join(', ') : '*';
     const tags = theorem.tags.length > 0 ? theorem.tags.join(',') : '-';

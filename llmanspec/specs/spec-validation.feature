@@ -5,15 +5,15 @@
 
   @req:r11
   规则: 判定聚合与报告行格式
-    校验 MUST 按 capability 聚合判定:任一 ERROR 即 `FAIL spec/<capability>`,否则 `OK spec/<capability>`;报告 MUST 以
-    `Totals: N passed, M failed (K items)` 收尾;存在 FAIL 时进程退出码 MUST 非零。
+    校验 MUST 按 capability 聚合判定:任一 ERROR 即 `失败 spec/<capability>`,否则 `通过 spec/<capability>`;报告 MUST 以
+    `合计：N 通过，M 失败（共 K 项）` 收尾;存在失败项时进程退出码 MUST 非零。
 
     场景: 报告行聚合与退出码
       假如 一个含种子缺陷 spec 的临时仓库
       当 在该仓库运行 validate --specs --output human
-      那么 stdout 符合正则 "FAIL spec/[a-z-]+"
-      而且 stdout 符合正则 "OK spec/"
-      而且 stdout 符合正则 "Totals: \d+ passed, \d+ failed \(\d+ items\)"
+      那么 stdout 符合正则 "失败 spec/[a-z-]+"
+      而且 stdout 符合正则 "通过 spec/"
+      而且 stdout 符合正则 "合计：\d+ 通过，\d+ 失败（共 \d+ 项）"
       而且 退出码为 1
 
   @req:r12
@@ -106,7 +106,7 @@
     items[].{id,type,valid,issues[].{level,path,message}},summary{items,passed,failed},version
     的既定结构);`--specs` 旧 no-op 标记 MUST 废除,域限定语义由 `--changes`/`--specs` 承担;`validate` MUST 支持
     `--output <toon|json|compact-json|human>` 且缺省输出 TOON(items 与 json 同载荷),`--output human` 输出前代人读报告行(含
-    Totals 收尾与 Next steps 引导),Next steps 引导 MUST 仅出现在 human 模式,stderr 错误摘要(`Error: validation failed`、
+    合计收尾与 下一步 引导),下一步 引导 MUST 仅出现在 human 模式,stderr 错误摘要(`Error: 校验失败`、
     阶段强制缺失行)不随输出格式变化。
 
     场景: validate 目标消歧与阶段门
@@ -120,9 +120,9 @@
       当 运行 validate --specs
       那么 stdout 为 TOON 且退出码为 0
       当 运行 validate --specs --output human
-      那么 stdout 含 Totals 收尾且不含 "Next steps"
+      那么 stdout 含 合计 收尾且不含 "下一步"
       当 运行 validate --specs --output json
-      那么 stdout 为含 items、summary 与 version 的 JSON 且不含 "Next steps"
+      那么 stdout 为含 items、summary 与 version 的 JSON 且不含 "下一步"
 
 
     场景: 同名 spec 与 change 以 --type 消歧

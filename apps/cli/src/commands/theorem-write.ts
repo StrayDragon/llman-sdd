@@ -37,7 +37,7 @@ export function nonTtyRefusal(subcommand: string): string {
   return [
     `Error: \`llman-sdd theorem ${subcommand}\` 仅限人类在交互式 TTY 终端中执行，禁止非交互调用。`,
     '项目定理（人类维护，只读）对 Agent 严格只读，严禁尝试绕过此门禁。',
-    '处置要求：立即停止修改代码，向人类汇报冲突的定理 ID、原文与冲突详情，由人类裁决需求或亲手交互执行 `llman-sdd theorem edit <id>`。',
+    '处置要求：立即停止修改代码，向人类汇报冲突的定理 id、原文与冲突详情，由人类裁决需求或亲手交互执行 `llman-sdd theorem edit <id>`。',
   ].join('\n');
 }
 
@@ -139,13 +139,13 @@ export function reportLockOutcome(
 ): void {
   if (!outcome.ok) throw new CliError('lock failed: ' + outcome.detail);
   console.log(
-    'Locked ' +
+    '已使用原生 OS 保护锁定 ' +
       String(count) +
-      ' theorem file(s) with native OS protection (' +
+      ' 个项目定理 (theorem) 文件（' +
       outcome.detail +
-      ').',
+      '）。',
   );
-  console.log('Native manual unlock command (works without llman-sdd):');
+  console.log('原生手动解锁命令（不依赖 llman-sdd）：');
   console.log('  ' + joinCommands(nativeCommands(platform, ['<file>']).unlock));
 }
 
@@ -182,9 +182,7 @@ export function registerLock(theorem: Command, ctx: CliContext): void {
               run: context.run,
             });
             reportLockOutcome(weak, files.length, context.platform);
-            console.error(
-              'WARNING: weak read-only fallback in effect; same-user writes remain possible.',
-            );
+            console.error('[WARNING] 当前处于弱只读降级模式，同用户写入仍可能成功。');
             return;
           }
           throw new CliError(
@@ -235,11 +233,9 @@ export function registerUnlock(theorem: Command, ctx: CliContext): void {
           run: context.interactiveRun,
         });
         if (!outcome.ok) throw new CliError('unlock failed: ' + outcome.detail);
-        console.log('Unlocked ' + String(files.length) + ' theorem file(s).');
+        console.log('已解锁 ' + String(files.length) + ' 个项目定理 (theorem) 文件。');
         if (options.forGit === true) {
-          console.log(
-            'Finish the Git operation, then immediately run \u0060llman-sdd theorem lock\u0060.',
-          );
+          console.log('完成 Git 操作后，请立即运行 \u0060llman-sdd theorem lock\u0060 重新上锁。');
         }
       },
     );
@@ -292,7 +288,7 @@ export function registerAdd(theorem: Command, ctx: CliContext): void {
       const plan: TransactionPlan = { targetFile: '', yaml: '', deleteInstead: false };
       const args: TransactionArgs = {
         plan,
-        summary: 'Write the new theorem',
+        summary: '写入新项目定理 (theorem)',
         collectDraft: async () => {
           try {
             const draft = await promptNewTheorem(context.prompt, {
@@ -310,7 +306,7 @@ export function registerAdd(theorem: Command, ctx: CliContext): void {
       };
       const ok = await runWriteTransaction(transactionContext(context), args);
       if (!ok) throw new CliError('theorem add cancelled');
-      console.log('Wrote ' + plan.targetFile + '.');
+      console.log('已写入 ' + plan.targetFile + '。');
     });
 }
 
@@ -335,7 +331,7 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
       const targetId =
         id ??
         (await context.prompt.select(
-          'Which theorem do you want to edit?',
+          '请选择要编辑的项目定理 (theorem)：',
           shape.ids.map((entry) => ({ name: entry, value: entry })),
         ));
       const target = pickTheoremFile(context, targetId)[0];
@@ -367,17 +363,17 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
         plan.yaml = accepted;
         const ok = await runWriteTransaction(txContext, {
           plan,
-          summary: 'Write the edited theorem',
+          summary: '写入修改后的定理',
           collectDraft: async () => [],
         });
         if (!ok) throw new CliError('theorem edit cancelled');
-        console.log('Updated ' + relTarget + '.');
+        console.log('已更新 ' + relTarget + '。');
         return;
       }
 
       const ok = await runWriteTransaction(txContext, {
         plan,
-        summary: 'Write the edited theorem',
+        summary: '写入修改后的定理',
         collectDraft: async () => {
           try {
             const draft: TheoremDraft = await promptEditTheorem(
@@ -394,7 +390,7 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
         },
       });
       if (!ok) throw new CliError('theorem edit cancelled');
-      console.log('Updated ' + relTarget + '.');
+      console.log('已更新 ' + relTarget + '。');
     });
 }
 
@@ -452,31 +448,27 @@ export function registerRemove(theorem: Command, ctx: CliContext): void {
       }
       const relTarget = target.slice(context.root.length + 1);
       const references = scanTheoremReferences(context, id);
-      console.log('Deleting a theorem loses its recorded rationale.');
+      console.log('删除项目定理 (theorem) 会丢失其记录的依据（rationale）。');
       console.log(
-        'Prefer \u0060status: deprecated\u0060 via \u0060llman-sdd theorem edit ' +
+        '除非确需移除，否则建议通过 \u0060llman-sdd theorem edit ' +
           id +
-          '\u0060 unless it must go.',
+          '\u0060 将其设为 \u0060status: deprecated\u0060。',
       );
       if (references.length > 0) {
         console.log('');
         console.log(
-          'References to \u0060' +
-            id +
-            '\u0060 found in ' +
-            String(references.length) +
-            ' file(s):',
+          '在 ' + String(references.length) + ' 个文件中发现对 \u0060' + id + '\u0060 的引用：',
         );
         for (const file of references) console.log('  - ' + file);
-        console.log('Deprecating keeps these references meaningful.');
+        console.log('标记为 deprecated 可保留这些引用的上下文。');
       }
       const ok = await runWriteTransaction(transactionContext(context), {
         plan: { targetFile: relTarget, yaml: '', deleteInstead: true },
-        summary: 'Delete this theorem file',
+        summary: '删除此定理文件',
         collectDraft: async () => [],
       });
       if (!ok) throw new CliError('theorem remove cancelled');
-      console.log('Removed ' + relTarget + '.');
+      console.log('已删除 ' + relTarget + '。');
     });
 }
 
@@ -495,7 +487,7 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
       }
       demandTty('migrate');
       if (!context.io.exists(context.directory)) {
-        console.log('No theorem directory found; nothing to migrate.');
+        console.log('未找到项目定理 (theorems) 目录，无需迁移。');
         return;
       }
       const { findLegacyTheoremFiles, migrateLegacyTheoremMarkdown, renderTheoremUnifiedDiff } =
@@ -504,7 +496,7 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
         file.endsWith('.md'),
       );
       if (legacy.length === 0) {
-        console.log('No legacy Markdown theorems found.');
+        console.log('未发现旧版 Markdown 项目定理 (theorems) 文件。');
         return;
       }
       const planned: Array<{ filePath: string; yaml: string; source: string }> = [];
@@ -528,22 +520,22 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
           before,
           after: item.yaml,
         });
-        console.log(diff === '' ? '(unchanged) ' + item.filePath : diff);
+        console.log(diff === '' ? '（无变更）' + item.filePath : diff);
       }
       console.log('');
       console.log(OS_LOCK_NOTICE);
       console.log('');
       console.log(
-        'This will write ' +
+        '本次迁移将写入 ' +
           String(planned.length) +
-          ' theorem file(s), delete ' +
+          ' 个定理文件，删除 ' +
           String(legacy.length) +
-          ' legacy Markdown file(s) and retire .theorems.lock.json.',
+          ' 个旧版 Markdown 文件，并清理 .theorems.lock.json。',
       );
       console.log('');
       let confirmed: boolean;
       try {
-        confirmed = await context.prompt.confirm('Apply this migration?');
+        confirmed = await context.prompt.confirm('确认执行迁移？');
       } catch (error) {
         if (isPromptAborted(error)) confirmed = false;
         else throw error;
@@ -570,27 +562,27 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
       });
       if (!locked.ok && options.fallbackReadonly === true) {
         const weak = applyWeakFallbackLock(files, { platform: context.platform, run: context.run });
-        console.error('WARNING: weak read-only fallback in effect; ' + weak.detail);
+        console.error('[WARNING] 当前处于弱只读降级模式：' + weak.detail);
       }
       const strengths = files.map((file) =>
         inspectLock(file, { platform: context.platform, run: context.run, modeOf }),
       );
       const strong = strengths.filter((strength) => strength === 'strong').length;
       const weak = strengths.filter((strength) => strength === 'weak').length;
-      console.log('Migrated ' + String(planned.length) + ' theorem(s) to single-file YAML.');
+      console.log('已将 ' + String(planned.length) + ' 条定理迁移为单文件 YAML。');
       for (const item of written) console.log('  - ' + item.filePath);
       console.log(
-        'Lock state: ' +
+        '锁定状态：' +
           String(strong) +
-          ' strong, ' +
+          ' strong，' +
           String(weak) +
-          ' weak, ' +
+          ' weak，' +
           String(files.length - strong - weak) +
-          ' none.',
+          ' none。',
       );
       if (strong < files.length) {
         console.error(
-          'WARNING: not every migrated theorem is natively locked; run \u0060theorem lock\u0060.',
+          '[WARNING] 并非所有已迁移定理都处于原生锁定状态，请运行 \u0060llman-sdd theorem lock\u0060。',
         );
       }
     });

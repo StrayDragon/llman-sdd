@@ -247,10 +247,10 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
       emitReport(payload, options, () => {
         if (!result.dirExists || result.fileCount === 0) {
-          return 'glossary check: ok (no glossary files under llmanspec/glossary/)';
+          return '术语表 (glossary) 检查：通过（llmanspec/glossary/ 下无术语表文件）';
         }
         const lines: string[] = [
-          `glossary check: ${result.ok ? 'ok' : 'failed'} (${result.fileCount} file(s), ${result.entries.length} term(s), ${errors.length} error(s), ${warnings.length} warning(s))`,
+          `术语表 (glossary) 检查：${result.ok ? '通过' : '失败'}（${result.fileCount} 个文件，${result.entries.length} 条术语，${errors.length} 个错误，${warnings.length} 条警告）`,
         ];
         for (const issue of result.issues) {
           const scope =
@@ -307,13 +307,13 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
     }
 
     if (created.length === 0 && updated.length === 0) {
-      console.log('glossary already up to date');
+      console.log('术语表 (glossary) 已是最新');
       return;
     }
-    for (const file of created) console.log(`created ./${file}`);
+    for (const file of created) console.log(`已创建 ./${file}`);
     for (const file of updated) {
-      if (file === agentsPath) console.log(`updated ./${file}`);
-      else console.log(`refreshed $schema header in ./${file}`);
+      if (file === agentsPath) console.log(`已更新 ./${file}`);
+      else console.log(`已刷新 $schema 头：./${file}`);
     }
   });
 }

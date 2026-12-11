@@ -1263,11 +1263,11 @@ bdd.when('运行 change next-id', (ctx) => {
 });
 
 bdd.thenStep(
-  'stdout 恰为 "no numbered change dirs found in tree" 与 "next free number: 1" 两行',
+  'stdout 恰为 "目录树中未找到带编号的变更 (change) 目录" 与 "下一个可用编号：1" 两行',
   (ctx) => {
     const r = ctx.fixtures['nextid人读'] as { code: number; stdout: string };
     if (r.code !== 0) throw new Error(`next-id exited non-zero: ${r.stdout}`);
-    if (r.stdout.trim() !== 'no numbered change dirs found in tree\nnext free number: 1') {
+    if (r.stdout.trim() !== '目录树中未找到带编号的变更 (change) 目录\n下一个可用编号：1') {
       throw new Error(`unexpected human output:\n${r.stdout}`);
     }
   },
@@ -1311,7 +1311,7 @@ bdd.thenStep('输出收口计划且目标分支无新提交且 change 目录未�
   const id = (ctx.fixtures['change'] as { id: string }).id;
   const r = ctx.fixtures['archive结果'] as { code: number; stdout: string; stderr: string };
   if (r.code !== 0) throw new Error(`archive --dry-run failed: ${r.stdout}${r.stderr}`);
-  if (!r.stdout.includes(`remove llmanspec/changes/${id}`)) {
+  if (!r.stdout.includes(`移除 llmanspec/changes/${id}`)) {
     throw new Error(`close-out plan missing:\n${r.stdout}`);
   }
   const subjects = repo.run('git', ['log', '--format=%s', 'main']).stdout.trim().split('\n');
@@ -1915,7 +1915,7 @@ bdd.thenStep('标准错误含偏离 WARNING 且来源为 {source}', (ctx, source
   if (r === undefined) throw new Error('missing attach/start result fixture');
   if (r.code !== 0) throw new Error(`command failed: ${r.stdout}${r.stderr}`);
   const err = r.stderr ?? '';
-  for (const needle of ['deviates', source, '--base']) {
+  for (const needle of ['偏离默认分支', source, '--base']) {
     if (!err.includes(needle)) {
       throw new Error(`deviation warning must contain "${needle}": ${err}`);
     }
@@ -2268,7 +2268,7 @@ bdd.thenStep('A 的原特性分支被保活且输出含 restack 冲突与中文�
     throw new Error('sdd/up-a must be preserved when downstream restack conflicts');
   }
   const combined = `${r.stdout}${r.stderr}`;
-  if (!combined.includes('[CONFLICT] restack') || !combined.includes('[hint] fix:')) {
+  if (!combined.includes('[CONFLICT] 重排') || !combined.includes('[hint] fix:')) {
     throw new Error(`expected restack conflict + Chinese hint:\n${combined}`);
   }
 });
@@ -2313,7 +2313,7 @@ bdd.thenStep('输出重栈预演计划且分支提交未变', (ctx) => {
   const { repo, shaBefore } = ctx.fixtures['手动重栈仓库'] as { repo: TempRepo; shaBefore: string };
   const r = ctx.fixtures['手动重栈结果'] as { code: number; stdout: string; stderr: string };
   if (r.code !== 0) throw new Error(`restack --dry-run failed: ${r.stdout}${r.stderr}`);
-  if (!r.stdout.includes('Would restack')) {
+  if (!r.stdout.includes('将重排')) {
     throw new Error(`expected dry-run plan output:\n${r.stdout}`);
   }
   const shaAfter = repo.run('git', ['rev-parse', 'sdd/dn-b']).stdout.trim();

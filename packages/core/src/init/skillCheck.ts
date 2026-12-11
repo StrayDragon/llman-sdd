@@ -79,7 +79,7 @@ export interface SkillVersionCheck {
   message: string;
 }
 
-const UPDATE_HINT = 'run `llman-sdd init --update`';
+const UPDATE_HINT = '请运行 `llman-sdd init --update`';
 
 /**
  * Judge the installed skill set against the running CLI version. Bundles from
@@ -95,7 +95,7 @@ export function checkSkillVersions(
     return {
       ok: false,
       state: 'missing',
-      message: `no llman-sdd skills installed; ${UPDATE_HINT}`,
+      message: `未安装 llman-sdd skills；${UPDATE_HINT}`,
     };
   }
   const metas = skills.map((skill) => ({ name: skill.name, meta: readSkillMeta(skill.markdown) }));
@@ -105,7 +105,7 @@ export function checkSkillVersions(
     return {
       ok: false,
       state: 'unreadable',
-      message: `${names}: metadata.version missing; ${UPDATE_HINT}`,
+      message: `${names}：缺少 metadata.version；${UPDATE_HINT}`,
     };
   }
   const minors: string[] = [];
@@ -120,7 +120,7 @@ export function checkSkillVersions(
       return {
         ok: false,
         state: 'incomplete',
-        message: `missing bundled skills: ${missing.join(', ')}; ${UPDATE_HINT}`,
+        message: `缺少内置 skills：${missing.join(', ')}；${UPDATE_HINT}`,
       };
     }
   }
@@ -129,7 +129,7 @@ export function checkSkillVersions(
     return {
       ok: false,
       state: 'mixed',
-      message: `skills disagree on version (${ordered.join(', ')}); ${UPDATE_HINT}`,
+      message: `已安装 skills 版本不一致（${ordered.join(', ')}）；${UPDATE_HINT}`,
     };
   }
   const installed = minors[0]!;
@@ -139,17 +139,17 @@ export function checkSkillVersions(
     return {
       ok: false,
       state: 'stale',
-      message: `skills ${installed}.x are older than CLI ${cliVersion}; ${UPDATE_HINT}`,
+      message: `skills ${installed}.x 落后于 CLI ${cliVersion}；${UPDATE_HINT}`,
     };
   }
   if (cmp > 0) {
     return {
       ok: false,
       state: 'ahead',
-      message: `skills ${installed}.x are newer than CLI ${cliVersion}; upgrade the CLI or run \`llman-sdd init --update\` to downgrade`,
+      message: `skills ${installed}.x 超前于 CLI ${cliVersion}；请升级 CLI 或运行 \`llman-sdd init --update\` 回退版本`,
     };
   }
-  return { ok: true, state: 'ok', message: `skills ${installed}.x match CLI ${cliVersion}` };
+  return { ok: true, state: 'ok', message: `skills ${installed}.x 与 CLI ${cliVersion} 匹配` };
 }
 
 /** Minimal listing + read port; satisfied by CliIo and makeNodeIo. */

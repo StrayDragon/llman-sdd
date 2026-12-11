@@ -86,7 +86,7 @@ bdd.when('运行 config 概览', (ctx) => {
 
 bdd.thenStep('概览四要素输出且文件未被修改', (ctx) => {
   const { out, unchanged } = ctx.fixtures['概览结果'] as { out: string; unchanged: boolean };
-  for (const marker of ['schema:', 'locale:', 'specs: off', 'archive: default']) {
+  for (const marker of ['schema：', '语言：', '规格 (specs)：关闭', '归档：默认']) {
     if (!out.includes(marker)) throw new Error(`overview missing ${marker}:\n${out}`);
   }
   if (out.includes('extra_skills'))

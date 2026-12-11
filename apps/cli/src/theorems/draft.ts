@@ -31,9 +31,9 @@ export function idValidator(existingIds: readonly string[]): (value: string) => 
   return (value) => {
     const id = value.trim();
     if (!THEOREM_ID_RE.test(id)) {
-      return 'id must be kebab-case ([a-z0-9] then [a-z0-9-])';
+      return 'id 必须为 kebab-case（首字符 [a-z0-9]，其余 [a-z0-9-]）';
     }
-    if (existingIds.includes(id)) return 'id "' + id + '" already exists';
+    if (existingIds.includes(id)) return 'id "' + id + '" 已存在';
     return true;
   };
 }
@@ -43,7 +43,7 @@ export function timeoutValidator(value: string): true | string {
   if (trimmed === '') return true;
   const parsed = Number.parseInt(trimmed, 10);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 600) {
-    return 'timeout_sec must be an integer between 1 and 600';
+    return 'timeout_sec 必须为 1 到 600 之间的整数';
   }
   return true;
 }
@@ -78,62 +78,49 @@ export async function promptNewTheorem(
   scope: DraftScope,
 ): Promise<TheoremDraft> {
   const id = (
-    await prompt.input('Theorem id (kebab-case, used as the file name)', {
+    await prompt.input('定理 id（kebab-case，同时作为文件名）', {
       validate: idValidator(scope.existingIds),
     })
   ).trim();
 
   const choices = [
-    { name: '(no group)', value: '' },
+    { name: '（不分组）', value: '' },
     ...scope.groups.map((group) => ({ name: group, value: group })),
-    { name: '(type a new group)', value: ' NEW ' },
+    { name: '（输入新分组）', value: ' NEW ' },
   ];
-  const picked = await prompt.select('Subdirectory group', choices, { default: '' });
-  const group =
-    picked.trim() === 'NEW' ? await askText(prompt, 'New group name', '') : picked.trim();
+  const picked = await prompt.select('子目录分组', choices, { default: '' });
+  const group = picked.trim() === 'NEW' ? await askText(prompt, '新分组名称', '') : picked.trim();
 
-  const title = await askText(prompt, 'Title (one line)', '');
-  const statement = await askBlock(
-    prompt,
-    'Statement (the invariant itself; empty keeps it blank)',
-    '',
-  );
-  const rationale = await askBlock(
-    prompt,
-    'Rationale (why this invariant exists; empty keeps it blank)',
-    '',
-  );
+  const title = await askText(prompt, '标题（单行）', '');
+  const statement = await askBlock(prompt, '规则正文（不变式本身；留空保持空白）', '');
+  const rationale = await askBlock(prompt, '依据（为何存在此不变式；留空保持空白）', '');
   const severity = await prompt.select<TheoremSeverity>(
-    'Severity',
+    '严重度',
     [
-      { name: 'hard (blocks and escalates)', value: 'hard' },
-      { name: 'advisory (allows documented drift)', value: 'advisory' },
+      { name: 'hard（阻断并升级汇报）', value: 'hard' },
+      { name: 'advisory（允许有记录的偏离）', value: 'advisory' },
     ],
     { default: 'hard' },
   );
   const status = await prompt.select<TheoremStatus>(
-    'Status',
+    '状态',
     [
-      { name: 'active', value: 'active' },
-      { name: 'deprecated', value: 'deprecated' },
+      { name: 'active（生效中）', value: 'active' },
+      { name: 'deprecated（已废弃）', value: 'deprecated' },
     ],
     { default: 'active' },
   );
-  const scopeCsv = await askText(
-    prompt,
-    'Scope globs (comma or newline separated; empty means project-wide)',
-    '',
-  );
-  const tagsCsv = await askText(prompt, 'Tags (comma separated; empty for none)', '');
+  const scopeCsv = await askText(prompt, '作用域 glob（逗号或换行分隔；留空表示全项目生效）', '');
+  const tagsCsv = await askText(prompt, '标签（逗号分隔；留空表示无标签）', '');
   const verifyCommand = await askText(
     prompt,
-    'Verify command (empty to skip; the gate runs it under timeout_sec)',
+    '校验命令（留空跳过；门禁将在 timeout_sec 限制下运行）',
     '',
   );
   const timeoutRaw =
     verifyCommand === ''
       ? ''
-      : await prompt.input('Verify timeout_sec (1..600)', {
+      : await prompt.input('校验超时 timeout_sec（1..600）', {
           default: '60',
           validate: timeoutValidator,
         });
@@ -160,14 +147,14 @@ export async function promptNewTheorem(
 }
 
 const EDITABLE_FIELDS = [
-  { name: 'title', value: 'title' },
-  { name: 'statement', value: 'statement' },
-  { name: 'rationale', value: 'rationale' },
-  { name: 'severity', value: 'severity' },
-  { name: 'status', value: 'status' },
-  { name: 'scope', value: 'scope' },
-  { name: 'tags', value: 'tags' },
-  { name: 'verify', value: 'verify' },
+  { name: '标题 (title)', value: 'title' },
+  { name: '规则正文 (statement)', value: 'statement' },
+  { name: '依据 (rationale)', value: 'rationale' },
+  { name: '严重度 (severity)', value: 'severity' },
+  { name: '状态 (status)', value: 'status' },
+  { name: '作用域 (scope)', value: 'scope' },
+  { name: '标签 (tags)', value: 'tags' },
+  { name: '校验命令 (verify)', value: 'verify' },
 ] as const;
 
 type EditableField = (typeof EDITABLE_FIELDS)[number]['value'];
@@ -181,61 +168,57 @@ export async function promptEditTheorem(
   let editing = true;
   while (editing) {
     const field = await prompt.select<EditableField | 'done'>(
-      'Which field do you want to change?',
-      [...EDITABLE_FIELDS, { name: '(finish editing)', value: 'done' }],
+      '要修改哪个字段？',
+      [...EDITABLE_FIELDS, { name: '（完成编辑）', value: 'done' }],
       { default: 'done' },
     );
     if (field === 'done') {
       editing = false;
       continue;
     }
-    if (field === 'title') doc.title = await askText(prompt, 'Title', doc.title);
+    if (field === 'title') doc.title = await askText(prompt, '标题', doc.title);
     else if (field === 'statement') {
-      doc.statement = await askBlock(prompt, 'Statement', doc.statement);
+      doc.statement = await askBlock(prompt, '规则正文', doc.statement);
     } else if (field === 'rationale') {
-      doc.rationale = await askBlock(prompt, 'Rationale', doc.rationale);
+      doc.rationale = await askBlock(prompt, '依据', doc.rationale);
     } else if (field === 'severity') {
       doc.severity = await prompt.select<TheoremSeverity>(
-        'Severity',
+        '严重度',
         [
-          { name: 'hard (blocks and escalates)', value: 'hard' },
-          { name: 'advisory (allows documented drift)', value: 'advisory' },
+          { name: 'hard（阻断并升级汇报）', value: 'hard' },
+          { name: 'advisory（允许有记录的偏离）', value: 'advisory' },
         ],
         { default: doc.severity },
       );
     } else if (field === 'status') {
       doc.status = await prompt.select<TheoremStatus>(
-        'Status',
+        '状态',
         [
-          { name: 'active', value: 'active' },
-          { name: 'deprecated', value: 'deprecated' },
+          { name: 'active（生效中）', value: 'active' },
+          { name: 'deprecated（已废弃）', value: 'deprecated' },
         ],
         { default: doc.status },
       );
     } else if (field === 'scope') {
       const entered = await askText(
         prompt,
-        'Scope globs (comma separated)',
+        '作用域 glob（逗号分隔）',
         (doc.scope ?? []).join(', '),
       );
       const list = splitList(entered);
       if (list.length === 0) delete doc.scope;
       else doc.scope = list;
     } else if (field === 'tags') {
-      const entered = await askText(prompt, 'Tags (comma separated)', (doc.tags ?? []).join(', '));
+      const entered = await askText(prompt, '标签（逗号分隔）', (doc.tags ?? []).join(', '));
       const list = splitList(entered);
       if (list.length === 0) delete doc.tags;
       else doc.tags = list;
     } else {
-      const command = await askText(
-        prompt,
-        'Verify command (empty removes it)',
-        doc.verify?.command ?? '',
-      );
+      const command = await askText(prompt, '校验命令（留空则移除）', doc.verify?.command ?? '');
       if (command === '') {
         delete doc.verify;
       } else {
-        const timeoutRaw = await prompt.input('Verify timeout_sec (1..600)', {
+        const timeoutRaw = await prompt.input('校验超时 timeout_sec（1..600）', {
           default: String(doc.verify?.timeout_sec ?? 60),
           validate: timeoutValidator,
         });
