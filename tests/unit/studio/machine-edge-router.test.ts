@@ -455,4 +455,101 @@ describe('routeMachineEdgesBatch (state machine & flow clarity)', () => {
     expect(str.routes.get('bk')!.d).not.toContain(' Q ');
     expect(str.routes.get('bk')!.obstacleFree).toBe(true);
   });
+
+  test('flips blocked back-edge to clear opposite corridor and never penetrates source/target cards across all presets', () => {
+    const assertNoCardPenetrationAndValidPortDir = (
+      nodes: Record<string, RectBox>,
+      route: {
+        from: string;
+        to: string;
+        sourceSide: 'top' | 'bottom' | 'left' | 'right';
+        targetSide: 'top' | 'bottom' | 'left' | 'right';
+        polyline: readonly Point2D[];
+      },
+    ) => {
+      const poly = route.polyline;
+      expect(poly.length).toBeGreaterThanOrEqual(2);
+      const first = poly[0]!;
+      const second = poly[1]!;
+      const penult = poly[poly.length - 2]!;
+      const last = poly[poly.length - 1]!;
+      const checkOutward = (a: Point2D, b: Point2D, side: 'top' | 'bottom' | 'left' | 'right') => {
+        if (side === 'top') expect(b[1]).toBeLessThan(a[1]);
+        else if (side === 'bottom') expect(b[1]).toBeGreaterThan(a[1]);
+        else if (side === 'left') expect(b[0]).toBeLessThan(a[0]);
+        else expect(b[0]).toBeGreaterThan(a[0]);
+      };
+      checkOutward(first, second, route.sourceSide);
+      checkOutward(last, penult, route.targetSide);
+
+      const inset = (b: RectBox): RectBox => ({
+        x1: b.x1 + 2,
+        y1: b.y1 + 2,
+        x2: b.x2 - 2,
+        y2: b.y2 - 2,
+      });
+      const srcInner = inset(nodes[route.from]!);
+      const tgtInner = inset(nodes[route.to]!);
+      for (let i = 0; i < poly.length - 1; i += 1) {
+        const a = poly[i]!;
+        const b = poly[i + 1]!;
+        expect(segIntersectsRect(a[0], a[1], b[0], b[1], srcInner)).toBe(false);
+        expect(segIntersectsRect(a[0], a[1], b[0], b[1], tgtInner)).toBe(false);
+      }
+    };
+
+    const worldlineNodes: Record<string, RectBox> = {
+      open: { x1: 140, y1: 270, x2: 336, y2: 355 },
+      view: { x1: 475, y1: 173, x2: 671, y2: 258 },
+      usedFile: { x1: 475, y1: 368, x2: 671, y2: 453 },
+      design: { x1: 810, y1: 240, x2: 1006, y2: 325 },
+      agent4: { x1: 1145, y1: 270, x2: 1341, y2: 355 },
+      conflict: { x1: 1480, y1: 270, x2: 1676, y2: 355 },
+    };
+    const worldlineEdges = [
+      { id: 'e1', from: 'open', to: 'view', label: '无语义差' },
+      { id: 'e2', from: 'open', to: 'usedFile', label: '有语义差' },
+      { id: 'e3', from: 'view', to: 'design', label: '开始改图' },
+      { id: 'e4', from: 'usedFile', to: 'design', label: '开始改图' },
+      { id: 'e5', from: 'design', to: 'agent4', label: '生成Prompt' },
+      { id: 'b1', from: 'agent4', to: 'usedFile', label: '磁盘更新且未改图' },
+      { id: 'e6', from: 'agent4', to: 'conflict', label: '磁盘更新且已改图' },
+      { id: 'b2', from: 'conflict', to: 'design', label: '做完了' },
+    ];
+
+    for (const preset of ['bezier', 'smoothstep', 'straight'] as const) {
+      const res = routeMachineEdgesBatch({
+        nodes: worldlineNodes,
+        edges: worldlineEdges,
+        direction: 'LR',
+        preset,
+      });
+      const b1 = res.routes.get('b1')!;
+      expect(b1.isBackEdge).toBe(true);
+      expect(b1.sourceSide).toBe('bottom');
+      expect(b1.targetSide).toBe('bottom');
+      expect(b1.obstacleFree).toBe(true);
+      for (const route of res.routes.values()) {
+        assertNoCardPenetrationAndValidPortDir(worldlineNodes, route);
+      }
+    }
+
+    const boxedNodes: Record<string, RectBox> = {
+      target: { x1: 200, y1: 240, x2: 396, y2: 310 },
+      blockTop: { x1: 200, y1: 120, x2: 396, y2: 190 },
+      blockBottom: { x1: 200, y1: 360, x2: 396, y2: 430 },
+      mid: { x1: 520, y1: 220, x2: 716, y2: 330 },
+      src: { x1: 840, y1: 240, x2: 1036, y2: 310 },
+    };
+    const boxedRes = routeMachineEdgesBatch({
+      nodes: boxedNodes,
+      edges: [{ id: 'forced', from: 'src', to: 'target', label: '绕行回边' }],
+      direction: 'LR',
+      preset: 'bezier',
+    });
+    const forced = boxedRes.routes.get('forced')!;
+    expect(forced.isBackEdge).toBe(true);
+    expect(forced.obstacleFree).toBe(true);
+    assertNoCardPenetrationAndValidPortDir(boxedNodes, forced);
+  });
 });

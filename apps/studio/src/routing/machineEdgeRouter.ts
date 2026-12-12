@@ -125,12 +125,58 @@ function spreadPct(index: number, count: number): number {
   );
 }
 
+function oppositeSide(side: CardSide): CardSide {
+  if (side === 'top') return 'bottom';
+  if (side === 'bottom') return 'top';
+  if (side === 'left') return 'right';
+  return 'left';
+}
+
+function movesOutwardFromSide(a: Point2D, b: Point2D, side: CardSide): boolean {
+  if (side === 'top') return b[1] < a[1] - 1;
+  if (side === 'bottom') return b[1] > a[1] + 1;
+  if (side === 'left') return b[0] < a[0] - 1;
+  return b[0] > a[0] + 1;
+}
+
+function simplifyOrthPolyline(pts: readonly Point2D[]): Point2D[] {
+  const deduped: Point2D[] = [];
+  for (const pt of pts) {
+    const prev = deduped[deduped.length - 1];
+    if (!prev || Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 0.5) {
+      deduped.push(pt);
+    }
+  }
+  if (deduped.length <= 2) return deduped;
+  const out: Point2D[] = [deduped[0]!];
+  for (let i = 1; i < deduped.length - 1; i += 1) {
+    const prev = out[out.length - 1]!;
+    const cur = deduped[i]!;
+    const next = deduped[i + 1]!;
+    const dx1 = cur[0] - prev[0];
+    const dy1 = cur[1] - prev[1];
+    const dx2 = next[0] - cur[0];
+    const dy2 = next[1] - cur[1];
+    const sameHoriz = Math.abs(dy1) < 0.5 && Math.abs(dy2) < 0.5 && dx1 * dx2 > 0;
+    const sameVert = Math.abs(dx1) < 0.5 && Math.abs(dx2) < 0.5 && dy1 * dy2 > 0;
+    if (sameHoriz || sameVert) continue;
+    out.push(cur);
+  }
+  out.push(deduped[deduped.length - 1]!);
+  return out;
+}
+
 function buildSmoothCorridorBezier(
   poly: readonly Point2D[],
   direction: 'LR' | 'TB',
+  sourceSide: CardSide,
+  targetSide: CardSide,
 ): { d: string; sampled: Point2D[] } | null {
   if (poly.length !== 4) return null;
   const [p0, p1, p2, p3] = [poly[0]!, poly[1]!, poly[2]!, poly[3]!];
+  if (!movesOutwardFromSide(p0, p1, sourceSide) || !movesOutwardFromSide(p3, p2, targetSide)) {
+    return null;
+  }
   const mid: Point2D = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
   let c1a: Point2D;
   let c2a: Point2D;
@@ -246,15 +292,47 @@ function routeOrthHananAStar(input: {
   end: Point2D;
   sourceSide: CardSide;
   targetSide: CardSide;
+  sourceBox?: RectBox;
+  targetBox?: RectBox;
   obstacles: readonly RectBox[];
   allBoxes: readonly RectBox[];
   extraXs?: readonly number[];
   extraYs?: readonly number[];
 }): Point2D[] {
-  const { start, end, sourceSide, targetSide, obstacles, allBoxes } = input;
-  const stubDist = 18;
-  const sOut = stubOutPoint(start, sourceSide, stubDist);
-  const tOut = stubOutPoint(end, targetSide, stubDist);
+  const { start, end, sourceSide, targetSide, sourceBox, targetBox, obstacles, allBoxes } = input;
+  const pickStub = (pt: Point2D, side: CardSide): Point2D => {
+    for (const dist of [18, 12, 6]) {
+      const cand = stubOutPoint(pt, side, dist);
+      if (!pointInsideAny(cand[0], cand[1], obstacles)) return cand;
+    }
+    return stubOutPoint(pt, side, 6);
+  };
+  const sOut = pickStub(start, sourceSide);
+  const tOut = pickStub(end, targetSide);
+
+  const gridObstacles: RectBox[] = [...obstacles];
+  const pushEndpointObs = (box: RectBox | undefined): void => {
+    if (!box) return;
+    const padded: RectBox = {
+      x1: box.x1 - 2,
+      y1: box.y1 - 2,
+      x2: box.x2 + 2,
+      y2: box.y2 + 2,
+    };
+    const inPadded =
+      pointInsideAny(sOut[0], sOut[1], [padded]) || pointInsideAny(tOut[0], tOut[1], [padded]);
+    if (!inPadded) {
+      gridObstacles.push(padded);
+      return;
+    }
+    const inExact =
+      pointInsideAny(sOut[0], sOut[1], [box]) || pointInsideAny(tOut[0], tOut[1], [box]);
+    if (!inExact) {
+      gridObstacles.push(box);
+    }
+  };
+  pushEndpointObs(sourceBox);
+  pushEndpointObs(targetBox);
 
   let minX = Math.min(start[0], end[0], sOut[0], tOut[0]);
   let maxX = Math.max(start[0], end[0], sOut[0], tOut[0]);
@@ -391,8 +469,8 @@ function routeOrthHananAStar(input: {
 
       const nxCoord = xs[nix]!;
       const nyCoord = ys[niy]!;
-      if (pointInsideAny(nxCoord, nyCoord, obstacles)) continue;
-      if (segmentHitsAny(cx, cy, nxCoord, nyCoord, obstacles)) continue;
+      if (pointInsideAny(nxCoord, nyCoord, gridObstacles)) continue;
+      if (segmentHitsAny(cx, cy, nxCoord, nyCoord, gridObstacles)) continue;
 
       const segLen = Math.abs(nxCoord - cx) + Math.abs(nyCoord - cy);
       const bendPenalty = dir !== 0 && dir !== nextDir ? 32 : 0;
@@ -407,11 +485,49 @@ function routeOrthHananAStar(input: {
   }
 
   if (goalKey === -1) {
+    if (sourceSide === 'left' && targetSide === 'left') {
+      const bx = minX - OUTER_CORRIDOR_OFFSET;
+      return simplifyOrthPolyline([start, sOut, [bx, sOut[1]], [bx, tOut[1]], tOut, end]);
+    }
+    if (sourceSide === 'right' && targetSide === 'right') {
+      const bx = maxX + OUTER_CORRIDOR_OFFSET;
+      return simplifyOrthPolyline([start, sOut, [bx, sOut[1]], [bx, tOut[1]], tOut, end]);
+    }
     const bypassY =
-      sourceSide === 'bottom' || targetSide === 'bottom'
+      sourceSide === 'bottom' && targetSide === 'bottom'
         ? maxY + OUTER_CORRIDOR_OFFSET
-        : minY - OUTER_CORRIDOR_OFFSET;
-    return [start, sOut, [sOut[0], bypassY], [tOut[0], bypassY], tOut, end];
+        : sourceSide === 'top' && targetSide === 'top'
+          ? minY - OUTER_CORRIDOR_OFFSET
+          : sourceSide === 'bottom' || targetSide === 'bottom'
+            ? maxY + OUTER_CORRIDOR_OFFSET
+            : minY - OUTER_CORRIDOR_OFFSET;
+    const sClearsY =
+      !sourceBox || !segIntersectsRect(sOut[0], sOut[1], sOut[0], bypassY, sourceBox);
+    const tClearsY =
+      !targetBox || !segIntersectsRect(tOut[0], bypassY, tOut[0], tOut[1], targetBox);
+    if (sClearsY && tClearsY) {
+      return simplifyOrthPolyline([start, sOut, [sOut[0], bypassY], [tOut[0], bypassY], tOut, end]);
+    }
+    const sDetourX = sClearsY
+      ? sOut[0]
+      : sOut[0] <= (minX + maxX) / 2
+        ? minX - OUTER_CORRIDOR_OFFSET
+        : maxX + OUTER_CORRIDOR_OFFSET;
+    const tDetourX = tClearsY
+      ? tOut[0]
+      : tOut[0] <= (minX + maxX) / 2
+        ? minX - OUTER_CORRIDOR_OFFSET
+        : maxX + OUTER_CORRIDOR_OFFSET;
+    return simplifyOrthPolyline([
+      start,
+      sOut,
+      [sDetourX, sOut[1]],
+      [sDetourX, bypassY],
+      [tDetourX, bypassY],
+      [tDetourX, tOut[1]],
+      tOut,
+      end,
+    ]);
   }
 
   const gridPts: Point2D[] = [];
@@ -438,7 +554,7 @@ function routeOrthHananAStar(input: {
     full.push(tOut);
   }
   full.push(end);
-  return full;
+  return simplifyOrthPolyline(full);
 }
 
 interface ClassifiedEdge {
@@ -665,23 +781,20 @@ export function routeMachineEdgesBatch(input: {
     return obs;
   };
 
-  const corridorMembers = new Map<string, ClassifiedEdge[]>();
-  for (const c of classified) {
-    if (!c.isBackEdge) continue;
-    const sBox = nodes[c.edge.from]!;
-    const tBox = nodes[c.edge.to]!;
+  const findClearCorridor = (
+    side: CardSide,
+    sBox: RectBox,
+    tBox: RectBox,
+    obs: readonly RectBox[],
+  ): (PhysicalCorridor & { key: string }) | undefined => {
     const sCtr = nodeCenter(sBox);
     const tCtr = nodeCenter(tBox);
-    const obs = nonEndpointObstaclesOf(c.edge.from, c.edge.to);
-
     if (direction === 'LR') {
-      const wantTop = c.sourceSide === 'top';
+      const wantTop = side === 'top';
       const refLimit = wantTop ? Math.min(sBox.y1, tBox.y1) - 10 : Math.max(sBox.y2, tBox.y2) + 10;
       const candidates = hCorridors
         .filter((cor) => (wantTop ? cor.center <= refLimit : cor.center >= refLimit))
         .sort((a, b) => Math.abs(a.center - refLimit) - Math.abs(b.center - refLimit));
-
-      let chosen: (PhysicalCorridor & { key: string }) | undefined;
       for (const cor of candidates) {
         const sy = wantTop ? sBox.y1 : sBox.y2;
         const ty = wantTop ? tBox.y1 : tBox.y2;
@@ -690,43 +803,67 @@ export function routeMachineEdgesBatch(input: {
           !segmentHitsAny(sCtr.cx, cor.center, tCtr.cx, cor.center, obs) &&
           !segmentHitsAny(tCtr.cx, cor.center, tCtr.cx, ty, obs)
         ) {
-          chosen = cor;
-          break;
+          return cor;
         }
       }
-      if (chosen) {
-        c.corridorKey = chosen.key;
-        const list = corridorMembers.get(chosen.key) ?? [];
-        list.push(c);
-        corridorMembers.set(chosen.key, list);
-      }
-    } else {
-      const wantLeft = c.sourceSide === 'left';
-      const refLimit = wantLeft ? Math.min(sBox.x1, tBox.x1) - 10 : Math.max(sBox.x2, tBox.x2) + 10;
-      const candidates = vCorridors
-        .filter((cor) => (wantLeft ? cor.center <= refLimit : cor.center >= refLimit))
-        .sort((a, b) => Math.abs(a.center - refLimit) - Math.abs(b.center - refLimit));
-
-      let chosen: (PhysicalCorridor & { key: string }) | undefined;
-      for (const cor of candidates) {
-        const sx = wantLeft ? sBox.x1 : sBox.x2;
-        const tx = wantLeft ? tBox.x1 : tBox.x2;
-        if (
-          !segmentHitsAny(sx, sCtr.cy, cor.center, sCtr.cy, obs) &&
-          !segmentHitsAny(cor.center, sCtr.cy, cor.center, tCtr.cy, obs) &&
-          !segmentHitsAny(cor.center, tCtr.cy, tx, tCtr.cy, obs)
-        ) {
-          chosen = cor;
-          break;
-        }
-      }
-      if (chosen) {
-        c.corridorKey = chosen.key;
-        const list = corridorMembers.get(chosen.key) ?? [];
-        list.push(c);
-        corridorMembers.set(chosen.key, list);
+      return undefined;
+    }
+    const wantLeft = side === 'left';
+    const refLimit = wantLeft ? Math.min(sBox.x1, tBox.x1) - 10 : Math.max(sBox.x2, tBox.x2) + 10;
+    const candidates = vCorridors
+      .filter((cor) => (wantLeft ? cor.center <= refLimit : cor.center >= refLimit))
+      .sort((a, b) => Math.abs(a.center - refLimit) - Math.abs(b.center - refLimit));
+    for (const cor of candidates) {
+      const sx = wantLeft ? sBox.x1 : sBox.x2;
+      const tx = wantLeft ? tBox.x1 : tBox.x2;
+      if (
+        !segmentHitsAny(sx, sCtr.cy, cor.center, sCtr.cy, obs) &&
+        !segmentHitsAny(cor.center, sCtr.cy, cor.center, tCtr.cy, obs) &&
+        !segmentHitsAny(cor.center, tCtr.cy, tx, tCtr.cy, obs)
+      ) {
+        return cor;
       }
     }
+    return undefined;
+  };
+
+  const corridorMembers = new Map<string, ClassifiedEdge[]>();
+  for (const c of classified) {
+    if (!c.isBackEdge) continue;
+    const sBox = nodes[c.edge.from]!;
+    const tBox = nodes[c.edge.to]!;
+    const obs = nonEndpointObstaclesOf(c.edge.from, c.edge.to);
+
+    let chosen = findClearCorridor(c.sourceSide, sBox, tBox, obs);
+    if (!chosen) {
+      const altSide = oppositeSide(c.sourceSide);
+      const altChosen = findClearCorridor(altSide, sBox, tBox, obs);
+      if (altChosen) {
+        c.sourceSide = altSide;
+        c.targetSide = altSide;
+        chosen = altChosen;
+      }
+    }
+    if (chosen) {
+      c.corridorKey = chosen.key;
+      const list = corridorMembers.get(chosen.key) ?? [];
+      list.push(c);
+      corridorMembers.set(chosen.key, list);
+    }
+  }
+
+  const finalBackGroupCounts = new Map<string, number>();
+  for (const c of classified) {
+    if (!c.isBackEdge) continue;
+    const normEvt = (c.edge.eventKey ?? c.edge.label).trim().toLowerCase();
+    const key = c.edge.to + '|' + normEvt + '|' + c.sourceSide;
+    finalBackGroupCounts.set(key, (finalBackGroupCounts.get(key) ?? 0) + 1);
+  }
+  for (const c of classified) {
+    if (!c.isBackEdge) continue;
+    const normEvt = (c.edge.eventKey ?? c.edge.label).trim().toLowerCase();
+    const key = c.edge.to + '|' + normEvt + '|' + c.sourceSide;
+    c.busGroupId = (finalBackGroupCounts.get(key) ?? 0) >= 2 ? key : undefined;
   }
 
   const allCorridorByKey = new Map<string, PhysicalCorridor>();
@@ -748,17 +885,29 @@ export function routeMachineEdgesBatch(input: {
       if (Math.abs(spanA - spanB) > 2) return spanB - spanA;
       return a.edge.id.localeCompare(b.edge.id);
     });
-    const isOuterNearStart = corKey === 'outer-top' || corKey === 'outer-left';
     const isOuterNearEnd = corKey === 'outer-bottom' || corKey === 'outer-right';
     for (let i = 0; i < members.length; i += 1) {
+      const m = members[i]!;
       const offset = (i - (members.length - 1) / 2) * spacing;
-      if (isOuterNearStart) {
-        members[i]!.laneCoord = Math.round(cor.center + offset);
-      } else if (isOuterNearEnd) {
-        members[i]!.laneCoord = Math.round(cor.center - offset);
+      let rawLane = isOuterNearEnd
+        ? Math.round(cor.center - offset)
+        : Math.round(cor.center + offset);
+      const sBox = nodes[m.edge.from]!;
+      const tBox = nodes[m.edge.to]!;
+      if (direction === 'LR') {
+        if (m.sourceSide === 'top') {
+          rawLane = Math.min(rawLane, Math.min(sBox.y1, tBox.y1) - 10);
+        } else if (m.sourceSide === 'bottom') {
+          rawLane = Math.max(rawLane, Math.max(sBox.y2, tBox.y2) + 10);
+        }
       } else {
-        members[i]!.laneCoord = Math.round(cor.center + offset);
+        if (m.sourceSide === 'left') {
+          rawLane = Math.min(rawLane, Math.min(sBox.x1, tBox.x1) - 10);
+        } else if (m.sourceSide === 'right') {
+          rawLane = Math.max(rawLane, Math.max(sBox.x2, tBox.x2) + 10);
+        }
       }
+      m.laneCoord = rawLane;
     }
   }
 
@@ -947,6 +1096,8 @@ export function routeMachineEdgesBatch(input: {
           end,
           sourceSide: c.sourceSide,
           targetSide: c.targetSide,
+          sourceBox: nodes[c.edge.from],
+          targetBox: nodes[c.edge.to],
           obstacles: obs,
           allBoxes: allObstacleBoxes,
           extraXs: vCorridors.map((cor) => cor.center),
@@ -956,7 +1107,7 @@ export function routeMachineEdgesBatch(input: {
       let backD = '';
       let backPoly = poly;
       if (preset === 'bezier') {
-        const curved = buildSmoothCorridorBezier(poly, direction);
+        const curved = buildSmoothCorridorBezier(poly, direction, c.sourceSide, c.targetSide);
         if (curved && countPolyObstacleHits(curved.sampled, obs) === 0) {
           backD = curved.d;
           backPoly = curved.sampled;
@@ -1048,12 +1199,19 @@ export function routeMachineEdgesBatch(input: {
       poly = sampleCubicBezier(start, c1, c2, end, 24);
     }
 
-    if (countPolyObstacleHits(poly, obs) > 0) {
+    const needsOutwardDetour =
+      poly.length >= 2 &&
+      preset !== 'bezier' &&
+      (!movesOutwardFromSide(poly[0]!, poly[1]!, c.sourceSide) ||
+        !movesOutwardFromSide(poly[poly.length - 1]!, poly[poly.length - 2]!, c.targetSide));
+    if (countPolyObstacleHits(poly, obs) > 0 || needsOutwardDetour) {
       const detouredPoly = routeOrthHananAStar({
         start,
         end,
         sourceSide: c.sourceSide,
         targetSide: c.targetSide,
+        sourceBox: nodes[c.edge.from],
+        targetBox: nodes[c.edge.to],
         obstacles: obs,
         allBoxes: allObstacleBoxes,
         extraXs: vCorridors.map((cor) => cor.center),
