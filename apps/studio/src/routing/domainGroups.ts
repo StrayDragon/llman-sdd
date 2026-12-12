@@ -150,7 +150,7 @@ export interface GroupLayoutResult {
 
 /**
  * Deterministic non-overlapping vertical band layout guaranteeing zero group-on-group overlap
- * and clean spacing across glyph / map / detail tiers.
+ * and clean spacing for compact spec cards.
  */
 export function layoutMainViewWithGroups(
   specs: SpecIndexItem[],
@@ -158,22 +158,16 @@ export function layoutMainViewWithGroups(
   ungroupedIds: string[],
   collapsedGroups: Set<string>,
   savedPositions: Record<string, { x: number; y: number }>,
-  tier: 'glyph' | 'map' | 'detail',
   cardSizes?: Record<string, { w: number; h: number }>,
   layoutOpts?: MainViewLayoutOptions,
 ): GroupLayoutResult {
-  const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
-  const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+  const cardW = 254;
+  const cardH = 158;
   const sizeOf = (id: string): { w: number; h: number } =>
     cardSizes?.[id] ?? { w: cardW, h: cardH };
   const colGap = 32;
   const rowGap = 32;
-  const maxCols =
-    layoutOpts?.maxCols && layoutOpts.maxCols !== 'auto'
-      ? layoutOpts.maxCols
-      : tier === 'detail'
-        ? 4
-        : 5;
+  const maxCols = layoutOpts?.maxCols && layoutOpts.maxCols !== 'auto' ? layoutOpts.maxCols : 5;
   const padX = 24;
   const padTop = 36;
   const padBottom = 22;

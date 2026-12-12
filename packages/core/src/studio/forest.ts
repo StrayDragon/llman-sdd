@@ -11,7 +11,6 @@ import type { FsPort } from '../util/fsPort.ts';
 import type { SpecEntry } from '../validation/validate.ts';
 import { extractDecisionTables } from './decisionTree.ts';
 import { extractStudioMachines } from './extract.ts';
-import { foldFeatureAst } from './textfold.ts';
 
 export const STUDIO_VIEWS_REL = '.llman-sdd/studio/views.json';
 
@@ -432,11 +431,20 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       distinctKindCount > 1 || totalGraphs > 1 ? 'composite' : kind;
 
     const weight = Number((ruleCount + scenarioCount * 0.5 + machineKeys.length * 3).toFixed(2));
-    const levels = foldFeatureAst(entry.doc);
-    const reqPreview = entry.doc.rules
-      .map((r) => `@req:${r.reqId}`)
-      .filter((x) => x !== '@req:')
-      .slice(0, 3);
+    const reqIds = entry.doc.rules.map((r) => `@req:${r.reqId}`).filter((x) => x !== '@req:');
+    const reqPreview = reqIds.slice(0, 3);
+    const reqPreviewText =
+      reqIds.length <= 3
+        ? reqIds.join(' / ')
+        : `${reqPreview.join(' / ')} 等共 ${String(reqIds.length)} 条`;
+    const rawPurpose = (entry.doc.header.purpose ?? '').trim() || entry.doc.featureName;
+    const cleanPurpose = rawPurpose.replaceAll(/\s+/gu, ' ').trim();
+    const summary =
+      ruleCount > 0
+        ? `共 ${String(ruleCount)} 条规格规则、${String(scenarioCount)} 个场景${reqPreviewText ? `（${reqPreviewText}）` : ''}。`
+        : cleanPurpose.length <= 110
+          ? cleanPurpose
+          : `${cleanPurpose.slice(0, 109).trimEnd()}…`;
 
     nodes.push({
       id,
@@ -455,7 +463,7 @@ export function buildForestGraph(entries: readonly SpecEntry[]): ForestGraph {
       weight,
       tags: allTags,
       reqPreview,
-      summary: levels[3],
+      summary,
     });
 
     for (const rule of entry.doc.rules) {

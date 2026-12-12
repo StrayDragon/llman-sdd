@@ -35,7 +35,6 @@ import {
   specDetailResponseSchema,
   studioSearchResponseSchema,
   switchWorldlineHead,
-  textfoldResponseSchema,
   viewsResponseSchema,
   type SpecIndexEdge,
   type SpecIndexItem,
@@ -282,61 +281,32 @@ bdd.given('一个已启动的随机端口 Studio 本地服务', (ctx) => {
   ctx.fixtures['r145Dir'] = dir;
   ctx.fixtures['r145Hub'] = hub;
 });
-bdd.when('以不同 Accept 与 format 参数访问深链并调用 TextFold 折展接口', async (ctx) => {
+bdd.when('以不同 Accept 与 format 参数访问深链', async (ctx) => {
   const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
   const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
   const wsPath = `/p/${encodeURIComponent(hub.activeWsKey)}`;
   const mdRes = await req(wsPath, { headers: { accept: '*/*' } });
   const jsonRes = await req(`${wsPath}?format=json`);
   const htmlRes = await req(wsPath, { headers: { accept: 'text/html' } });
-  const tf1 = textfoldResponseSchema.parse(
-    await (
-      await req('/api/textfold/fold', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
-        body: JSON.stringify({ content: BDD_SPEC, capability: 'bdd-sample' }),
-      })
-    ).json(),
-  );
-  const tf2 = textfoldResponseSchema.parse(
-    await (
-      await req('/api/textfold/fold', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
-        body: JSON.stringify({ content: BDD_SPEC, capability: 'bdd-sample' }),
-      })
-    ).json(),
-  );
   ctx.fixtures['r145Result'] = {
     mdType: mdRes.headers.get('content-type') ?? '',
     jsonOk: jsonRes.status === 200,
     htmlText: await htmlRes.text(),
-    tf1,
-    tf2,
   };
 });
 bdd.thenStep(
   '非浏览器请求默认返回 Markdown、format=json 返回合法 JSON、HTML 响应内嵌 studio-focus-context',
   (ctx) => {
+    const dir = ctx.fixtures['r145Dir'] as string;
+    const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
     const r = ctx.fixtures['r145Result'] as { mdType: string; jsonOk: boolean; htmlText: string };
     expect(r.mdType).toContain('text/markdown');
     expect(r.jsonOk).toBe(true);
     expect(r.htmlText).toContain('id="studio-focus-context"');
+    hub.cleanup();
+    rmSync(dir, { recursive: true, force: true });
   },
 );
-bdd.thenStep('未配置外部服务时 TextFold 返回本地 AST 5 级折展并命中缓存', (ctx) => {
-  const dir = ctx.fixtures['r145Dir'] as string;
-  const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
-  const r = ctx.fixtures['r145Result'] as {
-    tf1: { provider: string; levels: string[]; cached: boolean };
-    tf2: { cached: boolean };
-  };
-  expect(r.tf1.provider).toBe('local-ast');
-  expect(r.tf1.levels.length).toBe(5);
-  expect(r.tf2.cached).toBe(true);
-  hub.cleanup();
-  rmSync(dir, { recursive: true, force: true });
-});
 
 bdd.given('一份包含状态机、规则文档与决策表的 Studio 会话数据', (ctx) => {
   const [l1] = buildDemoStudioWebDrafts();
@@ -722,14 +692,9 @@ bdd.when('执行排他空间守卫、交叉桥计算与外部契约门户证据�
     ],
     new Set(),
   );
-  const layout = layoutMainViewWithGroups(
-    specs,
-    groups,
-    ungroupedIds,
-    new Set(),
-    { intruder: { x: 80, y: 110 } },
-    'map',
-  );
+  const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {
+    intruder: { x: 80, y: 110 },
+  });
   const bridges = computeCrossForestBridges(
     {
       nodes: specs.map((s) => ({ ...s, weight: 1 })),

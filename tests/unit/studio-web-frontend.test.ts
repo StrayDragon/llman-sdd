@@ -298,7 +298,7 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     }
     expect(seen.size).toBe(mockSpecs.length);
 
-    const layout = layoutMainViewWithGroups(mockSpecs, groups, ungroupedIds, new Set(), {}, 'map');
+    const layout = layoutMainViewWithGroups(mockSpecs, groups, ungroupedIds, new Set(), {});
     for (let i = 0; i < layout.groupBoxes.length; i += 1) {
       for (let j = i + 1; j < layout.groupBoxes.length; j += 1) {
         const a = layout.groupBoxes[i]!;

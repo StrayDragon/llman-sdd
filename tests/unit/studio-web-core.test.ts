@@ -14,7 +14,6 @@ import {
   detectConvertibleStructure,
   editStudioComment,
   extractDecisionTables,
-  foldFeatureAst,
   hasBlockingDiagnostics,
   parseCapability,
   parseStudioStateDoc,
@@ -195,7 +194,7 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
     expect(codes.has('E3')).toBe(false);
   });
 
-  test('0-LLM decision table compiler & Tier 0 AST textfold work deterministically', () => {
+  test('0-LLM decision table compiler works deterministically', () => {
     const featureSrc = `# language: zh-CN
 # purpose: 校验文件组合推断阶段
 
@@ -221,10 +220,6 @@ describe('studio-web core pure extensions (r143, r145, r146)', () => {
     expect(tree.nodes.filter((n) => n.kind === 'outcome').length).toBe(3);
     expect(tree.edges.length).toBe(4);
 
-    const levels = foldFeatureAst(doc, featureSrc);
-    expect(levels.length).toBe(5);
-    expect(levels[4]).toContain('sample-decision');
-    expect(levels[3]).toContain('共 1 条规格规则');
     expect(detectConvertibleStructure(doc, false, true)).toBeNull();
   });
 });

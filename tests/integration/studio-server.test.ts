@@ -8,7 +8,6 @@ import {
   healthResponseSchema,
   putStateResponseSchema,
   specDetailResponseSchema,
-  textfoldResponseSchema,
   type StudioStateDoc,
 } from '@llman-sdd/core';
 
@@ -73,7 +72,7 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     return dir;
   }
 
-  test('health, Zod bootstrap/lazy-spec, loopback security, 409 lock, content negotiation, textfold & export', async () => {
+  test('health, Zod bootstrap/lazy-spec, loopback security, 409 lock, content negotiation & export', async () => {
     const repoDir = makeTempRepo();
     const hubFile = join(repoDir, '.tmp-hub.json');
 
@@ -117,7 +116,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     const detail = specDetailResponseSchema.parse(await detailRes.json());
     expect(detail.rules.length).toBe(2);
     expect(detail.decisionTables.length).toBe(1);
-    expect(detail.foldLevels.length).toBe(5);
 
     // ~keep 3) 启用检查时：缺令牌与非回环 Origin 均 403
     const noTokRes = await req(`/api/states/${boot.activeStateId}`, {
@@ -287,16 +285,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
       },
     );
     expect(openPut.status).toBe(200);
-    const ssrfRes = await req('/api/textfold/fold', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
-      body: JSON.stringify({
-        content: 'fresh content for ssrf test',
-        endpoint: 'https://evil.example.com/fold',
-      }),
-    });
-    expect(ssrfRes.status).toBe(400);
-
     expect(
       parseEmbeddedStudioAssets({
         'index.html': { encoding: 'utf8', content: '<html>obj-ok</html>' },
@@ -337,24 +325,6 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     expect(htmlRes.status).toBe(200);
     const htmlText = await htmlRes.text();
     expect(htmlText).toContain('id="studio-focus-context"');
-
-    const tf1 = await req('/api/textfold/fold', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
-      body: JSON.stringify({ content: SAMPLE_SPEC, capability: 'order-flow' }),
-    });
-    expect(tf1.status).toBe(200);
-    const tf1Data = textfoldResponseSchema.parse(await tf1.json());
-    expect(tf1Data.provider).toBe('local-ast');
-    expect(tf1Data.cached).toBe(false);
-
-    const tf2 = await req('/api/textfold/fold', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-studio-token': hub.token ?? '' },
-      body: JSON.stringify({ content: SAMPLE_SPEC, capability: 'order-flow' }),
-    });
-    const tf2Data = textfoldResponseSchema.parse(await tf2.json());
-    expect(tf2Data.cached).toBe(true);
 
     const expRes = await req(`/api/states/${boot.activeStateId}/export-proposal`, {
       method: 'POST',

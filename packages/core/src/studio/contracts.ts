@@ -255,7 +255,6 @@ export const specDetailResponseSchema = z.object({
   kind: studioSpecKindSchema,
   baseHash: z.string().min(1),
   rawText: z.string(),
-  foldLevels: z.array(z.string()).length(5),
   rules: z.array(specRuleItemSchema),
   decisionTables: z.array(studioDecisionTableSchema),
   machineKeys: z.array(z.string()),
@@ -283,21 +282,6 @@ export const putLayoutRequestSchema = z.object({
     .optional(),
 });
 export type PutLayoutRequest = z.infer<typeof putLayoutRequestSchema>;
-
-export const textfoldRequestSchema = z.object({
-  content: z.string(),
-  capability: z.string().optional(),
-  endpoint: z.string().url().optional(),
-});
-export type TextfoldRequest = z.infer<typeof textfoldRequestSchema>;
-
-export const textfoldResponseSchema = z.object({
-  provider: z.enum(['local-ast', 'external-serve']),
-  cached: z.boolean(),
-  sha256: z.string().min(1),
-  levels: z.array(z.string()).length(5),
-});
-export type TextfoldResponse = z.infer<typeof textfoldResponseSchema>;
 
 export const exportProposalRequestSchema = z.object({
   changeId: z.string().min(1),

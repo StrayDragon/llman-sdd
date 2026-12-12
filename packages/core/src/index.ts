@@ -549,7 +549,6 @@ export {
   type DecisionTreeNode,
   type StudioDecisionTable,
 } from './studio/decisionTree.ts';
-export { foldFeatureAst, foldPlainText, type TextfoldLevels } from './studio/textfold.ts';
 export {
   EMPTY_CHANGE_SCOPE,
   resolveChangeScopeActivation,
@@ -590,8 +589,6 @@ export {
   studioSpecKindSchema,
   studioSseEventSchema,
   studioTouchedSpecSchema,
-  textfoldRequestSchema,
-  textfoldResponseSchema,
   verificationHardnessSchema,
   viewsResponseSchema,
   workspaceItemSchema,
@@ -619,8 +616,6 @@ export {
   type StudioFocusObject,
   type StudioSseEvent,
   type StudioTouchedSpec,
-  type TextfoldRequest,
-  type TextfoldResponse,
   type ViewsResponse,
   type WorkspaceItem,
   type WorkspacesResponse,

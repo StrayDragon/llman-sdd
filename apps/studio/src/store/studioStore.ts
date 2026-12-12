@@ -7,7 +7,7 @@
  * - Multi-branch Worldline + 1:1 live canvas overlay compare
  * - 3-layer Box-in-Box nestStack + symmetric bidirectional navHistory
  * - 5-kind unified near-cursor CommentPopover
- * - 4-group Settings SSOT (2 skins, 3 edges, 2 UI toggles, optional TextFold service URL)
+ * - Settings SSOT (2 skins, 3 edges, 2 UI toggles)
  */
 import {
   addStudioComment,
@@ -105,7 +105,6 @@ export interface MachineLayoutPref {
   direction: MachineLayoutDirection;
   maxNodesPerLine: MachineMaxPerLine;
 }
-export type CardTier = 'glyph' | 'map' | 'detail';
 export type StudioViewKind = 'macro' | 'machine' | 'doc' | 'forest' | 'new-tab';
 export type StudioMode = 'explore' | 'simulate';
 
@@ -258,14 +257,12 @@ export interface StudioStoreState {
   macroDraftNotes: string[];
   focusAdjacencyCapId: string | null;
 
-  docFoldLevel: 0 | 1 | 2 | 3 | 4;
   zoomPercent: number;
   zoomTrigger: { action: 'in' | 'out' | 'fit'; seq: number } | null;
   viewports: Record<string, { x: number; y: number; zoom: number }>;
 
   skin: StudioSkin;
   edgePreset: EdgePreset;
-  tier: CardTier;
   macroMaxCols: MacroMaxCols;
   macroDomainLayout: MacroDomainLayout;
   macroEdgeMode: MacroEdgeMode;
@@ -273,7 +270,6 @@ export interface StudioStoreState {
   showMinimap: boolean;
   showLegend: boolean;
   legendKindFilter: Set<ArtifactKind>;
-  textfoldEndpoint: string;
 
   dirtyState: boolean;
   /** Canvas writes since this page load. Not persisted. r185. */
@@ -429,7 +425,6 @@ export interface StudioStoreState {
   addStickyNote: (x: number, y: number) => void;
   updateStickyNote: (id: string, text: string) => void;
   deleteStickyNote: (id: string) => void;
-  setDocFoldLevel: (level: 0 | 1 | 2 | 3 | 4) => void;
   setZoomPercent: (pct: number) => void;
   triggerZoom: (action: 'in' | 'out' | 'fit') => void;
   setLinterOpen: (open: boolean) => void;
@@ -473,7 +468,6 @@ export interface StudioStoreState {
 
   setSkin: (skin: StudioSkin) => void;
   setEdgePreset: (preset: EdgePreset) => void;
-  setTier: (tier: CardTier) => void;
   setMacroMaxCols: (cols: MacroMaxCols) => void;
   setMacroDomainLayout: (layout: MacroDomainLayout) => void;
   setMacroEdgeMode: (mode: MacroEdgeMode) => void;
@@ -484,7 +478,6 @@ export interface StudioStoreState {
   toggleLegendKind: (kind: ArtifactKind) => void;
   soloLegendKind: (kind: ArtifactKind) => void;
   resetLegendKindFilter: () => void;
-  setTextfoldEndpoint: (url: string) => void;
   setSettingsOpen: (open: boolean) => void;
   setDagPanelOpen: (open: boolean) => void;
   setDagFullscreen: (full: boolean) => void;
@@ -554,14 +547,12 @@ interface PersistedUiSession {
   nestStack: NestStep[];
   skin: StudioSkin;
   edgePreset: EdgePreset;
-  tier: CardTier;
   macroMaxCols: MacroMaxCols;
   macroDomainLayout: MacroDomainLayout;
   macroEdgeMode: MacroEdgeMode;
   machineLayoutPrefs: Record<string, MachineLayoutPref>;
   showMinimap: boolean;
   showLegend: boolean;
-  docFoldLevel: 0 | 1 | 2 | 3 | 4;
   collapsedGroups: string[];
   ungroupedDomains: string[];
   expandedSpecIds: string[];
@@ -583,7 +574,6 @@ function loadPersistedUiSession(wsKey: string): PersistedUiSession | null {
         parsed.edgePreset === 'smoothstep' || parsed.edgePreset === 'straight'
           ? parsed.edgePreset
           : 'bezier',
-      tier: parsed.tier === 'glyph' || parsed.tier === 'detail' ? parsed.tier : 'map',
       macroMaxCols:
         parsed.macroMaxCols === 3 || parsed.macroMaxCols === 4 || parsed.macroMaxCols === 5
           ? parsed.macroMaxCols
@@ -599,13 +589,6 @@ function loadPersistedUiSession(wsKey: string): PersistedUiSession | null {
           : {},
       showMinimap: parsed.showMinimap !== false,
       showLegend: parsed.showLegend !== false,
-      docFoldLevel:
-        parsed.docFoldLevel === 1 ||
-        parsed.docFoldLevel === 2 ||
-        parsed.docFoldLevel === 3 ||
-        parsed.docFoldLevel === 4
-          ? parsed.docFoldLevel
-          : 0,
       collapsedGroups: Array.isArray(parsed.collapsedGroups) ? parsed.collapsedGroups : [],
       ungroupedDomains: Array.isArray(parsed.ungroupedDomains) ? parsed.ungroupedDomains : [],
       expandedSpecIds: Array.isArray(parsed.expandedSpecIds) ? parsed.expandedSpecIds : [],
@@ -625,14 +608,12 @@ function savePersistedUiSession(state: StudioStoreState): void {
     nestStack: state.nestStack,
     skin: state.skin,
     edgePreset: state.edgePreset,
-    tier: state.tier,
     macroMaxCols: state.macroMaxCols,
     macroDomainLayout: state.macroDomainLayout,
     macroEdgeMode: state.macroEdgeMode,
     machineLayoutPrefs: state.machineLayoutPrefs,
     showMinimap: state.showMinimap,
     showLegend: state.showLegend,
-    docFoldLevel: state.docFoldLevel,
     collapsedGroups: [...state.collapsedGroups],
     ungroupedDomains: [...state.ungroupedDomains],
     expandedSpecIds: [...state.expandedSpecIds],
@@ -755,14 +736,12 @@ function applyBootstrapToState(
       ? {
           skin: persisted.skin,
           edgePreset: persisted.edgePreset,
-          tier: persisted.tier,
           macroMaxCols: persisted.macroMaxCols,
           macroDomainLayout: persisted.macroDomainLayout,
           macroEdgeMode: persisted.macroEdgeMode,
           machineLayoutPrefs: persisted.machineLayoutPrefs,
           showMinimap: persisted.showMinimap,
           showLegend: persisted.showLegend,
-          docFoldLevel: persisted.docFoldLevel,
           collapsedGroups: new Set(persisted.collapsedGroups),
           ungroupedDomains: new Set(persisted.ungroupedDomains),
           expandedSpecIds: new Set([
@@ -933,14 +912,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     macroDraftNotes: [],
     focusAdjacencyCapId: null,
 
-    docFoldLevel: 0,
     zoomPercent: 100,
     zoomTrigger: null,
     viewports: {},
 
     skin: 'linear',
     edgePreset: 'bezier',
-    tier: 'map',
     macroMaxCols: 'auto',
     macroDomainLayout: 'masonry',
     macroEdgeMode: 'hover',
@@ -948,7 +925,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     showMinimap: true,
     showLegend: true,
     legendKindFilter: new Set(ALL_LEGEND_KINDS),
-    textfoldEndpoint: '',
 
     dirtyState: false,
     pageCanvasEdited: false,
@@ -2081,7 +2057,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       set((s) => ({ stickyNotes: s.stickyNotes.filter((n) => n.id !== id) }));
     },
 
-    setDocFoldLevel: (docFoldLevel) => set({ docFoldLevel }),
     setZoomPercent: (zoomPercent) => {
       if (get().zoomPercent === zoomPercent) return;
       set({ zoomPercent });
@@ -2505,7 +2480,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     setEdgePreset: (edgePreset) => set({ edgePreset }),
-    setTier: (tier) => set({ tier }),
     setMacroMaxCols: (macroMaxCols) => set({ macroMaxCols, macroSessionPositions: {} }),
     setMacroDomainLayout: (macroDomainLayout) =>
       set({ macroDomainLayout, macroSessionPositions: {} }),
@@ -2553,7 +2527,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     resetLegendKindFilter: () => {
       set({ legendKindFilter: new Set(ALL_LEGEND_KINDS) });
     },
-    setTextfoldEndpoint: (textfoldEndpoint) => set({ textfoldEndpoint }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setDagPanelOpen: (dagPanelOpen) => set({ dagPanelOpen }),
     setDagFullscreen: (dagFullscreen) => set({ dagFullscreen }),
@@ -2623,14 +2596,12 @@ useStudioStore.subscribe((state, prev) => {
     state.nestStack !== prev.nestStack ||
     state.skin !== prev.skin ||
     state.edgePreset !== prev.edgePreset ||
-    state.tier !== prev.tier ||
     state.macroMaxCols !== prev.macroMaxCols ||
     state.macroDomainLayout !== prev.macroDomainLayout ||
     state.macroEdgeMode !== prev.macroEdgeMode ||
     state.machineLayoutPrefs !== prev.machineLayoutPrefs ||
     state.showMinimap !== prev.showMinimap ||
     state.showLegend !== prev.showLegend ||
-    state.docFoldLevel !== prev.docFoldLevel ||
     state.collapsedGroups !== prev.collapsedGroups ||
     state.ungroupedDomains !== prev.ungroupedDomains ||
     state.expandedSpecIds !== prev.expandedSpecIds ||

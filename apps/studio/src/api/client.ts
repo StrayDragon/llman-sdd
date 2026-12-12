@@ -13,7 +13,6 @@ import {
   specDetailResponseSchema,
   studioSearchResponseSchema,
   studioSseEventSchema,
-  textfoldResponseSchema,
   viewsResponseSchema,
   workspacesResponseSchema,
   type BootstrapResponse,
@@ -31,7 +30,6 @@ import {
   type StudioSseEvent,
   type StudioStateDoc,
   type StudioViewsDoc,
-  type TextfoldResponse,
   type ViewsResponse,
   type WorkspacesResponse,
 } from '@llman-sdd/core/studio';
@@ -244,26 +242,6 @@ export class StudioApiClient {
     });
     if (!res.ok) throw new Error(`POST export-proposal failed (${String(res.status)})`);
     return exportProposalResponseSchema.parse(await res.json());
-  }
-
-  async foldText(
-    content: string,
-    capability?: string,
-    endpoint?: string,
-    wsKey?: string,
-  ): Promise<TextfoldResponse> {
-    const qs = wsKey ? `?wsKey=${encodeURIComponent(wsKey)}` : '';
-    const res = await fetch(`/api/textfold/fold${qs}`, {
-      method: 'POST',
-      headers: this.writeHeaders(),
-      body: JSON.stringify({
-        content,
-        ...(capability ? { capability } : {}),
-        ...(endpoint ? { endpoint } : {}),
-      }),
-    });
-    if (!res.ok) throw new Error(`POST /api/textfold/fold failed (${String(res.status)})`);
-    return textfoldResponseSchema.parse(await res.json());
   }
 
   async fetchViews(wsKey?: string): Promise<ViewsResponse> {

@@ -180,14 +180,9 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
     expect(groups.length).toBe(1);
     expect(ungroupedIds).toEqual(['intruder']);
 
-    const layout = layoutMainViewWithGroups(
-      specs,
-      groups,
-      ungroupedIds,
-      new Set(),
-      { intruder: { x: 80, y: 110 } },
-      'map',
-    );
+    const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {
+      intruder: { x: 80, y: 110 },
+    });
     const gb = layout.groupBoxes[0]!;
     const intrPos = layout.specPositions['intruder']!;
     const cardW = 254;
@@ -265,14 +260,9 @@ describe('studio forest tabs server /api/views and frontend pure invariants (r15
       [{ id: 'mg-c', title: '交易域', tone: 'blue', capabilities: ['order', 'billing'] }],
       new Set(),
     );
-    const layout = layoutMainViewWithGroups(
-      specs,
-      groups,
-      ungroupedIds,
-      new Set(),
-      { order: { x: 920, y: 760 } },
-      'map',
-    );
+    const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {
+      order: { x: 920, y: 760 },
+    });
     expect(layout.specPositions['order']).toEqual({ x: 920, y: 760 });
   });
 });

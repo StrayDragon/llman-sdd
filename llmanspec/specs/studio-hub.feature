@@ -28,15 +28,13 @@
       那么 退出码为 1 且 stderr 含 already running、studio stop 与现有入口 URL
 
   @req:r145
-  规则: 透明 HTTP GET 内容协商与 TextFold 双层折展代理
+  规则: 透明 HTTP GET 内容协商
     Canonical Deep-Link `/p/:wsKey/*` MUST 支持透明 HTTP `GET` 内容协商：浏览器请求（`Accept: text/html` 或 `?format=html`）返回 Studio SPA 并内嵌 `<script type="application/json" id="studio-focus-context">`；非浏览器 HTTP 客户端默认返回精简 `text/markdown` 规格与聚焦摘要及路由提示，`?format=json` 返回结构化 JSON。
-    `POST /api/textfold/fold` MUST 优先命中本地 `sha256` 缓存，未配置外部 TextFold 服务或服务不可达时静默降级至本地确定性 AST 5 级折展（零外部依赖）。
 
-    场景: 同链内容协商区分浏览器与 Agent 且 TextFold 离线确定性降级
+    场景: 同链内容协商区分浏览器与 Agent
       假如 一个已启动的随机端口 Studio 本地服务
-      当 以不同 Accept 与 format 参数访问深链并调用 TextFold 折展接口
+      当 以不同 Accept 与 format 参数访问深链
       那么 非浏览器请求默认返回 Markdown、format=json 返回合法 JSON、HTML 响应内嵌 studio-focus-context
-      而且 未配置外部服务时 TextFold 返回本地 AST 5 级折展并命中缓存
 
   @req:r154
   规则: 工作区隔离 /api/views 视图路由、多 Tab 管理与动态快速引导页

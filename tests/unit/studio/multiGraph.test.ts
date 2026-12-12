@@ -204,9 +204,16 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     expect(docSoloExp.footerDocItem).toBeUndefined();
 
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(specs, new Set());
-    const layout = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {}, 'map', {
-      [checkout.id]: { w: exp.width, h: exp.height },
-    });
+    const layout = layoutMainViewWithGroups(
+      specs,
+      groups,
+      ungroupedIds,
+      new Set(),
+      {},
+      {
+        [checkout.id]: { w: exp.width, h: exp.height },
+      },
+    );
     const cPos = layout.specPositions[checkout.id]!;
     const iPos = layout.specPositions[inventory.id]!;
     expect(iPos.x).toBeGreaterThanOrEqual(cPos.x + exp.width);
@@ -350,16 +357,10 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
     const { groups, ungroupedIds } = buildExclusiveDomainGroups(specs, new Set());
     expect(groups.length).toBe(4);
 
-    const single = layoutMainViewWithGroups(
-      specs,
-      groups,
-      ungroupedIds,
-      new Set(),
-      {},
-      'map',
-      undefined,
-      { maxCols: 3, domainLayout: 'single' },
-    );
+    const single = layoutMainViewWithGroups(specs, groups, ungroupedIds, new Set(), {}, undefined, {
+      maxCols: 3,
+      domainLayout: 'single',
+    });
     expect(single.specPositions['alpha-4']!.y).toBeGreaterThan(single.specPositions['alpha-1']!.y);
     const groupXs = new Set(single.groupBoxes.map((b) => b.x));
     expect(groupXs.size).toBe(1);
@@ -370,7 +371,6 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
       ungroupedIds,
       new Set(),
       {},
-      'map',
       undefined,
       { maxCols: 'auto', domainLayout: 'masonry' },
     );

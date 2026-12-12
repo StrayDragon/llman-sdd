@@ -2,7 +2,6 @@
  * Bottom Chrome (Demo Visual Craft):
  * - Bottom-Left: Tinted Legend with counts (Main & Machine views) + Integrated Zoom/Fit + Tier + 4-Group Settings SSOT
  * - Bottom-Center (Context-Pure):
- *   * Doc View: Signature Warm-Cream 5-Level TextFold Capsule (全文 › 简述 › 关键句 › 要点 › 主题)
  *   * Simulate Mode: Clickable outgoing event CTA pills + guard switches + terminal badge
  *   * Machine View: 单步试跑 + 协商建议(N) + 变更依赖 + 生成调整 Prompt + 保存变更
  *   * Main View: Clean minimal contextual actions
@@ -48,20 +47,7 @@ import {
   specMatchesLegendFilter,
 } from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
-import {
-  useStudioStore,
-  type CardTier,
-  type MacroEdgeMode,
-  type StudioSkin,
-} from '../store/studioStore.ts';
-
-const TEXTFOLD_LABELS: Array<{ level: 0 | 1 | 2 | 3 | 4; label: string }> = [
-  { level: 0, label: '全文' },
-  { level: 1, label: '简述' },
-  { level: 2, label: '关键句' },
-  { level: 3, label: '要点' },
-  { level: 4, label: '主题' },
-];
+import { useStudioStore, type MacroEdgeMode, type StudioSkin } from '../store/studioStore.ts';
 
 export function BottomChrome() {
   const {
@@ -73,7 +59,6 @@ export function BottomChrome() {
     changeScopeMode,
     changeScopeRelatedMode,
     stateDoc,
-    tier,
     skin,
     edgePreset,
     macroMaxCols,
@@ -83,16 +68,13 @@ export function BottomChrome() {
     showMinimap,
     showLegend,
     legendKindFilter,
-    textfoldEndpoint,
     settingsOpen,
-    docFoldLevel,
     zoomPercent,
     mode,
     simSession,
     simGuards,
     focusAdjacencyCapId,
     expandedSpecIds,
-    setTier,
     expandSpecsByIds,
     collapseAllSpecs,
     setSkin,
@@ -107,12 +89,10 @@ export function BottomChrome() {
     toggleLegendKind,
     soloLegendKind,
     resetLegendKindFilter,
-    setTextfoldEndpoint,
     setSettingsOpen,
     setShortcutsOpen,
     startTour,
     showToast,
-    setDocFoldLevel,
     triggerZoom,
     setDagPanelOpen,
     setRevisionDrawerOpen,
@@ -130,7 +110,6 @@ export function BottomChrome() {
     getActiveMachineKey,
   } = useStudioStore();
 
-  const [tfMode, setTfMode] = useState<'local' | 'serve'>(textfoldEndpoint ? 'serve' : 'local');
   const [exportScope, setExportScope] = useState<SnapshotScope>('canvas');
   const [exportHeader, setExportHeader] = useState<boolean>(true);
   const [exporting, setExporting] = useState<boolean>(false);
@@ -347,37 +326,6 @@ export function BottomChrome() {
               </button>
               <div className="w-px h-3.5 mx-0.5" style={{ background: 'var(--border)' }} />
             </>
-          )}
-
-          {}
-          {activeTab?.kind !== 'doc' && (
-            <div
-              className="inline-flex items-center rounded-md p-0.5"
-              style={{ background: 'var(--surface-subtle)' }}
-            >
-              {(
-                [
-                  ['glyph', '图标'],
-                  ['map', '摘要'],
-                  ['detail', '详情'],
-                ] as Array<[CardTier, string]>
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setTier(k)}
-                  className="rounded px-2 py-0.5 text-[11px] cursor-pointer transition-colors"
-                  style={{
-                    background: tier === k ? 'var(--surface)' : 'transparent',
-                    color: tier === k ? 'var(--ink)' : 'var(--text-muted)',
-                    fontWeight: tier === k ? 600 : 400,
-                    boxShadow: tier === k ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           )}
 
           {}
@@ -732,54 +680,6 @@ export function BottomChrome() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      文档折展引擎
-                    </span>
-                    <div
-                      className="inline-flex rounded p-0.5 text-[10.5px]"
-                      style={{ background: 'var(--surface-subtle)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTfMode('local');
-                          setTextfoldEndpoint('');
-                        }}
-                        className="rounded px-2 py-0.5 cursor-pointer"
-                        style={{
-                          background: tfMode === 'local' ? 'var(--surface)' : 'transparent',
-                          fontWeight: tfMode === 'local' ? 600 : 400,
-                        }}
-                      >
-                        内置折展
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTfMode('serve')}
-                        className="rounded px-2 py-0.5 cursor-pointer"
-                        style={{
-                          background: tfMode === 'serve' ? 'var(--surface)' : 'transparent',
-                          fontWeight: tfMode === 'serve' ? 600 : 400,
-                        }}
-                      >
-                        本机 Serve
-                      </button>
-                    </div>
-                  </div>
-                  {tfMode === 'serve' && (
-                    <input
-                      type="url"
-                      value={textfoldEndpoint}
-                      onChange={(e) => setTextfoldEndpoint(e.target.value)}
-                      placeholder="http://127.0.0.1:8765"
-                      className="w-full rounded-md border px-2 py-1 font-mono text-[11px] outline-none"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
-                    />
-                  )}
-                </div>
-
                 {activeTab?.kind !== 'doc' && (
                   <div
                     className="pt-2 border-t flex flex-col gap-2"
@@ -939,28 +839,6 @@ export function BottomChrome() {
           </>
         ) : activeTab?.kind === 'doc' ? (
           <>
-            {}
-            <div
-              className="inline-flex items-center rounded-md p-0.5"
-              style={{ background: 'var(--paper-warm)', border: '1px solid var(--paper-border)' }}
-            >
-              {TEXTFOLD_LABELS.map(({ level, label }) => (
-                <button
-                  key={level}
-                  type="button"
-                  onClick={() => setDocFoldLevel(level)}
-                  className="rounded px-2 py-0.5 text-[11px] cursor-pointer transition-colors"
-                  style={{
-                    background: docFoldLevel === level ? 'var(--ink)' : 'transparent',
-                    color: docFoldLevel === level ? '#ffffff' : 'var(--text-secondary)',
-                    fontWeight: docFoldLevel === level ? 600 : 400,
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="w-px h-4 mx-0.5" style={{ background: 'var(--border)' }} />
             <button
               type="button"
               onClick={() =>

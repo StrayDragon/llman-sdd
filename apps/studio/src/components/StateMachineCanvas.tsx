@@ -1,6 +1,6 @@
 /**
  * Unified @xyflow/react Canvas (Demo P0+P1 Craft Parity):
- * - Main View: Exclusive Domain Group containers (Axiom 5, collapse/expand/ungroup), 3-tier Spec Cards
+ * - Main View: Exclusive Domain Group containers (Axiom 5, collapse/expand/ungroup), compact Spec Cards
  *   with 4 semantic type color wells, color-coded hardness pills, hover-only 进入 Tab, sticky notes
  * - Machine / Flow View: Box-in-Box Boundary Frame + Upstream/Downstream Portal Ghost Pills,
  *   distinct Init/Normal/Terminal/Gateway nodes, onConnect port wiring, onConnectEnd drag-empty
@@ -107,7 +107,6 @@ import {
 import {
   edgeStrokeForKind,
   formatTransitionLabel,
-  nodeKindBadgeLabel,
   nodeVisualColors,
   nodeVisualIcon,
   resolveNodeVisualRole,
@@ -166,11 +165,7 @@ import {
   type RectBox,
 } from '../routing/obstacleRouter.ts';
 import { canvasGraphKind, marqueeOverlaps, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
-import {
-  markStudioCanvasPointerBusy,
-  useStudioStore,
-  type CardTier,
-} from '../store/studioStore.ts';
+import { markStudioCanvasPointerBusy, useStudioStore } from '../store/studioStore.ts';
 import { computeSyncCanvasOverlay } from '../sync/overlay.ts';
 import { RadialMenu, type RadialMenuItem } from './RadialMenu.tsx';
 
@@ -189,7 +184,6 @@ interface DomainGroupNodeData extends Record<string, unknown> {
 
 interface SpecNodeData extends Record<string, unknown> {
   spec: SpecIndexItem;
-  tier: CardTier;
   commentCount: number;
   dimmed?: boolean;
   externalHop?: boolean;
@@ -269,7 +263,6 @@ interface PortalPillNodeData extends Record<string, unknown> {
 interface StateNodeData extends Record<string, unknown> {
   uid: string;
   label: string;
-  tier: CardTier;
   initial: boolean;
   terminal: boolean;
   nodeKind?: string;
@@ -594,7 +587,6 @@ function MacroCardHandles({
 function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   const {
     spec,
-    tier,
     commentCount,
     changeStatus,
     hasUncommitted,
@@ -619,36 +611,6 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   const iconBoxClass = isGroupCard ? 'group' : spec.kind;
   const totalBreakdown = breakdown.reduce((acc, c) => acc + c.count, 0);
 
-  if (tier === 'glyph') {
-    return (
-      <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
-        <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
-        <div
-          className={`type-icon-box ${iconBoxClass} w-[86px] h-[86px] rounded-[22px]`}
-          style={{
-            borderWidth: 2,
-            boxShadow: selected
-              ? '0 0 0 3px var(--surface), 0 0 0 5px var(--ink)'
-              : 'var(--shadow-card)',
-          }}
-        >
-          <Icon size={34} />
-        </div>
-        <div
-          className="px-2.5 py-0.5 rounded-lg border text-[12.5px] font-bold whitespace-nowrap"
-          style={{
-            background: 'var(--surface)',
-            borderColor: selected ? 'var(--ink)' : 'var(--border)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          {spec.title}
-        </div>
-      </div>
-    );
-  }
-
-  const isDetail = tier === 'detail';
   const changeAccent =
     changeStatus === 'added'
       ? 'var(--green)'
@@ -667,8 +629,8 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
       }}
       className={`studio-card studio-spec-card relative overflow-hidden cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
       style={{
-        width: isDetail ? 304 : 254,
-        padding: isDetail ? '13px 14px' : '12px 13px',
+        width: 254,
+        padding: '12px 13px',
         borderColor: selected ? 'var(--ink)' : undefined,
         borderLeft: changeAccent ? `3px solid ${changeAccent}` : undefined,
         borderStyle: isRelatedSpec ? 'dashed' : undefined,
@@ -765,26 +727,12 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         </div>
       </div>
 
-      {isDetail ? (
-        <div className="studio-card-warm px-2.5 py-2 mb-2.5 text-[11.5px] leading-relaxed">
-          <div style={{ color: 'var(--text-secondary)' }}>{spec.summary}</div>
-          {spec.reqPreview.length > 0 && (
-            <div
-              className="mt-1.5 font-mono text-[10px] truncate"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {spec.reqPreview.join(' / ')}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div
-          className="text-[12px] leading-relaxed studio-clamp-2 min-h-[36px] mb-2"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          {spec.summary}
-        </div>
-      )}
+      <div
+        className="text-[12px] leading-relaxed studio-clamp-2 min-h-[36px] mb-2"
+        style={{ color: 'var(--text-secondary)' }}
+      >
+        {spec.summary}
+      </div>
 
       {expandable && breakdown.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 mb-2">
@@ -818,7 +766,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         style={{ borderColor: 'var(--surface-subtle)' }}
       >
         <span className="font-mono truncate max-w-[110px]" style={{ color: 'var(--text-muted)' }}>
-          {spec.tags[0] ?? (isDetail ? spec.file.split('/').pop() : '')}
+          {spec.tags[0] ?? ''}
         </span>
         <div className="mini-act-row inline-flex items-center gap-1">
           {expandable && onToggleExpand && (
@@ -1354,10 +1302,7 @@ function syncPulseClass(kind: StateNodeData['syncPulse']): string {
 
 function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
   const {
-    uid,
     label,
-    tier,
-    initial,
     nestKey,
     visualRole,
     diffBadge,
@@ -1423,55 +1368,6 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
               : 'var(--surface)';
 
   const isTB = data.layoutDirection === 'TB';
-  if (tier === 'glyph') {
-    return (
-      <div
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          onInlineEdit(e.clientX, e.clientY);
-        }}
-        className="flex flex-col items-center gap-1.5 cursor-grab select-none"
-      >
-        <Handle
-          type="target"
-          position={isTB ? Position.Top : Position.Left}
-          className="studio-port"
-        />
-        <Handle
-          type="source"
-          position={isTB ? Position.Bottom : Position.Right}
-          className="studio-port"
-        />
-        <div
-          className={`w-[72px] h-[72px] rounded-[18px] border-2 flex items-center justify-center ${syncPulseClass(syncPulse)}`}
-          data-sync-pulse={syncPulse}
-          data-visual-state={visualState}
-          style={{
-            borderColor,
-            background: initial ? 'var(--ink)' : bgColor,
-            color: initial ? '#ffffff' : iconColor,
-            boxShadow: syncPulse
-              ? undefined
-              : visualState === 'selected'
-                ? `0 0 0 2px ${nodeOwnColor}, var(--shadow-float)`
-                : visualState === 'hover'
-                  ? `0 0 0 1px color-mix(in srgb, ${nodeOwnColor} 22%, transparent), var(--shadow-float)`
-                  : 'var(--shadow-card)',
-          }}
-        >
-          <StateIcon size={26} />
-        </div>
-        <div
-          className="px-2.5 py-0.5 rounded-md border text-[12px] font-bold whitespace-nowrap"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          {label}
-        </div>
-      </div>
-    );
-  }
-
-  const isDetail = tier === 'detail';
   return (
     <div
       onDoubleClick={(e) => {
@@ -1482,8 +1378,8 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
       data-sync-pulse={syncPulse}
       data-visual-state={visualState}
       style={{
-        width: isDetail ? 236 : 196,
-        padding: isDetail ? '11px 13px' : '10px 12px',
+        width: 196,
+        padding: '10px 12px',
         borderColor,
         background: bgColor,
         borderStyle: diffBadge === 'removed' || syncPulse === 'theirs' ? 'dashed' : 'solid',
@@ -1557,16 +1453,6 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         >
           {commentCount}
         </span>
-      )}
-
-      {isDetail && (
-        <div
-          className="font-mono text-[9.5px] uppercase tracking-wider mb-1 flex items-center justify-between"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <span>{nodeKindBadgeLabel(visualRole)}</span>
-          <span>{uid}</span>
-        </div>
       )}
 
       <div className="flex items-center gap-2">
@@ -2140,9 +2026,7 @@ function isMacroCapNodeType(type: string | undefined): boolean {
   return type === 'specCard' || type === 'capabilityContainer';
 }
 
-function macroCardSize(tier: CardTier): { w: number; h: number } {
-  if (tier === 'glyph') return { w: 148, h: 132 };
-  if (tier === 'detail') return { w: 304, h: 218 };
+function macroCardSize(): { w: number; h: number } {
   return { w: 254, h: 158 };
 }
 
@@ -2302,7 +2186,6 @@ function StateMachineCanvasInner() {
     changeScopeRelatedMode,
     branchComparing,
     stateDoc,
-    tier,
     skin,
     macroMaxCols,
     macroDomainLayout,
@@ -2804,7 +2687,6 @@ function StateMachineCanvasInner() {
         ungroupedIds,
         collapsedGroups,
         savedPos,
-        tier,
         cardSizes,
         { maxCols: macroMaxCols, domainLayout: macroDomainLayout },
       );
@@ -2829,8 +2711,8 @@ function StateMachineCanvasInner() {
       const hiddenByCollapse = new Set(
         layout.groupBoxes.filter((g) => g.collapsed).flatMap((g) => g.group.memberIds),
       );
-      const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
-      const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+      const cardW = 254;
+      const cardH = 158;
 
       const combinedMacroEdges =
         macroEdgeMode === 'hidden'
@@ -3065,7 +2947,6 @@ function StateMachineCanvasInner() {
           style: dimmed ? { opacity: 0.22 } : undefined,
           data: {
             spec: sp,
-            tier,
             commentCount: cCount,
             dimmed,
             externalHop: externalHopSet.has(sp.id),
@@ -3219,12 +3100,8 @@ function StateMachineCanvasInner() {
         []),
     ];
 
-    const nodeW = tier === 'glyph' ? 110 : tier === 'detail' ? 236 : 196;
-    const heightOfState = (s: { nestKey?: string }): number => {
-      if (tier === 'glyph') return 104;
-      const baseH = tier === 'detail' ? 64 : 42;
-      return s.nestKey ? baseH + 28 : baseH;
-    };
+    const nodeW = 196;
+    const heightOfState = (s: { nestKey?: string }): number => (s.nestKey ? 70 : 42);
     const posByUid = new Map<string, { x: number; y: number }>();
     const sizeByUid = new Map<string, { w: number; h: number }>();
     let minX = Infinity;
@@ -3499,7 +3376,6 @@ function StateMachineCanvasInner() {
         data: {
           uid: s.uid,
           label: s.name,
-          tier,
           initial: isInit,
           terminal: isTerm,
           nodeKind: s.nodeKind,
@@ -3873,7 +3749,6 @@ function StateMachineCanvasInner() {
     changeScopeMode,
     changeScopeRelatedMode,
     legendKindFilter,
-    tier,
     skin,
     machine,
     activeMachineKey,
@@ -3933,7 +3808,7 @@ function StateMachineCanvasInner() {
         .join('|')
     : '';
   const macroHandlesRefreshKey = isMacro
-    ? `${activeTabId}:${tier}:${macroMaxCols}:${macroDomainLayout}:${macroEdgeMode}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${String(macroEdges.length)}:${[...expandedSpecIds].toSorted().join(',')}:${macroPortSlotsSig}`
+    ? `${activeTabId}:${macroMaxCols}:${macroDomainLayout}:${macroEdgeMode}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${String(macroEdges.length)}:${[...expandedSpecIds].toSorted().join(',')}:${macroPortSlotsSig}`
     : '';
   useEffect(() => {
     if (!isMacro) return;
@@ -3984,7 +3859,7 @@ function StateMachineCanvasInner() {
         return { ...n, position: pinned };
       });
       if (isMacro) {
-        const { w: cardW, h: cardH } = macroCardSize(tier);
+        const { w: cardW, h: cardH } = macroCardSize();
         return fitMacroGroupFrames(pinnedNodes, cardW, cardH);
       }
       return pinnedNodes;
@@ -4067,7 +3942,7 @@ function StateMachineCanvasInner() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      const { w: cardW, h: cardH } = macroCardSize(tier);
+      const { w: cardW, h: cardH } = macroCardSize();
       const apply = (): void =>
         setLiveNodes((nds) => {
           const base = nds.length > 0 ? nds : flowNodesRef.current;
@@ -4086,7 +3961,7 @@ function StateMachineCanvasInner() {
         }
       }
     },
-    [isMacro, tier],
+    [isMacro],
   );
 
   const handleSelectionChange = useCallback(
@@ -5240,8 +5115,8 @@ function StateMachineCanvasInner() {
               type="button"
               title="仅更新冷表坐标，不污染语义 Diff"
               onClick={() => {
-                const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
-                const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+                const cardW = 254;
+                const cardH = 158;
                 const boxes: NodeBoxInput[] = selectedMacroIds
                   .map((id) => {
                     const p = rf.getNode(id)?.position ?? macroSessionPositions[id];
@@ -5271,8 +5146,8 @@ function StateMachineCanvasInner() {
                 type="button"
                 title="仅更新冷表坐标，不污染语义 Diff"
                 onClick={() => {
-                  const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
-                  const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+                  const cardW = 254;
+                  const cardH = 158;
                   const boxes: NodeBoxInput[] = selectedMacroIds
                     .map((id) => {
                       const p = rf.getNode(id)?.position ?? macroSessionPositions[id];
@@ -5294,8 +5169,8 @@ function StateMachineCanvasInner() {
             type="button"
             title="局部网格整理（仅冷表坐标）"
             onClick={() => {
-              const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
-              const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+              const cardW = 254;
+              const cardH = 158;
               const boxes: NodeBoxInput[] = selectedMacroIds
                 .map((id) => {
                   const p = rf.getNode(id)?.position ?? macroSessionPositions[id];

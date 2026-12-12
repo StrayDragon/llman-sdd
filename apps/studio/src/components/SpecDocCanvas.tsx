@@ -1,6 +1,5 @@
 /**
  * Mixed `.feature` Container SpecDocCanvas (Demo Visual Craft, studio-web r145, r146):
- * - Warm-paper 5-level TextFold card synced with BottomChrome's 5-level TextFold Capsule
  * - True left-to-right hierarchical 0-LLM Decision Tree (@xyflow/react) with color-coded outcomes
  * - Clickable Column-Value What-If pill toggles highlighting matched rows in green / dimming misses
  * - Searchable accordion Rules with `全部 | 仅文档` filter, colored hardness pills, & comment triggers
@@ -26,8 +25,6 @@ import {
   type DocRuleFilterMode,
 } from '../routing/changeScopeView.ts';
 import { useStudioStore } from '../store/studioStore.ts';
-
-const FOLD_NAMES = ['全文', '简述', '关键句', '要点', '主题'] as const;
 
 function classifyOutcomeStyle(label: string): {
   border: string;
@@ -358,7 +355,6 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
     stateDoc,
     changeScope,
     changeScopeMode,
-    docFoldLevel,
     panelFindOpen,
     panelFindQuery,
     openCommentPopover,
@@ -408,7 +404,6 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
   });
 
   const activeDraftText = stateDoc?.docDrafts?.[capId]?.currentText ?? detail.rawText;
-  const activeFoldText = detail.foldLevels[docFoldLevel] ?? detail.purpose;
 
   return (
     <div className="w-full h-full overflow-y-auto pt-[92px] pb-24 px-6 flex justify-center">
@@ -435,7 +430,7 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
                 className="mt-1 text-xs leading-relaxed"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                {detail.purpose || detail.foldLevels[3]}
+                {detail.purpose || `共 ${String(detail.rules.length)} 条规格规则`}
               </p>
             </div>
           </div>
@@ -479,26 +474,6 @@ export function SpecDocCanvas({ capId }: { capId: string }) {
             </button>
           </div>
         </div>
-
-        {}
-        {docFoldLevel > 0 && (
-          <div className="studio-card-warm p-3.5 flex flex-col gap-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[11.5px]" style={{ color: 'var(--ink)' }}>
-                TextFold 折展视图 · L{docFoldLevel} {FOLD_NAMES[docFoldLevel]}
-              </span>
-              <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                底栏切换 5 级折展深度
-              </span>
-            </div>
-            <div
-              className="whitespace-pre-wrap leading-relaxed select-text"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {activeFoldText}
-            </div>
-          </div>
-        )}
 
         {}
         {editingWording && (

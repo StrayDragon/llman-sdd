@@ -39,13 +39,10 @@ import {
   extractDecisionTables,
   extractStudioMachines,
   fillMissingExtractedMachines,
-  foldFeatureAst,
-  foldPlainText,
   formatSemanticDiff,
   graphMermaid,
   listStudioStates,
   makeSpawnGit,
-  parseCapability,
   previewFeatureUnifiedDiff,
   pruneStudioTimelines,
   putLayoutRequestSchema,
@@ -68,7 +65,6 @@ import {
   syncApplyRequestSchema,
   syncApplyResponseSchema,
   syncPreviewResponseSchema,
-  textfoldRequestSchema,
   usedReqIds,
   validateStateId,
   worktreeList,
@@ -89,7 +85,6 @@ import {
   type StudioSseEvent,
   type StudioStateDoc,
   type StudioTheoremDto,
-  type TextfoldResponse,
   type TheoremEntry,
   type TheoremProtectionSummary,
   type WorkspaceItem,
@@ -105,7 +100,6 @@ import { computeWorkspaceChangeScope } from './changeScope.ts';
 import {
   defaultHubFilePath,
   formatLoopbackUrl,
-  isLoopbackHost,
   removeHubInfoFile,
   writeHubInfoFile,
 } from './hub.ts';
@@ -418,7 +412,6 @@ function buildSpecDetail(
   const decisionTables = extractDecisionTables(entry.doc);
   const kind: SpecDetailResponse['kind'] =
     machineKeys.length > 0 ? 'machine' : decisionTables.length > 0 ? 'decision' : 'doc';
-  const foldLevels = foldFeatureAst(entry.doc, rawText);
   const rules = entry.doc.rules.map((r) => ({
     reqId: r.reqId || null,
     title: r.title,
@@ -437,7 +430,6 @@ function buildSpecDetail(
     kind,
     baseHash: sha256Hex(rawText),
     rawText,
-    foldLevels,
     rules,
     decisionTables,
     machineKeys,
@@ -447,55 +439,6 @@ function buildSpecDetail(
       decisionTables.length > 0,
     ),
   };
-}
-
-interface CachedTextfoldEntry {
-  provider: 'local-ast' | 'external-serve';
-  levels: [string, string, string, string, string];
-}
-
-function readTextfoldCache(instanceRoot: string): Record<string, CachedTextfoldEntry> {
-  const p = join(instanceRoot, '.llman-sdd', 'studio', 'textfold-cache.json');
-  if (!existsSync(p)) return {};
-  try {
-    const raw = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>;
-    const out: Record<string, CachedTextfoldEntry> = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (Array.isArray(v) && v.length === 5 && v.every((x) => typeof x === 'string')) {
-        out[k] = { provider: 'local-ast', levels: v as [string, string, string, string, string] };
-      } else if (typeof v === 'object' && v !== null) {
-        const obj = v as { provider?: unknown; levels?: unknown };
-        if (
-          (obj.provider === 'local-ast' || obj.provider === 'external-serve') &&
-          Array.isArray(obj.levels) &&
-          obj.levels.length === 5 &&
-          obj.levels.every((x) => typeof x === 'string')
-        ) {
-          out[k] = {
-            provider: obj.provider,
-            levels: obj.levels as [string, string, string, string, string],
-          };
-        }
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeTextfoldCache(
-  instanceRoot: string,
-  cache: Record<string, CachedTextfoldEntry>,
-): void {
-  ensureLocalStateGitignore(instanceRoot);
-  const dir = join(instanceRoot, '.llman-sdd', 'studio');
-  mkdirSync(dir, { recursive: true });
-  const target = join(dir, 'textfold-cache.json');
-  atomicWriteSeq += 1;
-  const tmp = join(dir, `.textfold-cache.tmp.${String(process.pid)}.${String(atomicWriteSeq)}`);
-  writeFileSync(tmp, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
-  renameSync(tmp, target);
 }
 
 export interface CreatedStudioHubApp {
@@ -1256,86 +1199,6 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
     }
-  });
-
-  app.post('/api/textfold/fold', async (c) => {
-    const rec = resolveWs(c.req.query('wsKey'));
-    if (!rec) return c.json({ error: 'workspace not found' }, 404);
-    const raw = (await c.req.json().catch(() => null)) as unknown;
-    const parsed = textfoldRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: 'invalid textfold payload', issues: parsed.error.issues }, 400);
-    }
-    const digest = sha256Hex(parsed.data.content);
-    const cache = readTextfoldCache(rec.item.instanceRoot);
-    const cachedEntry = cache[digest];
-    if (cachedEntry) {
-      const hit: TextfoldResponse = {
-        provider: cachedEntry.provider,
-        cached: true,
-        sha256: digest,
-        levels: cachedEntry.levels,
-      };
-      return c.json(hit);
-    }
-
-    const externalEndpoint = parsed.data.endpoint ?? process.env.LLMAN_SDD_TEXTFOLD_URL;
-    if (externalEndpoint) {
-      let parsedUrl: URL;
-      try {
-        parsedUrl = new URL(externalEndpoint);
-      } catch {
-        return c.json({ error: 'invalid external textfold endpoint URL' }, 400);
-      }
-      if (!isLoopbackHost(parsedUrl.hostname)) {
-        return c.json(
-          {
-            error: 'external textfold endpoint must target a loopback host (127.0.0.1 / localhost)',
-          },
-          400,
-        );
-      }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      try {
-        const res = await fetch(`${externalEndpoint.replace(/\/+$/u, '')}/fold`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ content: parsed.data.content }),
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const extJson = (await res.json()) as { levels?: unknown };
-          if (
-            Array.isArray(extJson.levels) &&
-            extJson.levels.length === 5 &&
-            extJson.levels.every((x) => typeof x === 'string')
-          ) {
-            const levels = extJson.levels as [string, string, string, string, string];
-            cache[digest] = { provider: 'external-serve', levels };
-            writeTextfoldCache(rec.item.instanceRoot, cache);
-            return c.json({ provider: 'external-serve', cached: false, sha256: digest, levels });
-          }
-        }
-      } catch {
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    let levels: [string, string, string, string, string];
-    try {
-      const doc = parseCapability(
-        parsed.data.content,
-        `${parsed.data.capability ?? 'spec'}.feature`,
-      );
-      levels = foldFeatureAst(doc, parsed.data.content);
-    } catch {
-      levels = foldPlainText(parsed.data.content);
-    }
-    cache[digest] = { provider: 'local-ast', levels };
-    writeTextfoldCache(rec.item.instanceRoot, cache);
-    return c.json({ provider: 'local-ast', cached: false, sha256: digest, levels });
   });
 
   const handleWorkspaceSearch = async (wsKeyParam: string | undefined, rawBody: unknown) => {
