@@ -102,6 +102,7 @@ const PORT_MAX_PCT = 78;
 const OUTER_CORRIDOR_OFFSET = 38;
 const OUTER_CORRIDOR_BAND = 72;
 const CARD_PAD = 8;
+const MAX_ASTAR_EXPANSIONS = 12000;
 
 function nodeCenter(box: RectBox): { cx: number; cy: number; w: number; h: number } {
   const w = box.x2 - box.x1;
@@ -308,20 +309,48 @@ function routeOrthHananAStar(input: {
   const startKey = keyOf(sIx, sIy, 0);
   gScore[startKey] = 0;
 
-  const open: Array<{ key: number; f: number }> = [
-    { key: startKey, f: Math.abs(xs[sIx]! - xs[tIx]!) + Math.abs(ys[sIy]! - ys[tIy]!) },
-  ];
+  const openKeys: number[] = [];
+  const openFs: number[] = [];
 
-  const popMin = (): number => {
-    let best = 0;
-    for (let i = 1; i < open.length; i += 1) {
-      if (open[i]!.f < open[best]!.f) best = i;
+  const pushOpen = (key: number, f: number): void => {
+    let idx = openKeys.length;
+    openKeys.push(key);
+    openFs.push(f);
+    while (idx > 0) {
+      const parentIdx = (idx - 1) >> 1;
+      if (openFs[parentIdx]! <= f) break;
+      openKeys[idx] = openKeys[parentIdx]!;
+      openFs[idx] = openFs[parentIdx]!;
+      idx = parentIdx;
     }
-    const chosen = open[best]!;
-    open[best] = open[open.length - 1]!;
-    open.pop();
-    return chosen.key;
+    openKeys[idx] = key;
+    openFs[idx] = f;
   };
+
+  const popOpen = (): number => {
+    const topKey = openKeys[0]!;
+    const lastKey = openKeys.pop()!;
+    const lastF = openFs.pop()!;
+    const len = openKeys.length;
+    if (len > 0) {
+      let idx = 0;
+      while (true) {
+        const left = (idx << 1) + 1;
+        if (left >= len) break;
+        const right = left + 1;
+        const smallest = right < len && openFs[right]! < openFs[left]! ? right : left;
+        if (lastF <= openFs[smallest]!) break;
+        openKeys[idx] = openKeys[smallest]!;
+        openFs[idx] = openFs[smallest]!;
+        idx = smallest;
+      }
+      openKeys[idx] = lastKey;
+      openFs[idx] = lastF;
+    }
+    return topKey;
+  };
+
+  pushOpen(startKey, Math.abs(xs[sIx]! - xs[tIx]!) + Math.abs(ys[sIy]! - ys[tIy]!));
 
   const dirs: ReadonlyArray<[number, number, number]> = [
     [1, 0, 1],
@@ -331,10 +360,13 @@ function routeOrthHananAStar(input: {
   ];
 
   let goalKey = -1;
-  while (open.length > 0) {
-    const cur = popMin();
+  let expansions = 0;
+  while (openKeys.length > 0) {
+    const cur = popOpen();
     if (closed[cur]) continue;
     closed[cur] = 1;
+    expansions += 1;
+    if (expansions > MAX_ASTAR_EXPANSIONS) break;
 
     const dir = cur % 3;
     const cell = (cur - dir) / 3;
@@ -369,7 +401,7 @@ function routeOrthHananAStar(input: {
         gScore[nKey] = candG;
         parent[nKey] = cur;
         const h = Math.abs(nxCoord - xs[tIx]!) + Math.abs(nyCoord - ys[tIy]!);
-        open.push({ key: nKey, f: candG + h });
+        pushOpen(nKey, candG + h);
       }
     }
   }
