@@ -400,16 +400,176 @@ export function computeExpandedCapabilityLayout(
   };
 }
 
+export type CardSide = 'left' | 'right' | 'top' | 'bottom';
+
+export interface PhysicalCorridor {
+  axis: 'x' | 'y';
+  start: number;
+  end: number;
+  center: number;
+  width: number;
+}
+
+function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  if (intervals.length === 0) return [];
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged: Array<[number, number]> = [sorted[0]!];
+  for (let i = 1; i < sorted.length; i += 1) {
+    const cur = sorted[i]!;
+    const prev = merged[merged.length - 1]!;
+    if (cur[0] <= prev[1] + 2) {
+      prev[1] = Math.max(prev[1], cur[1]);
+    } else {
+      merged.push([cur[0], cur[1]]);
+    }
+  }
+  return merged;
+}
+
+function addUniqueCorridor(
+  target: PhysicalCorridor[],
+  axis: 'x' | 'y',
+  start: number,
+  end: number,
+): void {
+  const width = end - start;
+  if (width < 6) return;
+  const center = (start + end) / 2;
+  const exists = target.some(
+    (c) => c.axis === axis && Math.abs(c.start - start) < 4 && Math.abs(c.end - end) < 4,
+  );
+  if (!exists) {
+    target.push({ axis, start, end, center, width });
+  }
+}
+
 /**
- * Assign symmetric corridor lane offsets (in px) to cross-capability macro edges that share
- * the same approximate horizontal/vertical corridor so lines do not stack on top of each other.
+ * Extract real inter-row and inter-column physical gaps from layout card bounding boxes
+ * (including local gaps inside independent masonry columns).
+ */
+export function extractPhysicalCorridors(
+  rects: Readonly<Record<string, MacroRect>>,
+): PhysicalCorridor[] {
+  const list = Object.values(rects);
+  if (list.length === 0) return [];
+  const corridors: PhysicalCorridor[] = [];
+
+  const xBands = mergeIntervals(list.map((r) => [r.x, r.x + r.w]));
+  for (let i = 0; i < xBands.length - 1; i += 1) {
+    addUniqueCorridor(corridors, 'x', xBands[i]![1], xBands[i + 1]![0]);
+  }
+  const yBands = mergeIntervals(list.map((r) => [r.y, r.y + r.h]));
+  for (let i = 0; i < yBands.length - 1; i += 1) {
+    addUniqueCorridor(corridors, 'y', yBands[i]![1], yBands[i + 1]![0]);
+  }
+
+  for (const [bx1, bx2] of xBands) {
+    const inBand = list.filter((r) => r.x + r.w > bx1 + 1 && r.x < bx2 - 1);
+    const localY = mergeIntervals(inBand.map((r) => [r.y, r.y + r.h]));
+    for (let i = 0; i < localY.length - 1; i += 1) {
+      addUniqueCorridor(corridors, 'y', localY[i]![1], localY[i + 1]![0]);
+    }
+  }
+  for (const [by1, by2] of yBands) {
+    const inBand = list.filter((r) => r.y + r.h > by1 + 1 && r.y < by2 - 1);
+    const localX = mergeIntervals(inBand.map((r) => [r.x, r.x + r.w]));
+    for (let i = 0; i < localX.length - 1; i += 1) {
+      addUniqueCorridor(corridors, 'x', localX[i]![1], localX[i + 1]![0]);
+    }
+  }
+
+  return corridors.sort((a, b) =>
+    a.axis !== b.axis ? a.axis.localeCompare(b.axis) : a.center - b.center,
+  );
+}
+
+/**
+ * Derive adaptive lane spacing from real corridor width and lane count so sparse corridors
+ * stay airy while dense corridors compress cleanly without colliding with card borders.
+ */
+export function computeAdaptiveLaneSpacing(
+  corridorWidth: number,
+  laneCount: number,
+  comfortableStep = 14,
+): number {
+  if (laneCount <= 1) return 0;
+  const margin = Math.max(8, Math.min(14, corridorWidth * 0.18));
+  const usable = Math.max(0, corridorWidth - 2 * margin);
+  return Math.min(comfortableStep, usable / Math.max(1, laneCount - 1));
+}
+
+function findBestCorridorForEdge(
+  sr: MacroRect,
+  tr: MacroRect,
+  corridors: readonly PhysicalCorridor[],
+): PhysicalCorridor | null {
+  const scx = sr.x + sr.w / 2;
+  const scy = sr.y + sr.h / 2;
+  const tcx = tr.x + tr.w / 2;
+  const tcy = tr.y + tr.h / 2;
+  const minX = Math.min(scx, tcx);
+  const maxX = Math.max(scx, tcx);
+  const minY = Math.min(scy, tcy);
+  const maxY = Math.max(scy, tcy);
+  const midX = (scx + tcx) / 2;
+  const midY = (scy + tcy) / 2;
+
+  const yBetween = corridors.filter((c) => c.axis === 'y' && c.center > minY && c.center < maxY);
+  const xBetween = corridors.filter((c) => c.axis === 'x' && c.center > minX && c.center < maxX);
+
+  const pickClosest = (
+    cands: readonly PhysicalCorridor[],
+    target: number,
+  ): PhysicalCorridor | null => {
+    if (cands.length === 0) return null;
+    let best = cands[0]!;
+    let bestDist = Math.abs(best.center - target);
+    for (let i = 1; i < cands.length; i += 1) {
+      const d = Math.abs(cands[i]!.center - target);
+      if (d < bestDist) {
+        best = cands[i]!;
+        bestDist = d;
+      }
+    }
+    return best;
+  };
+
+  const sRight = sr.x + sr.w;
+  const tRight = tr.x + tr.w;
+  const sBottom = sr.y + sr.h;
+  const tBottom = tr.y + tr.h;
+  const horizontallySeparated = sRight <= tr.x - 4 || tRight <= sr.x - 4;
+  const verticallySeparated = sBottom <= tr.y - 4 || tBottom <= sr.y - 4;
+
+  if (verticallySeparated && !horizontallySeparated) {
+    return pickClosest(yBetween, midY);
+  }
+  if (horizontallySeparated && !verticallySeparated) {
+    return pickClosest(xBetween, midX);
+  }
+  if (verticallySeparated && horizontallySeparated) {
+    return Math.abs(tcy - scy) > Math.abs(tcx - scx)
+      ? (pickClosest(yBetween, midY) ?? pickClosest(xBetween, midX))
+      : (pickClosest(xBetween, midX) ?? pickClosest(yBetween, midY));
+  }
+  return pickClosest(yBetween, midY) ?? pickClosest(xBetween, midX);
+}
+
+/**
+ * Assign symmetric adaptive lane offsets (in px) to cross-capability macro edges that share
+ * the same physical inter-row or inter-column corridor derived from real card bounding boxes.
  */
 export function computeMacroEdgeLaneOffsets(
   edges: ReadonlyArray<{ id: string; source: string; target: string }>,
   rects: Readonly<Record<string, MacroRect>>,
-  step = 14,
+  comfortableStep = 14,
 ): Map<string, number> {
-  const buckets = new Map<string, Array<{ id: string; sortKey: number }>>();
+  const corridors = extractPhysicalCorridors(rects);
+  const buckets = new Map<
+    string,
+    { corridorWidth: number; items: Array<{ id: string; sortKey: number }> }
+  >();
+
   for (const e of edges) {
     const sr = rects[e.source];
     const tr = rects[e.target];
@@ -418,26 +578,187 @@ export function computeMacroEdgeLaneOffsets(
     const scy = sr.y + sr.h / 2;
     const tcx = tr.x + tr.w / 2;
     const tcy = tr.y + tr.h / 2;
-    const horiz = Math.abs(tcx - scx) >= Math.abs(tcy - scy);
-    const corridor = horiz ? Math.round((scx + tcx) / 2 / 64) : Math.round((scy + tcy) / 2 / 64);
-    const bucketKey = (horiz ? 'H:' : 'V:') + String(corridor);
-    const sortKey = horiz ? (scy + tcy) / 2 : (scx + tcx) / 2;
-    const list = buckets.get(bucketKey) ?? [];
-    list.push({ id: e.id, sortKey });
-    buckets.set(bucketKey, list);
+    const matched = findBestCorridorForEdge(sr, tr, corridors);
+    let bucketKey: string;
+    let corridorWidth: number;
+    let sortKey: number;
+    if (matched) {
+      bucketKey = `${matched.axis}:${Math.round(matched.start)}:${Math.round(matched.end)}`;
+      corridorWidth = matched.width;
+      sortKey = matched.axis === 'x' ? (scy + tcy) / 2 : (scx + tcx) / 2;
+    } else {
+      const horiz = Math.abs(tcx - scx) >= Math.abs(tcy - scy);
+      bucketKey = `fallback:${horiz ? 'x' : 'y'}:${e.id}`;
+      corridorWidth = comfortableStep * 4;
+      sortKey = horiz ? (scy + tcy) / 2 : (scx + tcx) / 2;
+    }
+    const entry = buckets.get(bucketKey) ?? { corridorWidth, items: [] };
+    entry.items.push({ id: e.id, sortKey });
+    buckets.set(bucketKey, entry);
   }
 
   const offsets = new Map<string, number>();
-  for (const list of buckets.values()) {
-    if (list.length <= 1) {
-      if (list[0]) offsets.set(list[0].id, 0);
+  for (const { corridorWidth, items } of buckets.values()) {
+    if (items.length <= 1) {
+      if (items[0]) offsets.set(items[0].id, 0);
       continue;
     }
-    list.sort((a, b) => a.sortKey - b.sortKey || a.id.localeCompare(b.id));
-    const mid = (list.length - 1) / 2;
-    list.forEach((item, idx) => {
-      offsets.set(item.id, Math.round((idx - mid) * step));
+    items.sort((a, b) => a.sortKey - b.sortKey || a.id.localeCompare(b.id));
+    const delta = computeAdaptiveLaneSpacing(corridorWidth, items.length, comfortableStep);
+    const mid = (items.length - 1) / 2;
+    items.forEach((item, idx) => {
+      offsets.set(item.id, Math.round((idx - mid) * delta * 10) / 10);
     });
   }
   return offsets;
+}
+
+export interface MacroPortSlot {
+  side: CardSide;
+  role: 'source' | 'target';
+  handleId: string;
+  /** Percentage offset along the side length (22..78 for multi-port, 50 for single). */
+  offsetPct: number;
+}
+
+export interface MacroEdgePortAssignment {
+  edgeId: string;
+  sourceSide: CardSide;
+  targetSide: CardSide;
+  sourceHandle: string;
+  targetHandle: string;
+  sourceOffsetPct: number;
+  targetOffsetPct: number;
+  sourcePoint: [number, number];
+  targetPoint: [number, number];
+}
+
+function portPointOnRect(rect: MacroRect, side: CardSide, offsetPct: number): [number, number] {
+  const frac = offsetPct / 100;
+  if (side === 'left') return [rect.x, rect.y + rect.h * frac];
+  if (side === 'right') return [rect.x + rect.w, rect.y + rect.h * frac];
+  if (side === 'top') return [rect.x + rect.w * frac, rect.y];
+  return [rect.x + rect.w * frac, rect.y + rect.h];
+}
+
+/**
+ * Spread multiple edges incident on the same side of a capability card across [22%, 78%]
+ * sorted by the opposite card's center coordinate to minimize crossings and eliminate arrow stacks.
+ */
+export function assignMacroEdgePorts(
+  edges: ReadonlyArray<{ id: string; source: string; target: string }>,
+  rects: Readonly<Record<string, MacroRect>>,
+  safeRange: readonly [number, number] = [22, 78],
+): {
+  assignments: Map<string, MacroEdgePortAssignment>;
+  slotsByNode: Map<string, MacroPortSlot[]>;
+} {
+  interface IncidentEndpoint {
+    edgeId: string;
+    nodeId: string;
+    otherId: string;
+    side: CardSide;
+    role: 'source' | 'target';
+    primarySort: number;
+    secondarySort: number;
+  }
+
+  const byNodeSide = new Map<string, IncidentEndpoint[]>();
+  const edgeSides = new Map<
+    string,
+    { source: string; target: string; sourceSide: CardSide; targetSide: CardSide }
+  >();
+
+  for (const e of edges) {
+    const sr = rects[e.source];
+    const tr = rects[e.target];
+    if (!sr || !tr) continue;
+    const handles = pickMacroEdgeHandles(sr, tr);
+    const sourceSide = handles.sourceHandle.split('-')[0] as CardSide;
+    const targetSide = handles.targetHandle.split('-')[0] as CardSide;
+    edgeSides.set(e.id, { source: e.source, target: e.target, sourceSide, targetSide });
+
+    const scx = sr.x + sr.w / 2;
+    const scy = sr.y + sr.h / 2;
+    const tcx = tr.x + tr.w / 2;
+    const tcy = tr.y + tr.h / 2;
+
+    const pushEndpoint = (ep: IncidentEndpoint): void => {
+      const key = `${ep.nodeId}::${ep.side}`;
+      const arr = byNodeSide.get(key) ?? [];
+      arr.push(ep);
+      byNodeSide.set(key, arr);
+    };
+
+    pushEndpoint({
+      edgeId: e.id,
+      nodeId: e.source,
+      otherId: e.target,
+      side: sourceSide,
+      role: 'source',
+      primarySort: sourceSide === 'left' || sourceSide === 'right' ? tcy : tcx,
+      secondarySort: sourceSide === 'left' || sourceSide === 'right' ? tcx : tcy,
+    });
+    pushEndpoint({
+      edgeId: e.id,
+      nodeId: e.target,
+      otherId: e.source,
+      side: targetSide,
+      role: 'target',
+      primarySort: targetSide === 'left' || targetSide === 'right' ? scy : scx,
+      secondarySort: targetSide === 'left' || targetSide === 'right' ? scx : scy,
+    });
+  }
+
+  const slotsByNode = new Map<string, MacroPortSlot[]>();
+  const resolvedEndpoints = new Map<
+    string,
+    { handleId: string; offsetPct: number; point: [number, number] }
+  >();
+  const [minPct, maxPct] = safeRange;
+
+  for (const list of byNodeSide.values()) {
+    list.sort(
+      (a, b) =>
+        a.primarySort - b.primarySort ||
+        a.secondarySort - b.secondarySort ||
+        a.edgeId.localeCompare(b.edgeId) ||
+        a.role.localeCompare(b.role),
+    );
+    const k = list.length;
+    list.forEach((ep, idx) => {
+      const offsetPct =
+        k <= 1 ? 50 : Math.round((minPct + (idx / (k - 1)) * (maxPct - minPct)) * 100) / 100;
+      const handleId = k <= 1 ? `${ep.side}-${ep.role}` : `${ep.side}-${ep.role}-${String(idx)}`;
+      const rect = rects[ep.nodeId]!;
+      const point = portPointOnRect(rect, ep.side, offsetPct);
+      resolvedEndpoints.set(`${ep.edgeId}::${ep.role}`, { handleId, offsetPct, point });
+
+      if (k > 1) {
+        const slots = slotsByNode.get(ep.nodeId) ?? [];
+        slots.push({ side: ep.side, role: ep.role, handleId, offsetPct });
+        slotsByNode.set(ep.nodeId, slots);
+      }
+    });
+  }
+
+  const assignments = new Map<string, MacroEdgePortAssignment>();
+  for (const [edgeId, info] of edgeSides.entries()) {
+    const src = resolvedEndpoints.get(`${edgeId}::source`);
+    const tgt = resolvedEndpoints.get(`${edgeId}::target`);
+    if (!src || !tgt) continue;
+    assignments.set(edgeId, {
+      edgeId,
+      sourceSide: info.sourceSide,
+      targetSide: info.targetSide,
+      sourceHandle: src.handleId,
+      targetHandle: tgt.handleId,
+      sourceOffsetPct: src.offsetPct,
+      targetOffsetPct: tgt.offsetPct,
+      sourcePoint: src.point,
+      targetPoint: tgt.point,
+    });
+  }
+
+  return { assignments, slotsByNode };
 }

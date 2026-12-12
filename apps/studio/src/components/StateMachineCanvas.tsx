@@ -137,18 +137,20 @@ import {
   type MachineLayoutOptions,
 } from '../routing/machineLayout.ts';
 import {
+  assignMacroEdgePorts,
   computeExpandedCapabilityLayout,
-  computeMacroEdgeLaneOffsets,
   formatKindBreakdown,
   isExpandableMultiGraph,
-  pickMacroEdgeHandles,
   specMatchesLegendFilter,
   type ArtifactKind,
+  type CardSide,
+  type MacroPortSlot,
   type MacroRect,
 } from '../routing/multiGraph.ts';
 import {
   officialPathHitSamples,
   resolveLabelPosition,
+  routeMacroEdgesBatch,
   routeObstacleAwareEdge,
   type RectBox,
 } from '../routing/obstacleRouter.ts';
@@ -184,7 +186,8 @@ interface SpecNodeData extends Record<string, unknown> {
   hasUncommitted?: boolean;
   isRelatedSpec?: boolean;
   activeKinds?: ReadonlySet<ArtifactKind>;
-  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
+  connectedSides?: ReadonlySet<CardSide>;
+  portSlots?: readonly MacroPortSlot[];
   onOpen: () => void;
   onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
@@ -196,7 +199,8 @@ interface CapabilityContainerNodeData extends Record<string, unknown> {
   height: number;
   commentCount: number;
   activeKinds?: ReadonlySet<ArtifactKind>;
-  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
+  connectedSides?: ReadonlySet<CardSide>;
+  portSlots?: readonly MacroPortSlot[];
   footerDocItem?: SpecGraphItem;
   footerDocChangeStatus?: 'added' | 'modified' | 'deleted';
   onCollapse: () => void;
@@ -295,6 +299,10 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   hideLabelAtRest?: boolean;
   /** 1-hop hover highlight state. */
   hovered?: boolean;
+  /** Precomputed batch Hanan Grid orthogonal route + deterministic on-path label. */
+  precomputed?: boolean;
+  /** Compact display label when full label is shortened in congested corridors. */
+  displayLabel?: string;
   simClickable?: boolean;
   syncPulse?: 'ours' | 'theirs' | 'focus';
   focused?: boolean;
@@ -461,10 +469,22 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
 
 function MacroCardHandles({
   connectedSides,
+  portSlots,
 }: {
-  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
+  connectedSides?: ReadonlySet<CardSide>;
+  portSlots?: readonly MacroPortSlot[];
 }) {
   const passiveStyle = { pointerEvents: 'none' as const, opacity: 0 };
+  const multiSides = new Set<CardSide>(portSlots?.map((s) => s.side) ?? []);
+  const posOf = (side: CardSide): Position =>
+    side === 'left'
+      ? Position.Left
+      : side === 'right'
+        ? Position.Right
+        : side === 'top'
+          ? Position.Top
+          : Position.Bottom;
+
   return (
     <>
       <Handle
@@ -472,7 +492,7 @@ function MacroCardHandles({
         type="target"
         position={Position.Left}
         className="studio-port studio-macro-port"
-        data-connected={connectedSides?.has('left') ? 'true' : 'false'}
+        data-connected={connectedSides?.has('left') && !multiSides.has('left') ? 'true' : 'false'}
       />
       <Handle
         id="left-source"
@@ -486,7 +506,7 @@ function MacroCardHandles({
         type="source"
         position={Position.Right}
         className="studio-port studio-macro-port"
-        data-connected={connectedSides?.has('right') ? 'true' : 'false'}
+        data-connected={connectedSides?.has('right') && !multiSides.has('right') ? 'true' : 'false'}
       />
       <Handle
         id="right-target"
@@ -500,7 +520,7 @@ function MacroCardHandles({
         type="target"
         position={Position.Top}
         className="studio-port studio-macro-port"
-        data-connected={connectedSides?.has('top') ? 'true' : 'false'}
+        data-connected={connectedSides?.has('top') && !multiSides.has('top') ? 'true' : 'false'}
       />
       <Handle
         id="top-source"
@@ -514,7 +534,9 @@ function MacroCardHandles({
         type="source"
         position={Position.Bottom}
         className="studio-port studio-macro-port"
-        data-connected={connectedSides?.has('bottom') ? 'true' : 'false'}
+        data-connected={
+          connectedSides?.has('bottom') && !multiSides.has('bottom') ? 'true' : 'false'
+        }
       />
       <Handle
         id="bottom-target"
@@ -523,6 +545,21 @@ function MacroCardHandles({
         className="studio-port"
         style={passiveStyle}
       />
+      {portSlots?.map((slot) => (
+        <Handle
+          key={slot.handleId}
+          id={slot.handleId}
+          type={slot.role}
+          position={posOf(slot.side)}
+          className="studio-port studio-macro-port"
+          data-connected="true"
+          style={
+            slot.side === 'left' || slot.side === 'right'
+              ? { top: `${String(slot.offsetPct)}%`, pointerEvents: 'none' }
+              : { left: `${String(slot.offsetPct)}%`, pointerEvents: 'none' }
+          }
+        />
+      ))}
     </>
   );
 }
@@ -558,7 +595,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   if (tier === 'glyph') {
     return (
       <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
-        <MacroCardHandles connectedSides={data.connectedSides} />
+        <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
         <div
           className={`type-icon-box ${iconBoxClass} w-[86px] h-[86px] rounded-[22px]`}
           style={{
@@ -612,7 +649,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         boxShadow: selected ? '0 0 0 1px var(--ink), var(--shadow-float)' : undefined,
       }}
     >
-      <MacroCardHandles connectedSides={data.connectedSides} />
+      <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
 
       {isGroupCard && totalBreakdown > 0 && (
         <div
@@ -833,7 +870,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
           : '0 2px 10px rgba(15, 23, 42, 0.045)',
       }}
     >
-      <MacroCardHandles connectedSides={data.connectedSides} />
+      <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
 
       <div
         onDoubleClick={(e) => {
@@ -1612,8 +1649,12 @@ function ObstacleStateEdge({
           preset: edgePreset,
         });
   const laneOffset = data?.laneOffset ?? 0;
+  const usePrecomputed = Boolean(data?.precomputed && data?.dPath && !nodeDragging);
   const geom =
-    !nodeDragging && (obstacles.length > 0 || Math.abs(laneOffset) > 0.5) && source !== target
+    !usePrecomputed &&
+    !nodeDragging &&
+    (obstacles.length > 0 || Math.abs(laneOffset) > 0.5) &&
+    source !== target
       ? routeObstacleAwareEdge({
           sx,
           sy,
@@ -1698,6 +1739,10 @@ function ObstacleStateEdge({
     dPath = bent.d;
     lx = bent.lx;
     ly = bent.ly;
+  } else if (!loopPath && usePrecomputed) {
+    dPath = data.dPath;
+    lx = data.lx;
+    ly = data.ly;
   } else if (!loopPath && geom?.detoured) {
     dPath = geom.d;
     lx = geom.lx;
@@ -1705,7 +1750,10 @@ function ObstacleStateEdge({
   }
   const lane = data.labelLane ?? 0;
   const manualLabel = !loopPath && bent !== null;
-  if (isLabelHidden) {
+  const renderedLabel = data.displayLabel ?? label;
+  if (usePrecomputed) {
+    edgeLabelRects.delete(id);
+  } else if (isLabelHidden) {
     edgeLabelRects.delete(id);
   } else if (!manualLabel) {
     const otherLabels: RectBox[] = [];
@@ -1856,7 +1904,11 @@ function ObstacleStateEdge({
             data-edge-label={label || ''}
             data-edge-id={id}
             data-edge-label-manual={manualLabel ? 'true' : undefined}
-            title="按住拖拽微调弧度；双击就地编辑事件与条件"
+            title={
+              renderedLabel !== label && label
+                ? `${label}（按住拖拽微调弧度；双击就地编辑事件与条件）`
+                : '按住拖拽微调弧度；双击就地编辑事件与条件'
+            }
             className={`nodrag nopan nowheel studio-edge-label rounded-md border px-2 py-0.5 text-[10.5px] font-medium select-none ${syncPulseClass(syncPulse)}`}
             data-sync-pulse={syncPulse}
             style={{
@@ -1898,7 +1950,7 @@ function ObstacleStateEdge({
               boxShadow: syncPulse ? undefined : 'var(--shadow-card)',
             }}
           >
-            {label || '双击编辑'}
+            {renderedLabel || '双击编辑'}
           </div>
         </EdgeLabelRenderer>
       ) : null}
@@ -2620,31 +2672,48 @@ function StateMachineCanvasInner() {
         const sz = cardSizes[sp.id] ?? { w: cardW, h: cardH };
         macroRects[sp.id] = { x: pos.x, y: pos.y, w: sz.w, h: sz.h };
       }
-      const connectedSidesByCap = new Map<string, Set<'left' | 'right' | 'top' | 'bottom'>>();
-      const addSide = (capId: string, handleId: string): void => {
-        const side = handleId.split('-')[0] as 'left' | 'right' | 'top' | 'bottom';
+      const visibleMacroEdges = combinedMacroEdges.filter(
+        (me) =>
+          !hiddenByCollapse.has(me.from) &&
+          !hiddenByCollapse.has(me.to) &&
+          Boolean(macroRects[me.from]) &&
+          Boolean(macroRects[me.to]),
+      );
+      const { assignments: macroPortAssignments, slotsByNode: macroPortSlotsByCap } =
+        assignMacroEdgePorts(
+          visibleMacroEdges.map((me) => ({ id: me.id, source: me.from, target: me.to })),
+          macroRects,
+        );
+      const connectedSidesByCap = new Map<string, Set<CardSide>>();
+      const addSide = (capId: string, side: CardSide): void => {
         const set = connectedSidesByCap.get(capId) ?? new Set();
         set.add(side);
         connectedSidesByCap.set(capId, set);
       };
       const resolvedMacroEdges: Array<{
         me: (typeof combinedMacroEdges)[number];
-        handles: ReturnType<typeof pickMacroEdgeHandles>;
+        port: NonNullable<ReturnType<typeof macroPortAssignments.get>>;
       }> = [];
-      for (const me of combinedMacroEdges) {
-        if (hiddenByCollapse.has(me.from) || hiddenByCollapse.has(me.to)) continue;
-        const aRect = macroRects[me.from];
-        const bRect = macroRects[me.to];
-        if (!aRect || !bRect) continue;
-        const handles = pickMacroEdgeHandles(aRect, bRect);
-        addSide(me.from, handles.sourceHandle);
-        addSide(me.to, handles.targetHandle);
-        resolvedMacroEdges.push({ me, handles });
+      for (const me of visibleMacroEdges) {
+        const port = macroPortAssignments.get(me.id);
+        if (!port) continue;
+        addSide(me.from, port.sourceSide);
+        addSide(me.to, port.targetSide);
+        resolvedMacroEdges.push({ me, port });
       }
-      const macroLaneOffsets = computeMacroEdgeLaneOffsets(
-        resolvedMacroEdges.map(({ me }) => ({ id: me.id, source: me.from, target: me.to })),
+      const routedMacroEdges = routeMacroEdgesBatch(
+        resolvedMacroEdges.map(({ me, port }) => ({
+          id: me.id,
+          source: me.from,
+          target: me.to,
+          label: me.label,
+          sourceSide: port.sourceSide,
+          targetSide: port.targetSide,
+          sourcePoint: port.sourcePoint,
+          targetPoint: port.targetPoint,
+          manualOffset: stateDoc.edgeBends?.__macro__?.[me.id],
+        })),
         macroRects,
-        14,
       );
 
       const groupNodes: Node<DomainGroupNodeData>[] = layout.groupBoxes.map((gb) => ({
@@ -2729,6 +2798,7 @@ function StateMachineCanvasInner() {
               commentCount: cCount,
               activeKinds: legendKindFilter,
               connectedSides: connectedSidesByCap.get(sp.id),
+              portSlots: macroPortSlotsByCap.get(sp.id),
               footerDocItem: exp.footerDocItem,
               footerDocChangeStatus,
               onCollapse: () => toggleExpandSpec(sp.id),
@@ -2822,6 +2892,7 @@ function StateMachineCanvasInner() {
             isRelatedSpec: relatedCapIds.has(sp.id),
             activeKinds: legendKindFilter,
             connectedSides: connectedSidesByCap.get(sp.id),
+            portSlots: macroPortSlotsByCap.get(sp.id),
             onOpen: () => void openSpecTab(sp),
             onToggleExpand: isExpandableMultiGraph(sp) ? () => toggleExpandSpec(sp.id) : undefined,
             onComment: (x, y) =>
@@ -2847,8 +2918,9 @@ function StateMachineCanvasInner() {
 
       const flowE: Edge<ObstacleEdgeData>[] = [];
       const anyMacroHover = hoveredNodeId !== null;
-      for (const { me, handles } of resolvedMacroEdges) {
+      for (const { me, port } of resolvedMacroEdges) {
         const bendOffset = stateDoc.edgeBends?.__macro__?.[me.id];
+        const routed = routedMacroEdges.get(me.id);
         const isBridge = bridgeEdgeSet !== null && bridgeEdgeSet.has(me.id);
         const isHoveredPath = hoveredNodeId === me.from || hoveredNodeId === me.to;
         const hoverEdgeDimmed =
@@ -2863,8 +2935,8 @@ function StateMachineCanvasInner() {
           id: me.id,
           source: me.from,
           target: me.to,
-          sourceHandle: handles.sourceHandle,
-          targetHandle: handles.targetHandle,
+          sourceHandle: port.sourceHandle,
+          targetHandle: port.targetHandle,
           type: 'obstacleEdge',
           zIndex: isHoveredPath || isFocused ? 5 : 2,
           selected: isFocused,
@@ -2872,11 +2944,12 @@ function StateMachineCanvasInner() {
           style: edgeDimmed ? { opacity: 0.16 } : undefined,
           data: {
             label: me.label,
-            dPath: '',
-            lx: 0,
-            ly: 0,
+            displayLabel: routed?.displayLabel ?? me.label,
+            dPath: routed?.d ?? '',
+            lx: routed?.lx ?? 0,
+            ly: routed?.ly ?? 0,
+            precomputed: Boolean(routed),
             focused: isFocused,
-            laneOffset: macroLaneOffsets.get(me.id) ?? 0,
             quiet: isQuietRest,
             hideLabelAtRest,
             hovered: isHoveredPath,
@@ -3479,8 +3552,19 @@ function StateMachineCanvasInner() {
 
   flowNodesRef.current = flowNodes;
 
+  const macroPortSlotsSig = isMacro
+    ? flowNodes
+        .filter((n) => isMacroCapNodeType(n.type))
+        .map((n) => {
+          const slots = (n.data as { portSlots?: readonly MacroPortSlot[] } | undefined)?.portSlots;
+          if (!slots || slots.length === 0) return '';
+          return `${n.id}=${slots.map((s) => `${s.handleId}@${String(s.offsetPct)}`).join(',')}`;
+        })
+        .filter(Boolean)
+        .join('|')
+    : '';
   const macroHandlesRefreshKey = isMacro
-    ? `${activeTabId}:${tier}:${macroMaxCols}:${macroDomainLayout}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${[...expandedSpecIds].toSorted().join(',')}`
+    ? `${activeTabId}:${tier}:${macroMaxCols}:${macroDomainLayout}:${macroEdgeMode}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${String(macroEdges.length)}:${[...expandedSpecIds].toSorted().join(',')}:${macroPortSlotsSig}`
     : '';
   useEffect(() => {
     if (!isMacro) return;

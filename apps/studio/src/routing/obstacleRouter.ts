@@ -5,6 +5,13 @@
  */
 import type { EdgeBendOffset } from '@llman-sdd/core/studio';
 
+import {
+  computeAdaptiveLaneSpacing,
+  extractPhysicalCorridors,
+  type CardSide,
+  type MacroRect,
+} from './multiGraph.ts';
+
 export type EdgePreset = 'bezier' | 'smoothstep' | 'straight';
 
 export interface RectBox {
@@ -588,4 +595,706 @@ export function routeObstacleAwareEdge(input: {
   }
   if (!best || best.isBase) return { ...baseGeom, detoured: false };
   return { ...buildRoundedOrthPath(best.pts, 14), detoured: true };
+}
+
+/** Sample a point along a polyline at normalized arc-length fraction t in [0, 1]. */
+export function samplePointAtArcFraction(pts: readonly Point2D[], t: number): Point2D {
+  if (pts.length === 0) return [0, 0];
+  if (pts.length === 1) return pts[0]!;
+  const clamped = Math.max(0, Math.min(1, t));
+  const total = polyLength(pts);
+  if (total < 1e-6) return pts[0]!;
+  const target = total * clamped;
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (acc + segLen >= target || i === pts.length - 2) {
+      const frac = segLen > 1e-6 ? Math.max(0, Math.min(1, (target - acc) / segLen)) : 0;
+      return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+    }
+    acc += segLen;
+  }
+  return pts[pts.length - 1]!;
+}
+
+/** Estimate rendered label pill width (px), accounting for wider CJK glyphs. */
+export function estimateEdgeLabelWidth(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += ch.charCodeAt(0) > 0x7f ? 1.55 : 1;
+  }
+  return Math.max(44, Math.min(240, Math.round(units * 7 + 18)));
+}
+
+/** Compact fallback label for severely congested macro corridors (prefers @req:rN tokens). */
+export function shortenMacroEdgeLabel(label: string): string {
+  const trimmed = label.trim();
+  const reqMatches = trimmed.match(/@req:[a-zA-Z0-9_-]+/g);
+  if (reqMatches && reqMatches.length > 0) {
+    const compact = reqMatches.slice(0, 2).join(' ');
+    if (compact.length < trimmed.length) return compact;
+  }
+  if (trimmed.length > 12) return `${trimmed.slice(0, 10)}…`;
+  return trimmed;
+}
+
+export interface OnPathLabelResult {
+  lx: number;
+  ly: number;
+  displayLabel: string;
+  t: number;
+  box: RectBox;
+  clean: boolean;
+}
+
+/**
+ * Deterministic on-path label anchor solver: searches symmetrically outward from t=0.5
+ * strictly along the edge's own sampled path within [0.22, 0.78] so labels never float
+ * off their curve. Falls back to a compact short label before accepting collisions.
+ */
+export function resolveOnPathLabelPosition(input: {
+  samplePts: readonly Point2D[];
+  label: string;
+  height?: number;
+  placedLabels: RectBox[];
+  obstacles: readonly RectBox[];
+  tRange?: readonly [number, number];
+  step?: number;
+}): OnPathLabelResult {
+  const {
+    samplePts,
+    label,
+    height = 22,
+    placedLabels,
+    obstacles,
+    tRange = [0.22, 0.78],
+    step = 0.04,
+  } = input;
+  const [minT, maxT] = tRange;
+  const midT = (minT + maxT) / 2;
+
+  const safeStep = Math.max(0.01, step);
+  const ts: number[] = [midT];
+  for (let delta = safeStep; delta <= (maxT - minT) / 2 + 1e-6; delta += safeStep) {
+    const lo = Math.max(minT, Math.round((midT - delta) * 1000) / 1000);
+    const hi = Math.min(maxT, Math.round((midT + delta) * 1000) / 1000);
+    if (!ts.includes(lo)) ts.push(lo);
+    if (!ts.includes(hi)) ts.push(hi);
+  }
+
+  const evaluateText = (
+    text: string,
+  ): {
+    lx: number;
+    ly: number;
+    t: number;
+    box: RectBox;
+    score: number;
+    clean: boolean;
+  } => {
+    const w = estimateEdgeLabelWidth(text);
+    let best = {
+      lx: 0,
+      ly: 0,
+      t: midT,
+      box: { x1: 0, y1: 0, x2: w, y2: height },
+      score: Number.POSITIVE_INFINITY,
+      clean: false,
+    };
+    for (const t of ts) {
+      const [cx, cy] = samplePointAtArcFraction(samplePts, t);
+      const box: RectBox = {
+        x1: cx - w / 2,
+        y1: cy - height / 2,
+        x2: cx + w / 2,
+        y2: cy + height / 2,
+      };
+      let labelHits = 0;
+      for (const pl of placedLabels) {
+        if (rectsOverlap(box, pl, 5)) labelHits += 1;
+      }
+      let cardHits = 0;
+      for (const ob of obstacles) {
+        if (rectsOverlap(box, ob, 4)) cardHits += 1;
+      }
+      const score = labelHits * 10_000 + cardHits * 2_000 + Math.abs(t - midT) * 120;
+      if (score < best.score) {
+        best = { lx: cx, ly: cy, t, box, score, clean: labelHits === 0 && cardHits === 0 };
+      }
+      if (labelHits === 0 && cardHits === 0) break;
+    }
+    return best;
+  };
+
+  let winnerText = label;
+  let winner = evaluateText(label);
+
+  if (!winner.clean && label.trim().length > 0) {
+    const compact = shortenMacroEdgeLabel(label);
+    if (compact !== label && compact.length < label.length) {
+      const compactRes = evaluateText(compact);
+      if (compactRes.score < winner.score) {
+        winnerText = compact;
+        winner = compactRes;
+      }
+    }
+  }
+
+  const finalLx = Math.round(winner.lx);
+  const finalLy = Math.round(winner.ly);
+  const finalW = winner.box.x2 - winner.box.x1;
+  const finalBox: RectBox = {
+    x1: finalLx - finalW / 2,
+    y1: finalLy - height / 2,
+    x2: finalLx + finalW / 2,
+    y2: finalLy + height / 2,
+  };
+  placedLabels.push(finalBox);
+  return {
+    lx: finalLx,
+    ly: finalLy,
+    displayLabel: winnerText,
+    t: winner.t,
+    box: finalBox,
+    clean: winner.clean,
+  };
+}
+
+export interface MacroBatchEdgeInput {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  sourceSide: CardSide;
+  targetSide: CardSide;
+  sourcePoint: Point2D;
+  targetPoint: Point2D;
+  manualOffset?: EdgeBendOffset;
+}
+
+export interface MacroBatchEdgeResult {
+  id: string;
+  d: string;
+  lx: number;
+  ly: number;
+  displayLabel: string;
+  samplePts: Point2D[];
+  detoured: boolean;
+}
+
+function dedupeSortedCoords(raw: number[], minGap = 3.5): number[] {
+  if (raw.length === 0) return [];
+  const sorted = [...raw].sort((a, b) => a - b);
+  const out: number[] = [sorted[0]!];
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i]! - out[out.length - 1]! >= minGap) {
+      out.push(sorted[i]!);
+    }
+  }
+  return out;
+}
+
+function insertExactCoord(
+  sorted: readonly number[],
+  val: number,
+): { coords: number[]; idx: number } {
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (Math.abs(sorted[i]! - val) < 1.5) {
+      return { coords: [...sorted], idx: i };
+    }
+  }
+  const coords = [...sorted, val].sort((a, b) => a - b);
+  const idx = coords.findIndex((c) => Math.abs(c - val) < 1e-6);
+  return { coords, idx: Math.max(0, idx) };
+}
+
+function simplifyOrthPoints(pts: readonly Point2D[]): Point2D[] {
+  if (pts.length <= 2) return [...pts];
+  const deduped: Point2D[] = [pts[0]!];
+  for (let i = 1; i < pts.length; i += 1) {
+    const prev = deduped[deduped.length - 1]!;
+    if (Math.hypot(pts[i]![0] - prev[0], pts[i]![1] - prev[1]) > 0.8) {
+      deduped.push(pts[i]!);
+    }
+  }
+  if (deduped.length <= 2) return deduped;
+  const out: Point2D[] = [deduped[0]!];
+  for (let i = 1; i < deduped.length - 1; i += 1) {
+    const a = out[out.length - 1]!;
+    const b = deduped[i]!;
+    const c = deduped[i + 1]!;
+    const sameX = Math.abs(a[0] - b[0]) < 0.8 && Math.abs(b[0] - c[0]) < 0.8;
+    const sameY = Math.abs(a[1] - b[1]) < 0.8 && Math.abs(b[1] - c[1]) < 0.8;
+    if (!sameX && !sameY) out.push(b);
+  }
+  out.push(deduped[deduped.length - 1]!);
+  return out;
+}
+
+function computePortStub(
+  pt: Point2D,
+  side: CardSide,
+  obstacles: readonly RectBox[],
+  desired = 14,
+): Point2D {
+  const dx = side === 'left' ? -1 : side === 'right' ? 1 : 0;
+  const dy = side === 'top' ? -1 : side === 'bottom' ? 1 : 0;
+  for (const dist of [desired, 10, 6, 3]) {
+    const cand: Point2D = [pt[0] + dx * dist, pt[1] + dy * dist];
+    let hit = false;
+    for (const ob of obstacles) {
+      if (segIntersectsRect(pt[0], pt[1], cand[0], cand[1], ob)) {
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) return cand;
+  }
+  return [pt[0] + dx * 2, pt[1] + dy * 2];
+}
+
+interface OccupiedIntervals {
+  h: Map<number, Array<{ coord: number; a: number; b: number }>>;
+  v: Map<number, Array<{ coord: number; a: number; b: number }>>;
+}
+
+function recordOccupiedPath(occ: OccupiedIntervals, pts: readonly Point2D[]): void {
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p1 = pts[i]!;
+    const p2 = pts[i + 1]!;
+    if (Math.abs(p1[1] - p2[1]) < 1) {
+      const y = (p1[1] + p2[1]) / 2;
+      const a = Math.min(p1[0], p2[0]);
+      const b = Math.max(p1[0], p2[0]);
+      if (b - a < 2) continue;
+      const key = Math.round(y / 4);
+      const list = occ.h.get(key) ?? [];
+      list.push({ coord: y, a, b });
+      occ.h.set(key, list);
+    } else if (Math.abs(p1[0] - p2[0]) < 1) {
+      const x = (p1[0] + p2[0]) / 2;
+      const a = Math.min(p1[1], p2[1]);
+      const b = Math.max(p1[1], p2[1]);
+      if (b - a < 2) continue;
+      const key = Math.round(x / 4);
+      const list = occ.v.get(key) ?? [];
+      list.push({ coord: x, a, b });
+      occ.v.set(key, list);
+    }
+  }
+}
+
+function measureSegmentCongestion(
+  occ: OccupiedIntervals,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  let penalty = 0;
+  if (Math.abs(y1 - y2) < 1) {
+    const y = (y1 + y2) / 2;
+    const a = Math.min(x1, x2);
+    const b = Math.max(x1, x2);
+    const key = Math.round(y / 4);
+    for (let dk = -1; dk <= 1; dk += 1) {
+      const list = occ.h.get(key + dk);
+      if (!list) continue;
+      for (const seg of list) {
+        if (Math.abs(seg.coord - y) > 4.5) continue;
+        const ov = Math.min(b, seg.b) - Math.max(a, seg.a);
+        if (ov > 1) penalty += ov * 6 + 320;
+      }
+    }
+  } else if (Math.abs(x1 - x2) < 1) {
+    const x = (x1 + x2) / 2;
+    const a = Math.min(y1, y2);
+    const b = Math.max(y1, y2);
+    const key = Math.round(x / 4);
+    for (let dk = -1; dk <= 1; dk += 1) {
+      const list = occ.v.get(key + dk);
+      if (!list) continue;
+      for (const seg of list) {
+        if (Math.abs(seg.coord - x) > 4.5) continue;
+        const ov = Math.min(b, seg.b) - Math.max(a, seg.a);
+        if (ov > 1) penalty += ov * 6 + 320;
+      }
+    }
+  }
+  return penalty;
+}
+
+class MinHeap<T> {
+  private readonly items: Array<{ key: number; val: T }> = [];
+
+  get size(): number {
+    return this.items.length;
+  }
+
+  push(key: number, val: T): void {
+    const arr = this.items;
+    arr.push({ key, val });
+    let i = arr.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (arr[p]!.key <= arr[i]!.key) break;
+      const tmp = arr[p]!;
+      arr[p] = arr[i]!;
+      arr[i] = tmp;
+      i = p;
+    }
+  }
+
+  pop(): T | undefined {
+    const arr = this.items;
+    if (arr.length === 0) return undefined;
+    const top = arr[0]!.val;
+    const last = arr.pop()!;
+    if (arr.length > 0) {
+      arr[0] = last;
+      let i = 0;
+      const n = arr.length;
+      while (true) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let smallest = i;
+        if (l < n && arr[l]!.key < arr[smallest]!.key) smallest = l;
+        if (r < n && arr[r]!.key < arr[smallest]!.key) smallest = r;
+        if (smallest === i) break;
+        const tmp = arr[i]!;
+        arr[i] = arr[smallest]!;
+        arr[smallest] = tmp;
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+function aStarHananOrthogonal(input: {
+  xs: readonly number[];
+  ys: readonly number[];
+  startIx: number;
+  startIy: number;
+  goalIx: number;
+  goalIy: number;
+  obstacles: readonly RectBox[];
+  occupied: OccupiedIntervals;
+}): Point2D[] | null {
+  const { xs, ys, startIx, startIy, goalIx, goalIy, obstacles, occupied } = input;
+  const nx = xs.length;
+  const ny = ys.length;
+  const goalX = xs[goalIx]!;
+  const goalY = ys[goalIy]!;
+
+  const encode = (ix: number, iy: number, dir: number): number => (iy * nx + ix) * 3 + dir;
+  const totalStates = nx * ny * 3;
+  const gScore = new Float64Array(totalStates).fill(Number.POSITIVE_INFINITY);
+  const parent = new Int32Array(totalStates).fill(-1);
+  const closed = new Uint8Array(totalStates);
+
+  const startState = encode(startIx, startIy, 2);
+  gScore[startState] = 0;
+
+  const heap = new MinHeap<number>();
+  heap.push(Math.abs(xs[startIx]! - goalX) + Math.abs(ys[startIy]! - goalY), startState);
+
+  const dirs: ReadonlyArray<[number, number, number]> = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 1],
+    [0, -1, 1],
+  ];
+
+  let foundState = -1;
+  while (heap.size > 0) {
+    const cur = heap.pop()!;
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+
+    const dir = cur % 3;
+    const cell = (cur - dir) / 3;
+    const iy = Math.floor(cell / nx);
+    const ix = cell - iy * nx;
+
+    if (ix === goalIx && iy === goalIy) {
+      foundState = cur;
+      break;
+    }
+
+    const cx = xs[ix]!;
+    const cy = ys[iy]!;
+    const curG = gScore[cur]!;
+
+    for (const [dx, dy, nextDir] of dirs) {
+      const nix = ix + dx;
+      const niy = iy + dy;
+      if (nix < 0 || nix >= nx || niy < 0 || niy >= ny) continue;
+      const nextState = encode(nix, niy, nextDir);
+      if (closed[nextState]) continue;
+
+      const nxCoord = xs[nix]!;
+      const nyCoord = ys[niy]!;
+
+      let blocked = false;
+      for (const ob of obstacles) {
+        if (segIntersectsRect(cx, cy, nxCoord, nyCoord, ob)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+
+      const stepLen = Math.abs(nxCoord - cx) + Math.abs(nyCoord - cy);
+      const turnPenalty = dir !== 2 && dir !== nextDir ? 42 : 0;
+      const congestion = measureSegmentCongestion(occupied, cx, cy, nxCoord, nyCoord);
+      const candG = curG + stepLen + turnPenalty + congestion;
+
+      if (candG < gScore[nextState]!) {
+        gScore[nextState] = candG;
+        parent[nextState] = cur;
+        const h = Math.abs(nxCoord - goalX) + Math.abs(nyCoord - goalY);
+        heap.push(candG + h, nextState);
+      }
+    }
+  }
+
+  if (foundState < 0) return null;
+
+  const rev: Point2D[] = [];
+  let s = foundState;
+  while (s >= 0) {
+    const dir = s % 3;
+    const cell = (s - dir) / 3;
+    const iy = Math.floor(cell / nx);
+    const ix = cell - iy * nx;
+    rev.push([xs[ix]!, ys[iy]!]);
+    s = parent[s]!;
+  }
+  rev.reverse();
+  return rev;
+}
+
+/**
+ * Batch deterministic sparse Hanan Grid + A* orthogonal router for Main View macro edges,
+ * followed by deterministic on-path label placement (zero hover jitter, zero card piercing).
+ */
+export function routeMacroEdgesBatch(
+  edges: readonly MacroBatchEdgeInput[],
+  rects: Readonly<Record<string, MacroRect>>,
+): Map<string, MacroBatchEdgeResult> {
+  const results = new Map<string, MacroBatchEdgeResult>();
+  if (edges.length === 0) return results;
+
+  const rectList = Object.values(rects);
+  const corridors = extractPhysicalCorridors(rects);
+
+  const rawXs: number[] = [];
+  const rawYs: number[] = [];
+
+  if (rectList.length > 0) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const r of rectList) {
+      minX = Math.min(minX, r.x);
+      maxX = Math.max(maxX, r.x + r.w);
+      minY = Math.min(minY, r.y);
+      maxY = Math.max(maxY, r.y + r.h);
+      rawXs.push(r.x - 12, r.x + r.w + 12);
+      rawYs.push(r.y - 12, r.y + r.h + 12);
+    }
+    rawXs.push(minX - 28, minX - 46, maxX + 28, maxX + 46);
+    rawYs.push(minY - 28, minY - 46, maxY + 28, maxY + 46);
+  }
+
+  for (const c of corridors) {
+    const laneCount = c.width >= 54 ? 5 : c.width >= 30 ? 3 : 1;
+    const delta = computeAdaptiveLaneSpacing(c.width, laneCount, 12);
+    const mid = (laneCount - 1) / 2;
+    for (let i = 0; i < laneCount; i += 1) {
+      const coord = c.center + (i - mid) * delta;
+      if (c.axis === 'x') rawXs.push(coord);
+      else rawYs.push(coord);
+    }
+  }
+
+  const baseXs = dedupeSortedCoords(rawXs, 3.5);
+  const baseYs = dedupeSortedCoords(rawYs, 3.5);
+
+  const occupied: OccupiedIntervals = { h: new Map(), v: new Map() };
+  const routedGeoms = new Map<
+    string,
+    { geom: EdgeGeomResult; edge: MacroBatchEdgeInput; isManual: boolean }
+  >();
+
+  const routeOrder = [...edges].sort((a, b) => {
+    const da =
+      Math.abs(a.targetPoint[0] - a.sourcePoint[0]) + Math.abs(a.targetPoint[1] - a.sourcePoint[1]);
+    const db =
+      Math.abs(b.targetPoint[0] - b.sourcePoint[0]) + Math.abs(b.targetPoint[1] - b.sourcePoint[1]);
+    return da - db || a.id.localeCompare(b.id);
+  });
+
+  for (const edge of routeOrder) {
+    const [sx, sy] = edge.sourcePoint;
+    const [tx, ty] = edge.targetPoint;
+
+    if (
+      edge.manualOffset &&
+      (Math.abs(edge.manualOffset.dx) > 1 || Math.abs(edge.manualOffset.dy) > 1)
+    ) {
+      const manualGeom = routeObstacleAwareEdge({
+        sx,
+        sy,
+        tx,
+        ty,
+        preset: 'bezier',
+        manualOffset: edge.manualOffset,
+      });
+      routedGeoms.set(edge.id, { geom: manualGeom, edge, isManual: true });
+      continue;
+    }
+
+    const obsPad = 6;
+    const nonEndpointObs: RectBox[] = [];
+    for (const [nid, r] of Object.entries(rects)) {
+      if (nid === edge.source || nid === edge.target) continue;
+      nonEndpointObs.push({
+        x1: r.x - obsPad,
+        y1: r.y - obsPad,
+        x2: r.x + r.w + obsPad,
+        y2: r.y + r.h + obsPad,
+      });
+    }
+    const edgeObstacles: RectBox[] = [...nonEndpointObs];
+    const sr = rects[edge.source];
+    const tr = rects[edge.target];
+    if (sr) {
+      edgeObstacles.push({
+        x1: sr.x + 2,
+        y1: sr.y + 2,
+        x2: sr.x + sr.w - 2,
+        y2: sr.y + sr.h - 2,
+      });
+    }
+    if (tr) {
+      edgeObstacles.push({
+        x1: tr.x + 2,
+        y1: tr.y + 2,
+        x2: tr.x + tr.w - 2,
+        y2: tr.y + tr.h - 2,
+      });
+    }
+
+    const sOut = computePortStub(edge.sourcePoint, edge.sourceSide, nonEndpointObs, 14);
+    const tOut = computePortStub(edge.targetPoint, edge.targetSide, nonEndpointObs, 14);
+
+    const insX1 = insertExactCoord(baseXs, sOut[0]);
+    const insX2 = insertExactCoord(insX1.coords, tOut[0]);
+    const xs = insX2.coords;
+    const startIx = xs.findIndex((c) => Math.abs(c - sOut[0]) < 1.5);
+    const goalIx = xs.findIndex((c) => Math.abs(c - tOut[0]) < 1.5);
+
+    const insY1 = insertExactCoord(baseYs, sOut[1]);
+    const insY2 = insertExactCoord(insY1.coords, tOut[1]);
+    const ys = insY2.coords;
+    const startIy = ys.findIndex((c) => Math.abs(c - sOut[1]) < 1.5);
+    const goalIy = ys.findIndex((c) => Math.abs(c - tOut[1]) < 1.5);
+
+    const gridPts =
+      startIx >= 0 && goalIx >= 0 && startIy >= 0 && goalIy >= 0
+        ? aStarHananOrthogonal({
+            xs,
+            ys,
+            startIx,
+            startIy,
+            goalIx,
+            goalIy,
+            obstacles: edgeObstacles,
+            occupied,
+          })
+        : null;
+
+    let geom: EdgeGeomResult;
+    if (gridPts && gridPts.length >= 1) {
+      const fullPts = simplifyOrthPoints([edge.sourcePoint, ...gridPts, edge.targetPoint]);
+      recordOccupiedPath(occupied, fullPts);
+      geom = { ...buildRoundedOrthPath(fullPts, 12), detoured: true };
+    } else {
+      geom = routeObstacleAwareEdge({
+        sx,
+        sy,
+        tx,
+        ty,
+        preset: 'smoothstep',
+        obstacles: nonEndpointObs,
+        sourcePos: edge.sourceSide,
+        targetPos: edge.targetSide,
+        endpoints:
+          sr && tr
+            ? {
+                ax: sr.x + sr.w / 2,
+                ay: sr.y + sr.h / 2,
+                bx: tr.x + tr.w / 2,
+                by: tr.y + tr.h / 2,
+                hwA: sr.w / 2,
+                hhA: sr.h / 2,
+                hwB: tr.w / 2,
+                hhB: tr.h / 2,
+              }
+            : undefined,
+      });
+      recordOccupiedPath(occupied, geom.samplePts);
+    }
+
+    routedGeoms.set(edge.id, { geom, edge, isManual: false });
+  }
+
+  const allCardBoxes: RectBox[] = rectList.map((r) => ({
+    x1: r.x,
+    y1: r.y,
+    x2: r.x + r.w,
+    y2: r.y + r.h,
+  }));
+  const placedLabels: RectBox[] = [];
+  const labelOrder = [...edges].sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const edge of labelOrder) {
+    const entry = routedGeoms.get(edge.id);
+    if (!entry) continue;
+    const { geom, isManual } = entry;
+    if (isManual) {
+      results.set(edge.id, {
+        id: edge.id,
+        d: geom.d,
+        lx: geom.lx,
+        ly: geom.ly,
+        displayLabel: edge.label,
+        samplePts: geom.samplePts,
+        detoured: true,
+      });
+      continue;
+    }
+    const lp = resolveOnPathLabelPosition({
+      samplePts: geom.samplePts,
+      label: edge.label,
+      placedLabels,
+      obstacles: allCardBoxes,
+    });
+    results.set(edge.id, {
+      id: edge.id,
+      d: geom.d,
+      lx: lp.lx,
+      ly: lp.ly,
+      displayLabel: lp.displayLabel,
+      samplePts: geom.samplePts,
+      detoured: Boolean(geom.detoured),
+    });
+  }
+
+  return results;
 }
