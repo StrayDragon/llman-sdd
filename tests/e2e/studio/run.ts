@@ -268,10 +268,73 @@ async function runViewport(
       fail('in-panel-find', 'Ctrl+F did not open in-panel find bar');
     } else {
       await findBar.locator('input').fill('studio');
-      await settle(page, 200);
+      await settle(page, 220);
+      const mainFindStats = await page.evaluate(() => {
+        const active = document.querySelectorAll('[data-find-state="active"]');
+        const match = document.querySelectorAll('[data-find-state="match"]');
+        const dimmed = Array.from(document.querySelectorAll('[data-find-state="dimmed"]'));
+        const marks = document.querySelectorAll(
+          '[data-find-state="active"] mark[data-find-mark="true"]',
+        );
+        const dimmedLowOpacity = dimmed.filter((el) => {
+          const nodeWrap = el.closest('.react-flow__node');
+          const op = Number.parseFloat(getComputedStyle(nodeWrap ?? el).opacity || '1');
+          return op < 0.6;
+        }).length;
+        const activeNodeId =
+          active[0]?.closest('.react-flow__node')?.getAttribute('data-id') ?? null;
+        return {
+          activeCount: active.length,
+          matchCount: match.length,
+          dimmedCount: dimmed.length,
+          dimmedLowOpacity,
+          activeMarkCount: marks.length,
+          activeNodeId,
+        };
+      });
+      if (mainFindStats.activeCount !== 1) {
+        fail(
+          'in-panel-find',
+          `expected 1 active search hit on main view, got ${String(mainFindStats.activeCount)}`,
+        );
+      }
+      if (mainFindStats.matchCount < 1) {
+        fail(
+          'in-panel-find',
+          `expected >= 1 secondary match card for 'studio', got ${String(mainFindStats.matchCount)}`,
+        );
+      }
+      if (mainFindStats.activeMarkCount < 1) {
+        fail('in-panel-find', 'active search hit card did not highlight matched keyword');
+      }
+      if (mainFindStats.dimmedCount < 1 || mainFindStats.dimmedLowOpacity < 1) {
+        fail(
+          'in-panel-find',
+          `expected >= 1 dimmed non-matching card (dimmed=${String(mainFindStats.dimmedCount)}, lowOp=${String(mainFindStats.dimmedLowOpacity)})`,
+        );
+      }
+      await page.keyboard.press('Enter');
+      await settle(page, 180);
+      const nextActiveNodeId = await page.evaluate(
+        () =>
+          document
+            .querySelector('[data-find-state="active"]')
+            ?.closest('.react-flow__node')
+            ?.getAttribute('data-id') ?? null,
+      );
+      if (!nextActiveNodeId || nextActiveNodeId === mainFindStats.activeNodeId) {
+        fail('in-panel-find', 'pressing Enter did not cycle active search highlight to next match');
+      }
       await judge('main-view+find');
       await page.keyboard.press('Escape');
-      await settle(page, 150);
+      await settle(page, 160);
+      const afterFindCloseCount = await page.locator('[data-find-state]').count();
+      if (afterFindCloseCount !== 0) {
+        fail(
+          'in-panel-find',
+          `closing find bar left ${String(afterFindCloseCount)} highlighted elements`,
+        );
+      }
     }
 
     const theoremBtn = page.locator('button[title*="人类定理"]').first();
@@ -514,6 +577,71 @@ async function runViewport(
           }
           await page.keyboard.press('Escape');
           await settle(page, 140);
+        }
+      }
+      if ((await stateNodes.count()) >= 2) {
+        const firstStateText = (await stateNodes.first().innerText()).trim().split(/\s+/)[0] ?? '';
+        if (firstStateText.length >= 2) {
+          await page.keyboard.press('Control+f');
+          await settle(page, 200);
+          const graphFindBar = page.locator('div[role="search"][aria-label="面板内搜索"]');
+          if ((await graphFindBar.count()) === 1) {
+            await graphFindBar.locator('input').fill(firstStateText);
+            await settle(page, 220);
+            const graphFindStats = await page.evaluate(() => {
+              const active = document.querySelectorAll(
+                '.react-flow__node-stateNode [data-find-state="active"]',
+              );
+              const marks = document.querySelectorAll(
+                '.react-flow__node-stateNode [data-find-state="active"] mark[data-find-mark="true"]',
+              );
+              const dimmedNodes = Array.from(
+                document.querySelectorAll('.react-flow__node-stateNode'),
+              ).filter((el) => Number.parseFloat(getComputedStyle(el).opacity || '1') < 0.6);
+              return {
+                activeCount: active.length,
+                markCount: marks.length,
+                dimmedCount: dimmedNodes.length,
+              };
+            });
+            if (graphFindStats.activeCount < 1 || graphFindStats.markCount < 1) {
+              fail(
+                'in-panel-find-graph',
+                `graph tab search did not highlight active node/keyword (active=${String(graphFindStats.activeCount)}, marks=${String(graphFindStats.markCount)})`,
+              );
+            }
+            if (graphFindStats.dimmedCount < 1) {
+              fail('in-panel-find-graph', 'graph tab search did not dim non-matching state nodes');
+            }
+            const firstEdgeText =
+              (
+                (await page.locator('[data-edge-label]').first().getAttribute('data-edge-label')) ??
+                ''
+              )
+                .trim()
+                .split(/\s+/)[0] ?? '';
+            if (firstEdgeText.length >= 2) {
+              await graphFindBar.locator('input').fill(firstEdgeText);
+              await settle(page, 220);
+              const edgeFindStats = await page.evaluate(() => {
+                const edgeLabels = document.querySelectorAll(
+                  '[data-edge-label][data-find-state="active"], [data-edge-label][data-find-state="match"]',
+                );
+                const edgeMarks = document.querySelectorAll(
+                  '[data-edge-label][data-find-state="active"] mark[data-find-mark="true"], [data-edge-label][data-find-state="match"] mark[data-find-mark="true"]',
+                );
+                return { edgeHitCount: edgeLabels.length, edgeMarkCount: edgeMarks.length };
+              });
+              if (edgeFindStats.edgeHitCount < 1 || edgeFindStats.edgeMarkCount < 1) {
+                fail(
+                  'in-panel-find-graph',
+                  `graph tab edge search did not highlight edge label/keyword (hits=${String(edgeFindStats.edgeHitCount)}, marks=${String(edgeFindStats.edgeMarkCount)})`,
+                );
+              }
+            }
+            await page.keyboard.press('Escape');
+            await settle(page, 160);
+          }
         }
       }
       const edgeLbl = page.locator('[data-edge-label]').first();

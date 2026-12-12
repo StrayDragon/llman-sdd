@@ -9,6 +9,8 @@ export interface SkinContrastPalette {
   groupBlue: string;
   groupAmber: string;
   groupViolet: string;
+  findActiveBorder: string;
+  findMatchBorder: string;
 }
 
 export const STUDIO_CONTRAST_PALETTES: Record<'linear' | 'washi', SkinContrastPalette> = {
@@ -23,6 +25,8 @@ export const STUDIO_CONTRAST_PALETTES: Record<'linear' | 'washi', SkinContrastPa
     groupBlue: '#6c85df',
     groupAmber: '#b88342',
     groupViolet: '#8b66dc',
+    findActiveBorder: '#b4690e',
+    findMatchBorder: '#b8781e',
   },
   washi: {
     skin: 'washi',
@@ -35,6 +39,8 @@ export const STUDIO_CONTRAST_PALETTES: Record<'linear' | 'washi', SkinContrastPa
     groupBlue: '#688641',
     groupAmber: '#8c7e6c',
     groupViolet: '#8b66dc',
+    findActiveBorder: '#a85d12',
+    findMatchBorder: '#b5741f',
   },
 };
 

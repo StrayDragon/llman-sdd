@@ -14,6 +14,7 @@ export interface InPanelMatch {
   id: string;
   kind: 'spec' | 'state' | 'edge' | 'rule' | 'decision';
   targetId: string;
+  edgeUid?: string;
   machineKey?: string;
   nested?: boolean;
   label: string;
@@ -71,6 +72,7 @@ export function collectInPanelMatches(input: {
             id: `edge:${mk}:${tr.uid}`,
             kind: 'edge',
             targetId: tr.fromUid,
+            edgeUid: tr.uid,
             machineKey: mk,
             nested,
             label: `${tr.event}${tr.condition ? ` [${tr.condition}]` : ''}`,
@@ -157,11 +159,28 @@ export function InPanelFindBar() {
     const safeIdx = matches.length === 0 ? 0 : Math.min(cursor, matches.length - 1);
     if (safeIdx !== cursor) setCursor(safeIdx);
     const active = matches[safeIdx] ?? null;
+    if (activeTab?.kind === 'machine' && activeMachineKey) {
+      const visibleMatches = matches.filter((m) => m.machineKey === activeMachineKey);
+      const nodeMatchIds = visibleMatches.filter((m) => m.kind === 'state').map((m) => m.targetId);
+      const edgeMatchIds = visibleMatches
+        .filter((m) => m.kind === 'edge' && Boolean(m.edgeUid))
+        .map((m) => m.edgeUid!);
+      const activeOnCanvas = active && active.machineKey === activeMachineKey ? active : null;
+      setPanelFindMatches(
+        nodeMatchIds,
+        activeOnCanvas?.targetId ?? null,
+        edgeMatchIds,
+        activeOnCanvas?.kind === 'edge' ? (activeOnCanvas.edgeUid ?? null) : null,
+      );
+      return;
+    }
     setPanelFindMatches(
       matches.map((m) => m.targetId),
       active?.targetId ?? null,
+      [],
+      null,
     );
-  }, [matches, cursor, setPanelFindMatches]);
+  }, [matches, cursor, activeTab?.kind, activeMachineKey, setPanelFindMatches]);
 
   if (!panelFindOpen) return null;
 

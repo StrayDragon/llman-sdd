@@ -164,6 +164,11 @@ import {
   routeObstacleAwareEdge,
   type RectBox,
 } from '../routing/obstacleRouter.ts';
+import {
+  type PanelFindState,
+  resolvePanelFindState,
+  splitHighlightSegments,
+} from '../routing/panelFindHighlight.ts';
 import { canvasGraphKind, marqueeOverlaps, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
 import { markStudioCanvasPointerBusy, useStudioStore } from '../store/studioStore.ts';
 import { computeSyncCanvasOverlay } from '../sync/overlay.ts';
@@ -193,6 +198,8 @@ interface SpecNodeData extends Record<string, unknown> {
   activeKinds?: ReadonlySet<ArtifactKind>;
   connectedSides?: ReadonlySet<CardSide>;
   portSlots?: readonly MacroPortSlot[];
+  findState?: PanelFindState;
+  findQuery?: string;
   onOpen: () => void;
   onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
@@ -208,6 +215,8 @@ interface CapabilityContainerNodeData extends Record<string, unknown> {
   portSlots?: readonly MacroPortSlot[];
   footerDocItem?: SpecGraphItem;
   footerDocChangeStatus?: 'added' | 'modified' | 'deleted';
+  findState?: PanelFindState;
+  findQuery?: string;
   onCollapse: () => void;
   onOpenDoc: () => void;
   onComment: (x: number, y: number) => void;
@@ -274,6 +283,8 @@ interface StateNodeData extends Record<string, unknown> {
   commentCount: number;
   focused: boolean;
   hovered?: boolean;
+  findState?: PanelFindState;
+  findQuery?: string;
   syncPulse?: 'ours' | 'theirs' | 'focus';
   onDive?: () => void;
   onTogglePeek?: () => void;
@@ -309,6 +320,8 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   hideLabelAtRest?: boolean;
   /** 1-hop hover highlight state. */
   hovered?: boolean;
+  findState?: PanelFindState;
+  findQuery?: string;
   /** Dimming opacity applied jointly to edge path and portaled label pill during hover focus. */
   dimOpacity?: number;
   /** Syncs hover state when the pointer enters or leaves the portaled edge label pill. */
@@ -584,6 +597,37 @@ function MacroCardHandles({
   );
 }
 
+function HighlightedText({
+  text,
+  query,
+  active,
+}: {
+  text: string;
+  query?: string;
+  active?: boolean;
+}) {
+  if (!query || !query.trim()) return <>{text}</>;
+  const segments = splitHighlightSegments(text, query);
+  if (segments.length === 1 && !segments[0]?.matched) return <>{text}</>;
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.matched ? (
+          <mark
+            key={idx}
+            data-find-mark="true"
+            className={`studio-find-mark ${active ? 'studio-find-mark-active' : ''}`}
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   const {
     spec,
@@ -592,6 +636,8 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
     hasUncommitted,
     isRelatedSpec,
     activeKinds,
+    findState,
+    findQuery,
     onOpen,
     onToggleExpand,
     onComment,
@@ -619,6 +665,9 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         : changeStatus === 'modified'
           ? 'var(--amber)'
           : undefined;
+  const isFindActive = findState === 'active';
+  const isFindMatch = findState === 'match';
+  const activeFindQuery = isFindActive || isFindMatch ? findQuery : undefined;
   return (
     <div
       onDoubleClick={(e) => {
@@ -627,15 +676,33 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
           onToggleExpand();
         }
       }}
+      data-find-state={findState && findState !== 'none' ? findState : undefined}
       className={`studio-card studio-spec-card relative overflow-hidden cursor-grab active:cursor-grabbing select-none ${selected ? 'is-selected' : ''}`}
       style={{
         width: 254,
         padding: '12px 13px',
-        borderColor: selected ? 'var(--ink)' : undefined,
+        background: isFindActive
+          ? 'var(--find-active-bg)'
+          : isFindMatch
+            ? 'var(--find-match-bg)'
+            : undefined,
+        borderColor: isFindActive
+          ? 'var(--find-active-border)'
+          : isFindMatch
+            ? 'var(--find-match-border)'
+            : selected
+              ? 'var(--ink)'
+              : undefined,
         borderLeft: changeAccent ? `3px solid ${changeAccent}` : undefined,
         borderStyle: isRelatedSpec ? 'dashed' : undefined,
         opacity: isRelatedSpec ? 0.8 : undefined,
-        boxShadow: selected ? '0 0 0 1px var(--ink), var(--shadow-float)' : undefined,
+        boxShadow: isFindActive
+          ? '0 0 0 1px var(--find-active-border), 0 0 0 3.5px var(--find-active-ring), var(--shadow-float)'
+          : isFindMatch
+            ? '0 0 0 1px var(--find-match-border), 0 0 0 2.5px var(--find-match-ring), var(--shadow-card)'
+            : selected
+              ? '0 0 0 1px var(--ink), var(--shadow-float)'
+              : undefined,
       }}
     >
       <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
@@ -683,7 +750,9 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <div className="font-bold text-[13.5px] leading-tight truncate">{spec.title}</div>
+            <div className="font-bold text-[13.5px] leading-tight truncate">
+              <HighlightedText text={spec.title} query={activeFindQuery} active={isFindActive} />
+            </div>
             {changeStatus && changeAccent && (
               <span
                 className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-medium"
@@ -731,7 +800,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         className="text-[12px] leading-relaxed studio-clamp-2 min-h-[36px] mb-2"
         style={{ color: 'var(--text-secondary)' }}
       >
-        {spec.summary}
+        <HighlightedText text={spec.summary} query={activeFindQuery} active={isFindActive} />
       </div>
 
       {expandable && breakdown.length > 0 && (
@@ -819,6 +888,8 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
     activeKinds,
     footerDocItem,
     footerDocChangeStatus,
+    findState,
+    findQuery,
     onCollapse,
     onOpenDoc,
     onComment,
@@ -832,17 +903,35 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
         : footerDocChangeStatus === 'modified'
           ? 'var(--amber)'
           : undefined;
+  const isFindActive = findState === 'active';
+  const isFindMatch = findState === 'match';
+  const activeFindQuery = isFindActive || isFindMatch ? findQuery : undefined;
   return (
     <div
+      data-find-state={findState && findState !== 'none' ? findState : undefined}
       className="cap-group-container relative rounded-[14px] border select-none flex flex-col justify-between"
       style={{
         width,
         height,
-        background: 'rgba(255, 255, 255, 0.14)',
-        borderColor: selected ? 'var(--ink)' : 'var(--border)',
-        boxShadow: selected
-          ? '0 0 0 1px var(--ink), var(--shadow-float)'
-          : '0 2px 10px rgba(15, 23, 42, 0.045)',
+        background: isFindActive
+          ? 'color-mix(in srgb, var(--find-active-bg) 52%, transparent)'
+          : isFindMatch
+            ? 'color-mix(in srgb, var(--find-match-bg) 38%, transparent)'
+            : 'rgba(255, 255, 255, 0.14)',
+        borderColor: isFindActive
+          ? 'var(--find-active-border)'
+          : isFindMatch
+            ? 'var(--find-match-border)'
+            : selected
+              ? 'var(--ink)'
+              : 'var(--border)',
+        boxShadow: isFindActive
+          ? '0 0 0 1px var(--find-active-border), 0 0 0 3.5px var(--find-active-ring), var(--shadow-float)'
+          : isFindMatch
+            ? '0 0 0 1px var(--find-match-border), 0 0 0 2.5px var(--find-match-ring), var(--shadow-card)'
+            : selected
+              ? '0 0 0 1px var(--ink), var(--shadow-float)'
+              : '0 2px 10px rgba(15, 23, 42, 0.045)',
       }}
     >
       <MacroCardHandles connectedSides={data.connectedSides} portSlots={data.portSlots} />
@@ -876,7 +965,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
             style={{ color: 'var(--ink)' }}
             title={spec.title}
           >
-            {spec.title}
+            <HighlightedText text={spec.title} query={activeFindQuery} active={isFindActive} />
           </span>
           <div className="hidden sm:flex items-center gap-1 ml-0.5 shrink-0">
             {breakdown.map((chip) => {
@@ -1311,6 +1400,8 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
     commentCount,
     focused,
     hovered,
+    findState,
+    findQuery,
     syncPulse,
     onDive,
     onTogglePeek,
@@ -1330,42 +1421,53 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
     selected: Boolean(selected || focused),
     hovered: Boolean(hovered),
   });
+  const isFindActive = findState === 'active';
+  const isFindMatch = findState === 'match';
+  const activeFindQuery = isFindActive || isFindMatch ? findQuery : undefined;
   const nodeOwnColor = iconColor || 'var(--ink)';
   const borderColor = simActive
     ? 'var(--accent)'
     : hasError
       ? 'var(--red)'
-      : syncPulse === 'focus'
-        ? 'var(--ink)'
-        : visualState === 'selected'
-          ? nodeOwnColor
-          : syncPulse === 'ours'
-            ? 'var(--amber)'
-            : syncPulse === 'theirs' || diffBadge === 'added'
-              ? 'var(--green)'
-              : diffBadge === 'removed'
-                ? 'var(--red)'
-                : diffBadge === 'changed'
-                  ? 'var(--amber)'
-                  : visualState === 'hover'
-                    ? `color-mix(in srgb, ${nodeOwnColor} 56%, var(--border))`
-                    : visualRole === 'judgment'
-                      ? palette.border
-                      : 'var(--border)';
+      : isFindActive
+        ? 'var(--find-active-border)'
+        : isFindMatch
+          ? 'var(--find-match-border)'
+          : syncPulse === 'focus'
+            ? 'var(--ink)'
+            : visualState === 'selected'
+              ? nodeOwnColor
+              : syncPulse === 'ours'
+                ? 'var(--amber)'
+                : syncPulse === 'theirs' || diffBadge === 'added'
+                  ? 'var(--green)'
+                  : diffBadge === 'removed'
+                    ? 'var(--red)'
+                    : diffBadge === 'changed'
+                      ? 'var(--amber)'
+                      : visualState === 'hover'
+                        ? `color-mix(in srgb, ${nodeOwnColor} 56%, var(--border))`
+                        : visualRole === 'judgment'
+                          ? palette.border
+                          : 'var(--border)';
 
   const bgColor = simActive
     ? 'var(--accent-soft)'
-    : syncPulse === 'ours'
-      ? 'var(--amber-soft)'
-      : syncPulse === 'theirs' || diffBadge === 'added'
-        ? 'var(--green-soft)'
-        : diffBadge === 'removed'
-          ? 'var(--red-soft)'
-          : diffBadge === 'changed'
-            ? 'var(--amber-soft)'
-            : visualRole === 'judgment' || visualRole === 'parallel' || visualRole === 'join'
-              ? palette.bg
-              : 'var(--surface)';
+    : isFindActive
+      ? 'var(--find-active-bg)'
+      : isFindMatch
+        ? 'var(--find-match-bg)'
+        : syncPulse === 'ours'
+          ? 'var(--amber-soft)'
+          : syncPulse === 'theirs' || diffBadge === 'added'
+            ? 'var(--green-soft)'
+            : diffBadge === 'removed'
+              ? 'var(--red-soft)'
+              : diffBadge === 'changed'
+                ? 'var(--amber-soft)'
+                : visualRole === 'judgment' || visualRole === 'parallel' || visualRole === 'join'
+                  ? palette.bg
+                  : 'var(--surface)';
 
   const isTB = data.layoutDirection === 'TB';
   return (
@@ -1377,6 +1479,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
       className={`studio-card relative cursor-grab active:cursor-grabbing ${nestKey ? 'sm-has-sub' : ''} ${syncPulseClass(syncPulse)}`}
       data-sync-pulse={syncPulse}
       data-visual-state={visualState}
+      data-find-state={findState && findState !== 'none' ? findState : undefined}
       style={{
         width: 196,
         padding: '10px 12px',
@@ -1387,11 +1490,15 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
           ? undefined
           : simActive
             ? '0 0 0 2px var(--accent), var(--shadow-float)'
-            : visualState === 'selected'
-              ? `0 0 0 2px ${nodeOwnColor}, var(--shadow-float)`
-              : visualState === 'hover'
-                ? `0 0 0 1px color-mix(in srgb, ${nodeOwnColor} 22%, transparent), var(--shadow-float)`
-                : undefined,
+            : isFindActive
+              ? '0 0 0 1px var(--find-active-border), 0 0 0 3.5px var(--find-active-ring), var(--shadow-float)'
+              : isFindMatch
+                ? '0 0 0 1px var(--find-match-border), 0 0 0 2.5px var(--find-match-ring), var(--shadow-card)'
+                : visualState === 'selected'
+                  ? `0 0 0 2px ${nodeOwnColor}, var(--shadow-float)`
+                  : visualState === 'hover'
+                    ? `0 0 0 1px color-mix(in srgb, ${nodeOwnColor} 22%, transparent), var(--shadow-float)`
+                    : undefined,
       }}
     >
       <Handle
@@ -1461,7 +1568,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
           className="font-bold text-[13px] truncate"
           style={{ textDecoration: diffBadge === 'removed' ? 'line-through' : 'none' }}
         >
-          {label}
+          <HighlightedText text={label} query={activeFindQuery} active={isFindActive} />
         </span>
       </div>
 
@@ -1678,6 +1785,8 @@ function ObstacleStateEdge({
     quiet,
     hideLabelAtRest,
     hovered,
+    findState,
+    findQuery,
     dimOpacity,
     onHoverChange,
     isBackEdge,
@@ -1690,7 +1799,11 @@ function ObstacleStateEdge({
     onDoubleClick,
     onSelect,
   } = data;
-  const isLabelHidden = Boolean(hideLabelAtRest) && !focused && !hovered;
+  const isFindActive = findState === 'active';
+  const isFindMatch = findState === 'match';
+  const activeFindQuery = isFindActive || isFindMatch ? findQuery : undefined;
+  const isLabelHidden =
+    Boolean(hideLabelAtRest) && !focused && !hovered && !isFindActive && !isFindMatch;
   const onBendDrag =
     data?.machineKey && data.edgeUid
       ? (next: { dx: number; dy: number }) =>
@@ -1824,24 +1937,39 @@ function ObstacleStateEdge({
     selected: focused,
     hovered: Boolean(hovered),
   });
-  const resolvedStroke = stroke;
+  const resolvedStroke = isFindActive
+    ? 'var(--find-active-border)'
+    : isFindMatch
+      ? 'var(--find-match-border)'
+      : stroke;
   const edgeOwnColor = accentColor || stroke || 'var(--ink)';
-  const resolvedStrokeWidth =
-    visualState === 'selected' || syncPulse === 'focus'
-      ? 3.2
-      : visualState === 'hover'
-        ? 2.45
-        : simClickable
-          ? 2.5
-          : syncPulse
-            ? 2.4
-            : quiet
-              ? 1.25
-              : isBackEdge
-                ? 1.45
-                : 1.95;
+  const resolvedStrokeWidth = isFindActive
+    ? 2.8
+    : isFindMatch
+      ? 2.3
+      : visualState === 'selected' || syncPulse === 'focus'
+        ? 3.2
+        : visualState === 'hover'
+          ? 2.45
+          : simClickable
+            ? 2.5
+            : syncPulse
+              ? 2.4
+              : quiet
+                ? 1.25
+                : isBackEdge
+                  ? 1.45
+                  : 1.95;
   const baseStrokeOpacity =
-    (quiet || isBackEdge) && !focused && !hovered && !simClickable && !syncPulse ? 0.68 : 1;
+    (quiet || isBackEdge) &&
+    !focused &&
+    !hovered &&
+    !simClickable &&
+    !syncPulse &&
+    !isFindActive &&
+    !isFindMatch
+      ? 0.68
+      : 1;
   const effectiveDimOpacity =
     dimOpacity ?? (typeof style?.opacity === 'number' ? style.opacity : 1);
   const resolvedStrokeOpacity = Number((baseStrokeOpacity * effectiveDimOpacity).toFixed(3));
@@ -1884,6 +2012,7 @@ function ObstacleStateEdge({
         strokeOpacity={resolvedStrokeOpacity}
         data-edge-selected={focused ? 'true' : undefined}
         data-visual-state={visualState}
+        data-find-state={findState && findState !== 'none' ? findState : undefined}
         data-edge-back={isBackEdge ? 'true' : undefined}
         data-edge-bus={busGroupId}
         shapeRendering="geometricPrecision"
@@ -1894,12 +2023,15 @@ function ObstacleStateEdge({
           stroke: resolvedStroke,
           strokeWidth: resolvedStrokeWidth,
           strokeOpacity: resolvedStrokeOpacity,
-          filter:
-            visualState === 'selected'
-              ? `drop-shadow(0 0 4px color-mix(in srgb, ${edgeOwnColor} 42%, transparent))`
-              : visualState === 'hover'
-                ? `drop-shadow(0 0 2.5px color-mix(in srgb, ${edgeOwnColor} 24%, transparent))`
-                : undefined,
+          filter: isFindActive
+            ? 'drop-shadow(0 0 5px var(--find-active-ring))'
+            : isFindMatch
+              ? 'drop-shadow(0 0 3px var(--find-match-ring))'
+              : visualState === 'selected'
+                ? `drop-shadow(0 0 4px color-mix(in srgb, ${edgeOwnColor} 42%, transparent))`
+                : visualState === 'hover'
+                  ? `drop-shadow(0 0 2.5px color-mix(in srgb, ${edgeOwnColor} 24%, transparent))`
+                  : undefined,
           transition: 'stroke-opacity 140ms ease, stroke-width 120ms ease',
         }}
       />
@@ -1935,6 +2067,7 @@ function ObstacleStateEdge({
             data-edge-label={label || ''}
             data-edge-id={id}
             data-visual-state={visualState}
+            data-find-state={findState && findState !== 'none' ? findState : undefined}
             data-edge-label-manual={manualLabel ? 'true' : undefined}
             title={
               renderedLabel !== label && label
@@ -1949,38 +2082,45 @@ function ObstacleStateEdge({
               pointerEvents: 'all',
               touchAction: 'none',
               cursor: simClickable ? 'pointer' : 'grab',
-              background:
-                syncPulse === 'ours'
-                  ? 'var(--amber-soft)'
-                  : syncPulse === 'theirs'
-                    ? 'var(--green-soft)'
-                    : simClickable
-                      ? 'var(--accent-soft)'
-                      : focused
-                        ? accentColor
-                          ? `color-mix(in srgb, ${accentColor} 12%, var(--surface))`
-                          : 'var(--accent-soft)'
-                        : hovered && accentColor
-                          ? `color-mix(in srgb, ${accentColor} 7%, var(--surface))`
-                          : isBackEdge && !hovered
-                            ? 'var(--surface-subtle)'
-                            : 'var(--surface)',
-              borderColor:
-                syncPulse === 'focus'
-                  ? 'var(--ink)'
-                  : visualState === 'selected'
-                    ? edgeOwnColor
-                    : syncPulse === 'ours'
-                      ? 'var(--amber)'
-                      : syncPulse === 'theirs'
-                        ? 'var(--green)'
-                        : simClickable
-                          ? 'var(--accent)'
-                          : visualState === 'hover'
-                            ? edgeOwnColor
-                            : (accentColor ?? (stroke || 'var(--border)')),
-              color:
-                syncPulse === 'ours'
+              background: isFindActive
+                ? 'var(--find-active-bg)'
+                : isFindMatch
+                  ? 'var(--find-match-bg)'
+                  : syncPulse === 'ours'
+                    ? 'var(--amber-soft)'
+                    : syncPulse === 'theirs'
+                      ? 'var(--green-soft)'
+                      : simClickable
+                        ? 'var(--accent-soft)'
+                        : focused
+                          ? accentColor
+                            ? `color-mix(in srgb, ${accentColor} 12%, var(--surface))`
+                            : 'var(--accent-soft)'
+                          : hovered && accentColor
+                            ? `color-mix(in srgb, ${accentColor} 7%, var(--surface))`
+                            : isBackEdge && !hovered
+                              ? 'var(--surface-subtle)'
+                              : 'var(--surface)',
+              borderColor: isFindActive
+                ? 'var(--find-active-border)'
+                : isFindMatch
+                  ? 'var(--find-match-border)'
+                  : syncPulse === 'focus'
+                    ? 'var(--ink)'
+                    : visualState === 'selected'
+                      ? edgeOwnColor
+                      : syncPulse === 'ours'
+                        ? 'var(--amber)'
+                        : syncPulse === 'theirs'
+                          ? 'var(--green)'
+                          : simClickable
+                            ? 'var(--accent)'
+                            : visualState === 'hover'
+                              ? edgeOwnColor
+                              : (accentColor ?? (stroke || 'var(--border)')),
+              color: isFindActive
+                ? 'var(--ink)'
+                : syncPulse === 'ours'
                   ? 'var(--amber)'
                   : syncPulse === 'theirs'
                     ? 'var(--green)'
@@ -1989,19 +2129,27 @@ function ObstacleStateEdge({
                       : visualState === 'selected'
                         ? edgeOwnColor
                         : 'var(--text-secondary)',
-              fontWeight: visualState === 'selected' ? 700 : 500,
+              fontWeight: isFindActive || visualState === 'selected' ? 700 : 500,
               opacity: effectiveDimOpacity,
               transition: 'opacity 140ms ease, border-color 120ms ease, box-shadow 120ms ease',
               boxShadow: syncPulse
                 ? undefined
-                : visualState === 'selected'
-                  ? `0 0 0 1.5px ${edgeOwnColor}, var(--shadow-float)`
-                  : visualState === 'hover'
-                    ? `0 0 0 1px color-mix(in srgb, ${edgeOwnColor} 24%, transparent), var(--shadow-card)`
-                    : 'var(--shadow-card)',
+                : isFindActive
+                  ? '0 0 0 1px var(--find-active-border), 0 0 0 3px var(--find-active-ring), var(--shadow-card)'
+                  : isFindMatch
+                    ? '0 0 0 2px var(--find-match-ring), var(--shadow-card)'
+                    : visualState === 'selected'
+                      ? `0 0 0 1.5px ${edgeOwnColor}, var(--shadow-float)`
+                      : visualState === 'hover'
+                        ? `0 0 0 1px color-mix(in srgb, ${edgeOwnColor} 24%, transparent), var(--shadow-card)`
+                        : 'var(--shadow-card)',
             }}
           >
-            {renderedLabel || '双击编辑'}
+            {renderedLabel ? (
+              <HighlightedText text={renderedLabel} query={activeFindQuery} active={isFindActive} />
+            ) : (
+              '双击编辑'
+            )}
           </div>
         </EdgeLabelRenderer>
       ) : null}
@@ -2215,7 +2363,10 @@ function StateMachineCanvasInner() {
     peekSubNodeIds,
     panelFindOpen,
     panelFindQuery,
+    panelFindMatchIds,
     panelFindActiveId,
+    panelFindEdgeMatchIds,
+    panelFindActiveEdgeId,
     setViewportForView,
     clearViewportForView,
     openSpecTab,
@@ -4533,31 +4684,138 @@ function StateMachineCanvasInner() {
     );
   })();
 
+  const baseNodes = liveNodes.length > 0 ? liveNodes : flowNodes;
+  const trimmedFindQuery = panelFindOpen ? panelFindQuery.trim() : '';
+  const visibleNodeIdSet =
+    trimmedFindQuery !== ''
+      ? new Set(
+          baseNodes
+            .filter((n) =>
+              isMacro
+                ? n.type === 'specCard' || n.type === 'capabilityContainer'
+                : n.type === 'stateNode',
+            )
+            .map((n) => n.id),
+        )
+      : null;
+  const visibleNodeMatchSet =
+    visibleNodeIdSet !== null
+      ? new Set(panelFindMatchIds.filter((id) => visibleNodeIdSet.has(id)))
+      : new Set<string>();
+  const visibleEdgeUidSet =
+    !isMacro && trimmedFindQuery !== ''
+      ? new Set(flowEdges.map((e) => (e.data as ObstacleEdgeData | undefined)?.edgeUid ?? e.id))
+      : null;
+  const visibleEdgeMatchSet =
+    visibleEdgeUidSet !== null
+      ? new Set(panelFindEdgeMatchIds.filter((id) => visibleEdgeUidSet.has(id)))
+      : new Set<string>();
+  const hasCanvasFindMatches = isMacro
+    ? trimmedFindQuery !== '' && visibleNodeMatchSet.size > 0
+    : trimmedFindQuery !== '' && (visibleNodeMatchSet.size > 0 || visibleEdgeMatchSet.size > 0);
+  const macroFindMatchSet = hasCanvasFindMatches && isMacro ? visibleNodeMatchSet : null;
+  const activeNodeFindId = !isMacro && panelFindActiveEdgeId ? null : panelFindActiveId;
+
   const displayedNodes = (() => {
-    const base = liveNodes.length > 0 ? liveNodes : flowNodes;
-    return base.map((n) => {
+    return baseNodes.map((n) => {
+      if (n.type === 'specCard' || n.type === 'capabilityContainer') {
+        const findState = resolvePanelFindState(n.id, {
+          open: panelFindOpen,
+          query: panelFindQuery,
+          matchIds: visibleNodeMatchSet,
+          activeId: panelFindActiveId,
+          hasAnyCanvasMatch: hasCanvasFindMatches,
+        });
+        const findQuery = hasCanvasFindMatches ? trimmedFindQuery : undefined;
+        const nextZ = findState === 'active' ? 12 : findState === 'match' ? 8 : n.zIndex;
+        const existingOpacity = typeof n.style?.opacity === 'number' ? n.style.opacity : undefined;
+        const targetOpacity =
+          findState === 'dimmed'
+            ? existingOpacity !== undefined
+              ? Math.min(existingOpacity, 0.48)
+              : 0.48
+            : existingOpacity;
+        const nextStyle =
+          targetOpacity === existingOpacity
+            ? n.style
+            : targetOpacity !== undefined
+              ? { ...n.style, opacity: targetOpacity }
+              : n.style;
+        const prevData = n.data as SpecNodeData | CapabilityContainerNodeData;
+        if (
+          prevData.findState === findState &&
+          prevData.findQuery === findQuery &&
+          n.zIndex === nextZ &&
+          nextStyle === n.style
+        ) {
+          return n;
+        }
+        return {
+          ...n,
+          zIndex: nextZ,
+          style: nextStyle,
+          data: { ...prevData, findState, findQuery },
+        };
+      }
+      if (n.type === 'subGraphCard') {
+        const dimmedByFind = Boolean(
+          macroFindMatchSet && (!n.parentId || !macroFindMatchSet.has(n.parentId)),
+        );
+        const existingOpacity = typeof n.style?.opacity === 'number' ? n.style.opacity : undefined;
+        const targetOpacity = dimmedByFind
+          ? existingOpacity !== undefined
+            ? Math.min(existingOpacity, 0.48)
+            : 0.48
+          : existingOpacity;
+        if (targetOpacity === existingOpacity) return n;
+        return { ...n, style: { ...n.style, opacity: targetOpacity } };
+      }
       if (n.type !== 'stateNode' && n.type !== 'portalPill') return n;
       const selected =
         n.id === selectedNodeId ||
         (n.type === 'stateNode' && canvasFocus?.kind === 'state' && canvasFocus.id === n.id);
       const hovered = hoveredNodeId === n.id;
+      const findState =
+        n.type === 'stateNode'
+          ? resolvePanelFindState(n.id, {
+              open: panelFindOpen,
+              query: panelFindQuery,
+              matchIds: visibleNodeMatchSet,
+              activeId: activeNodeFindId,
+              hasAnyCanvasMatch: hasCanvasFindMatches,
+            })
+          : hasCanvasFindMatches
+            ? 'dimmed'
+            : 'none';
+      const findQuery = hasCanvasFindMatches ? trimmedFindQuery : undefined;
       const dimmedByAltFocus = machineAltFocus !== null && !machineAltFocus.nodes.has(n.id);
-      const nextStyle = dimmedByAltFocus ? { ...n.style, opacity: 0.2 } : n.style;
+      const dimmedByFind = findState === 'dimmed';
+      const nextOpacity = dimmedByAltFocus ? 0.2 : dimmedByFind ? 0.48 : undefined;
+      const nextStyle = nextOpacity !== undefined ? { ...n.style, opacity: nextOpacity } : n.style;
+      const nextZ = findState === 'active' ? 12 : findState === 'match' ? 8 : n.zIndex;
       const prevData = n.data as StateNodeData | PortalPillNodeData;
       const prevHovered = Boolean(prevData.hovered);
       const prevSelectedData =
         n.type === 'portalPill' ? Boolean((prevData as PortalPillNodeData).selected) : selected;
+      const prevFindState =
+        n.type === 'stateNode' ? (prevData as StateNodeData).findState : undefined;
+      const prevFindQuery =
+        n.type === 'stateNode' ? (prevData as StateNodeData).findQuery : undefined;
       if (
         n.selected === selected &&
         nextStyle === n.style &&
+        n.zIndex === nextZ &&
         prevHovered === hovered &&
-        prevSelectedData === selected
+        prevSelectedData === selected &&
+        (n.type !== 'stateNode' || (prevFindState === findState && prevFindQuery === findQuery))
       ) {
         return n;
       }
       const nextData =
-        n.type === 'portalPill' ? { ...prevData, hovered, selected } : { ...prevData, hovered };
-      return { ...n, selected, style: nextStyle, data: nextData };
+        n.type === 'portalPill'
+          ? { ...prevData, hovered, selected }
+          : { ...prevData, hovered, findState, findQuery };
+      return { ...n, selected, zIndex: nextZ, style: nextStyle, data: nextData };
     });
   })();
   const displayedEdges = flowEdges.map((e) => {
@@ -4602,16 +4860,48 @@ function StateMachineCanvasInner() {
         };
       }
     }
+    if (isMacroEdge && macroFindMatchSet !== null) {
+      const connectedToMatch = macroFindMatchSet.has(e.source) || macroFindMatchSet.has(e.target);
+      if (!connectedToMatch) {
+        return {
+          ...e,
+          selected: picked,
+          style: { opacity: 0.3 },
+          data: {
+            ...data,
+            focused: picked,
+            dimOpacity: 0.3,
+          },
+        };
+      }
+    }
+    const edgeFindState: PanelFindState = !isMacro
+      ? resolvePanelFindState(uid, {
+          open: panelFindOpen,
+          query: panelFindQuery,
+          matchIds: visibleEdgeMatchSet,
+          activeId: panelFindActiveEdgeId,
+          hasAnyCanvasMatch: hasCanvasFindMatches,
+        })
+      : 'none';
+    const edgeFindQuery = !isMacro && hasCanvasFindMatches ? trimmedFindQuery : undefined;
     if (!isMacro && machineAltFocus !== null) {
       const isPrimary = machineAltFocus.edges.has(e.id);
       const isSiblingBus = machineAltFocus.siblingBusEdges.has(e.id);
       if (isPrimary) {
         return {
           ...e,
-          zIndex: picked ? 6 : 5,
+          zIndex: edgeFindState === 'active' ? 12 : picked ? 6 : 5,
           selected: picked,
           style: undefined,
-          data: { ...data, focused: picked, hovered: isEdgeHovered || !picked, dimOpacity: 1 },
+          data: {
+            ...data,
+            focused: picked,
+            hovered: isEdgeHovered || !picked,
+            findState: edgeFindState,
+            findQuery: edgeFindQuery,
+            dimOpacity: 1,
+          },
         };
       }
       if (isSiblingBus) {
@@ -4620,22 +4910,52 @@ function StateMachineCanvasInner() {
           zIndex: 3,
           selected: picked,
           style: { opacity: 0.72 },
-          data: { ...data, focused: picked, hovered: false, dimOpacity: 0.72 },
+          data: {
+            ...data,
+            focused: picked,
+            hovered: false,
+            findState: edgeFindState,
+            findQuery: edgeFindQuery,
+            dimOpacity: 0.72,
+          },
         };
       }
       return {
         ...e,
         selected: picked,
         style: { opacity: 0.16 },
-        data: { ...data, focused: picked, hovered: false, dimOpacity: 0.16 },
+        data: {
+          ...data,
+          focused: picked,
+          hovered: false,
+          findState: edgeFindState,
+          findQuery: edgeFindQuery,
+          dimOpacity: 0.16,
+        },
       };
     }
     if (!isMacro) {
-      const nextZ = picked ? 6 : isEdgeHovered ? 4 : e.zIndex;
+      const nextZ =
+        edgeFindState === 'active'
+          ? 12
+          : edgeFindState === 'match'
+            ? 8
+            : picked
+              ? 6
+              : isEdgeHovered
+                ? 4
+                : e.zIndex;
+      const dimmedByFind = edgeFindState === 'dimmed';
+      const nextDimOpacity = dimmedByFind ? 0.34 : 1;
+      const nextStyle = dimmedByFind ? { ...e.style, opacity: 0.34 } : e.style;
       if (
         Boolean(e.selected) === picked &&
         Boolean(data?.focused) === picked &&
         Boolean(data?.hovered) === isEdgeHovered &&
+        data?.findState === edgeFindState &&
+        data?.findQuery === edgeFindQuery &&
+        (data?.dimOpacity ?? 1) === nextDimOpacity &&
+        nextStyle === e.style &&
         e.zIndex === nextZ
       ) {
         return e;
@@ -4644,7 +4964,15 @@ function StateMachineCanvasInner() {
         ...e,
         zIndex: nextZ,
         selected: picked,
-        data: { ...data, focused: picked, hovered: isEdgeHovered },
+        style: nextStyle,
+        data: {
+          ...data,
+          focused: picked,
+          hovered: isEdgeHovered,
+          findState: edgeFindState,
+          findQuery: edgeFindQuery,
+          dimOpacity: nextDimOpacity,
+        },
       };
     }
     if (Boolean(e.selected) === picked && Boolean(data?.focused) === picked) return e;

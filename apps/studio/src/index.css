@@ -58,6 +58,16 @@ html[data-skin='linear'] {
   --red-soft: #fdf0f0;
   --red-border: #f5c2c2;
 
+  --find-active-border: #b4690e;
+  --find-active-ring: rgba(180, 105, 14, 0.22);
+  --find-active-bg: #fffef9;
+  --find-match-border: #b8781e;
+  --find-match-ring: rgba(184, 120, 30, 0.14);
+  --find-match-bg: #ffffff;
+  --find-mark-bg: rgba(217, 152, 48, 0.22);
+  --find-mark-active-bg: rgba(217, 152, 48, 0.38);
+  --find-mark-text: #14171f;
+
   --radius-island: 9px;
   --radius-card: 10px;
   --shadow-island: 0 1px 2px rgba(20, 23, 31, 0.05), 0 6px 18px rgba(20, 23, 31, 0.045);
@@ -118,6 +128,16 @@ html[data-skin='washi'] {
   --red: #b91c1c;
   --red-soft: #fdf0f0;
   --red-border: #f5c2c2;
+
+  --find-active-border: #a85d12;
+  --find-active-ring: rgba(168, 93, 18, 0.2);
+  --find-active-bg: #fffdf7;
+  --find-match-border: #b5741f;
+  --find-match-ring: rgba(181, 116, 31, 0.14);
+  --find-match-bg: #ffffff;
+  --find-mark-bg: rgba(208, 144, 42, 0.2);
+  --find-mark-active-bg: rgba(208, 144, 42, 0.35);
+  --find-mark-text: #24211d;
 
   --radius-island: 11px;
   --radius-card: 12px;
@@ -757,7 +777,24 @@ body.wl-open .react-flow__minimap:hover {
   animation: studio-sync-attention 1.4s ease-in-out infinite;
 }
 
-.react-flow__node-stateNode:has([data-sync-pulse]) {
+.studio-find-mark {
+  background: var(--find-mark-bg);
+  color: var(--find-mark-text);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+.studio-find-mark-active {
+  background: var(--find-mark-active-bg);
+}
+
+.react-flow__node-stateNode:has([data-sync-pulse]),
+.react-flow__node-specCard:has([data-find-state='active']),
+.react-flow__node-specCard:has([data-find-state='match']),
+.react-flow__node-capabilityContainer:has([data-find-state='active']),
+.react-flow__node-capabilityContainer:has([data-find-state='match']),
+.react-flow__node-stateNode:has([data-find-state='active']),
+.react-flow__node-stateNode:has([data-find-state='match']) {
   overflow: visible !important;
 }
 

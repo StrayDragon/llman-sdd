@@ -236,6 +236,8 @@ export interface StudioStoreState {
   panelFindQuery: string;
   panelFindMatchIds: string[];
   panelFindActiveId: string | null;
+  panelFindEdgeMatchIds: string[];
+  panelFindActiveEdgeId: string | null;
   shortcutsOpen: boolean;
   tourStep: number | null;
   saveModalOpen: boolean;
@@ -484,7 +486,12 @@ export interface StudioStoreState {
   setCmdkOpen: (open: boolean) => void;
   setPanelFindOpen: (open: boolean) => void;
   setPanelFindQuery: (query: string) => void;
-  setPanelFindMatches: (ids: string[], activeId: string | null) => void;
+  setPanelFindMatches: (
+    ids: string[],
+    activeId: string | null,
+    edgeIds?: string[],
+    activeEdgeId?: string | null,
+  ) => void;
   openSearchHit: (hit: StudioSearchHit) => void;
   setShortcutsOpen: (open: boolean) => void;
   startTour: () => void;
@@ -891,6 +898,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     panelFindQuery: '',
     panelFindMatchIds: [],
     panelFindActiveId: null,
+    panelFindEdgeMatchIds: [],
+    panelFindActiveEdgeId: null,
     shortcutsOpen: false,
     tourStep: null,
     saveModalOpen: false,
@@ -2534,12 +2543,29 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     setPanelFindOpen: (panelFindOpen) =>
       set((s) => ({
         panelFindOpen,
-        ...(panelFindOpen ? {} : { panelFindMatchIds: [], panelFindActiveId: null }),
+        ...(panelFindOpen
+          ? {}
+          : {
+              panelFindMatchIds: [],
+              panelFindActiveId: null,
+              panelFindEdgeMatchIds: [],
+              panelFindActiveEdgeId: null,
+            }),
         panelFindQuery: panelFindOpen ? s.panelFindQuery : '',
       })),
     setPanelFindQuery: (panelFindQuery) => set({ panelFindQuery }),
-    setPanelFindMatches: (panelFindMatchIds, panelFindActiveId) =>
-      set({ panelFindMatchIds, panelFindActiveId }),
+    setPanelFindMatches: (
+      panelFindMatchIds,
+      panelFindActiveId,
+      panelFindEdgeMatchIds = [],
+      panelFindActiveEdgeId = null,
+    ) =>
+      set({
+        panelFindMatchIds,
+        panelFindActiveId,
+        panelFindEdgeMatchIds,
+        panelFindActiveEdgeId,
+      }),
     openSearchHit: (hit) => {
       const s = get();
       if (hit.machineKey) {
