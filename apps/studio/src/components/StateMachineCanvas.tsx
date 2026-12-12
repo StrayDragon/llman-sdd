@@ -137,6 +137,11 @@ import {
   type MachinePortSlot,
 } from '../routing/machineEdgeRouter.ts';
 import {
+  computeMachineAdjacencyFocus,
+  type MachineAltFocusTarget,
+  resolveGraphVisualState,
+} from '../routing/machineFocus.ts';
+import {
   computeMachineLayout,
   type MachineLayoutDirection,
   type MachineLayoutOptions,
@@ -253,6 +258,10 @@ interface PortalPillNodeData extends Record<string, unknown> {
   label: string;
   edgeLabel?: string;
   parentCtx?: boolean;
+  accentColor?: string;
+  hovered?: boolean;
+  selected?: boolean;
+  onSelect?: (altKey: boolean) => void;
   onPreview: (x: number, y: number) => void;
   onReturn?: () => void;
 }
@@ -271,6 +280,7 @@ interface StateNodeData extends Record<string, unknown> {
   hasError: boolean;
   commentCount: number;
   focused: boolean;
+  hovered?: boolean;
   syncPulse?: 'ours' | 'theirs' | 'focus';
   onDive?: () => void;
   onTogglePeek?: () => void;
@@ -326,7 +336,7 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   onSimClick?: () => void;
   onBendDrag?: (next: EdgeBendOffset) => void;
   onDoubleClick?: (x: number, y: number) => void;
-  onSelect?: () => void;
+  onSelect?: (altKey?: boolean) => void;
   onContextMenu?: (x: number, y: number) => void;
 }
 
@@ -1277,24 +1287,44 @@ function MachineBoundaryNode({ data }: NodeProps<Node<MachineBoundaryNodeData>>)
   );
 }
 
-function PortalPillNode({ data }: NodeProps<Node<PortalPillNodeData>>) {
+function PortalPillNode({ id, data, selected }: NodeProps<Node<PortalPillNodeData>>) {
+  const visualState = resolveGraphVisualState({
+    selected: Boolean(data.selected || selected),
+    hovered: Boolean(data.hovered),
+  });
+  const portalOwnColor = data.accentColor || 'var(--ink)';
   return (
     <button
       type="button"
       onClick={(e) => {
         e.stopPropagation();
+        data.onSelect?.(e.altKey);
+        if (e.altKey) return;
         if (data.parentCtx && data.onReturn) data.onReturn();
         else data.onPreview(e.clientX, e.clientY);
       }}
+      data-portal-id={id}
       data-parent-portal={data.parentCtx ? data.capId : undefined}
-      className="nodrag nopan pointer-events-auto rounded-lg border border-dashed px-3 py-2 flex items-center gap-2 text-xs cursor-pointer transition-all hover:border-solid hover:scale-[1.02]"
+      data-visual-state={visualState}
+      className="nodrag nopan pointer-events-auto rounded-lg border px-3 py-2 flex items-center gap-2 text-xs cursor-pointer transition-all"
       style={{
         width: 156,
         background: 'var(--surface)',
-        borderColor: 'var(--border-strong)',
-        boxShadow: 'var(--shadow-card)',
+        borderStyle: visualState === 'rest' ? 'dashed' : 'solid',
+        borderColor:
+          visualState === 'selected'
+            ? portalOwnColor
+            : visualState === 'hover'
+              ? `color-mix(in srgb, ${portalOwnColor} 56%, var(--border-strong))`
+              : 'var(--border-strong)',
+        boxShadow:
+          visualState === 'selected'
+            ? `0 0 0 2px ${portalOwnColor}, var(--shadow-float)`
+            : visualState === 'hover'
+              ? `0 0 0 1px color-mix(in srgb, ${portalOwnColor} 22%, transparent), var(--shadow-float)`
+              : 'var(--shadow-card)',
       }}
-      title={`点击查看与 ${data.capId} 的跨能力契约证据`}
+      title={`点击查看与 ${data.capId} 的跨能力契约证据（Alt+悬浮/左键可聚焦 1 跳邻接）`}
     >
       <Handle type="target" position={Position.Left} className="opacity-0 pointer-events-none" />
       <Handle type="source" position={Position.Right} className="opacity-0 pointer-events-none" />
@@ -1335,6 +1365,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
     hasError,
     commentCount,
     focused,
+    hovered,
     syncPulse,
     onDive,
     onTogglePeek,
@@ -1350,23 +1381,32 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
   const StateIcon = nodeVisualIcon(visualRole);
   const iconColor = palette.icon;
 
+  const visualState = resolveGraphVisualState({
+    selected: Boolean(selected || focused),
+    hovered: Boolean(hovered),
+  });
+  const nodeOwnColor = iconColor || 'var(--ink)';
   const borderColor = simActive
     ? 'var(--accent)'
     : hasError
       ? 'var(--red)'
-      : syncPulse === 'focus' || focused || selected
+      : syncPulse === 'focus'
         ? 'var(--ink)'
-        : syncPulse === 'ours'
-          ? 'var(--amber)'
-          : syncPulse === 'theirs' || diffBadge === 'added'
-            ? 'var(--green)'
-            : diffBadge === 'removed'
-              ? 'var(--red)'
-              : diffBadge === 'changed'
-                ? 'var(--amber)'
-                : visualRole === 'judgment'
-                  ? palette.border
-                  : 'var(--border)';
+        : visualState === 'selected'
+          ? nodeOwnColor
+          : syncPulse === 'ours'
+            ? 'var(--amber)'
+            : syncPulse === 'theirs' || diffBadge === 'added'
+              ? 'var(--green)'
+              : diffBadge === 'removed'
+                ? 'var(--red)'
+                : diffBadge === 'changed'
+                  ? 'var(--amber)'
+                  : visualState === 'hover'
+                    ? `color-mix(in srgb, ${nodeOwnColor} 56%, var(--border))`
+                    : visualRole === 'judgment'
+                      ? palette.border
+                      : 'var(--border)';
 
   const bgColor = simActive
     ? 'var(--accent-soft)'
@@ -1405,11 +1445,18 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         <div
           className={`w-[72px] h-[72px] rounded-[18px] border-2 flex items-center justify-center ${syncPulseClass(syncPulse)}`}
           data-sync-pulse={syncPulse}
+          data-visual-state={visualState}
           style={{
             borderColor,
             background: initial ? 'var(--ink)' : bgColor,
             color: initial ? '#ffffff' : iconColor,
-            boxShadow: syncPulse ? undefined : 'var(--shadow-card)',
+            boxShadow: syncPulse
+              ? undefined
+              : visualState === 'selected'
+                ? `0 0 0 2px ${nodeOwnColor}, var(--shadow-float)`
+                : visualState === 'hover'
+                  ? `0 0 0 1px color-mix(in srgb, ${nodeOwnColor} 22%, transparent), var(--shadow-float)`
+                  : 'var(--shadow-card)',
           }}
         >
           <StateIcon size={26} />
@@ -1433,6 +1480,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
       }}
       className={`studio-card relative cursor-grab active:cursor-grabbing ${nestKey ? 'sm-has-sub' : ''} ${syncPulseClass(syncPulse)}`}
       data-sync-pulse={syncPulse}
+      data-visual-state={visualState}
       style={{
         width: isDetail ? 236 : 196,
         padding: isDetail ? '11px 13px' : '10px 12px',
@@ -1441,11 +1489,13 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         borderStyle: diffBadge === 'removed' || syncPulse === 'theirs' ? 'dashed' : 'solid',
         boxShadow: syncPulse
           ? undefined
-          : simActive || focused
-            ? `0 0 0 2px ${simActive ? 'var(--accent)' : 'var(--ink)'}, var(--shadow-float)`
-            : selected
-              ? '0 0 0 1px var(--ink), var(--shadow-float)'
-              : undefined,
+          : simActive
+            ? '0 0 0 2px var(--accent), var(--shadow-float)'
+            : visualState === 'selected'
+              ? `0 0 0 2px ${nodeOwnColor}, var(--shadow-float)`
+              : visualState === 'hover'
+                ? `0 0 0 1px color-mix(in srgb, ${nodeOwnColor} 22%, transparent), var(--shadow-float)`
+                : undefined,
       }}
     >
       <Handle
@@ -1765,9 +1815,20 @@ function ObstacleStateEdge({
   let ly = bezierLy;
   const loopPath = source === target && data.dPath;
   const bend = liveBend ?? bendOffset;
+  const baseBendX = usePrecomputed ? (data.lx - (sx + tx) / 2) * 2 : 0;
+  const baseBendY = usePrecomputed ? (data.ly - (sy + ty) / 2) * 2 : 0;
   const bent =
     !loopPath && bend && (Math.abs(bend.dx) > 1 || Math.abs(bend.dy) > 1)
-      ? routeObstacleAwareEdge({ sx, sy, tx, ty, preset: 'bezier', manualOffset: bend })
+      ? routeObstacleAwareEdge({
+          sx,
+          sy,
+          tx,
+          ty,
+          preset: 'bezier',
+          bendX: baseBendX,
+          bendY: baseBendY,
+          manualOffset: bend,
+        })
       : null;
   if (loopPath) {
     dPath = data.dPath;
@@ -1824,22 +1885,28 @@ function ObstacleStateEdge({
   }
 
   const clickKey = `edge:${id}`;
-  const handleEdgeActivate = (clientX: number, clientY: number): void => {
+  const handleEdgeActivate = (clientX: number, clientY: number, altKey = false): void => {
     if (simClickable && onSimClick) {
       onSimClick();
       return;
     }
-    if (onDoubleClick && checkDoubleClick(clickKey)) {
+    if (!altKey && onDoubleClick && checkDoubleClick(clickKey)) {
       onDoubleClick(clientX, clientY);
       return;
     }
-    onSelect?.();
+    onSelect?.(altKey);
   };
 
-  const startBendDrag = (e: { clientX: number; clientY: number; button: number }): void => {
+  const startBendDrag = (e: {
+    clientX: number;
+    clientY: number;
+    button: number;
+    altKey?: boolean;
+  }): void => {
     if (!onBendDrag || e.button !== 0) return;
     const startX = e.clientX;
     const startY = e.clientY;
+    const altKey = Boolean(e.altKey);
     const base = bend ?? { dx: 0, dy: 0 };
     const safeZoom = Math.max(0.25, zoom || 1);
     let moved = false;
@@ -1854,7 +1921,7 @@ function ObstacleStateEdge({
       },
       (cancelled) => {
         dragCleanupRef.current = null;
-        if (!moved && !cancelled) handleEdgeActivate(e.clientX, e.clientY);
+        if (!moved && !cancelled) handleEdgeActivate(e.clientX, e.clientY, altKey);
       },
     );
   };
@@ -1867,12 +1934,17 @@ function ObstacleStateEdge({
         : syncPulse === 'theirs'
           ? 'studio-sync-edge-theirs'
           : undefined;
+  const visualState = resolveGraphVisualState({
+    selected: focused,
+    hovered: Boolean(hovered),
+  });
   const resolvedStroke = stroke;
+  const edgeOwnColor = accentColor || stroke || 'var(--ink)';
   const resolvedStrokeWidth =
-    focused || syncPulse === 'focus'
-      ? 3.1
-      : hovered
-        ? 2.6
+    visualState === 'selected' || syncPulse === 'focus'
+      ? 3.2
+      : visualState === 'hover'
+        ? 2.45
         : simClickable
           ? 2.5
           : syncPulse
@@ -1899,7 +1971,7 @@ function ObstacleStateEdge({
         className="studio-edge-hit"
         onClick={(e) => {
           e.stopPropagation();
-          handleEdgeActivate(e.clientX, e.clientY);
+          handleEdgeActivate(e.clientX, e.clientY, e.altKey);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -1925,6 +1997,7 @@ function ObstacleStateEdge({
         strokeWidth={resolvedStrokeWidth}
         strokeOpacity={resolvedStrokeOpacity}
         data-edge-selected={focused ? 'true' : undefined}
+        data-visual-state={visualState}
         data-edge-back={isBackEdge ? 'true' : undefined}
         data-edge-bus={busGroupId}
         shapeRendering="geometricPrecision"
@@ -1935,6 +2008,12 @@ function ObstacleStateEdge({
           stroke: resolvedStroke,
           strokeWidth: resolvedStrokeWidth,
           strokeOpacity: resolvedStrokeOpacity,
+          filter:
+            visualState === 'selected'
+              ? `drop-shadow(0 0 4px color-mix(in srgb, ${edgeOwnColor} 42%, transparent))`
+              : visualState === 'hover'
+                ? `drop-shadow(0 0 2.5px color-mix(in srgb, ${edgeOwnColor} 24%, transparent))`
+                : undefined,
           transition: 'stroke-opacity 140ms ease, stroke-width 120ms ease',
         }}
       />
@@ -1955,7 +2034,7 @@ function ObstacleStateEdge({
                 return;
               }
               e.stopPropagation();
-              handleEdgeActivate(e.clientX, e.clientY);
+              handleEdgeActivate(e.clientX, e.clientY, e.altKey);
             }}
             onDoubleClick={(e) => {
               e.stopPropagation();
@@ -1969,6 +2048,7 @@ function ObstacleStateEdge({
             }}
             data-edge-label={label || ''}
             data-edge-id={id}
+            data-visual-state={visualState}
             data-edge-label-manual={manualLabel ? 'true' : undefined}
             title={
               renderedLabel !== label && label
@@ -2002,13 +2082,17 @@ function ObstacleStateEdge({
               borderColor:
                 syncPulse === 'focus'
                   ? 'var(--ink)'
-                  : syncPulse === 'ours'
-                    ? 'var(--amber)'
-                    : syncPulse === 'theirs'
-                      ? 'var(--green)'
-                      : simClickable
-                        ? 'var(--accent)'
-                        : (accentColor ?? (focused ? 'var(--accent)' : stroke || 'var(--border)')),
+                  : visualState === 'selected'
+                    ? edgeOwnColor
+                    : syncPulse === 'ours'
+                      ? 'var(--amber)'
+                      : syncPulse === 'theirs'
+                        ? 'var(--green)'
+                        : simClickable
+                          ? 'var(--accent)'
+                          : visualState === 'hover'
+                            ? edgeOwnColor
+                            : (accentColor ?? (stroke || 'var(--border)')),
               color:
                 syncPulse === 'ours'
                   ? 'var(--amber)'
@@ -2016,10 +2100,19 @@ function ObstacleStateEdge({
                     ? 'var(--green)'
                     : simClickable
                       ? 'var(--accent)'
-                      : 'var(--text-secondary)',
+                      : visualState === 'selected'
+                        ? edgeOwnColor
+                        : 'var(--text-secondary)',
+              fontWeight: visualState === 'selected' ? 700 : 500,
               opacity: effectiveDimOpacity,
-              transition: 'opacity 140ms ease, border-color 120ms ease',
-              boxShadow: syncPulse ? undefined : 'var(--shadow-card)',
+              transition: 'opacity 140ms ease, border-color 120ms ease, box-shadow 120ms ease',
+              boxShadow: syncPulse
+                ? undefined
+                : visualState === 'selected'
+                  ? `0 0 0 1.5px ${edgeOwnColor}, var(--shadow-float)`
+                  : visualState === 'hover'
+                    ? `0 0 0 1px color-mix(in srgb, ${edgeOwnColor} 24%, transparent), var(--shadow-card)`
+                    : 'var(--shadow-card)',
             }}
           >
             {renderedLabel || '双击编辑'}
@@ -2302,6 +2395,7 @@ function StateMachineCanvasInner() {
   const [altHeld, setAltHeld] = useState(false);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const [pinnedAltFocus, setPinnedAltFocus] = useState<MachineAltFocusTarget | null>(null);
   const handleEdgeLabelHover = useCallback((edgeId: string, entering: boolean): void => {
     if (draggingRef.current) return;
     if (entering) setHoveredEdgeId(edgeId);
@@ -2452,6 +2546,10 @@ function StateMachineCanvasInner() {
     const root = canvasRootRef.current;
     const onDown = (e: KeyboardEvent): void => {
       if (e.key === 'Alt') setAltHeld(true);
+      if (e.key === 'Escape') {
+        setPinnedAltFocus(null);
+        if (isMacro) setFocusAdjacencyCapId(null);
+      }
       if (e.key === 'Shift' && isMacro) root?.classList.add('studio-macro-select-mode');
     };
     const onUp = (e: KeyboardEvent): void => {
@@ -2522,7 +2620,12 @@ function StateMachineCanvasInner() {
         return;
       }
       if (!activeMachineKey || !machine) return;
-      if (selectedNodeId && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const isRealStateSelected =
+        selectedNodeId !== null && machine.states.some((x) => x.uid === selectedNodeId);
+      const normalizedEdgeUid = selectedEdgeId ? selectedEdgeId.replace(/-rem$/u, '') : null;
+      const isRealEdgeSelected =
+        normalizedEdgeUid !== null && machine.transitions.some((x) => x.uid === normalizedEdgeUid);
+      if (isRealStateSelected && selectedNodeId && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const cur =
           stateDoc?.layouts[activeMachineKey]?.[selectedNodeId] ??
           defaultMachineLayout(machine)[selectedNodeId];
@@ -2533,7 +2636,7 @@ function StateMachineCanvasInner() {
           return;
         }
       }
-      if (e.key === 'Tab' && selectedNodeId) {
+      if (e.key === 'Tab' && isRealStateSelected && selectedNodeId) {
         e.preventDefault();
         const pos = stateDoc?.layouts[activeMachineKey]?.[selectedNodeId] ??
           defaultMachineLayout(machine)[selectedNodeId] ?? { x: 240, y: 180 };
@@ -2544,11 +2647,19 @@ function StateMachineCanvasInner() {
           { connectFromUid: selectedNodeId, event: '流转' },
         );
         if (newUid) setSelectedNodeId(newUid);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedEdgeId) {
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        isRealEdgeSelected &&
+        normalizedEdgeUid
+      ) {
         e.preventDefault();
-        deleteEdge(activeMachineKey, selectedEdgeId.replace(/-rem$/u, ''));
+        deleteEdge(activeMachineKey, normalizedEdgeUid);
         setSelectedEdgeId(null);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedNodeId) {
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        isRealStateSelected &&
+        selectedNodeId
+      ) {
         e.preventDefault();
         deleteState(activeMachineKey, selectedNodeId);
         setSelectedNodeId(null);
@@ -2630,15 +2741,8 @@ function StateMachineCanvasInner() {
     if (!stateDoc) return { flowNodes: [] as Node[], flowEdges: [] as Edge[] };
 
     const hoverAdj: Set<string> | null = (() => {
-      if (!altHeld || !hoveredNodeId) return null;
-      if (isMacro) return computeFocusAdjacencySet(hoveredNodeId, macroEdges);
-      if (!machine) return null;
-      const next = new Set<string>([hoveredNodeId]);
-      for (const t of machine.transitions) {
-        if (t.fromUid === hoveredNodeId) next.add(t.toUid);
-        if (t.toUid === hoveredNodeId) next.add(t.fromUid);
-      }
-      return next;
+      if (!isMacro || !altHeld || !hoveredNodeId) return null;
+      return computeFocusAdjacencySet(hoveredNodeId, macroEdges);
     })();
 
     if (isMacro) {
@@ -3209,6 +3313,18 @@ function StateMachineCanvasInner() {
             ? parentCtx.incoming.find((n) => n.uid === cap)?.edgeLabel
             : undefined,
           parentCtx: Boolean(parentCtx),
+          onSelect: (altKey: boolean) => {
+            const pid = `portal:up:${cap}`;
+            setSelectedNodeId(pid);
+            setSelectedEdgeId(null);
+            if (altKey) {
+              setPinnedAltFocus((prev) =>
+                prev?.kind === 'node' && prev.id === pid ? null : { kind: 'node', id: pid },
+              );
+            } else {
+              setPinnedAltFocus(null);
+            }
+          },
           onPreview: (x: number, y: number) =>
             setPortalPopover({
               capId: cap,
@@ -3240,6 +3356,18 @@ function StateMachineCanvasInner() {
             ? parentCtx.outgoing.find((n) => n.uid === cap)?.edgeLabel
             : undefined,
           parentCtx: Boolean(parentCtx),
+          onSelect: (altKey: boolean) => {
+            const pid = `portal:dn:${cap}`;
+            setSelectedNodeId(pid);
+            setSelectedEdgeId(null);
+            if (altKey) {
+              setPinnedAltFocus((prev) =>
+                prev?.kind === 'node' && prev.id === pid ? null : { kind: 'node', id: pid },
+              );
+            } else {
+              setPinnedAltFocus(null);
+            }
+          },
           onPreview: (x: number, y: number) =>
             setPortalPopover({
               capId: cap,
@@ -3255,12 +3383,13 @@ function StateMachineCanvasInner() {
 
     const portalEdges: Edge<ObstacleEdgeData>[] = [
       ...upstreamCaps.map((cap, idx) => {
+        const edgeId = `portal-edge:up:${cap}`;
         const py =
           frameY + Math.max(48, frameH / 2 - ((upstreamCaps.length - 1) * 86) / 2) + idx * 86 + 26;
         const sx = frameX - 66;
         const tx = frameX - 3;
         return {
-          id: `portal-edge:up:${cap}`,
+          id: edgeId,
           source: `portal:up:${cap}`,
           target: '__machine_boundary__',
           targetHandle: 'portal-in',
@@ -3272,10 +3401,22 @@ function StateMachineCanvasInner() {
             ly: py,
             stroke: contrastPalette.edgeDefault,
             dashed: true,
+            onSelect: (altKey = false) => {
+              setSelectedEdgeId(edgeId);
+              setSelectedNodeId(null);
+              if (altKey) {
+                setPinnedAltFocus((prev) =>
+                  prev?.kind === 'edge' && prev.id === edgeId ? null : { kind: 'edge', id: edgeId },
+                );
+              } else {
+                setPinnedAltFocus(null);
+              }
+            },
           },
         };
       }),
       ...downstreamCaps.map((cap, idx) => {
+        const edgeId = `portal-edge:dn:${cap}`;
         const py =
           frameY +
           Math.max(48, frameH / 2 - ((downstreamCaps.length - 1) * 86) / 2) +
@@ -3284,7 +3425,7 @@ function StateMachineCanvasInner() {
         const sx = frameX + frameW + 3;
         const tx = frameX + frameW + 60;
         return {
-          id: `portal-edge:dn:${cap}`,
+          id: edgeId,
           source: '__machine_boundary__',
           sourceHandle: 'portal-out',
           target: `portal:dn:${cap}`,
@@ -3296,6 +3437,17 @@ function StateMachineCanvasInner() {
             ly: py,
             stroke: contrastPalette.edgeDefault,
             dashed: true,
+            onSelect: (altKey = false) => {
+              setSelectedEdgeId(edgeId);
+              setSelectedNodeId(null);
+              if (altKey) {
+                setPinnedAltFocus((prev) =>
+                  prev?.kind === 'edge' && prev.id === edgeId ? null : { kind: 'edge', id: edgeId },
+                );
+              } else {
+                setPinnedAltFocus(null);
+              }
+            },
           },
         };
       }),
@@ -3340,7 +3492,6 @@ function StateMachineCanvasInner() {
         id: s.uid,
         type: 'stateNode',
         position: pos,
-        style: hoverAdj !== null && !hoverAdj.has(s.uid) ? { opacity: 0.16 } : undefined,
         width: sz.w,
         height: sz.h,
         zIndex: 4,
@@ -3622,10 +3773,6 @@ function StateMachineCanvasInner() {
         zIndex: preRouted?.isBackEdge ? 0 : 1,
         selected: isEdgeFocused,
         className: isEdgeFocused ? 'selected' : undefined,
-        style:
-          hoverAdj !== null && t.fromUid !== hoveredNodeId && t.toUid !== hoveredNodeId
-            ? { opacity: 0.16 }
-            : undefined,
         data: {
           focused: isEdgeFocused,
           label: t._drift ? `[Trace] ${label}` : label,
@@ -3662,9 +3809,18 @@ function StateMachineCanvasInner() {
                     value: label,
                   })
               : undefined,
-          onSelect: () => {
+          onSelect: (altKey = false) => {
             setSelectedEdgeId(edgeDomId);
             setSelectedNodeId(null);
+            if (altKey) {
+              setPinnedAltFocus((prev) =>
+                prev?.kind === 'edge' && prev.id === edgeDomId
+                  ? null
+                  : { kind: 'edge', id: edgeDomId },
+              );
+            } else {
+              setPinnedAltFocus(null);
+            }
           },
           onContextMenu: (x, y) => openMachineEdgeMenuRef.current(x, y, t.uid, label),
         },
@@ -4477,40 +4633,29 @@ function StateMachineCanvasInner() {
     });
   };
 
-  const machineHoverFocus = (() => {
+  useEffect(() => {
+    setPinnedAltFocus(null);
+  }, [viewKey]);
+
+  const machineAltFocus = (() => {
     if (isMacro || mode === 'simulate') return null;
-    if (hoveredEdgeId !== null) {
-      const hEdge = flowEdges.find((e) => e.id === hoveredEdgeId);
-      if (!hEdge) return null;
-      const hData = hEdge.data as ObstacleEdgeData | undefined;
-      return {
-        kind: 'edge' as const,
-        edgeId: hEdge.id,
-        busGroupId: hData?.busGroupId,
-        nodes: new Set<string>([hEdge.source, hEdge.target]),
-      };
-    }
-    if (
-      hoveredNodeId !== null &&
-      hoveredNodeId !== '__machine_boundary__' &&
-      hoveredNodeId !== '__parent_context__'
-    ) {
-      const adjNodes = new Set<string>([hoveredNodeId]);
-      const adjEdges = new Set<string>();
-      for (const e of flowEdges) {
-        if (e.source === hoveredNodeId || e.target === hoveredNodeId) {
-          adjNodes.add(e.source);
-          adjNodes.add(e.target);
-          adjEdges.add(e.id);
-        }
-      }
-      return {
-        kind: 'node' as const,
-        nodes: adjNodes,
-        edges: adjEdges,
-      };
-    }
-    return null;
+    const activeTarget: MachineAltFocusTarget | null = altHeld
+      ? hoveredEdgeId !== null
+        ? { kind: 'edge', id: hoveredEdgeId }
+        : hoveredNodeId !== null
+          ? { kind: 'node', id: hoveredNodeId }
+          : pinnedAltFocus
+      : pinnedAltFocus;
+    if (!activeTarget) return null;
+    return computeMachineAdjacencyFocus(
+      activeTarget,
+      flowEdges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        busGroupId: (e.data as ObstacleEdgeData | undefined)?.busGroupId,
+      })),
+    );
   })();
 
   const displayedNodes = (() => {
@@ -4518,12 +4663,26 @@ function StateMachineCanvasInner() {
     return base.map((n) => {
       if (n.type !== 'stateNode' && n.type !== 'portalPill') return n;
       const selected =
-        n.type === 'stateNode' &&
-        (n.id === selectedNodeId || (canvasFocus?.kind === 'state' && canvasFocus.id === n.id));
-      const dimmedByHover = machineHoverFocus !== null && !machineHoverFocus.nodes.has(n.id);
-      const nextStyle = dimmedByHover ? { ...n.style, opacity: 0.24 } : n.style;
-      if (n.selected === selected && nextStyle === n.style) return n;
-      return { ...n, selected, style: nextStyle };
+        n.id === selectedNodeId ||
+        (n.type === 'stateNode' && canvasFocus?.kind === 'state' && canvasFocus.id === n.id);
+      const hovered = hoveredNodeId === n.id;
+      const dimmedByAltFocus = machineAltFocus !== null && !machineAltFocus.nodes.has(n.id);
+      const nextStyle = dimmedByAltFocus ? { ...n.style, opacity: 0.2 } : n.style;
+      const prevData = n.data as StateNodeData | PortalPillNodeData;
+      const prevHovered = Boolean(prevData.hovered);
+      const prevSelectedData =
+        n.type === 'portalPill' ? Boolean((prevData as PortalPillNodeData).selected) : selected;
+      if (
+        n.selected === selected &&
+        nextStyle === n.style &&
+        prevHovered === hovered &&
+        prevSelectedData === selected
+      ) {
+        return n;
+      }
+      const nextData =
+        n.type === 'portalPill' ? { ...prevData, hovered, selected } : { ...prevData, hovered };
+      return { ...n, selected, style: nextStyle, data: nextData };
     });
   })();
   const displayedEdges = flowEdges.map((e) => {
@@ -4534,6 +4693,7 @@ function StateMachineCanvasInner() {
       uid === selectedEdgeId ||
       (canvasFocus?.kind === 'edge' && canvasFocus.id === uid) ||
       (canvasFocus?.kind === 'macro-edge' && canvasFocus.id === e.id);
+    const isEdgeHovered = hoveredEdgeId === e.id;
     const isMacroEdge = isMacro && data?.machineKey === '__macro__';
     if (isMacroEdge && hoveredEdgeId !== null) {
       const isThisHovered = e.id === hoveredEdgeId;
@@ -4567,22 +4727,16 @@ function StateMachineCanvasInner() {
         };
       }
     }
-    if (!isMacro && machineHoverFocus !== null) {
-      const isPrimary =
-        machineHoverFocus.kind === 'edge'
-          ? e.id === machineHoverFocus.edgeId
-          : machineHoverFocus.edges.has(e.id);
-      const isSiblingBus =
-        machineHoverFocus.kind === 'edge' &&
-        Boolean(machineHoverFocus.busGroupId) &&
-        data?.busGroupId === machineHoverFocus.busGroupId;
+    if (!isMacro && machineAltFocus !== null) {
+      const isPrimary = machineAltFocus.edges.has(e.id);
+      const isSiblingBus = machineAltFocus.siblingBusEdges.has(e.id);
       if (isPrimary) {
         return {
           ...e,
-          zIndex: 5,
+          zIndex: picked ? 6 : 5,
           selected: picked,
           style: undefined,
-          data: { ...data, focused: picked, hovered: true, dimOpacity: 1 },
+          data: { ...data, focused: picked, hovered: isEdgeHovered || !picked, dimOpacity: 1 },
         };
       }
       if (isSiblingBus) {
@@ -4597,8 +4751,25 @@ function StateMachineCanvasInner() {
       return {
         ...e,
         selected: picked,
-        style: { opacity: 0.18 },
-        data: { ...data, focused: picked, hovered: false, dimOpacity: 0.18 },
+        style: { opacity: 0.16 },
+        data: { ...data, focused: picked, hovered: false, dimOpacity: 0.16 },
+      };
+    }
+    if (!isMacro) {
+      const nextZ = picked ? 6 : isEdgeHovered ? 4 : e.zIndex;
+      if (
+        Boolean(e.selected) === picked &&
+        Boolean(data?.focused) === picked &&
+        Boolean(data?.hovered) === isEdgeHovered &&
+        e.zIndex === nextZ
+      ) {
+        return e;
+      }
+      return {
+        ...e,
+        zIndex: nextZ,
+        selected: picked,
+        data: { ...data, focused: picked, hovered: isEdgeHovered },
       };
     }
     if (Boolean(e.selected) === picked && Boolean(data?.focused) === picked) return e;
@@ -4630,12 +4801,16 @@ function StateMachineCanvasInner() {
           setPortalPopover(null);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
+          setPinnedAltFocus(null);
           setCanvasFocus(null);
           if (isMacro && skipMacroPaneClearRef.current) {
             skipMacroPaneClearRef.current = false;
             return;
           }
-          if (isMacro) setSelectedMacroIds([]);
+          if (isMacro) {
+            setSelectedMacroIds([]);
+            setFocusAdjacencyCapId(null);
+          }
         }}
         panOnDrag={!isMacro}
         nodesDraggable
@@ -4728,6 +4903,11 @@ function StateMachineCanvasInner() {
         onNodeClick={(ev, node) => {
           if (isMacro) {
             if (!isMacroCapNodeType(node.type)) return;
+            if (ev.altKey) {
+              setFocusAdjacencyCapId(focusAdjacencyCapId === node.id ? null : node.id);
+              setSelectedMacroIds([node.id]);
+              return;
+            }
             if (ev.shiftKey) {
               setSelectedMacroIds((prev) =>
                 prev.includes(node.id) ? prev.filter((id) => id !== node.id) : [...prev, node.id],
@@ -4737,13 +4917,27 @@ function StateMachineCanvasInner() {
             setSelectedMacroIds([node.id]);
             return;
           }
-          if (node.type !== 'stateNode') return;
+          if (node.type !== 'stateNode' && node.type !== 'portalPill') return;
           setSelectedNodeId(node.id);
           setSelectedEdgeId(null);
+          if (ev.altKey) {
+            setPinnedAltFocus((prev) =>
+              prev?.kind === 'node' && prev.id === node.id ? null : { kind: 'node', id: node.id },
+            );
+          } else {
+            setPinnedAltFocus(null);
+          }
         }}
-        onEdgeClick={(_ev, edge) => {
+        onEdgeClick={(ev, edge) => {
           setSelectedEdgeId(edge.id);
           setSelectedNodeId(null);
+          if (!isMacro && ev.altKey) {
+            setPinnedAltFocus((prev) =>
+              prev?.kind === 'edge' && prev.id === edge.id ? null : { kind: 'edge', id: edge.id },
+            );
+          } else if (!isMacro) {
+            setPinnedAltFocus(null);
+          }
         }}
         onEdgeDoubleClick={(ev, edge) => {
           const d = edge.data as ObstacleEdgeData | undefined;

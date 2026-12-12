@@ -385,6 +385,137 @@ async function runViewport(
           await settle(page, 200);
         }
       }
+      const stateNodes = page.locator('.react-flow__node-stateNode');
+      if ((await stateNodes.count()) >= 3) {
+        const targetState = stateNodes.nth(1);
+        await targetState.hover();
+        await settle(page, 180);
+        const plainHoverCheck = await page.evaluate(() => {
+          const cards = Array.from(
+            document.querySelectorAll('.react-flow__node-stateNode'),
+          ) as HTMLElement[];
+          const hoveredCount = cards.filter(
+            (n) => n.querySelector('[data-visual-state="hover"]') !== null,
+          ).length;
+          const dimmedCount = cards.filter(
+            (n) => Number.parseFloat(getComputedStyle(n).opacity || '1') < 0.5,
+          ).length;
+          return { hoveredCount, dimmedCount };
+        });
+        if (plainHoverCheck.hoveredCount < 1) {
+          fail('graph-focus-states', 'plain hover did not apply hover visual state to state node');
+        }
+        if (plainHoverCheck.dimmedCount > 0) {
+          fail(
+            'graph-focus-states',
+            `plain hover should not dim other nodes, dimmed=${String(plainHoverCheck.dimmedCount)}`,
+          );
+        }
+
+        await targetState.click();
+        await settle(page, 180);
+        const selectedState = await targetState.locator('[data-visual-state="selected"]').count();
+        if (selectedState < 1) {
+          fail('graph-focus-states', 'left click did not apply selected visual state');
+        }
+
+        await targetState.click({ modifiers: ['Alt'] });
+        await settle(page, 180);
+        const altFocusCheck = await page.evaluate(() => {
+          const cards = Array.from(
+            document.querySelectorAll('.react-flow__node-stateNode'),
+          ) as HTMLElement[];
+          const dimmedCount = cards.filter(
+            (n) => Number.parseFloat(getComputedStyle(n).opacity || '1') < 0.5,
+          ).length;
+          return { total: cards.length, dimmedCount };
+        });
+        if (altFocusCheck.total >= 4 && altFocusCheck.dimmedCount < 1) {
+          fail('graph-focus-states', 'Alt+click did not dim non-adjacent nodes in graph tab');
+        }
+
+        await page.keyboard.press('Escape');
+        await settle(page, 180);
+        const restoredDimmed = await page.evaluate(() => {
+          const cards = Array.from(
+            document.querySelectorAll('.react-flow__node-stateNode'),
+          ) as HTMLElement[];
+          return cards.filter((n) => Number.parseFloat(getComputedStyle(n).opacity || '1') < 0.5)
+            .length;
+        });
+        if (restoredDimmed > 0) {
+          fail('graph-focus-states', 'Escape did not clear Alt adjacency focus dimming');
+        }
+
+        await page.keyboard.down('Alt');
+        await targetState.hover();
+        await settle(page, 180);
+        const altHoverCheck = await page.evaluate(() => {
+          const cards = Array.from(
+            document.querySelectorAll('.react-flow__node-stateNode'),
+          ) as HTMLElement[];
+          const dimmedCount = cards.filter(
+            (n) => Number.parseFloat(getComputedStyle(n).opacity || '1') < 0.5,
+          ).length;
+          return { total: cards.length, dimmedCount };
+        });
+        await page.keyboard.up('Alt');
+        await settle(page, 180);
+        if (altHoverCheck.total >= 4 && altHoverCheck.dimmedCount < 1) {
+          fail('graph-focus-states', 'Alt+hover did not dim non-adjacent nodes in graph tab');
+        }
+        const afterAltUpDimmed = await page.evaluate(() => {
+          const cards = Array.from(
+            document.querySelectorAll('.react-flow__node-stateNode'),
+          ) as HTMLElement[];
+          return cards.filter((n) => Number.parseFloat(getComputedStyle(n).opacity || '1') < 0.5)
+            .length;
+        });
+        if (afterAltUpDimmed > 0) {
+          fail('graph-focus-states', 'releasing Alt after Alt+hover did not clear dimming');
+        }
+
+        const edgeHit = page.locator('.studio-edge-hit').first();
+        if ((await edgeHit.count()) > 0) {
+          await edgeHit.click({ force: true });
+          await settle(page, 180);
+          const selectedEdges = await page
+            .locator('.studio-edge-vis[data-visual-state="selected"]')
+            .count();
+          if (selectedEdges < 1) {
+            fail('graph-focus-states', 'clicking graph edge did not apply selected visual state');
+          }
+          await page.keyboard.press('Escape');
+          await settle(page, 140);
+        }
+
+        const portalPill = page.locator('[data-portal-id]').first();
+        if ((await portalPill.count()) > 0) {
+          const stateCountBefore = await stateNodes.count();
+          await portalPill.click();
+          await settle(page, 180);
+          const portalSelected = await portalPill.getAttribute('data-visual-state');
+          if (portalSelected !== 'selected') {
+            fail(
+              'graph-focus-states',
+              `clicking portal pill did not apply selected visual state: ${String(portalSelected)}`,
+            );
+          }
+          await page.keyboard.press('Tab');
+          await settle(page, 140);
+          await page.keyboard.press('Delete');
+          await settle(page, 140);
+          const stateCountAfter = await stateNodes.count();
+          if (stateCountAfter !== stateCountBefore) {
+            fail(
+              'graph-focus-states',
+              `Tab/Delete on selected portal pill mutated state count (${String(stateCountBefore)} -> ${String(stateCountAfter)})`,
+            );
+          }
+          await page.keyboard.press('Escape');
+          await settle(page, 140);
+        }
+      }
       const edgeLbl = page.locator('[data-edge-label]').first();
       const lblBoxBefore = await edgeLbl.boundingBox();
       if (lblBoxBefore) {
