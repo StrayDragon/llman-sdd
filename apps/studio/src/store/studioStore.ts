@@ -61,6 +61,12 @@ import {
   computeDefaultChangeScopeMode,
   type RelatedSpecsMode,
 } from '../routing/changeScopeView.ts';
+import type { MacroDomainLayout, MacroMaxCols } from '../routing/domainGroups.ts';
+import {
+  computeMachineLayout,
+  type MachineLayoutDirection,
+  type MachineMaxPerLine,
+} from '../routing/machineLayout.ts';
 import {
   ALL_LEGEND_KINDS,
   soloLegendKindFilter,
@@ -94,6 +100,11 @@ function pruneLoadedStateDoc(doc: StudioStateDoc): StudioStateDoc {
 }
 
 export type StudioSkin = 'linear' | 'washi';
+export type MacroEdgeMode = 'hover' | 'always' | 'hidden';
+export interface MachineLayoutPref {
+  direction: MachineLayoutDirection;
+  maxNodesPerLine: MachineMaxPerLine;
+}
 export type CardTier = 'glyph' | 'map' | 'detail';
 export type StudioViewKind = 'macro' | 'machine' | 'doc' | 'forest' | 'new-tab';
 export type StudioMode = 'explore' | 'simulate';
@@ -255,6 +266,10 @@ export interface StudioStoreState {
   skin: StudioSkin;
   edgePreset: EdgePreset;
   tier: CardTier;
+  macroMaxCols: MacroMaxCols;
+  macroDomainLayout: MacroDomainLayout;
+  macroEdgeMode: MacroEdgeMode;
+  machineLayoutPrefs: Record<string, MachineLayoutPref>;
   showMinimap: boolean;
   showLegend: boolean;
   legendKindFilter: Set<ArtifactKind>;
@@ -459,6 +474,11 @@ export interface StudioStoreState {
   setSkin: (skin: StudioSkin) => void;
   setEdgePreset: (preset: EdgePreset) => void;
   setTier: (tier: CardTier) => void;
+  setMacroMaxCols: (cols: MacroMaxCols) => void;
+  setMacroDomainLayout: (layout: MacroDomainLayout) => void;
+  setMacroEdgeMode: (mode: MacroEdgeMode) => void;
+  setMachineLayoutDirection: (machineKey: string, direction: MachineLayoutDirection) => void;
+  setMachineMaxPerLine: (machineKey: string, maxNodesPerLine: MachineMaxPerLine) => void;
   setShowMinimap: (show: boolean) => void;
   setShowLegend: (show: boolean) => void;
   toggleLegendKind: (kind: ArtifactKind) => void;
@@ -535,6 +555,10 @@ interface PersistedUiSession {
   skin: StudioSkin;
   edgePreset: EdgePreset;
   tier: CardTier;
+  macroMaxCols: MacroMaxCols;
+  macroDomainLayout: MacroDomainLayout;
+  macroEdgeMode: MacroEdgeMode;
+  machineLayoutPrefs: Record<string, MachineLayoutPref>;
   showMinimap: boolean;
   showLegend: boolean;
   docFoldLevel: 0 | 1 | 2 | 3 | 4;
@@ -560,6 +584,19 @@ function loadPersistedUiSession(wsKey: string): PersistedUiSession | null {
           ? parsed.edgePreset
           : 'bezier',
       tier: parsed.tier === 'glyph' || parsed.tier === 'detail' ? parsed.tier : 'map',
+      macroMaxCols:
+        parsed.macroMaxCols === 3 || parsed.macroMaxCols === 4 || parsed.macroMaxCols === 5
+          ? parsed.macroMaxCols
+          : 'auto',
+      macroDomainLayout: parsed.macroDomainLayout === 'single' ? 'single' : 'masonry',
+      macroEdgeMode:
+        parsed.macroEdgeMode === 'always' || parsed.macroEdgeMode === 'hidden'
+          ? parsed.macroEdgeMode
+          : 'hover',
+      machineLayoutPrefs:
+        parsed.machineLayoutPrefs && typeof parsed.machineLayoutPrefs === 'object'
+          ? parsed.machineLayoutPrefs
+          : {},
       showMinimap: parsed.showMinimap !== false,
       showLegend: parsed.showLegend !== false,
       docFoldLevel:
@@ -589,6 +626,10 @@ function savePersistedUiSession(state: StudioStoreState): void {
     skin: state.skin,
     edgePreset: state.edgePreset,
     tier: state.tier,
+    macroMaxCols: state.macroMaxCols,
+    macroDomainLayout: state.macroDomainLayout,
+    macroEdgeMode: state.macroEdgeMode,
+    machineLayoutPrefs: state.machineLayoutPrefs,
     showMinimap: state.showMinimap,
     showLegend: state.showLegend,
     docFoldLevel: state.docFoldLevel,
@@ -715,6 +756,10 @@ function applyBootstrapToState(
           skin: persisted.skin,
           edgePreset: persisted.edgePreset,
           tier: persisted.tier,
+          macroMaxCols: persisted.macroMaxCols,
+          macroDomainLayout: persisted.macroDomainLayout,
+          macroEdgeMode: persisted.macroEdgeMode,
+          machineLayoutPrefs: persisted.machineLayoutPrefs,
           showMinimap: persisted.showMinimap,
           showLegend: persisted.showLegend,
           docFoldLevel: persisted.docFoldLevel,
@@ -896,6 +941,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     skin: 'linear',
     edgePreset: 'bezier',
     tier: 'map',
+    macroMaxCols: 'auto',
+    macroDomainLayout: 'masonry',
+    macroEdgeMode: 'hover',
+    machineLayoutPrefs: {},
     showMinimap: true,
     showLegend: true,
     legendKindFilter: new Set(ALL_LEGEND_KINDS),
@@ -2457,6 +2506,42 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 
     setEdgePreset: (edgePreset) => set({ edgePreset }),
     setTier: (tier) => set({ tier }),
+    setMacroMaxCols: (macroMaxCols) => set({ macroMaxCols, macroSessionPositions: {} }),
+    setMacroDomainLayout: (macroDomainLayout) =>
+      set({ macroDomainLayout, macroSessionPositions: {} }),
+    setMacroEdgeMode: (macroEdgeMode) => set({ macroEdgeMode }),
+    setMachineLayoutDirection: (machineKey, direction) => {
+      const s = get();
+      const prevPref = s.machineLayoutPrefs[machineKey] ?? {
+        direction: 'LR' as MachineLayoutDirection,
+        maxNodesPerLine: null as MachineMaxPerLine,
+      };
+      const nextPref: MachineLayoutPref = { ...prevPref, direction };
+      set({
+        machineLayoutPrefs: { ...s.machineLayoutPrefs, [machineKey]: nextPref },
+      });
+      const machine = s.stateDoc?.machines[machineKey]?.current;
+      if (machine) {
+        const nextPositions = computeMachineLayout(machine, nextPref);
+        get().patchLayoutSessionPositions(machineKey, nextPositions);
+      }
+    },
+    setMachineMaxPerLine: (machineKey, maxNodesPerLine) => {
+      const s = get();
+      const prevPref = s.machineLayoutPrefs[machineKey] ?? {
+        direction: 'LR' as MachineLayoutDirection,
+        maxNodesPerLine: null as MachineMaxPerLine,
+      };
+      const nextPref: MachineLayoutPref = { ...prevPref, maxNodesPerLine };
+      set({
+        machineLayoutPrefs: { ...s.machineLayoutPrefs, [machineKey]: nextPref },
+      });
+      const machine = s.stateDoc?.machines[machineKey]?.current;
+      if (machine) {
+        const nextPositions = computeMachineLayout(machine, nextPref);
+        get().patchLayoutSessionPositions(machineKey, nextPositions);
+      }
+    },
     setShowMinimap: (showMinimap) => set({ showMinimap }),
     setShowLegend: (showLegend) => set({ showLegend }),
     toggleLegendKind: (kind) => {
@@ -2539,6 +2624,10 @@ useStudioStore.subscribe((state, prev) => {
     state.skin !== prev.skin ||
     state.edgePreset !== prev.edgePreset ||
     state.tier !== prev.tier ||
+    state.macroMaxCols !== prev.macroMaxCols ||
+    state.macroDomainLayout !== prev.macroDomainLayout ||
+    state.macroEdgeMode !== prev.macroEdgeMode ||
+    state.machineLayoutPrefs !== prev.machineLayoutPrefs ||
     state.showMinimap !== prev.showMinimap ||
     state.showLegend !== prev.showLegend ||
     state.docFoldLevel !== prev.docFoldLevel ||

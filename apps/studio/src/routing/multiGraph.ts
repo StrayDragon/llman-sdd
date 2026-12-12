@@ -313,12 +313,12 @@ export function computeExpandedCapabilityLayout(
     }
   }
 
-  const SUB_W = 208;
+  const SUB_W = 240;
   const SUB_H = 74;
-  const PAD_X = 14;
-  const PAD_TOP = 46;
+  const PAD_X = 16;
+  const PAD_TOP = 38;
   const FOOTER_H = footerDocItem ? 36 : 0;
-  const PAD_BOTTOM = 14 + FOOTER_H;
+  const PAD_BOTTOM = (footerDocItem ? 10 : 14) + FOOTER_H;
   const GAP_Y = 10;
 
   const hasNested = items.some((it) => (it.nestedBy?.length ?? 0) > 0);
@@ -370,7 +370,7 @@ export function computeExpandedCapabilityLayout(
 
   const cols = rightCol.length > 0 ? 2 : 1;
   const maxRows = Math.max(1, leftCol.length, rightCol.length);
-  const width = Math.max(248, PAD_X * 2 + cols * SUB_W + (cols > 1 ? GAP_X : 0));
+  const width = Math.max(272, PAD_X * 2 + cols * SUB_W + (cols > 1 ? GAP_X : 0));
   const height =
     placements.length > 0
       ? PAD_TOP + maxRows * SUB_H + (maxRows - 1) * GAP_Y + PAD_BOTTOM
@@ -398,4 +398,46 @@ export function computeExpandedCapabilityLayout(
     ...(footerDocItem ? { footerDocItem } : {}),
     internalEdges,
   };
+}
+
+/**
+ * Assign symmetric corridor lane offsets (in px) to cross-capability macro edges that share
+ * the same approximate horizontal/vertical corridor so lines do not stack on top of each other.
+ */
+export function computeMacroEdgeLaneOffsets(
+  edges: ReadonlyArray<{ id: string; source: string; target: string }>,
+  rects: Readonly<Record<string, MacroRect>>,
+  step = 14,
+): Map<string, number> {
+  const buckets = new Map<string, Array<{ id: string; sortKey: number }>>();
+  for (const e of edges) {
+    const sr = rects[e.source];
+    const tr = rects[e.target];
+    if (!sr || !tr) continue;
+    const scx = sr.x + sr.w / 2;
+    const scy = sr.y + sr.h / 2;
+    const tcx = tr.x + tr.w / 2;
+    const tcy = tr.y + tr.h / 2;
+    const horiz = Math.abs(tcx - scx) >= Math.abs(tcy - scy);
+    const corridor = horiz ? Math.round((scx + tcx) / 2 / 64) : Math.round((scy + tcy) / 2 / 64);
+    const bucketKey = (horiz ? 'H:' : 'V:') + String(corridor);
+    const sortKey = horiz ? (scy + tcy) / 2 : (scx + tcx) / 2;
+    const list = buckets.get(bucketKey) ?? [];
+    list.push({ id: e.id, sortKey });
+    buckets.set(bucketKey, list);
+  }
+
+  const offsets = new Map<string, number>();
+  for (const list of buckets.values()) {
+    if (list.length <= 1) {
+      if (list[0]) offsets.set(list[0].id, 0);
+      continue;
+    }
+    list.sort((a, b) => a.sortKey - b.sortKey || a.id.localeCompare(b.id));
+    const mid = (list.length - 1) / 2;
+    list.forEach((item, idx) => {
+      offsets.set(item.id, Math.round((idx - mid) * step));
+    });
+  }
+  return offsets;
 }

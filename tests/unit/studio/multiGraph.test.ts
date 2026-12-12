@@ -10,6 +10,7 @@ import {
   ALL_LEGEND_KINDS,
   computeExpandedCapabilityLayout,
   computeLegendKindCounts,
+  computeMacroEdgeLaneOffsets,
   formatKindBreakdown,
   isExpandableMultiGraph,
   legendFilterMode,
@@ -271,5 +272,109 @@ describe('Studio multi-graph composite projection & L1 layout', () => {
       sourceHandle: 'top-source',
       targetHandle: 'bottom-target',
     });
+  });
+
+  test('single-row expanded group widens to 272px, aligns to 158px height, and widens subcards to 240px', () => {
+    const singleRowSpec: Pick<SpecIndexItem, 'id' | 'graphItems'> = {
+      id: 'single-row-cap',
+      graphItems: [
+        {
+          id: 'r1#flow',
+          kind: 'flow',
+          title: '超长主流程标题验证双行展示',
+          reqId: 'r1',
+          stateCount: 4,
+        },
+        { id: 'doc', kind: 'doc', title: '常规业务规则', reqId: null, ruleCount: 3 },
+      ],
+    };
+    const exp = computeExpandedCapabilityLayout(singleRowSpec);
+    expect(exp.width).toBe(272);
+    expect(exp.height).toBe(158);
+    expect(exp.placements.length).toBe(1);
+    expect(exp.placements[0]?.w).toBe(240);
+    expect(exp.footerDocItem?.kind).toBe('doc');
+  });
+
+  test('computeMacroEdgeLaneOffsets separates co-corridor edges and keeps isolated edges at 0', () => {
+    const rects = {
+      a: { x: 0, y: 0, w: 254, h: 158 },
+      b: { x: 400, y: 0, w: 254, h: 158 },
+      c: { x: 0, y: 200, w: 254, h: 158 },
+      d: { x: 400, y: 200, w: 254, h: 158 },
+      e: { x: 0, y: 800, w: 254, h: 158 },
+      f: { x: 0, y: 1200, w: 254, h: 158 },
+    };
+    const offsets = computeMacroEdgeLaneOffsets(
+      [
+        { id: 'e1', source: 'a', target: 'b' },
+        { id: 'e2', source: 'c', target: 'd' },
+        { id: 'e3', source: 'e', target: 'f' },
+      ],
+      rects,
+      14,
+    );
+    expect(offsets.get('e1')).toBe(-7);
+    expect(offsets.get('e2')).toBe(7);
+    expect(offsets.get('e3')).toBe(0);
+  });
+
+  test('layoutMainViewWithGroups honors maxCols and single-column domainLayout options', () => {
+    const mkSpec = (id: string): SpecIndexItem => ({
+      id,
+      title: id,
+      file: 'llmanspec/specs/' + id + '.feature',
+      kind: 'doc',
+      hardness: 'doc',
+      ruleCount: 1,
+      scenarioCount: 1,
+      decisionTableCount: 0,
+      machineKeys: [],
+      summary: '',
+      reqPreview: [],
+      tags: [],
+      stale: false,
+    });
+    const specs = [
+      mkSpec('alpha-1'),
+      mkSpec('alpha-2'),
+      mkSpec('alpha-3'),
+      mkSpec('alpha-4'),
+      mkSpec('beta-1'),
+      mkSpec('beta-2'),
+      mkSpec('gamma-1'),
+      mkSpec('gamma-2'),
+      mkSpec('delta-1'),
+      mkSpec('delta-2'),
+    ];
+    const { groups, ungroupedIds } = buildExclusiveDomainGroups(specs, new Set());
+    expect(groups.length).toBe(4);
+
+    const single = layoutMainViewWithGroups(
+      specs,
+      groups,
+      ungroupedIds,
+      new Set(),
+      {},
+      'map',
+      undefined,
+      { maxCols: 3, domainLayout: 'single' },
+    );
+    expect(single.specPositions['alpha-4']!.y).toBeGreaterThan(single.specPositions['alpha-1']!.y);
+    const groupXs = new Set(single.groupBoxes.map((b) => b.x));
+    expect(groupXs.size).toBe(1);
+
+    const masonry = layoutMainViewWithGroups(
+      specs,
+      groups,
+      ungroupedIds,
+      new Set(),
+      {},
+      'map',
+      undefined,
+      { maxCols: 'auto', domainLayout: 'masonry' },
+    );
+    const masonryXs = new Set(masonry.groupBoxes.map((b) => b.x));
+    expect(masonryXs.size).toBe(2);
   });
 });

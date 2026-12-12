@@ -132,12 +132,19 @@ import {
   type GroupTone,
 } from '../routing/domainGroups.ts';
 import {
+  computeMachineLayout,
+  type MachineLayoutDirection,
+  type MachineLayoutOptions,
+} from '../routing/machineLayout.ts';
+import {
   computeExpandedCapabilityLayout,
+  computeMacroEdgeLaneOffsets,
   formatKindBreakdown,
   isExpandableMultiGraph,
   pickMacroEdgeHandles,
   specMatchesLegendFilter,
   type ArtifactKind,
+  type MacroRect,
 } from '../routing/multiGraph.ts';
 import {
   officialPathHitSamples,
@@ -177,6 +184,7 @@ interface SpecNodeData extends Record<string, unknown> {
   hasUncommitted?: boolean;
   isRelatedSpec?: boolean;
   activeKinds?: ReadonlySet<ArtifactKind>;
+  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
   onOpen: () => void;
   onToggleExpand?: () => void;
   onComment: (x: number, y: number) => void;
@@ -188,6 +196,7 @@ interface CapabilityContainerNodeData extends Record<string, unknown> {
   height: number;
   commentCount: number;
   activeKinds?: ReadonlySet<ArtifactKind>;
+  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
   footerDocItem?: SpecGraphItem;
   footerDocChangeStatus?: 'added' | 'modified' | 'deleted';
   onCollapse: () => void;
@@ -260,6 +269,7 @@ interface StateNodeData extends Record<string, unknown> {
   diveLabel?: string;
   diveGraphKind?: 'machine' | 'flow';
   peekSvg?: string;
+  layoutDirection?: MachineLayoutDirection;
   onInlineEdit: (x: number, y: number) => void;
 }
 
@@ -277,6 +287,14 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   bendOffset?: EdgeBendOffset;
   /** Vertical lane offset so reverse/parallel edges never stack labels on the same point. */
   labelLane?: number;
+  /** Corridor lane separation offset (px) to prevent stacked macro edges. */
+  laneOffset?: number;
+  /** Softened resting stroke for main-view hover-highlight mode. */
+  quiet?: boolean;
+  /** Hide static label pill at rest until hovered or selected. */
+  hideLabelAtRest?: boolean;
+  /** 1-hop hover highlight state. */
+  hovered?: boolean;
   simClickable?: boolean;
   syncPulse?: 'ours' | 'theirs' | 'focus';
   focused?: boolean;
@@ -441,11 +459,21 @@ function DomainGroupNode({ data }: NodeProps<Node<DomainGroupNodeData>>) {
   );
 }
 
-function MacroCardHandles() {
+function MacroCardHandles({
+  connectedSides,
+}: {
+  connectedSides?: ReadonlySet<'left' | 'right' | 'top' | 'bottom'>;
+}) {
   const passiveStyle = { pointerEvents: 'none' as const, opacity: 0 };
   return (
     <>
-      <Handle id="left-target" type="target" position={Position.Left} className="studio-port" />
+      <Handle
+        id="left-target"
+        type="target"
+        position={Position.Left}
+        className="studio-port studio-macro-port"
+        data-connected={connectedSides?.has('left') ? 'true' : 'false'}
+      />
       <Handle
         id="left-source"
         type="source"
@@ -453,7 +481,13 @@ function MacroCardHandles() {
         className="studio-port"
         style={passiveStyle}
       />
-      <Handle id="right-source" type="source" position={Position.Right} className="studio-port" />
+      <Handle
+        id="right-source"
+        type="source"
+        position={Position.Right}
+        className="studio-port studio-macro-port"
+        data-connected={connectedSides?.has('right') ? 'true' : 'false'}
+      />
       <Handle
         id="right-target"
         type="target"
@@ -461,7 +495,13 @@ function MacroCardHandles() {
         className="studio-port"
         style={passiveStyle}
       />
-      <Handle id="top-target" type="target" position={Position.Top} className="studio-port" />
+      <Handle
+        id="top-target"
+        type="target"
+        position={Position.Top}
+        className="studio-port studio-macro-port"
+        data-connected={connectedSides?.has('top') ? 'true' : 'false'}
+      />
       <Handle
         id="top-source"
         type="source"
@@ -469,7 +509,13 @@ function MacroCardHandles() {
         className="studio-port"
         style={passiveStyle}
       />
-      <Handle id="bottom-source" type="source" position={Position.Bottom} className="studio-port" />
+      <Handle
+        id="bottom-source"
+        type="source"
+        position={Position.Bottom}
+        className="studio-port studio-macro-port"
+        data-connected={connectedSides?.has('bottom') ? 'true' : 'false'}
+      />
       <Handle
         id="bottom-target"
         type="target"
@@ -512,7 +558,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
   if (tier === 'glyph') {
     return (
       <div className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none">
-        <MacroCardHandles />
+        <MacroCardHandles connectedSides={data.connectedSides} />
         <div
           className={`type-icon-box ${iconBoxClass} w-[86px] h-[86px] rounded-[22px]`}
           style={{
@@ -566,7 +612,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         boxShadow: selected ? '0 0 0 1px var(--ink), var(--shadow-float)' : undefined,
       }}
     >
-      <MacroCardHandles />
+      <MacroCardHandles connectedSides={data.connectedSides} />
 
       {isGroupCard && totalBreakdown > 0 && (
         <div
@@ -708,8 +754,7 @@ function SpecCardNode({ data, selected }: NodeProps<Node<SpecNodeData>>) {
         style={{ borderColor: 'var(--surface-subtle)' }}
       >
         <span className="font-mono truncate max-w-[110px]" style={{ color: 'var(--text-muted)' }}>
-          {spec.tags[0] ??
-            (isDetail ? spec.file.split('/').pop() : isGroupCard ? '#group' : `#${spec.kind}`)}
+          {spec.tags[0] ?? (isDetail ? spec.file.split('/').pop() : '')}
         </span>
         <div className="mini-act-row inline-flex items-center gap-1">
           {expandable && onToggleExpand && (
@@ -788,14 +833,14 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
           : '0 2px 10px rgba(15, 23, 42, 0.045)',
       }}
     >
-      <MacroCardHandles />
+      <MacroCardHandles connectedSides={data.connectedSides} />
 
       <div
         onDoubleClick={(e) => {
           e.stopPropagation();
           onCollapse();
         }}
-        className="flex items-center justify-between gap-2 px-3 py-1.5 border-b rounded-t-[13px]"
+        className="flex items-center justify-between gap-1.5 px-2.5 h-[32px] border-b rounded-t-[13px]"
         style={{
           borderColor: 'rgba(148, 163, 184, 0.22)',
           background: 'var(--surface)',
@@ -810,23 +855,24 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
             }}
             className="nodrag p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
             style={{ color: 'var(--text-muted)' }}
-            title="原地收起此组"
+            title="原地收起此组（或双击顶栏）"
           >
             <ChevronDown size={13} />
           </button>
           <span
-            className="cap-group-title font-bold text-[12.5px] truncate"
+            className="cap-group-title font-bold text-[12px] truncate"
             style={{ color: 'var(--ink)' }}
+            title={spec.title}
           >
             {spec.title}
           </span>
-          <div className="hidden sm:flex items-center gap-1 ml-0.5">
+          <div className="hidden sm:flex items-center gap-1 ml-0.5 shrink-0">
             {breakdown.map((chip) => {
               const matched = !activeKinds || activeKinds.has(chip.kind);
               return (
                 <span
                   key={chip.kind}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9.5px] transition-opacity"
+                  className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-mono text-[9.5px] transition-opacity"
                   style={{
                     background: 'var(--surface-subtle)',
                     color: 'var(--text-secondary)',
@@ -857,40 +903,25 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
               {commentCount}
             </button>
           )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDoc();
-            }}
-            className="nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:bg-black/5"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text-secondary)',
-            }}
-            title="打开该组完整规格文档"
-          >
-            <FileText size={10} />
-            <span>全文</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCollapse();
-            }}
-            className="nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:bg-black/5"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--ink)',
-            }}
-            title="原地收起此组"
-          >
-            <Minimize2 size={10} />
-            <span>收起</span>
-          </button>
+          {!footerDocItem && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDoc();
+              }}
+              className="cap-group-hover-doc nodrag inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:bg-black/5"
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text-secondary)',
+              }}
+              title="打开该组完整规格文档"
+            >
+              <FileText size={10} />
+              <span>全文</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -902,7 +933,7 @@ function CapabilityContainerNode({ data, selected }: NodeProps<Node<CapabilityCo
             e.stopPropagation();
             onOpenDoc();
           }}
-          className="nodrag mx-2.5 mb-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[11px] cursor-pointer transition-colors hover:border-[#14171f]"
+          className="nodrag mx-2.5 mb-2 h-[28px] flex items-center justify-between gap-2 rounded-lg border px-2.5 text-[11px] cursor-pointer transition-colors hover:border-[#14171f]"
           style={{
             background: 'var(--surface)',
             borderColor: 'var(--border)',
@@ -977,9 +1008,9 @@ function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
         e.stopPropagation();
         onOpen();
       }}
-      className="nodrag studio-card relative flex flex-col justify-between rounded-xl border px-3 py-2 cursor-pointer transition-all hover:border-[#14171f]"
+      className="nodrag studio-card studio-sub-card relative flex flex-col justify-between rounded-xl border px-3 py-2 cursor-pointer transition-all hover:border-[#14171f]"
       style={{
-        width: 208,
+        width: 240,
         height: 74,
         opacity: dimmed ? 0.28 : 1,
         background: 'var(--surface)',
@@ -1008,8 +1039,9 @@ function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 min-w-0">
             <div
-              className="font-semibold text-[12px] leading-tight truncate flex-1"
+              className="font-semibold text-[11.5px] leading-[1.25] studio-clamp-2 flex-1"
               style={{ color: 'var(--ink)' }}
+              title={item.title}
             >
               {item.title}
             </div>
@@ -1049,13 +1081,11 @@ function SubGraphCardNode({ data }: NodeProps<Node<SubGraphCardNodeData>>) {
             子图
           </span>
         ) : (
-          <span
-            className="inline-flex items-center gap-0.5 font-medium"
+          <ArrowUpRight
+            size={12}
+            className="sub-open-icon shrink-0"
             style={{ color: 'var(--text-secondary)' }}
-          >
-            <ExternalLink size={9} />
-            打开
-          </span>
+          />
         )}
       </div>
     </div>
@@ -1298,6 +1328,7 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
               ? palette.bg
               : 'var(--surface)';
 
+  const isTB = data.layoutDirection === 'TB';
   if (tier === 'glyph') {
     return (
       <div
@@ -1307,8 +1338,16 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
         }}
         className="flex flex-col items-center gap-1.5 cursor-grab select-none"
       >
-        <Handle type="target" position={Position.Left} className="studio-port" />
-        <Handle type="source" position={Position.Right} className="studio-port" />
+        <Handle
+          type="target"
+          position={isTB ? Position.Top : Position.Left}
+          className="studio-port"
+        />
+        <Handle
+          type="source"
+          position={isTB ? Position.Bottom : Position.Right}
+          className="studio-port"
+        />
         <div
           className={`w-[72px] h-[72px] rounded-[18px] border-2 flex items-center justify-center ${syncPulseClass(syncPulse)}`}
           data-sync-pulse={syncPulse}
@@ -1355,8 +1394,16 @@ function MachineStateNode({ data, selected }: NodeProps<Node<StateNodeData>>) {
               : undefined,
       }}
     >
-      <Handle type="target" position={Position.Left} className="studio-port" />
-      <Handle type="source" position={Position.Right} className="studio-port" />
+      <Handle
+        type="target"
+        position={isTB ? Position.Top : Position.Left}
+        className="studio-port"
+      />
+      <Handle
+        type="source"
+        position={isTB ? Position.Bottom : Position.Right}
+        className="studio-port"
+      />
 
       {diffBadge && (
         <span
@@ -1564,8 +1611,9 @@ function ObstacleStateEdge({
           targetPos: tgtPos,
           preset: edgePreset,
         });
+  const laneOffset = data?.laneOffset ?? 0;
   const geom =
-    !nodeDragging && obstacles.length > 0 && source !== target
+    !nodeDragging && (obstacles.length > 0 || Math.abs(laneOffset) > 0.5) && source !== target
       ? routeObstacleAwareEdge({
           sx,
           sy,
@@ -1574,6 +1622,7 @@ function ObstacleStateEdge({
           preset: edgePreset,
           obstacles,
           hitSamples,
+          laneOffset,
           sourcePos: String(srcPos),
           targetPos: String(tgtPos),
           endpoints:
@@ -1607,6 +1656,9 @@ function ObstacleStateEdge({
     stroke,
     dashed,
     bendOffset,
+    quiet,
+    hideLabelAtRest,
+    hovered,
     simClickable,
     syncPulse,
     onSimClick,
@@ -1614,6 +1666,7 @@ function ObstacleStateEdge({
     onDoubleClick,
     onSelect,
   } = data;
+  const isLabelHidden = Boolean(hideLabelAtRest) && !focused && !hovered;
   const onBendDrag =
     data?.machineKey && data.edgeUid
       ? (next: { dx: number; dy: number }) =>
@@ -1652,7 +1705,9 @@ function ObstacleStateEdge({
   }
   const lane = data.labelLane ?? 0;
   const manualLabel = !loopPath && bent !== null;
-  if (!manualLabel) {
+  if (isLabelHidden) {
+    edgeLabelRects.delete(id);
+  } else if (!manualLabel) {
     const otherLabels: RectBox[] = [];
     for (const [key, rect] of edgeLabelRects) if (key !== id) otherLabels.push(rect);
     const lp = resolveLabelPosition(
@@ -1750,17 +1805,28 @@ function ObstacleStateEdge({
         className={['studio-edge-vis', 'react-flow__edge-path', pulseClass]
           .filter(Boolean)
           .join(' ')}
-        stroke={focused ? 'var(--ink)' : stroke}
+        stroke={focused || hovered ? 'var(--ink)' : stroke}
         strokeWidth={
-          focused || syncPulse === 'focus' ? 3.1 : simClickable ? 2.5 : syncPulse ? 2.4 : 1.85
+          focused || syncPulse === 'focus'
+            ? 3.1
+            : hovered
+              ? 2.6
+              : simClickable
+                ? 2.5
+                : syncPulse
+                  ? 2.4
+                  : quiet
+                    ? 1.25
+                    : 1.85
         }
+        strokeOpacity={quiet && !focused && !hovered ? 0.58 : 1}
         data-edge-selected={focused ? 'true' : undefined}
         shapeRendering="geometricPrecision"
         strokeDasharray={dashed ? '6 4' : undefined}
         markerEnd="url(#studio-arrow)"
         style={{ pointerEvents: 'none' }}
       />
-      {label || onDoubleClick ? (
+      {!isLabelHidden && (label || onDoubleClick) ? (
         <EdgeLabelRenderer>
           <div
             onMouseDown={(e) => {
@@ -1985,70 +2051,11 @@ function buildSubPeekSvg(
   return `<svg width="${String(vbW)}" height="${String(vbH)}" viewBox="0 0 ${String(vbW)} ${String(vbH)}" aria-hidden="true">${edgePaths}${nodes}</svg>`;
 }
 
-function defaultMachineLayout(machine: StudioMachineIR): Record<string, { x: number; y: number }> {
-  const out: Record<string, { x: number; y: number }> = {};
-  if (machine.states.length === 0) return out;
-
-  const initUid =
-    machine.initialStateUid ?? machine.transitions[0]?.fromUid ?? machine.states[0]!.uid;
-  const depthOf = new Map<string, number>([[initUid, 0]]);
-  const queue: string[] = [initUid];
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const d = depthOf.get(cur) ?? 0;
-    for (const tr of machine.transitions) {
-      if (tr.fromUid === cur && !depthOf.has(tr.toUid)) {
-        depthOf.set(tr.toUid, d + 1);
-        queue.push(tr.toUid);
-      }
-    }
-  }
-  const maxDepth = Math.max(0, ...depthOf.values());
-  for (const s of machine.states) {
-    if (!depthOf.has(s.uid)) depthOf.set(s.uid, maxDepth + 1);
-  }
-
-  const byCol = new Map<number, string[]>();
-  for (const s of machine.states) {
-    const col = depthOf.get(s.uid) ?? 0;
-    const list = byCol.get(col) ?? [];
-    list.push(s.uid);
-    byCol.set(col, list);
-  }
-
-  const colsSorted = [...byCol.keys()].toSorted((a, b) => a - b);
-  const colStep = 335;
-  const rowStep = 195;
-  const centerY = 270;
-  let visualCol = 0;
-
-  for (let i = 0; i < colsSorted.length; i += 1) {
-    const col = colsSorted[i]!;
-    const uids = byCol.get(col)!;
-    const prevCol = i > 0 ? colsSorted[i - 1]! : -1;
-    const prevUids = prevCol >= 0 ? (byCol.get(prevCol) ?? []) : [];
-    const hubUid = prevUids.length === 1 ? prevUids[0]! : null;
-    const allLoopBackToHub =
-      hubUid !== null &&
-      uids.length === 2 &&
-      uids.every((u) => machine.transitions.some((t) => t.fromUid === u && t.toUid === hubUid));
-
-    if (allLoopBackToHub && hubUid && out[hubUid]) {
-      const hubX = out[hubUid]!.x;
-      out[uids[0]!] = { x: hubX, y: centerY - rowStep };
-      out[uids[1]!] = { x: hubX, y: centerY + rowStep };
-      continue;
-    }
-
-    const x = 140 + visualCol * colStep;
-    const totalH = (uids.length - 1) * rowStep;
-    uids.forEach((uid, idx) => {
-      out[uid] = { x, y: Math.round(centerY - totalH / 2 + idx * rowStep) };
-    });
-    visualCol += 1;
-  }
-
-  return out;
+function defaultMachineLayout(
+  machine: StudioMachineIR,
+  options?: MachineLayoutOptions,
+): Record<string, { x: number; y: number }> {
+  return computeMachineLayout(machine, options);
 }
 
 interface RadialContextState {
@@ -2080,6 +2087,10 @@ function StateMachineCanvasInner() {
     stateDoc,
     tier,
     skin,
+    macroMaxCols,
+    macroDomainLayout,
+    macroEdgeMode,
+    machineLayoutPrefs,
     showMinimap,
     legendKindFilter,
     mode,
@@ -2165,6 +2176,7 @@ function StateMachineCanvasInner() {
   const [selectedMacroIds, setSelectedMacroIds] = useState<string[]>([]);
   const [altHeld, setAltHeld] = useState(false);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const canvasRootRef = useRef<HTMLDivElement>(null);
   const marqueeElRef = useRef<HTMLDivElement>(null);
   const dragPosRef = useRef<Record<string, { x: number; y: number }>>({});
@@ -2560,6 +2572,7 @@ function StateMachineCanvasInner() {
         savedPos,
         tier,
         cardSizes,
+        { maxCols: macroMaxCols, domainLayout: macroDomainLayout },
       );
 
       const bridgeResult =
@@ -2584,6 +2597,55 @@ function StateMachineCanvasInner() {
       );
       const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
       const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
+
+      const combinedMacroEdges =
+        macroEdgeMode === 'hidden'
+          ? []
+          : [
+              ...macroEdges.map((me) => ({ ...me, isManual: false })),
+              ...activeForestView.manualLinks.map((ml) => ({
+                id: ml.id,
+                from: ml.fromCap,
+                to: ml.toCap,
+                label: ml.label ?? '人工参考',
+                kind: 'manual' as const,
+                isManual: true,
+              })),
+            ];
+      const macroRects: Record<string, MacroRect> = {};
+      for (const sp of visibleSpecs) {
+        if (hiddenByCollapse.has(sp.id)) continue;
+        const pos = dragPosRef.current[sp.id] ?? layout.specPositions[sp.id];
+        if (!pos) continue;
+        const sz = cardSizes[sp.id] ?? { w: cardW, h: cardH };
+        macroRects[sp.id] = { x: pos.x, y: pos.y, w: sz.w, h: sz.h };
+      }
+      const connectedSidesByCap = new Map<string, Set<'left' | 'right' | 'top' | 'bottom'>>();
+      const addSide = (capId: string, handleId: string): void => {
+        const side = handleId.split('-')[0] as 'left' | 'right' | 'top' | 'bottom';
+        const set = connectedSidesByCap.get(capId) ?? new Set();
+        set.add(side);
+        connectedSidesByCap.set(capId, set);
+      };
+      const resolvedMacroEdges: Array<{
+        me: (typeof combinedMacroEdges)[number];
+        handles: ReturnType<typeof pickMacroEdgeHandles>;
+      }> = [];
+      for (const me of combinedMacroEdges) {
+        if (hiddenByCollapse.has(me.from) || hiddenByCollapse.has(me.to)) continue;
+        const aRect = macroRects[me.from];
+        const bRect = macroRects[me.to];
+        if (!aRect || !bRect) continue;
+        const handles = pickMacroEdgeHandles(aRect, bRect);
+        addSide(me.from, handles.sourceHandle);
+        addSide(me.to, handles.targetHandle);
+        resolvedMacroEdges.push({ me, handles });
+      }
+      const macroLaneOffsets = computeMacroEdgeLaneOffsets(
+        resolvedMacroEdges.map(({ me }) => ({ id: me.id, source: me.from, target: me.to })),
+        macroRects,
+        14,
+      );
 
       const groupNodes: Node<DomainGroupNodeData>[] = layout.groupBoxes.map((gb) => ({
         id: `grp:${gb.group.id}`,
@@ -2666,6 +2728,7 @@ function StateMachineCanvasInner() {
               height: exp.height,
               commentCount: cCount,
               activeKinds: legendKindFilter,
+              connectedSides: connectedSidesByCap.get(sp.id),
               footerDocItem: exp.footerDocItem,
               footerDocChangeStatus,
               onCollapse: () => toggleExpandSpec(sp.id),
@@ -2758,6 +2821,7 @@ function StateMachineCanvasInner() {
             hasUncommitted: spTouched?.hasUncommitted,
             isRelatedSpec: relatedCapIds.has(sp.id),
             activeKinds: legendKindFilter,
+            connectedSides: connectedSidesByCap.get(sp.id),
             onOpen: () => void openSpecTab(sp),
             onToggleExpand: isExpandableMultiGraph(sp) ? () => toggleExpandSpec(sp.id) : undefined,
             onComment: (x, y) =>
@@ -2782,34 +2846,19 @@ function StateMachineCanvasInner() {
       }));
 
       const flowE: Edge<ObstacleEdgeData>[] = [];
-      const combinedMacroEdges = [
-        ...macroEdges.map((me) => ({ ...me, isManual: false })),
-        ...activeForestView.manualLinks.map((ml) => ({
-          id: ml.id,
-          from: ml.fromCap,
-          to: ml.toCap,
-          label: ml.label ?? '人工参考',
-          kind: 'manual' as const,
-          isManual: true,
-        })),
-      ];
-      for (const me of combinedMacroEdges) {
-        if (hiddenByCollapse.has(me.from) || hiddenByCollapse.has(me.to)) continue;
-        const aPos = dragPosRef.current[me.from] ?? layout.specPositions[me.from];
-        const bPos = dragPosRef.current[me.to] ?? layout.specPositions[me.to];
-        if (!aPos || !bPos) continue;
-        const aSize = cardSizes[me.from] ?? { w: cardW, h: cardH };
-        const bSize = cardSizes[me.to] ?? { w: cardW, h: cardH };
-        const handles = pickMacroEdgeHandles(
-          { x: aPos.x, y: aPos.y, w: aSize.w, h: aSize.h },
-          { x: bPos.x, y: bPos.y, w: bSize.w, h: bSize.h },
-        );
+      const anyMacroHover = hoveredNodeId !== null;
+      for (const { me, handles } of resolvedMacroEdges) {
         const bendOffset = stateDoc.edgeBends?.__macro__?.[me.id];
         const isBridge = bridgeEdgeSet !== null && bridgeEdgeSet.has(me.id);
+        const isHoveredPath = hoveredNodeId === me.from || hoveredNodeId === me.to;
         const hoverEdgeDimmed =
-          hoverAdj !== null && me.from !== hoveredNodeId && me.to !== hoveredNodeId;
+          (hoverAdj !== null && me.from !== hoveredNodeId && me.to !== hoveredNodeId) ||
+          (macroEdgeMode === 'hover' && anyMacroHover && !isHoveredPath);
         const edgeDimmed = (bridgeEdgeSet !== null && !isBridge) || hoverEdgeDimmed;
         const isFocused = canvasFocus?.kind === 'macro-edge' && canvasFocus.id === me.id;
+        const isQuietRest = macroEdgeMode === 'hover' && !anyMacroHover && !isBridge && !isFocused;
+        const hideLabelAtRest =
+          macroEdgeMode === 'hover' && !isHoveredPath && !isBridge && !isFocused;
         flowE.push({
           id: me.id,
           source: me.from,
@@ -2817,16 +2866,20 @@ function StateMachineCanvasInner() {
           sourceHandle: handles.sourceHandle,
           targetHandle: handles.targetHandle,
           type: 'obstacleEdge',
-          zIndex: 2,
+          zIndex: isHoveredPath || isFocused ? 5 : 2,
           selected: isFocused,
           className: isFocused ? 'selected' : undefined,
-          style: edgeDimmed ? { opacity: 0.18 } : undefined,
+          style: edgeDimmed ? { opacity: 0.16 } : undefined,
           data: {
             label: me.label,
             dPath: '',
             lx: 0,
             ly: 0,
             focused: isFocused,
+            laneOffset: macroLaneOffsets.get(me.id) ?? 0,
+            quiet: isQuietRest,
+            hideLabelAtRest,
+            hovered: isHoveredPath,
             stroke: isBridge
               ? '#2f54eb'
               : me.isManual
@@ -2856,7 +2909,11 @@ function StateMachineCanvasInner() {
       return { flowNodes: [] as Node[], flowEdges: [] as Edge[] };
     }
 
-    const baseLayout = defaultMachineLayout(machine);
+    const activeMachinePref = machineLayoutPrefs[activeMachineKey] ?? {
+      direction: 'LR' as MachineLayoutDirection,
+      maxNodesPerLine: null,
+    };
+    const baseLayout = defaultMachineLayout(machine, activeMachinePref);
     const savedLayout = {
       ...stateDoc.layouts[activeMachineKey],
       ...layoutSessionPositions[activeMachineKey],
@@ -3152,6 +3209,7 @@ function StateMachineCanvasInner() {
           focused:
             focusStateUid === s.uid || (canvasFocus?.kind === 'state' && canvasFocus.id === s.uid),
           syncPulse,
+          layoutDirection: activeMachinePref.direction,
           onDive: s.nestKey
             ? () => {
                 const sub =
@@ -3398,6 +3456,10 @@ function StateMachineCanvasInner() {
     focusStateUid,
     canvasFocus,
     peekSubNodeIds,
+    macroMaxCols,
+    macroDomainLayout,
+    macroEdgeMode,
+    machineLayoutPrefs,
     altHeld,
     hoveredNodeId,
     selectedMacroIds,
@@ -3418,7 +3480,7 @@ function StateMachineCanvasInner() {
   flowNodesRef.current = flowNodes;
 
   const macroHandlesRefreshKey = isMacro
-    ? `${activeTabId}:${tier}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${[...expandedSpecIds].toSorted().join(',')}`
+    ? `${activeTabId}:${tier}:${macroMaxCols}:${macroDomainLayout}:${changeScopeMode}:${changeScopeRelatedMode}:${focusAdjacencyCapId ?? ''}:${String(specs.length)}:${[...expandedSpecIds].toSorted().join(',')}`
     : '';
   useEffect(() => {
     if (!isMacro) return;
@@ -3427,6 +3489,17 @@ function StateMachineCanvasInner() {
     const rafId = window.requestAnimationFrame(() => updateNodeInternals(capIds));
     return () => window.cancelAnimationFrame(rafId);
   }, [isMacro, macroHandlesRefreshKey, updateNodeInternals]);
+
+  const activeMachineDir = activeMachineKey
+    ? (machineLayoutPrefs[activeMachineKey]?.direction ?? 'LR')
+    : 'LR';
+  useEffect(() => {
+    if (isMacro || !activeMachineKey) return;
+    const stateIds = flowNodesRef.current.filter((n) => n.type === 'stateNode').map((n) => n.id);
+    if (stateIds.length === 0) return;
+    const rafId = window.requestAnimationFrame(() => updateNodeInternals(stateIds));
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isMacro, activeMachineKey, activeMachineDir, updateNodeInternals]);
 
   useLayoutEffect(() => {
     if (draggingRef.current) return;
@@ -4106,13 +4179,44 @@ function StateMachineCanvasInner() {
     });
   })();
   const displayedEdges = flowEdges.map((e) => {
-    const uid = (e.data as ObstacleEdgeData | undefined)?.edgeUid ?? e.id;
+    const data = e.data as ObstacleEdgeData | undefined;
+    const uid = data?.edgeUid ?? e.id;
     const picked =
       e.id === selectedEdgeId ||
       uid === selectedEdgeId ||
       (canvasFocus?.kind === 'edge' && canvasFocus.id === uid) ||
       (canvasFocus?.kind === 'macro-edge' && canvasFocus.id === e.id);
-    const data = e.data as ObstacleEdgeData | undefined;
+    const isMacroEdge = isMacro && data?.machineKey === '__macro__';
+    if (isMacroEdge && hoveredEdgeId !== null) {
+      const isThisHovered = e.id === hoveredEdgeId;
+      if (isThisHovered) {
+        return {
+          ...e,
+          zIndex: 5,
+          selected: picked,
+          style: undefined,
+          data: {
+            ...data,
+            focused: picked,
+            hovered: true,
+            quiet: false,
+            hideLabelAtRest: false,
+          },
+        };
+      }
+      if (macroEdgeMode === 'hover' && !data?.hovered) {
+        return {
+          ...e,
+          selected: picked,
+          style: { opacity: 0.16 },
+          data: {
+            ...data,
+            focused: picked,
+            quiet: false,
+          },
+        };
+      }
+    }
     if (Boolean(e.selected) === picked && Boolean(data?.focused) === picked) return e;
     return { ...e, selected: picked, data: { ...data, focused: picked } };
   });
@@ -4204,6 +4308,14 @@ function StateMachineCanvasInner() {
         onNodeMouseLeave={() => {
           if (draggingRef.current) return;
           setHoveredNodeId(null);
+        }}
+        onEdgeMouseEnter={(_ev, edge) => {
+          if (!isMacro || draggingRef.current) return;
+          setHoveredEdgeId(edge.id);
+        }}
+        onEdgeMouseLeave={() => {
+          if (!isMacro || draggingRef.current) return;
+          setHoveredEdgeId(null);
         }}
         onPaneContextMenu={handlePaneContextMenu}
         onMove={(ev, vp) => {

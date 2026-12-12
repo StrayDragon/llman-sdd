@@ -128,6 +128,14 @@ export function buildExclusiveDomainGroups(
   return { groups, ungroupedIds };
 }
 
+export type MacroMaxCols = 'auto' | 3 | 4 | 5;
+export type MacroDomainLayout = 'masonry' | 'single';
+
+export interface MainViewLayoutOptions {
+  maxCols?: MacroMaxCols;
+  domainLayout?: MacroDomainLayout;
+}
+
 export interface GroupLayoutResult {
   specPositions: Record<string, { x: number; y: number }>;
   groupBoxes: Array<{
@@ -152,6 +160,7 @@ export function layoutMainViewWithGroups(
   savedPositions: Record<string, { x: number; y: number }>,
   tier: 'glyph' | 'map' | 'detail',
   cardSizes?: Record<string, { w: number; h: number }>,
+  layoutOpts?: MainViewLayoutOptions,
 ): GroupLayoutResult {
   const cardW = tier === 'glyph' ? 148 : tier === 'detail' ? 304 : 254;
   const cardH = tier === 'glyph' ? 132 : tier === 'detail' ? 218 : 158;
@@ -159,7 +168,12 @@ export function layoutMainViewWithGroups(
     cardSizes?.[id] ?? { w: cardW, h: cardH };
   const colGap = 32;
   const rowGap = 32;
-  const maxCols = tier === 'detail' ? 4 : 5;
+  const maxCols =
+    layoutOpts?.maxCols && layoutOpts.maxCols !== 'auto'
+      ? layoutOpts.maxCols
+      : tier === 'detail'
+        ? 4
+        : 5;
   const padX = 24;
   const padTop = 36;
   const padBottom = 22;
@@ -168,7 +182,8 @@ export function layoutMainViewWithGroups(
   const groupBoxes: GroupLayoutResult['groupBoxes'] = [];
 
   const hasAnySaved = Object.keys(savedPositions).length > 0;
-  const useTwoColMasonry = groups.length >= 4 && !hasAnySaved;
+  const domainLayout: MacroDomainLayout = layoutOpts?.domainLayout ?? 'masonry';
+  const useTwoColMasonry = domainLayout === 'masonry' && groups.length >= 4 && !hasAnySaved;
   const effectiveMaxCols = useTwoColMasonry ? Math.min(maxCols, 4) : maxCols;
 
   const measureGroup = (

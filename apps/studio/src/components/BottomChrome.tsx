@@ -38,6 +38,8 @@ import {
   type SnapshotFormat,
   type SnapshotScope,
 } from '../ergonomics/exportSnapshot.ts';
+import type { MacroDomainLayout, MacroMaxCols } from '../routing/domainGroups.ts';
+import type { MachineLayoutDirection, MachineMaxPerLine } from '../routing/machineLayout.ts';
 import {
   computeLegendKindCounts,
   isExpandableMultiGraph,
@@ -46,7 +48,12 @@ import {
   specMatchesLegendFilter,
 } from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
-import { useStudioStore, type CardTier, type StudioSkin } from '../store/studioStore.ts';
+import {
+  useStudioStore,
+  type CardTier,
+  type MacroEdgeMode,
+  type StudioSkin,
+} from '../store/studioStore.ts';
 
 const TEXTFOLD_LABELS: Array<{ level: 0 | 1 | 2 | 3 | 4; label: string }> = [
   { level: 0, label: '全文' },
@@ -69,6 +76,10 @@ export function BottomChrome() {
     tier,
     skin,
     edgePreset,
+    macroMaxCols,
+    macroDomainLayout,
+    macroEdgeMode,
+    machineLayoutPrefs,
     showMinimap,
     showLegend,
     legendKindFilter,
@@ -86,6 +97,11 @@ export function BottomChrome() {
     collapseAllSpecs,
     setSkin,
     setEdgePreset,
+    setMacroMaxCols,
+    setMacroDomainLayout,
+    setMacroEdgeMode,
+    setMachineLayoutDirection,
+    setMachineMaxPerLine,
     setShowMinimap,
     setShowLegend,
     toggleLegendKind,
@@ -399,7 +415,10 @@ export function BottomChrome() {
 
             {}
             {settingsOpen && (
-              <div className="studio-float absolute bottom-10 right-0 w-76 p-3.5 flex flex-col gap-3.5 text-xs z-50">
+              <div
+                data-testid="canvas-settings-popover"
+                className="studio-float absolute bottom-10 right-0 w-76 max-h-[78vh] overflow-y-auto p-3.5 flex flex-col gap-3.5 text-xs z-50"
+              >
                 <div className="font-semibold text-[12px]">画布设置</div>
 
                 <div>
@@ -438,21 +457,227 @@ export function BottomChrome() {
                   </div>
                 </div>
 
+                {isForestView && (
+                  <div
+                    className="flex flex-col gap-2.5 pt-2 border-t"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <div className="font-medium text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      主视图布局（仅本地会话）
+                    </div>
+                    <div>
+                      <div
+                        className="text-[10.5px] mb-1"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        每行最多卡片数
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            ['auto', '自动'],
+                            [3, '3'],
+                            [4, '4'],
+                            [5, '5'],
+                          ] as Array<[MacroMaxCols, string]>
+                        ).map(([val, label]) => (
+                          <button
+                            key={String(val)}
+                            type="button"
+                            data-testid={'layout-macro-cols-' + String(val)}
+                            onClick={() => setMacroMaxCols(val)}
+                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                            style={{
+                              borderColor: macroMaxCols === val ? 'var(--ink)' : 'var(--border)',
+                              background: macroMaxCols === val ? 'var(--ink)' : 'var(--surface)',
+                              color: macroMaxCols === val ? '#ffffff' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div
+                        className="text-[10.5px] mb-1"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        领域排布
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            ['masonry', '瀑布流'],
+                            ['single', '单列'],
+                          ] as Array<[MacroDomainLayout, string]>
+                        ).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            data-testid={'layout-macro-domain-' + val}
+                            onClick={() => setMacroDomainLayout(val)}
+                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                            style={{
+                              borderColor:
+                                macroDomainLayout === val ? 'var(--ink)' : 'var(--border)',
+                              background:
+                                macroDomainLayout === val ? 'var(--ink)' : 'var(--surface)',
+                              color:
+                                macroDomainLayout === val ? '#ffffff' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div
+                        className="text-[10.5px] mb-1"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        跨能力连线
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ['hover', '悬浮高亮'],
+                            ['always', '常显'],
+                            ['hidden', '隐藏'],
+                          ] as Array<[MacroEdgeMode, string]>
+                        ).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            data-testid={'layout-macro-edge-' + val}
+                            onClick={() => setMacroEdgeMode(val)}
+                            className="rounded-md border px-1.5 py-1 text-center cursor-pointer font-medium"
+                            style={{
+                              borderColor: macroEdgeMode === val ? 'var(--ink)' : 'var(--border)',
+                              background: macroEdgeMode === val ? 'var(--ink)' : 'var(--surface)',
+                              color: macroEdgeMode === val ? '#ffffff' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeMachineKey &&
+                  (() => {
+                    const pref = machineLayoutPrefs[activeMachineKey] ?? {
+                      direction: 'LR' as MachineLayoutDirection,
+                      maxNodesPerLine: null as MachineMaxPerLine,
+                    };
+                    return (
+                      <div
+                        className="flex flex-col gap-2.5 pt-2 border-t"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <div
+                          className="font-medium text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          状态机 / 流程图布局（单图记忆）
+                        </div>
+                        <div>
+                          <div
+                            className="text-[10.5px] mb-1"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            排列方向
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(
+                              [
+                                ['LR', '横向 LR'],
+                                ['TB', '纵向 TB'],
+                              ] as Array<[MachineLayoutDirection, string]>
+                            ).map(([val, label]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                data-testid={'layout-machine-dir-' + val}
+                                onClick={() => setMachineLayoutDirection(activeMachineKey, val)}
+                                className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                                style={{
+                                  borderColor:
+                                    pref.direction === val ? 'var(--ink)' : 'var(--border)',
+                                  background:
+                                    pref.direction === val ? 'var(--ink)' : 'var(--surface)',
+                                  color:
+                                    pref.direction === val ? '#ffffff' : 'var(--text-secondary)',
+                                }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <div
+                            className="text-[10.5px] mb-1"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            长链每行/列最多节点数
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                [null, '不限'],
+                                [4, '4'],
+                                [5, '5'],
+                                [6, '6'],
+                              ] as Array<[MachineMaxPerLine, string]>
+                            ).map(([val, label]) => (
+                              <button
+                                key={val === null ? 'none' : String(val)}
+                                type="button"
+                                data-testid={
+                                  'layout-machine-wrap-' + (val === null ? 'none' : String(val))
+                                }
+                                onClick={() => setMachineMaxPerLine(activeMachineKey, val)}
+                                className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                                style={{
+                                  borderColor:
+                                    pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--border)',
+                                  background:
+                                    pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--surface)',
+                                  color:
+                                    pref.maxNodesPerLine === val
+                                      ? '#ffffff'
+                                      : 'var(--text-secondary)',
+                                }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                 <div>
                   <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    连线样式
+                    连线形态
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        ['bezier', '曲线'],
-                        ['smoothstep', '折线'],
+                        ['smoothstep', '正交折线'],
+                        ['bezier', '平滑曲线'],
                         ['straight', '直线'],
                       ] as Array<[EdgePreset, string]>
                     ).map(([val, label]) => (
                       <button
                         key={val}
                         type="button"
+                        data-testid={'layout-edge-preset-' + val}
                         onClick={() => setEdgePreset(val)}
                         className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
                         style={{

@@ -339,6 +339,8 @@ export function routeObstacleAwareEdge(input: {
   manualOffset?: EdgeBendOffset;
   /** Extra samples (e.g. official cubic) used instead of the router quadratic for hit tests. */
   hitSamples?: readonly Point2D[];
+  /** Corridor lane separation offset (px) to avoid stacked parallel edges. */
+  laneOffset?: number;
   sourcePos?: string;
   targetPos?: string;
 }): EdgeGeomResult {
@@ -355,6 +357,7 @@ export function routeObstacleAwareEdge(input: {
     placedSegments = [],
     manualOffset,
     hitSamples,
+    laneOffset = 0,
     sourcePos = 'right',
     targetPos = 'left',
   } = input;
@@ -394,7 +397,7 @@ export function routeObstacleAwareEdge(input: {
     if (preset === 'smoothstep') {
       const horiz = Math.abs(tx - sx) >= Math.abs(ty - sy);
       if (horiz) {
-        const mx = (sx + tx) / 2 + bendX * 0.35;
+        const mx = (sx + tx) / 2 + bendX * 0.35 + laneOffset;
         return buildRoundedOrthPath([
           [sx, sy],
           [mx, sy],
@@ -402,7 +405,7 @@ export function routeObstacleAwareEdge(input: {
           [tx, ty],
         ]);
       }
-      const my = (sy + ty) / 2 + bendY * 0.35;
+      const my = (sy + ty) / 2 + bendY * 0.35 + laneOffset;
       return buildRoundedOrthPath([
         [sx, sy],
         [sx, my],
@@ -410,8 +413,13 @@ export function routeObstacleAwareEdge(input: {
         [tx, ty],
       ]);
     }
-    const cx = (sx + tx) / 2 + bendX;
-    const cy = (sy + ty) / 2 + bendY;
+    const dxL = tx - sx;
+    const dyL = ty - sy;
+    const distL = Math.hypot(dxL, dyL) || 1;
+    const laneBx = laneOffset !== 0 ? (-dyL / distL) * laneOffset : 0;
+    const laneBy = laneOffset !== 0 ? (dxL / distL) * laneOffset : 0;
+    const cx = (sx + tx) / 2 + bendX + laneBx;
+    const cy = (sy + ty) / 2 + bendY + laneBy;
     const sp: Point2D[] = [];
     for (let i = 0; i <= 12; i += 1) {
       const t = i / 12;
@@ -444,14 +452,16 @@ export function routeObstacleAwareEdge(input: {
           { x1: bx - hwB + 6, y1: by - hhB + 6, x2: bx + hwB - 6, y2: by + hhB - 6 },
         ]
       : [];
+  const hasLaneShift = Math.abs(laneOffset) > 0.5;
   if (obstacles.length === 0 && endpointInserts.length === 0) {
-    return { ...baseGeom, detoured: false };
+    return { ...baseGeom, detoured: hasLaneShift };
   }
-  const probe = hitSamples && hitSamples.length > 1 ? hitSamples : baseGeom.samplePts;
+  const probe =
+    !hasLaneShift && hitSamples && hitSamples.length > 1 ? hitSamples : baseGeom.samplePts;
   const baseHits =
     countPolyObstacleHits(probe, obstacles) + countPolyObstacleHits(probe, endpointInserts);
   const baseCross = countEdgeCrossings(probe, placedSegments);
-  if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: false };
+  if (baseHits === 0 && baseCross === 0) return { ...baseGeom, detoured: hasLaneShift };
 
   if (preset === 'bezier') {
     const dx = tx - sx;
@@ -493,18 +503,18 @@ export function routeObstacleAwareEdge(input: {
 
   const xs = [
     ...new Set([
-      gMinX,
-      gMaxX,
-      (ax + bx) / 2,
-      ...obstacles.flatMap((o) => [o.x1 - pad, o.x2 + pad]),
+      gMinX + laneOffset,
+      gMaxX + laneOffset,
+      (ax + bx) / 2 + laneOffset,
+      ...obstacles.flatMap((o) => [o.x1 - pad + laneOffset, o.x2 + pad + laneOffset]),
     ]),
   ];
   const ys = [
     ...new Set([
-      gMinY,
-      gMaxY,
-      (ay + by) / 2,
-      ...obstacles.flatMap((o) => [o.y1 - pad, o.y2 + pad]),
+      gMinY + laneOffset,
+      gMaxY + laneOffset,
+      (ay + by) / 2 + laneOffset,
+      ...obstacles.flatMap((o) => [o.y1 - pad + laneOffset, o.y2 + pad + laneOffset]),
     ]),
   ];
   const sortedX = [...obstacles].sort((u, v) => u.x1 - v.x1);

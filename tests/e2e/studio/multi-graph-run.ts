@@ -87,7 +87,7 @@ const SINGLE_MACHINE_FEATURE = `# language: zh-CN
 
 功能: inventory-service
 
-  @req:inv1
+  @req:r10
   规则: 库存预占与释放状态机
     库存预占流转。
 
@@ -104,9 +104,9 @@ const GROUP_SIBLING_FEATURE = `# language: zh-CN
 
 功能: order-notify
 
-  @req:on1
+  @req:r11
   规则: 订单状态通知
-    订单完成后推送通知。
+    订单完成后参考 @req:r10 推送库存与状态通知。
 `;
 
 function git(cwd: string, args: string[]): void {
@@ -195,6 +195,56 @@ async function main(): Promise<number> {
       );
     }
 
+    const redundantCollapseBtn = await container.locator('button', { hasText: '收起' }).count();
+    const redundantDocBtn = await container.locator('button', { hasText: '全文' }).count();
+    if (redundantCollapseBtn !== 0 || redundantDocBtn !== 0) {
+      failures.push(
+        `expanded group header should not have redundant 收起/全文 buttons when doc footer exists (got 收起=${redundantCollapseBtn}, 全文=${redundantDocBtn})`,
+      );
+    }
+
+    const notifyCardText = await page
+      .locator('.react-flow__node-specCard', { hasText: 'order-notify' })
+      .innerText();
+    if (/#doc|#group|#machine/u.test(notifyCardText)) {
+      failures.push(`collapsed card should omit #doc/#group fallback tag, got: ${notifyCardText}`);
+    }
+
+    const canvasBtn = page.locator('button', { hasText: '画布' }).first();
+    await canvasBtn.click();
+    await settle(page, 250);
+    const popover = page.locator('[data-testid="canvas-settings-popover"]');
+    if ((await popover.count()) !== 1) {
+      failures.push('canvas-settings-popover did not open');
+    } else {
+      const restMacroLabels = await page.locator('.studio-edge-label').count();
+      if (restMacroLabels !== 0) {
+        failures.push(
+          `expected 0 visible macro edge labels at rest in hover mode, got ${restMacroLabels}`,
+        );
+      }
+      await popover.locator('[data-testid="layout-macro-edge-always"]').click();
+      await settle(page, 250);
+      const alwaysMacroLabels = await page.locator('.studio-edge-label').count();
+      if (alwaysMacroLabels < 1) {
+        failures.push(`expected >=1 macro edge label in always mode, got ${alwaysMacroLabels}`);
+      }
+      await popover.locator('[data-testid="layout-macro-edge-hidden"]').click();
+      await settle(page, 250);
+      const hiddenMacroEdges = await page
+        .locator('.react-flow__edge:not([data-id^="subref:"])')
+        .count();
+      if (hiddenMacroEdges !== 0) {
+        failures.push(`expected 0 macro edges in hidden mode, got ${hiddenMacroEdges}`);
+      }
+      await popover.locator('[data-testid="layout-macro-edge-hover"]').click();
+      await popover.locator('[data-testid="layout-macro-cols-3"]').click();
+      await popover.locator('[data-testid="layout-macro-domain-single"]').click();
+      await settle(page, 250);
+      await canvasBtn.click();
+      await settle(page, 200);
+    }
+
     const assertContainedInGroup = async (phase: string): Promise<void> => {
       const gBox = await domainGroup.boundingBox();
       const cBox = await container.boundingBox();
@@ -270,6 +320,29 @@ async function main(): Promise<number> {
     await invCard.hover();
     await invOpenBtn.click();
     await settle(page, 500);
+
+    await page.locator('button', { hasText: '画布' }).first().click();
+    await settle(page, 250);
+    const mPopover = page.locator('[data-testid="canvas-settings-popover"]');
+    if ((await mPopover.locator('[data-testid="layout-machine-dir-TB"]').count()) !== 1) {
+      failures.push('machine-view layout-machine-dir-TB control missing in canvas settings');
+    } else {
+      await mPopover.locator('[data-testid="layout-machine-dir-TB"]').click();
+      await mPopover.locator('[data-testid="layout-machine-wrap-4"]').click();
+      await settle(page, 350);
+      const stateNodes = page.locator('.react-flow__node-stateNode');
+      if ((await stateNodes.count()) >= 2) {
+        const b0 = await stateNodes.nth(0).boundingBox();
+        const b1 = await stateNodes.nth(1).boundingBox();
+        if (b0 && b1 && Math.abs(b1.y - b0.y) <= Math.abs(b1.x - b0.x)) {
+          failures.push(
+            `expected TB layout to stack states vertically, got s0=(${Math.round(b0.x)},${Math.round(b0.y)}) s1=(${Math.round(b1.x)},${Math.round(b1.y)})`,
+          );
+        }
+      }
+      await page.locator('button', { hasText: '画布' }).first().click();
+      await settle(page, 200);
+    }
 
     const switcher = page.locator('[aria-label="同 capability 视图切换器"]');
     if ((await switcher.count()) !== 1) {

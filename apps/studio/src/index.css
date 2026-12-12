@@ -782,3 +782,41 @@ body.wl-open .react-flow__minimap:hover {
 .tab-drop-after {
   box-shadow: inset -2px 0 0 var(--accent);
 }
+
+.studio-macro-port {
+  opacity: 0 !important;
+  transition: opacity 0.14s ease;
+}
+
+.studio-macro-port[data-connected='true'],
+.react-flow__node-specCard:hover .studio-macro-port,
+.react-flow__node-specCard.selected .studio-macro-port,
+.react-flow__node-capabilityContainer:hover .studio-macro-port,
+.react-flow__node-capabilityContainer.selected .studio-macro-port {
+  opacity: 1 !important;
+}
+
+.studio-sub-card .sub-open-icon {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.studio-sub-card:hover .sub-open-icon {
+  opacity: 1;
+}
+
+.cap-group-hover-doc {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.react-flow__node-capabilityContainer:hover .cap-group-hover-doc {
+  opacity: 1;
+}
+
+.studio-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
