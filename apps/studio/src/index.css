@@ -290,10 +290,7 @@ body,
 }
 .react-flow__edge:hover .studio-edge-vis {
   stroke-width: 2.6;
-  filter: drop-shadow(0 0 4px rgba(47, 84, 235, 0.28));
-}
-.react-flow__edge:hover .studio-edge-label {
-  border-color: var(--accent);
+  filter: drop-shadow(0 0 3px rgba(20, 23, 31, 0.16));
 }
 
 .sub-drill-pill {

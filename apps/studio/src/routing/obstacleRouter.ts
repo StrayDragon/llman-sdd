@@ -281,7 +281,7 @@ function polyLength(pts: readonly Point2D[]): number {
   return len;
 }
 
-function buildRoundedOrthPath(rawPts: readonly Point2D[], radius = 14): EdgeGeomResult {
+export function buildRoundedOrthPath(rawPts: readonly Point2D[], radius = 14): EdgeGeomResult {
   const pts: Point2D[] = [rawPts[0]!];
   for (let i = 1; i < rawPts.length; i += 1) {
     const prev = pts[pts.length - 1]!;
