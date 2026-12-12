@@ -309,7 +309,7 @@ interface ObstacleEdgeData extends Record<string, unknown> {
   /** Dimming opacity applied jointly to edge path and portaled label pill during hover focus. */
   dimOpacity?: number;
   /** Syncs hover state when the pointer enters or leaves the portaled edge label pill. */
-  onHoverChange?: (hovered: boolean) => void;
+  onHoverChange?: (edgeId: string, hovered: boolean) => void;
   /** Precomputed batch Hanan Grid orthogonal route + deterministic on-path label. */
   precomputed?: boolean;
   /** Compact display label when full label is shortened in congested corridors. */
@@ -1941,8 +1941,8 @@ function ObstacleStateEdge({
       {!isLabelHidden && (label || onDoubleClick) ? (
         <EdgeLabelRenderer>
           <div
-            onMouseEnter={() => onHoverChange?.(true)}
-            onMouseLeave={() => onHoverChange?.(false)}
+            onMouseEnter={() => onHoverChange?.(id, true)}
+            onMouseLeave={() => onHoverChange?.(id, false)}
             onMouseDown={(e) => {
               if (!onBendDrag || e.button !== 0) return;
               e.stopPropagation();
@@ -2302,6 +2302,11 @@ function StateMachineCanvasInner() {
   const [altHeld, setAltHeld] = useState(false);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const handleEdgeLabelHover = useCallback((edgeId: string, entering: boolean): void => {
+    if (draggingRef.current) return;
+    if (entering) setHoveredEdgeId(edgeId);
+    else setHoveredEdgeId((prev) => (prev === edgeId ? null : prev));
+  }, []);
   const canvasRootRef = useRef<HTMLDivElement>(null);
   const marqueeElRef = useRef<HTMLDivElement>(null);
   const dragPosRef = useRef<Record<string, { x: number; y: number }>>({});
@@ -3026,6 +3031,7 @@ function StateMachineCanvasInner() {
             quiet: isQuietRest,
             hideLabelAtRest,
             hovered: isHoveredPath,
+            onHoverChange: handleEdgeLabelHover,
             stroke: isBridge
               ? '#2f54eb'
               : me.isManual
@@ -3627,6 +3633,7 @@ function StateMachineCanvasInner() {
           lx: lp.lx,
           ly: lp.ly,
           precomputed: Boolean(preRouted),
+          onHoverChange: handleEdgeLabelHover,
           isBackEdge: preRouted?.isBackEdge,
           busGroupId: preRouted?.busGroupId,
           accentColor: hasSemanticPriorityStroke ? undefined : inkColor,
@@ -3749,6 +3756,7 @@ function StateMachineCanvasInner() {
     updateEdgeBend,
     triggerSimEvent,
     getDiagnosticsForMachine,
+    handleEdgeLabelHover,
     toggleCollapseGroup,
     ungroupDomain,
     updateStickyNote,
@@ -4526,11 +4534,6 @@ function StateMachineCanvasInner() {
       uid === selectedEdgeId ||
       (canvasFocus?.kind === 'edge' && canvasFocus.id === uid) ||
       (canvasFocus?.kind === 'macro-edge' && canvasFocus.id === e.id);
-    const onHoverChange = (entering: boolean): void => {
-      if (draggingRef.current) return;
-      if (entering) setHoveredEdgeId(e.id);
-      else setHoveredEdgeId((prev) => (prev === e.id ? null : prev));
-    };
     const isMacroEdge = isMacro && data?.machineKey === '__macro__';
     if (isMacroEdge && hoveredEdgeId !== null) {
       const isThisHovered = e.id === hoveredEdgeId;
@@ -4545,7 +4548,6 @@ function StateMachineCanvasInner() {
             focused: picked,
             hovered: true,
             dimOpacity: 1,
-            onHoverChange,
             quiet: false,
             hideLabelAtRest: false,
           },
@@ -4560,7 +4562,6 @@ function StateMachineCanvasInner() {
             ...data,
             focused: picked,
             dimOpacity: 0.16,
-            onHoverChange,
             quiet: false,
           },
         };
@@ -4581,7 +4582,7 @@ function StateMachineCanvasInner() {
           zIndex: 5,
           selected: picked,
           style: undefined,
-          data: { ...data, focused: picked, hovered: true, dimOpacity: 1, onHoverChange },
+          data: { ...data, focused: picked, hovered: true, dimOpacity: 1 },
         };
       }
       if (isSiblingBus) {
@@ -4590,17 +4591,18 @@ function StateMachineCanvasInner() {
           zIndex: 3,
           selected: picked,
           style: { opacity: 0.72 },
-          data: { ...data, focused: picked, hovered: false, dimOpacity: 0.72, onHoverChange },
+          data: { ...data, focused: picked, hovered: false, dimOpacity: 0.72 },
         };
       }
       return {
         ...e,
         selected: picked,
         style: { opacity: 0.18 },
-        data: { ...data, focused: picked, hovered: false, dimOpacity: 0.18, onHoverChange },
+        data: { ...data, focused: picked, hovered: false, dimOpacity: 0.18 },
       };
     }
-    return { ...e, selected: picked, data: { ...data, focused: picked, onHoverChange } };
+    if (Boolean(e.selected) === picked && Boolean(data?.focused) === picked) return e;
+    return { ...e, selected: picked, data: { ...data, focused: picked } };
   });
 
   const birdseye =
