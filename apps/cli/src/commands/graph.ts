@@ -1,4 +1,4 @@
-import { GRAPH_OUTPUT_MODES, graphHuman, graphMermaid } from '@llman-sdd/core';
+import { GRAPH_OUTPUT_MODES, graphCycles, graphHuman, graphMermaid } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
 import {
@@ -20,11 +20,16 @@ export function registerGraph(program: Command, ctx: CliContext): void {
       'output mode: code (default, raw mermaid) | human (terminal art)',
       'code',
     )
-    .option('--scope <scope>', 'active (archived changes live in git history)', 'active')
+    .option(
+      '--scope <scope>',
+      'scope: active (default) | deferred | all (comma-separated)',
+      'active',
+    )
     .option(
       '--depth <n>',
       'expansion depth: 0 = scope only, 1 = direct deps (default), N = recursive',
-    );
+    )
+    .option('--check', 'check for depends_on dependency cycles and exit non-zero if found', false);
   addSpecDirOption(graph);
   graph.action(
     (
@@ -34,6 +39,7 @@ export function registerGraph(program: Command, ctx: CliContext): void {
         output: string;
         scope?: string;
         depth?: string;
+        check?: boolean;
         directory?: string;
       },
     ) => {
@@ -54,6 +60,15 @@ export function registerGraph(program: Command, ctx: CliContext): void {
         maxScanDepth: cliMaxScanDepth(program),
       };
       const root = resolveCommandRoot(ctx, options.directory);
+      const cycles = graphCycles(ctx.io, root, graphOpts);
+      if (options.check && cycles.length > 0) {
+        const paths = cycles.map((c) => c.join(' -> ')).join('\n');
+        throw new CliError(`检测到 depends_on 依赖环：\n${paths}`, 1);
+      }
+      if (!options.check && cycles.length > 0) {
+        const paths = cycles.map((c) => c.join(' -> ')).join('; ');
+        console.error(`[WARNING] 检测到 depends_on 依赖环：${paths}`);
+      }
       if (options.output === 'human') {
         console.log(graphHuman(ctx.io, root, graphOpts));
         return;

@@ -104,6 +104,7 @@ const onDefaultBranch = (cmd: string, def: string): string =>
 const dirtyTree = (cmd: string): string => `\`${cmd}\` requires a clean working tree`;
 
 export const CHANGES_DIR = 'llmanspec/changes';
+export const CHANGES_DEFERRED_DIR = 'llmanspec/changes_deferred';
 /** Instance-relative live-specs dir (single SSOT with CHANGES_DIR). */
 export const SPECS_DIR = 'llmanspec/specs';
 const proposalPath = (id: string): string => `${CHANGES_DIR}/${id}/proposal.md`;

@@ -2,9 +2,13 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   collectChanges,
+  detectDependencyCycles,
+  graphCycles,
   graphData,
+  graphHuman,
   graphMermaid,
   nextNumber,
+  parseScope,
   nextReqId,
   renderChangesJson,
   renderChangesList,
@@ -244,9 +248,13 @@ describe('graph scope/depth/seed (r54)', () => {
     isDirectory: () => true,
   });
 
-  test('unknown scope rejects archived/all cleanly', () => {
+  test('unknown scope rejects archived cleanly while accepting active/deferred/all', () => {
     expect(() => graphMermaid(mkIo(), '.', { scope: 'archived' })).toThrow(/Unknown scope/u);
-    expect(() => graphMermaid(mkIo(), '.', { scope: 'all' })).toThrow(/Unknown scope/u);
+    expect(parseScope('active')).toEqual(['active']);
+    expect(parseScope('deferred')).toEqual(['deferred']);
+    expect(parseScope('all')).toEqual(['active', 'deferred']);
+    expect(parseScope('deferred, active')).toEqual(['deferred', 'active']);
+    expect(parseScope('active,all')).toEqual(['active', 'deferred']);
   });
 
   test('seed with depth 1 keeps seed and direct deps only', () => {
@@ -293,6 +301,114 @@ describe('graph scope/depth/seed (r54)', () => {
     expect(d0.some((l) => l.includes('missing_dep'))).toBe(false);
     const d1 = graphMermaid(missingIo, '.', { depth: 1 });
     expect(d1.some((l) => l.includes('missing_dep'))).toBe(true);
+  });
+
+  const mkMixedIo = (
+    active: Record<string, string[]>,
+    deferred: Record<string, string[]>,
+  ): GraphFsIo => {
+    const proposals = new Map<string, string>();
+    for (const [id, deps] of Object.entries(active)) {
+      proposals.set(
+        `./llmanspec/changes/${id}/proposal.md`,
+        `---\ndepends_on: [${deps.join(', ')}]\n---\n\nx\n`,
+      );
+    }
+    for (const [id, deps] of Object.entries(deferred)) {
+      proposals.set(
+        `./llmanspec/changes_deferred/${id}/proposal.md`,
+        `---\ndepends_on: [${deps.join(', ')}]\n---\n\nx\n`,
+      );
+    }
+    const activeIds = Object.keys(active);
+    const deferredIds = Object.keys(deferred);
+    return {
+      exists: (p) =>
+        p === './llmanspec/changes' ||
+        p === './llmanspec/changes_deferred' ||
+        activeIds.some((id) => p === `./llmanspec/changes/${id}`) ||
+        deferredIds.some((id) => p === `./llmanspec/changes_deferred/${id}`) ||
+        proposals.has(p),
+      readText: (p) => proposals.get(p) ?? '',
+      listDir: (dir) => {
+        if (dir === './llmanspec/changes') return activeIds;
+        if (dir === './llmanspec/changes_deferred') return deferredIds;
+        return ['proposal.md'];
+      },
+      isDirectory: (p) => !p.endsWith('proposal.md'),
+    };
+  };
+
+  test('covers active/deferred/all scopes, cross-dir edges, and deferred->missing (issue #10)', () => {
+    const io = mkMixedIo(
+      { 'act-one': ['def-one'], 'act-solo': [] },
+      { 'def-one': ['act-solo'], 'def-two': ['ghost-node'] },
+    );
+
+    const activeOnly = graphData(io, '.', { scope: 'active', depth: 0 });
+    expect(activeOnly.nodes.map((n) => [n.id, n.status])).toEqual([
+      ['act-one', 'active'],
+      ['act-solo', 'active'],
+    ]);
+
+    const deferredScope = graphMermaid(io, '.', { scope: 'deferred', depth: 1 });
+    expect(deferredScope).toContain('        def_one["def-one [延后]"]:::deferred');
+    expect(deferredScope).toContain('        act_solo["act-solo"]');
+    expect(deferredScope).toContain('        def_one -->|依赖| act_solo');
+    expect(deferredScope).toContain('        def_two["def-two [延后]"]:::deferred');
+    expect(deferredScope).toContain('        ghost_node["ghost-node ⚠ 缺失"]:::missing');
+    expect(deferredScope).toContain('        def_two -->|依赖| ghost_node');
+    expect(deferredScope.some((l) => l.includes('classDef deferred'))).toBe(true);
+    expect(deferredScope.some((l) => l.includes('classDef missing'))).toBe(true);
+
+    const allScope = graphMermaid(io, '.', { scope: 'all' });
+    expect(allScope).toContain('        act_one -->|依赖| def_one');
+    expect(allScope).toContain('        def_one -->|依赖| act_solo');
+    expect(allScope.some((l) => l.includes('subgraph sg1["混合"]'))).toBe(true);
+
+    const pureComponentsIo = mkMixedIo({ 'act-a': [] }, { 'def-b': [] });
+    const pureLines = graphMermaid(pureComponentsIo, '.', { scope: 'all' });
+    expect(pureLines.some((l) => l.includes('["活跃"]'))).toBe(true);
+    expect(pureLines.some((l) => l.includes('["延后"]'))).toBe(true);
+
+    const human = graphHuman(io, '.', { scope: 'all' });
+    expect(human).toInclude('[延后]');
+    expect(human).toInclude('act-one');
+    expect(human).not.toInclude('classDef');
+  });
+
+  test('detectDependencyCycles and graphCycles detect simple, multi-hop, self, and cross-dir cycles', () => {
+    const dagNodes = [
+      { id: 'a', present: true, status: 'active' as const },
+      { id: 'b', present: true, status: 'active' as const },
+      { id: 'c', present: true, status: 'active' as const },
+      { id: 'd', present: true, status: 'active' as const },
+    ];
+    expect(
+      detectDependencyCycles(dagNodes, [
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'c' },
+        { from: 'b', to: 'd' },
+        { from: 'c', to: 'd' },
+      ]),
+    ).toEqual([]);
+
+    expect(
+      detectDependencyCycles(dagNodes, [
+        { from: 'b', to: 'c' },
+        { from: 'c', to: 'a' },
+        { from: 'a', to: 'b' },
+      ]),
+    ).toEqual([['a', 'b', 'c', 'a']]);
+
+    expect(detectDependencyCycles(dagNodes, [{ from: 'a', to: 'a' }])).toEqual([['a', 'a']]);
+
+    const crossIo = mkMixedIo({ 'act-x': ['def-y'] }, { 'def-y': ['act-x'] });
+    expect(graphCycles(crossIo, '.', { scope: 'all' })).toEqual([['act-x', 'def-y', 'act-x']]);
+    expect(graphCycles(crossIo, '.', { scope: 'active', depth: 0 })).toEqual([]);
+    expect(graphCycles(crossIo, '.', { scope: 'active', depth: 1 })).toEqual([
+      ['act-x', 'def-y', 'act-x'],
+    ]);
   });
 });
 

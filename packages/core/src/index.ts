@@ -353,13 +353,18 @@ export {
 } from './report/unbound.ts';
 export {
   GRAPH_OUTPUT_MODES,
+  detectDependencyCycles,
+  graphCycles,
   graphData,
   graphHuman,
   graphMermaid,
+  parseScope,
   renderMermaidToHumanAscii,
   type GraphDataIr,
   type GraphFsIo,
+  type GraphNodeStatus,
   type GraphOutputMode,
+  type ScopeKind,
 } from './report/graph.ts';
 export { parseDeps } from './report/graph.ts';
 export { renderMachine, type MachineFormat } from './render/machine.ts';

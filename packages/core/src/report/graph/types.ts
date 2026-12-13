@@ -1,10 +1,13 @@
 import { type FsPort } from '../../util/fsPort.ts';
 export type GraphFsIo = Pick<FsPort, 'exists' | 'readText' | 'listDir' | 'isDirectory'>;
 
+export type GraphNodeStatus = 'active' | 'deferred' | 'missing';
+
 export interface GraphNode {
   id: string;
-  /** true = active directory on disk; false = missing dependency reference. */
+  /** true = active or deferred directory on disk; false = missing dependency reference. */
   present: boolean;
+  status: GraphNodeStatus;
 }
 
 export interface DepEdge {
@@ -14,7 +17,7 @@ export interface DepEdge {
 
 export class GraphError extends Error {}
 
-export type ScopeKind = 'active';
+export type ScopeKind = 'active' | 'deferred';
 
 export interface GraphOptions {
   scope?: string;
@@ -27,6 +30,7 @@ export interface GraphOptions {
 export interface GraphNodeIr {
   id: string;
   present: boolean;
+  status: GraphNodeStatus;
 }
 
 export interface GraphEdgeIr {

@@ -1,36 +1,27 @@
 import { renderMermaidASCII } from 'beautiful-mermaid';
 
-import {
-  buildDefaultNodes,
-  buildSeedNeighborhood,
-  collectEdges,
-  connectedComponents,
-} from './analysis.ts';
-import { parseScope } from './graphData.ts';
+import { connectedComponents } from './analysis.ts';
+import { resolveGraphNodesAndEdges } from './graphData.ts';
 import type { DepEdge, GraphFsIo, GraphNode, GraphOptions } from './types.ts';
 
 export const GRAPH_OUTPUT_MODES = ['code', 'human'] as const;
 export type GraphOutputMode = (typeof GRAPH_OUTPUT_MODES)[number];
 
+const DEFERRED_CLASS_DEF =
+  '    classDef deferred fill:#f1f3f5,stroke:#6c757d,stroke-dasharray: 5 5,color:#495057';
+const MISSING_CLASS_DEF = '    classDef missing fill:#f8d7da,stroke:#dc3545,color:#333';
+
 function componentLabel(nodes: GraphNode[], ids: Set<string>): string {
   const comp = nodes.filter((n) => ids.has(n.id));
-  const allActive = comp.every((n) => n.present);
-  if (allActive) return '活跃';
+  if (comp.length > 0 && comp.every((n) => n.status === 'active')) return '活跃';
+  if (comp.length > 0 && comp.every((n) => n.status === 'deferred')) return '延后';
   return '混合';
 }
 
 const sanitize = (id: string): string => id.replaceAll('-', '_');
 
 export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {}): string[] {
-  const scope = opts.scope ?? 'active';
-  const kinds = parseScope(scope);
-
-  let nodes: GraphNode[];
-  if (opts.seed !== undefined) {
-    nodes = buildSeedNeighborhood(io, root, opts.seed, opts.depth ?? 1, opts.maxScanDepth);
-  } else {
-    nodes = buildDefaultNodes(io, root, kinds, opts.depth ?? 1, opts.maxScanDepth);
-  }
+  const { scope, nodes, edges } = resolveGraphNodesAndEdges(io, root, opts);
 
   if (nodes.length === 0) {
     return [
@@ -41,9 +32,9 @@ export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {
     ];
   }
 
-  const edges = collectEdges(io, root, nodes);
   const nodeIds = nodes.map((n) => n.id);
   const components = connectedComponents(nodeIds, edges);
+  const hasDeferred = nodes.some((n) => n.status === 'deferred');
   const hasMissing = nodes.some((n) => !n.present);
 
   const lines = ['flowchart TD'];
@@ -58,7 +49,8 @@ export function graphMermaid(io: GraphFsIo, root: string, opts: GraphOptions = {
   } else {
     renderNodesAndEdges(nodes, edges, new Set(nodeIds), lines, false);
   }
-  if (hasMissing) lines.push('    classDef missing fill:#f8d7da,stroke:#dc3545,color:#333');
+  if (hasDeferred) lines.push(DEFERRED_CLASS_DEF);
+  if (hasMissing) lines.push(MISSING_CLASS_DEF);
   return lines;
 }
 
@@ -73,6 +65,8 @@ function renderNodesAndEdges(
   for (const node of nodes) {
     if (!ids.has(node.id)) continue;
     if (!node.present) lines.push(`${pad}${sanitize(node.id)}["${node.id} ⚠ 缺失"]:::missing`);
+    else if (node.status === 'deferred')
+      lines.push(`${pad}${sanitize(node.id)}["${node.id} [延后]"]:::deferred`);
     else lines.push(`${pad}${sanitize(node.id)}["${node.id}"]`);
   }
   for (const edge of edges) {
@@ -81,18 +75,31 @@ function renderNodesAndEdges(
   }
 }
 
-/** Strip style-only `classDef` lines and `:::class` suffixes before ASCII rendering. */
+const LBRACKET_SENTINEL = '\uE001';
+const RBRACKET_SENTINEL = '\uE002';
+
+/** Strip style-only `classDef` lines, `:::class` suffixes, and escape inner brackets inside quoted labels. */
 function sanitizeMermaidForAscii(mermaidLines: readonly string[]): string {
   return mermaidLines
     .filter((line) => !/^\s*classDef\s+/u.test(line))
-    .map((line) => line.replace(/:::[A-Za-z0-9_-]+\s*$/u, ''))
+    .map((line) =>
+      line
+        .replace(/:::[A-Za-z0-9_-]+\s*$/u, '')
+        .replace(
+          /\["([^"]*)"\]/gu,
+          (_match, label: string) =>
+            `["${label.replaceAll('[', LBRACKET_SENTINEL).replaceAll(']', RBRACKET_SENTINEL)}"]`,
+        ),
+    )
     .join('\n');
 }
 
 /** Synchronously render Mermaid flowchart lines into terminal Unicode/ASCII box art (cli-output r217). */
 export function renderMermaidToHumanAscii(mermaidLines: readonly string[]): string {
   const source = sanitizeMermaidForAscii(mermaidLines);
-  return renderMermaidASCII(source, { colorMode: 'none' });
+  return renderMermaidASCII(source, { colorMode: 'none' })
+    .replaceAll(LBRACKET_SENTINEL, '[')
+    .replaceAll(RBRACKET_SENTINEL, ']');
 }
 
 /** Generate the human-readable terminal box-art dependency graph for `llman-sdd graph --output human`. */

@@ -600,3 +600,109 @@ bdd.thenStep('输出说明本命令不导出边且结构合法不等于代码按
     if (!r.stdout.includes(frag)) throw new Error(`output must contain "${frag}":\n${r.stdout}`);
   }
 });
+
+bdd.given('一个含活跃与延后跨目录依赖的临时工作区', (ctx) => {
+  const root = mkdtempSync(join(tmpdir(), 'llman-graph-deferred-'));
+  mkdirSync(join(root, 'llmanspec'), { recursive: true });
+  writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  const activeDir = join(root, 'llmanspec', 'changes', 'act-main');
+  const deferredDir = join(root, 'llmanspec', 'changes_deferred', 'def-later');
+  mkdirSync(activeDir, { recursive: true });
+  mkdirSync(deferredDir, { recursive: true });
+  writeFileSync(
+    join(activeDir, 'proposal.md'),
+    '---\ndepends_on: [def-later]\ntitle: 活跃变更\n---\n\n## Why\nx\n',
+  );
+  writeFileSync(
+    join(deferredDir, 'proposal.md'),
+    '---\ndepends_on: []\ntitle: 延后变更\n---\n\n## Why\nx\n',
+  );
+  ctx.fixtures['deferred工作区'] = { root };
+});
+
+bdd.when(
+  '依次运行 graph --scope deferred 与 graph --scope all 与 graph --scope all --output human',
+  (ctx) => {
+    const { root } = ctx.fixtures['deferred工作区'] as { root: string };
+    ctx.fixtures['deferred结果'] = {
+      deferred: runCliAt(root, ['graph', '--scope', 'deferred']),
+      all: runCliAt(root, ['graph', '--scope', 'all']),
+      human: runCliAt(root, ['graph', '--scope', 'all', '--output', 'human']),
+    };
+  },
+);
+
+bdd.thenStep('deferred 与 all 正确渲染延后节点样式且 human 模式保留延后标识', (ctx) => {
+  const res = ctx.fixtures['deferred结果'] as {
+    deferred: RemovedSurfaceResult;
+    all: RemovedSurfaceResult;
+    human: RemovedSurfaceResult;
+  };
+  if (
+    res.deferred.code !== 0 ||
+    !res.deferred.stdout.includes('def_later["def-later [延后]"]:::deferred') ||
+    !res.deferred.stdout.includes('classDef deferred')
+  ) {
+    throw new Error(`unexpected deferred scope output: ${JSON.stringify(res.deferred)}`);
+  }
+  if (
+    res.all.code !== 0 ||
+    !res.all.stdout.includes('act_main["act-main"]') ||
+    !res.all.stdout.includes('def_later["def-later [延后]"]:::deferred') ||
+    !res.all.stdout.includes('act_main -->|依赖| def_later')
+  ) {
+    throw new Error(`unexpected all scope output: ${JSON.stringify(res.all)}`);
+  }
+  if (
+    res.human.code !== 0 ||
+    !res.human.stdout.includes('[延后]') ||
+    !/[┌┐└┘─│]/u.test(res.human.stdout)
+  ) {
+    throw new Error(`unexpected human deferred output: ${JSON.stringify(res.human)}`);
+  }
+});
+
+bdd.given('一个含 depends_on 依赖环的临时工作区', (ctx) => {
+  const root = mkdtempSync(join(tmpdir(), 'llman-graph-cycle-'));
+  mkdirSync(join(root, 'llmanspec'), { recursive: true });
+  writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\n');
+  const dirA = join(root, 'llmanspec', 'changes', 'cyc-a');
+  const dirB = join(root, 'llmanspec', 'changes', 'cyc-b');
+  mkdirSync(dirA, { recursive: true });
+  mkdirSync(dirB, { recursive: true });
+  writeFileSync(
+    join(dirA, 'proposal.md'),
+    '---\ndepends_on: [cyc-b]\ntitle: 环A\n---\n\n## Why\nx\n',
+  );
+  writeFileSync(
+    join(dirB, 'proposal.md'),
+    '---\ndepends_on: [cyc-a]\ntitle: 环B\n---\n\n## Why\nx\n',
+  );
+  ctx.fixtures['cycle工作区'] = { root };
+});
+
+bdd.when('依次运行 graph 与 graph --check', (ctx) => {
+  const { root } = ctx.fixtures['cycle工作区'] as { root: string };
+  ctx.fixtures['cycle结果'] = {
+    normal: runCliAt(root, ['graph']),
+    checked: runCliAt(root, ['graph', '--check']),
+  };
+});
+
+bdd.thenStep('默认模式正常出图并在 stderr 告警且 --check 输出环路径并以非零退出', (ctx) => {
+  const res = ctx.fixtures['cycle结果'] as {
+    normal: RemovedSurfaceResult;
+    checked: RemovedSurfaceResult;
+  };
+  if (
+    res.normal.code !== 0 ||
+    !res.normal.stdout.includes('flowchart TD') ||
+    !res.normal.stderr.includes('[WARNING]') ||
+    !res.normal.stderr.includes('cyc-a -> cyc-b -> cyc-a')
+  ) {
+    throw new Error(`unexpected normal cycle output: ${JSON.stringify(res.normal)}`);
+  }
+  if (res.checked.code === 0 || !res.checked.stderr.includes('cyc-a -> cyc-b -> cyc-a')) {
+    throw new Error(`unexpected --check cycle output: ${JSON.stringify(res.checked)}`);
+  }
+});
