@@ -23,11 +23,13 @@ import {
   computeAdaptiveTtlMs,
   emptyAttestationStore,
   evaluateSpecAttestation,
-  formatDurationBrief,
+  formatAttestationReuseSummary,
+  formatAttestationRunLine,
   matchesAttestationIgnore,
   normalizeAttestationIgnore,
   parseAttestationStore,
   upsertAttestationRecord,
+  type AttestationReuseEntry,
   type AttestationStore,
   type HarnessCommandKind,
   type HarnessRunner,
@@ -279,6 +281,15 @@ function writeAttestationFileAtomic(gitRoot: string, store: AttestationStore): v
   renameSync(tmpPath, targetPath);
 }
 
+export interface AttestedHarnessRunner extends HarnessRunner {
+  flush(): void;
+}
+
+function getLocalTzOffsetMinutes(epochMs: number): number {
+  const offset = -new Date(epochMs).getTimezoneOffset();
+  return offset === 0 ? 0 : offset;
+}
+
 /**
  * Wrap a raw `HarnessRunner` with read-only Git workspace attestation reuse,
  * adaptive TTL persistence, and stderr observability logging.
@@ -290,8 +301,12 @@ export function makeAttestedHarnessRunner(opts: {
   forceCheck: boolean;
   userIgnore?: readonly string[] | null;
   ci?: CiContext;
-}): HarnessRunner {
+  tzOffsetMinutes?: number;
+  log?: (line: string) => void;
+}): AttestedHarnessRunner {
   const ci = opts.ci ?? detectCiContext();
+  const log = opts.log ?? ((line: string) => console.error(line));
+  const pendingReuses: AttestationReuseEntry[] = [];
   let cachedFingerprint: WorkspaceFingerprintResult | null = null;
   const getFingerprint = (): WorkspaceFingerprintResult => {
     if (cachedFingerprint === null) {
@@ -300,12 +315,27 @@ export function makeAttestedHarnessRunner(opts: {
     return cachedFingerprint;
   };
 
+  const flush = (): void => {
+    if (pendingReuses.length === 0) return;
+    const tzOffsetMinutes = opts.tzOffsetMinutes ?? getLocalTzOffsetMinutes(Date.now());
+    const lines = formatAttestationReuseSummary(pendingReuses, {
+      tzOffsetMinutes,
+      filePath: ATTESTATION_FILE_REL,
+    });
+    pendingReuses.length = 0;
+    for (const line of lines) {
+      log(line);
+    }
+  };
+
   return {
+    flush,
     run(command: string, cwd: string, kind: HarnessCommandKind = 'check') {
       const fp = getFingerprint();
       const ignorePatterns = normalizeAttestationIgnore(opts.userIgnore);
 
       if (fp.status === 'non-git') {
+        flush();
         return opts.inner.run(command, cwd, kind);
       }
 
@@ -321,6 +351,7 @@ export function makeAttestedHarnessRunner(opts: {
 
       const { store, corrupted } = readAttestationFile(gitRoot);
       const nowMs = Date.now();
+      const tzOffsetMinutes = opts.tzOffsetMinutes ?? getLocalTzOffsetMinutes(nowMs);
       const decision = evaluateSpecAttestation({
         store,
         storeCorrupted: corrupted,
@@ -332,18 +363,20 @@ export function makeAttestedHarnessRunner(opts: {
         isCi: ci.isCi,
         ciRunId: ci.ciRunId,
         nowMs,
+        tzOffsetMinutes,
       });
 
       if (decision.kind === 'reuse') {
-        console.error(
-          `[INFO] spec check 复用验收凭证：kind=${kind} tree=${decision.record.workspaceHash.slice(0, 8)} 来源="${decision.record.source}" 上次耗时=${formatDurationBrief(decision.record.durationMs)} 有效窗口=${formatDurationBrief(decision.record.ttlMs)}（剩余 ${formatDurationBrief(decision.remainingMs)}）路径=${ATTESTATION_FILE_REL}`,
-        );
+        pendingReuses.push({
+          kind,
+          record: decision.record,
+          remainingMs: decision.remainingMs,
+        });
         return { exitCode: 0, output: '' };
       }
 
-      console.error(
-        `[INFO] spec check 全量执行：kind=${kind} 原因=${decision.reason} 路径=${ATTESTATION_FILE_REL}`,
-      );
+      flush();
+      log(formatAttestationRunLine(kind, decision.reason, ATTESTATION_FILE_REL));
 
       const startedAt = Date.now();
       const result = opts.inner.run(command, cwd, kind);

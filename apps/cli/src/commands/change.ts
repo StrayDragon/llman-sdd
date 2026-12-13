@@ -174,7 +174,7 @@ function enforceCloseOutHarness(
 ): void {
   if (opts.deferSpecCheck) {
     console.error(
-      '[INFO] spec check 已延后至 CI：原因=显式 --defer-spec-check（本地未生成验收凭证，待 CI 终审）',
+      '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
     );
     return;
   }
@@ -192,39 +192,43 @@ function enforceCloseOutHarness(
     userIgnore: specs?.attestation_ignore,
     ci: opts.ci,
   });
-  const decision = decideCloseOutHarness({
-    noCheck: opts.noCheck,
-    needsSpecsChange,
-    runCommand,
-    nested,
-  });
-  if (decision.kind === 'abort') {
-    throw new CliError(`close-out aborted: ${decision.message}`);
-  }
-  if (decision.kind === 'skip') {
-    if (decision.announce) console.error('已跳过规格 (specs) 检查：--no-check');
-    if (decision.warning !== undefined) console.error(`[WARNING] ${decision.warning}`);
-  } else {
-    const result = runner.run(decision.command, ctx.root, 'check');
-    if (result.spawnError !== undefined || result.exitCode !== 0) {
-      const why = result.spawnError ?? `exit ${result.exitCode}`;
-      throw new CliError(`close-out aborted: spec check failed (${why})`);
+  try {
+    const decision = decideCloseOutHarness({
+      noCheck: opts.noCheck,
+      needsSpecsChange,
+      runCommand,
+      nested,
+    });
+    if (decision.kind === 'abort') {
+      throw new CliError(`close-out aborted: ${decision.message}`);
     }
-  }
-  const dangling = decideCloseOutDangling({
-    noCheck: opts.noCheck,
-    needsSpecsChange,
-    danglingCommand: specs?.check_dangling_bdd_command ?? null,
-    nested,
-  });
-  if (dangling.kind === 'abort') {
-    throw new CliError(`close-out aborted: ${dangling.message}`);
-  }
-  if (dangling.kind === 'skip') return;
-  const danglingResult = runner.run(dangling.command, ctx.root, 'dangling');
-  if (danglingResult.spawnError !== undefined || danglingResult.exitCode !== 0) {
-    const why = danglingResult.spawnError ?? `exit ${danglingResult.exitCode}`;
-    throw new CliError(`close-out aborted: dangling bdd check failed (${why})`);
+    if (decision.kind === 'skip') {
+      if (decision.announce) console.error('已跳过规格 (specs) 检查：--no-check');
+      if (decision.warning !== undefined) console.error(`[WARNING] ${decision.warning}`);
+    } else {
+      const result = runner.run(decision.command, ctx.root, 'check');
+      if (result.spawnError !== undefined || result.exitCode !== 0) {
+        const why = result.spawnError ?? `exit ${result.exitCode}`;
+        throw new CliError(`close-out aborted: spec check failed (${why})`);
+      }
+    }
+    const dangling = decideCloseOutDangling({
+      noCheck: opts.noCheck,
+      needsSpecsChange,
+      danglingCommand: specs?.check_dangling_bdd_command ?? null,
+      nested,
+    });
+    if (dangling.kind === 'abort') {
+      throw new CliError(`close-out aborted: ${dangling.message}`);
+    }
+    if (dangling.kind === 'skip') return;
+    const danglingResult = runner.run(dangling.command, ctx.root, 'dangling');
+    if (danglingResult.spawnError !== undefined || danglingResult.exitCode !== 0) {
+      const why = danglingResult.spawnError ?? `exit ${danglingResult.exitCode}`;
+      throw new CliError(`close-out aborted: dangling bdd check failed (${why})`);
+    }
+  } finally {
+    runner.flush();
   }
 }
 

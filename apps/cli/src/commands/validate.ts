@@ -308,7 +308,7 @@ function makeHarnessGate(
   ctx: CliContext,
   options: { check?: boolean; forceCheck?: boolean; deferSpecCheck?: boolean },
   ci: CiContext,
-): HarnessGate {
+): HarnessGate & { flush: () => void } {
   const specs = loadCliConfig(ctx.root)?.specs;
   const checkCommand = specs?.check_command?.trim() ?? '';
   const danglingCommand = specs?.check_dangling_bdd_command?.trim() ?? '';
@@ -321,19 +321,20 @@ function makeHarnessGate(
   const configured = commands.length > 0;
   const checkEnabled =
     (options.check === true || options.forceCheck === true) && options.deferSpecCheck !== true;
+  const runner = configured
+    ? makeAttestedHarnessRunner({
+        inner: makeCliHarnessRunner(),
+        instanceRoot: ctx.root,
+        source: 'validate --check',
+        forceCheck: options.forceCheck === true,
+        userIgnore: specs?.attestation_ignore,
+        ci,
+      })
+    : undefined;
   return {
     nested: process.env.LLMAN_SDD_HARNESS_ACTIVE === '1',
     check: checkEnabled ? 'on' : 'off',
-    runner: configured
-      ? makeAttestedHarnessRunner({
-          inner: makeCliHarnessRunner(),
-          instanceRoot: ctx.root,
-          source: 'validate --check',
-          forceCheck: options.forceCheck === true,
-          userIgnore: specs?.attestation_ignore,
-          ci,
-        })
-      : undefined,
+    runner,
     commands,
     cwd: ctx.root,
     onBeforeFirstRun: (expanded: string): void => {
@@ -341,6 +342,7 @@ function makeHarnessGate(
       harnessBannerShown = true;
       console.error(`running spec check: ${expanded} (explicit --check harness run)`);
     },
+    flush: () => runner?.flush(),
   };
 }
 
@@ -400,7 +402,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       }
       if (options.deferSpecCheck === true) {
         console.error(
-          '[INFO] spec check 已延后至 CI：原因=显式 --defer-spec-check（本地未生成验收凭证，待 CI 终审）',
+          '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
         );
       }
       const effectiveCheck = options.check === true || options.forceCheck === true;
@@ -440,12 +442,14 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             io: makeIo(rootDir),
           };
           const entries = loadRootSpecEntries(rootDir, rootCtx.io);
+          const rootHarness = makeHarnessGate(rootCtx, options, ci);
           const items = specV1Items(
             {
-              harness: makeHarnessGate(rootCtx, options, ci),
+              harness: rootHarness,
             },
             entries,
           );
+          rootHarness.flush();
           const visible = keepInfo ? items : items.map(stripInfo);
           if (visible.some((i) => !i.valid)) anyFail = true;
           const label = relative(start, rootDir) || '.';
@@ -569,6 +573,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             },
             entries,
           );
+          harness.flush();
           const mine = items.find((i) => i.id === item);
           if (mine === undefined) {
             throw new CliError(`no spec or change matches: ${item}`);
@@ -645,6 +650,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
                 : [{ capability: changeId, featurePath: 'llmanspec/specs' }];
             if (targets.length > 0) {
               const harnessOutcome = runHarnessForSpecs(targets, harness);
+              harness.flush();
               const seen = new Set<string>();
               for (const items of harnessOutcome.issuesByCapability.values()) {
                 for (const hi of items) {
@@ -736,6 +742,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             loadRootSpecEntries(undefined, eff.io),
           ),
         );
+        harness.flush();
       }
       if (effectiveChanges) {
         const names = collectChanges(eff.io, eff.root, new Date(), {

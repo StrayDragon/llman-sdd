@@ -13,6 +13,10 @@ import {
   computeAdaptiveTtlMs,
   emptyAttestationStore,
   evaluateSpecAttestation,
+  formatAttestationReuseSummary,
+  formatAttestationRunLine,
+  formatLocalTimestamp,
+  formatLocalTimestampSameDay,
   matchesAttestationIgnore,
   normalizeAttestationIgnore,
   parseAttestationStore,
@@ -239,8 +243,11 @@ describe('spec-attestation core pure logic', () => {
       isCi: false,
       ciRunId: null,
       nowMs: now + 70_000,
+      tzOffsetMinutes: 540,
     });
     expect(expired.kind).toBe('run');
+    expect(expired.reason).toContain('验收凭证已过期（有效至 ');
+    expect(expired.reason).toContain('+09:00）');
 
     const ciRec = makeRecord({
       slotKey: 'k1',
@@ -308,6 +315,85 @@ describe('spec-attestation core pure logic', () => {
         expandedCommand: 'bun test',
         ignorePatterns: ['a', 'b'],
       }),
+    );
+  });
+
+  test('formatLocalTimestamp and formatLocalTimestampSameDay support multiple timezones and day boundaries', () => {
+    const utcMs = Date.UTC(2026, 11, 13, 5, 12, 20);
+    expect(formatLocalTimestamp(utcMs, 0)).toBe('2026-12-13 05:12:20+00:00');
+    expect(formatLocalTimestamp(utcMs, 540)).toBe('2026-12-13 14:12:20+09:00');
+    expect(formatLocalTimestamp(utcMs, -300)).toBe('2026-12-13 00:12:20-05:00');
+    expect(formatLocalTimestamp(utcMs, 330)).toBe('2026-12-13 10:42:20+05:30');
+
+    const sameDayExpires = utcMs + 15 * 60 * 1000;
+    expect(formatLocalTimestampSameDay(sameDayExpires, utcMs, 540)).toBe('14:27:20');
+    const lateUtcMs = Date.UTC(2026, 11, 13, 14, 55, 0);
+    const nextDayExpires = lateUtcMs + 15 * 60 * 1000;
+    expect(formatLocalTimestampSameDay(nextDayExpires, lateUtcMs, 540)).toBe(
+      '2026-12-14 00:10:00+09:00',
+    );
+  });
+
+  test('formatAttestationReuseSummary merges check+dangling into one natural-language line with clickable path', () => {
+    const issuedCheck = Date.UTC(2026, 11, 13, 5, 12, 19);
+    const issuedDangling = Date.UTC(2026, 11, 13, 5, 12, 20);
+    const checkRec = makeRecord({
+      slotKey: 's-check',
+      kind: 'check',
+      workspaceHash: '3b8f7fc499999999',
+      source: 'validate --check',
+      durationMs: 90_000,
+      finishedAtMs: issuedCheck,
+      ttlMs: 15 * 60 * 1000,
+    });
+    const danglingRec = makeRecord({
+      slotKey: 's-dangling',
+      kind: 'dangling',
+      workspaceHash: '3b8f7fc499999999',
+      source: 'validate --check',
+      durationMs: 1_000,
+      finishedAtMs: issuedDangling,
+      ttlMs: 15 * 60 * 1000,
+    });
+
+    const merged = formatAttestationReuseSummary(
+      [
+        { kind: 'check', record: checkRec, remainingMs: 13 * 60 * 1000 + 52_000 },
+        { kind: 'dangling', record: danglingRec, remainingMs: 13 * 60 * 1000 + 53_000 },
+      ],
+      { tzOffsetMinutes: 540 },
+    );
+    expect(merged).toEqual([
+      '[INFO] 复用 spec 验收凭证（check, dangling）：树 3b8f7fc4，由 validate --check 于 2026-12-13 14:12:20+09:00 通过（耗时 1m31s），有效至 14:27:19（剩余 13m52s） · .llman-sdd/attestations.json',
+    ]);
+    expect(merged[0]).not.toMatch(/\b(kind|tree|路径)=/u);
+
+    const single = formatAttestationReuseSummary(
+      [{ kind: 'dangling', record: danglingRec, remainingMs: 13 * 60 * 1000 + 53_000 }],
+      { tzOffsetMinutes: 540 },
+    );
+    expect(single[0]).toStartWith('[INFO] 复用 spec 验收凭证（dangling）：');
+    expect(single[0]).toEndWith(' · .llman-sdd/attestations.json');
+
+    const diffSource = formatAttestationReuseSummary(
+      [
+        { kind: 'check', record: checkRec, remainingMs: 60_000 },
+        {
+          kind: 'dangling',
+          record: { ...danglingRec, source: 'change archive' },
+          remainingMs: 60_000,
+        },
+      ],
+      { tzOffsetMinutes: 540 },
+    );
+    expect(diffSource.length).toBe(2);
+
+    const runLine = formatAttestationRunLine(
+      'check',
+      '验收凭证已过期（有效至 2026-12-13 14:27:20+09:00）',
+    );
+    expect(runLine).toBe(
+      '[INFO] 执行 spec 检查（check）：验收凭证已过期（有效至 2026-12-13 14:27:20+09:00） · .llman-sdd/attestations.json',
     );
   });
 });
@@ -414,15 +500,42 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       expect(existsSync(join(dir, ATTESTATION_FILE_REL))).toBe(true);
       expect(readFileSync(join(dir, '.llman-sdd/.gitignore'), 'utf8')).toBe('*\n');
 
+      const r2Logs: string[] = [];
       const r2 = makeAttestedHarnessRunner({
         inner,
         instanceRoot: dir,
         source: 'change archive',
         forceCheck: false,
         ci: { isCi: false, ciRunId: null },
+        tzOffsetMinutes: 540,
+        log: (line) => r2Logs.push(line),
       });
       expect(r2.run('bun test', dir, 'check').exitCode).toBe(0);
       expect(runs).toBe(1);
+      expect(r2.run('bun run check:dangling', dir, 'dangling').exitCode).toBe(0);
+      r2.flush();
+      expect(runs).toBe(2);
+      expect(r2Logs.length).toBe(2);
+      expect(r2Logs[0]).toContain('[INFO] 复用 spec 验收凭证（check）：');
+      expect(r2Logs[0]).toEndWith(' · .llman-sdd/attestations.json');
+      expect(r2Logs[1]).toContain('[INFO] 执行 spec 检查（dangling）：');
+      expect(r2Logs[1]).toEndWith(' · .llman-sdd/attestations.json');
+
+      const r3Logs: string[] = [];
+      const r3 = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'change archive',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+        tzOffsetMinutes: 540,
+        log: (line) => r3Logs.push(line),
+      });
+      expect(r3.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(r3.run('bun run check:dangling', dir, 'dangling').exitCode).toBe(0);
+      r3.flush();
+      expect(runs).toBe(2);
+      expect(r3Logs.length).toBe(2);
 
       const rForce = makeAttestedHarnessRunner({
         inner,
@@ -430,9 +543,30 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
         source: 'validate --check',
         forceCheck: true,
         ci: { isCi: false, ciRunId: null },
+        log: () => {},
       });
       expect(rForce.run('bun test', dir, 'check').exitCode).toBe(0);
-      expect(runs).toBe(2);
+      expect(rForce.run('bun run check:dangling', dir, 'dangling').exitCode).toBe(0);
+      rForce.flush();
+      expect(runs).toBe(4);
+
+      const rMergedLogs: string[] = [];
+      const rMerged = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'validate --check',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+        tzOffsetMinutes: 540,
+        log: (line) => rMergedLogs.push(line),
+      });
+      expect(rMerged.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(rMerged.run('bun run check:dangling', dir, 'dangling').exitCode).toBe(0);
+      rMerged.flush();
+      expect(runs).toBe(4);
+      expect(rMergedLogs.length).toBe(1);
+      expect(rMergedLogs[0]).toContain('[INFO] 复用 spec 验收凭证（check, dangling）：');
+      expect(rMergedLogs[0]).toEndWith(' · .llman-sdd/attestations.json');
 
       writeFileSync(join(dir, 'app.ts'), 'export const a = 2;\n', 'utf8');
       const rAfterEdit = makeAttestedHarnessRunner({
@@ -441,9 +575,11 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
         source: 'validate --check',
         forceCheck: false,
         ci: { isCi: false, ciRunId: null },
+        log: () => {},
       });
       expect(rAfterEdit.run('bun test', dir, 'check').exitCode).toBe(0);
-      expect(runs).toBe(3);
+      rAfterEdit.flush();
+      expect(runs).toBe(5);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -473,7 +609,7 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       mkdirSync(join(dir, 'llmanspec/specs'), { recursive: true });
       writeFileSync(
         join(dir, 'llmanspec/config.yaml'),
-        'schema: spec-driven\nspecs:\n  check_command: "echo 1 >> run-count.log"\n',
+        'schema: spec-driven\nspecs:\n  check_command: "echo 1 >> run-count.log"\n  check_dangling_bdd_command: "echo d >> run-count.log"\n',
         'utf8',
       );
       writeFileSync(
@@ -503,17 +639,27 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
         throw new Error(`validate failed: stdout=${res1.stdout} stderr=${res1.stderr}`);
       }
       expect(res1.status).toBe(0);
-      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+      expect(res1.stderr).toContain('[INFO] 执行 spec 检查（check）：');
+      expect(res1.stderr).toContain(' · .llman-sdd/attestations.json');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
 
       const res2 = runCli(dir, ['validate', '--specs', '--check']);
       expect(res2.status).toBe(0);
-      expect(res2.stderr).toContain('复用验收凭证');
-      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+      const reuseLines = res2.stderr
+        .split('\n')
+        .filter((line) => line.includes('[INFO] 复用 spec 验收凭证'));
+      expect(reuseLines.length).toBe(1);
+      expect(reuseLines[0]).toContain('复用 spec 验收凭证（check, dangling）：');
+      expect(reuseLines[0]).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}/u);
+      expect(reuseLines[0]).toEndWith(' · .llman-sdd/attestations.json');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
 
       const resDeferLocal = runCli(dir, ['validate', '--specs', '--check', '--defer-spec-check']);
       expect(resDeferLocal.status).toBe(0);
-      expect(resDeferLocal.stderr).toContain('spec check 已延后至 CI');
-      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+      expect(resDeferLocal.stderr).toContain(
+        '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
+      );
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
 
       const resDeferCi = runCli(dir, ['validate', '--specs', '--check', '--defer-spec-check'], {
         CI: 'true',
@@ -563,7 +709,7 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       );
       const resBranchCheck = runCli(dir, ['validate', '--specs', '--check']);
       expect(resBranchCheck.status).toBe(0);
-      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(4);
 
       writeFileSync(join(dir, 'llmanspec/changes/demo-c1/tasks.md'), '- [x] T1\n', 'utf8');
       runGit(dir, ['add', '-A']);
@@ -573,8 +719,12 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       if (archRes.status !== 0) {
         throw new Error(`change archive failed: stdout=${archRes.stdout} stderr=${archRes.stderr}`);
       }
-      expect(archRes.stderr).toContain('复用验收凭证');
-      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
+      const archReuseLines = archRes.stderr
+        .split('\n')
+        .filter((line) => line.includes('[INFO] 复用 spec 验收凭证'));
+      expect(archReuseLines.length).toBe(1);
+      expect(archReuseLines[0]).toContain('复用 spec 验收凭证（check, dangling）：');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(4);
 
       const archDeferCi = runCli(dir, ['change', 'archive', 'demo-c1', '--defer-spec-check'], {
         CI: 'true',

@@ -287,6 +287,7 @@ export function evaluateSpecAttestation(input: {
   isCi: boolean;
   ciRunId: string | null;
   nowMs: number;
+  tzOffsetMinutes?: number;
 }): SpecAttestationDecision {
   if (input.isNonGit) {
     return {
@@ -356,11 +357,15 @@ export function evaluateSpecAttestation(input: {
     };
   }
   if (isAttestationExpired(existing, input.nowMs)) {
+    const expiresAtStr = formatLocalTimestamp(
+      existing.finishedAtMs + existing.ttlMs,
+      input.tzOffsetMinutes ?? 0,
+    );
     return {
       kind: 'run',
       canRecord: !input.isCi || input.ciRunId !== null,
       isNonGit: false,
-      reason: `凭证已超过自适应有效窗口（${formatDurationBrief(existing.ttlMs)}）`,
+      reason: `验收凭证已过期（有效至 ${expiresAtStr}）`,
     };
   }
   const remainingMs = Math.max(0, existing.ttlMs - (input.nowMs - existing.finishedAtMs));
@@ -380,4 +385,127 @@ export function formatDurationBrief(ms: number): string {
   const secs = totalSec % 60;
   if (secs === 0) return `${mins}m`;
   return `${mins}m${String(secs).padStart(2, '0')}s`;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function localDateParts(
+  epochMs: number,
+  tzOffsetMinutes: number,
+): {
+  date: string;
+  time: string;
+  offset: string;
+} {
+  const offsetMin = Number.isFinite(tzOffsetMinutes) ? Math.trunc(tzOffsetMinutes) : 0;
+  const shifted = new Date(epochMs + offsetMin * 60_000);
+  const year = String(shifted.getUTCFullYear()).padStart(4, '0');
+  const month = pad2(shifted.getUTCMonth() + 1);
+  const day = pad2(shifted.getUTCDate());
+  const hour = pad2(shifted.getUTCHours());
+  const minute = pad2(shifted.getUTCMinutes());
+  const second = pad2(shifted.getUTCSeconds());
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absOffset = Math.abs(offsetMin);
+  const offH = pad2(Math.floor(absOffset / 60));
+  const offM = pad2(absOffset % 60);
+  return {
+    date: `${year}-${month}-${day}`,
+    time: `${hour}:${minute}:${second}`,
+    offset: `${sign}${offH}:${offM}`,
+  };
+}
+
+/** Pure local timestamp formatter (`YYYY-MM-DD HH:mm:ss+HH:MM`) using injected offset minutes east of UTC. */
+export function formatLocalTimestamp(epochMs: number, tzOffsetMinutes = 0): string {
+  const parts = localDateParts(epochMs, tzOffsetMinutes);
+  return `${parts.date} ${parts.time}${parts.offset}`;
+}
+
+/** Format timestamp as `HH:mm:ss` when on the same local calendar day as anchor, else full timestamp. */
+export function formatLocalTimestampSameDay(
+  epochMs: number,
+  anchorEpochMs: number,
+  tzOffsetMinutes = 0,
+): string {
+  const target = localDateParts(epochMs, tzOffsetMinutes);
+  const anchor = localDateParts(anchorEpochMs, tzOffsetMinutes);
+  if (target.date === anchor.date) return target.time;
+  return `${target.date} ${target.time}${target.offset}`;
+}
+
+export interface AttestationReuseEntry {
+  readonly kind: HarnessCommandKind;
+  readonly record: AttestationRecord;
+  readonly remainingMs: number;
+}
+
+/**
+ * Format one or more reused attestation entries into natural-language `[INFO]` lines.
+ * Entries sharing the same `workspaceHash` and `source` are merged into a single line:
+ * duration is summed, expiry/remaining take the earliest (conservative min).
+ */
+export function formatAttestationReuseSummary(
+  entries: readonly AttestationReuseEntry[],
+  opts?: {
+    tzOffsetMinutes?: number;
+    filePath?: string;
+  },
+): string[] {
+  if (entries.length === 0) return [];
+  const tzOffsetMinutes = opts?.tzOffsetMinutes ?? 0;
+  const filePath = opts?.filePath ?? ATTESTATION_FILE_REL;
+
+  const groups: AttestationReuseEntry[][] = [];
+  const groupIndex = new Map<string, number>();
+  for (const entry of entries) {
+    const key = `${entry.record.workspaceHash}|${entry.record.source}`;
+    const idx = groupIndex.get(key);
+    if (idx === undefined) {
+      groupIndex.set(key, groups.length);
+      groups.push([entry]);
+    } else {
+      groups[idx]!.push(entry);
+    }
+  }
+
+  return groups.map((group) => {
+    const first = group[0]!;
+    const kinds: HarnessCommandKind[] = [];
+    for (const item of group) {
+      if (!kinds.includes(item.kind)) kinds.push(item.kind);
+    }
+    const shortHash = first.record.workspaceHash.slice(0, 8);
+    const totalDurationMs = group.reduce((sum, item) => sum + item.record.durationMs, 0);
+    const issuedAtMs = group.reduce(
+      (latest, item) => Math.max(latest, item.record.finishedAtMs),
+      first.record.finishedAtMs,
+    );
+    const earliestExpiresAtMs = group.reduce(
+      (earliest, item) => Math.min(earliest, item.record.finishedAtMs + item.record.ttlMs),
+      first.record.finishedAtMs + first.record.ttlMs,
+    );
+    const minRemainingMs = group.reduce(
+      (min, item) => Math.min(min, item.remainingMs),
+      first.remainingMs,
+    );
+    const issuedStr = formatLocalTimestamp(issuedAtMs, tzOffsetMinutes);
+    const expiresStr = formatLocalTimestampSameDay(
+      earliestExpiresAtMs,
+      issuedAtMs,
+      tzOffsetMinutes,
+    );
+    return `[INFO] 复用 spec 验收凭证（${kinds.join(', ')}）：树 ${shortHash}，由 ${first.record.source} 于 ${issuedStr} 通过（耗时 ${formatDurationBrief(totalDurationMs)}），有效至 ${expiresStr}（剩余 ${formatDurationBrief(minRemainingMs)}） · ${filePath}`;
+  });
+}
+
+/** Format the fallback full-execution `[INFO]` line without key=value syntax and with clickable path spacing. */
+export function formatAttestationRunLine(
+  kind: HarnessCommandKind,
+  reason: string,
+  filePath: string = ATTESTATION_FILE_REL,
+): string {
+  return `[INFO] 执行 spec 检查（${kind}）：${reason} · ${filePath}`;
 }
