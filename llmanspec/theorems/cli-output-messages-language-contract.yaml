@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../../artifacts/schema/theorems/llmanspec-theorem.schema.json
+id: cli-output-messages-language-contract
+title: CLI 输出消息语种分层与术语口径一致
+statement: |-
+  面向人类阅读与交互的全部终端文本（包括人读报告、运行与状态日志、交互提示、引导建议以及旗标与业务校验错误信息）,必须统一使用简体中文并以自然语言表达,不得混入孤立英文句子或机器键值拼装风格；对应英文命令或受控概念的领域术语,可在单条输出或同语境首次出现时采用「中文 (英文)」标注,避免同屏反复加注。
+  面向程序消费与技术定位的契约面（包括结构化输出键名与原始枚举、命令行帮助与参数签名、统一日志级别前缀、文件系统路径、命令与旗标字面量,以及稳定标识符）, 必须保持英文不变。
+rationale: |-
+  CLI 同时服务人类开发者与自动化程序：将人类语义面收敛为单一中文口径,可消除终端中英割裂并降低认知摩擦；将机器契约面锁定为英文,可保证脚本解析、文档检索与跨版本兼容长期稳定。
+severity: hard
+status: active
+scope:
+  - apps/**
+  - packages/**
+tags:
+  - output
+  - cli
+  - l10n
