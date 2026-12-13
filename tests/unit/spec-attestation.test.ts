@@ -152,14 +152,16 @@ describe('spec-attestation core pure logic', () => {
   });
 
   test('validateSpecCheckFlags enforces CI rejection and mutual exclusion', () => {
-    expect(
-      validateSpecCheckFlags({
-        isCi: true,
-        forceCheck: false,
-        deferSpecCheck: true,
-        noCheck: false,
-      }).ok,
-    ).toBe(false);
+    const ciDefer = validateSpecCheckFlags({
+      isCi: true,
+      forceCheck: false,
+      deferSpecCheck: true,
+      noCheck: false,
+    });
+    expect(ciDefer.ok).toBe(false);
+    expect(ciDefer.message).toBe(
+      'CI 环境禁止使用 --defer-spec-check（CI 必须执行完整规格 (spec) 检查）',
+    );
     expect(
       validateSpecCheckFlags({
         isCi: false,
@@ -168,14 +170,14 @@ describe('spec-attestation core pure logic', () => {
         noCheck: false,
       }).ok,
     ).toBe(true);
-    expect(
-      validateSpecCheckFlags({
-        isCi: false,
-        forceCheck: true,
-        deferSpecCheck: true,
-        noCheck: false,
-      }).ok,
-    ).toBe(false);
+    const forceDefer = validateSpecCheckFlags({
+      isCi: false,
+      forceCheck: true,
+      deferSpecCheck: true,
+      noCheck: false,
+    });
+    expect(forceDefer.ok).toBe(false);
+    expect(forceDefer.message).toBe('--force-check 与 --defer-spec-check 不能同时使用');
     expect(
       validateSpecCheckFlags({
         isCi: false,
@@ -364,7 +366,7 @@ describe('spec-attestation core pure logic', () => {
       { tzOffsetMinutes: 540 },
     );
     expect(merged).toEqual([
-      '[INFO] 复用 spec 验收凭证（check, dangling）：树 3b8f7fc4，由 validate --check 于 2026-12-13 14:12:20+09:00 通过（耗时 1m31s），有效至 14:27:19（剩余 13m52s） · .llman-sdd/attestations.json',
+      '[INFO] 复用规格 (spec) 验收凭证（check, dangling）：树 3b8f7fc4，由 validate --check 于 2026-12-13 14:12:20+09:00 通过（耗时 1m31s），有效至 14:27:19（剩余 13m52s） · .llman-sdd/attestations.json',
     ]);
     expect(merged[0]).not.toMatch(/\b(kind|tree|路径)=/u);
 
@@ -372,7 +374,7 @@ describe('spec-attestation core pure logic', () => {
       [{ kind: 'dangling', record: danglingRec, remainingMs: 13 * 60 * 1000 + 53_000 }],
       { tzOffsetMinutes: 540 },
     );
-    expect(single[0]).toStartWith('[INFO] 复用 spec 验收凭证（dangling）：');
+    expect(single[0]).toStartWith('[INFO] 复用规格 (spec) 验收凭证（dangling）：');
     expect(single[0]).toEndWith(' · .llman-sdd/attestations.json');
 
     const diffSource = formatAttestationReuseSummary(
@@ -393,7 +395,7 @@ describe('spec-attestation core pure logic', () => {
       '验收凭证已过期（有效至 2026-12-13 14:27:20+09:00）',
     );
     expect(runLine).toBe(
-      '[INFO] 执行 spec 检查（check）：验收凭证已过期（有效至 2026-12-13 14:27:20+09:00） · .llman-sdd/attestations.json',
+      '[INFO] 执行规格 (spec) 检查（check）：验收凭证已过期（有效至 2026-12-13 14:27:20+09:00） · .llman-sdd/attestations.json',
     );
   });
 });
@@ -516,9 +518,9 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       r2.flush();
       expect(runs).toBe(2);
       expect(r2Logs.length).toBe(2);
-      expect(r2Logs[0]).toContain('[INFO] 复用 spec 验收凭证（check）：');
+      expect(r2Logs[0]).toContain('[INFO] 复用规格 (spec) 验收凭证（check）：');
       expect(r2Logs[0]).toEndWith(' · .llman-sdd/attestations.json');
-      expect(r2Logs[1]).toContain('[INFO] 执行 spec 检查（dangling）：');
+      expect(r2Logs[1]).toContain('[INFO] 执行规格 (spec) 检查（dangling）：');
       expect(r2Logs[1]).toEndWith(' · .llman-sdd/attestations.json');
 
       const r3Logs: string[] = [];
@@ -565,7 +567,7 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       rMerged.flush();
       expect(runs).toBe(4);
       expect(rMergedLogs.length).toBe(1);
-      expect(rMergedLogs[0]).toContain('[INFO] 复用 spec 验收凭证（check, dangling）：');
+      expect(rMergedLogs[0]).toContain('[INFO] 复用规格 (spec) 验收凭证（check, dangling）：');
       expect(rMergedLogs[0]).toEndWith(' · .llman-sdd/attestations.json');
 
       writeFileSync(join(dir, 'app.ts'), 'export const a = 2;\n', 'utf8');
@@ -639,7 +641,7 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
         throw new Error(`validate failed: stdout=${res1.stdout} stderr=${res1.stderr}`);
       }
       expect(res1.status).toBe(0);
-      expect(res1.stderr).toContain('[INFO] 执行 spec 检查（check）：');
+      expect(res1.stderr).toContain('[INFO] 执行规格 (spec) 检查（check）：');
       expect(res1.stderr).toContain(' · .llman-sdd/attestations.json');
       expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
 
@@ -647,9 +649,9 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       expect(res2.status).toBe(0);
       const reuseLines = res2.stderr
         .split('\n')
-        .filter((line) => line.includes('[INFO] 复用 spec 验收凭证'));
+        .filter((line) => line.includes('[INFO] 复用规格 (spec) 验收凭证'));
       expect(reuseLines.length).toBe(1);
-      expect(reuseLines[0]).toContain('复用 spec 验收凭证（check, dangling）：');
+      expect(reuseLines[0]).toContain('复用规格 (spec) 验收凭证（check, dangling）：');
       expect(reuseLines[0]).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}/u);
       expect(reuseLines[0]).toEndWith(' · .llman-sdd/attestations.json');
       expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
@@ -657,7 +659,7 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       const resDeferLocal = runCli(dir, ['validate', '--specs', '--check', '--defer-spec-check']);
       expect(resDeferLocal.status).toBe(0);
       expect(resDeferLocal.stderr).toContain(
-        '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
+        '[INFO] 规格 (spec) 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
       );
       expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
 
@@ -721,9 +723,9 @@ describe('spec-attestation read-only Git fingerprinting & runner', () => {
       }
       const archReuseLines = archRes.stderr
         .split('\n')
-        .filter((line) => line.includes('[INFO] 复用 spec 验收凭证'));
+        .filter((line) => line.includes('[INFO] 复用规格 (spec) 验收凭证'));
       expect(archReuseLines.length).toBe(1);
-      expect(archReuseLines[0]).toContain('复用 spec 验收凭证（check, dangling）：');
+      expect(archReuseLines[0]).toContain('复用规格 (spec) 验收凭证（check, dangling）：');
       expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(4);
 
       const archDeferCi = runCli(dir, ['change', 'archive', 'demo-c1', '--defer-spec-check'], {

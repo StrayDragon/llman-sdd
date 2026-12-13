@@ -251,25 +251,25 @@ export function validateSpecCheckFlags(input: {
   if (input.deferSpecCheck && input.isCi) {
     return {
       ok: false,
-      message: '--defer-spec-check is forbidden in CI environments (CI must run full spec checks)',
+      message: 'CI 环境禁止使用 --defer-spec-check（CI 必须执行完整规格 (spec) 检查）',
     };
   }
   if (input.forceCheck && input.deferSpecCheck) {
     return {
       ok: false,
-      message: '--force-check and --defer-spec-check cannot be used together',
+      message: '--force-check 与 --defer-spec-check 不能同时使用',
     };
   }
   if (input.noCheck && input.forceCheck) {
     return {
       ok: false,
-      message: '--no-check and --force-check cannot be used together',
+      message: '--no-check 与 --force-check 不能同时使用',
     };
   }
   if (input.noCheck && input.deferSpecCheck) {
     return {
       ok: false,
-      message: '--no-check and --defer-spec-check cannot be used together',
+      message: '--no-check 与 --defer-spec-check 不能同时使用',
     };
   }
   return { ok: true };
@@ -336,7 +336,7 @@ export function evaluateSpecAttestation(input: {
         kind: 'run',
         canRecord: false,
         isNonGit: false,
-        reason: '检测到 CI 环境且缺少 RunId，禁用凭证复用',
+        reason: '检测到 CI 环境且缺少运行标识 (RunId)，禁用凭证复用',
       };
     }
     if (existing.ciRunId !== input.ciRunId) {
@@ -344,7 +344,7 @@ export function evaluateSpecAttestation(input: {
         kind: 'run',
         canRecord: true,
         isNonGit: false,
-        reason: '检测到 CI 环境，忽略非本次 RunId 的凭证',
+        reason: '检测到 CI 环境，忽略非本次运行标识 (RunId) 的凭证',
       };
     }
   }
@@ -373,7 +373,7 @@ export function evaluateSpecAttestation(input: {
     kind: 'reuse',
     record: existing,
     remainingMs,
-    reason: input.isCi ? '命中本次 CI RunId 验收凭证' : '命中本地验收凭证',
+    reason: input.isCi ? '命中本次 CI 运行标识 (RunId) 验收凭证' : '命中本地验收凭证',
   };
 }
 
@@ -497,7 +497,7 @@ export function formatAttestationReuseSummary(
       issuedAtMs,
       tzOffsetMinutes,
     );
-    return `[INFO] 复用 spec 验收凭证（${kinds.join(', ')}）：树 ${shortHash}，由 ${first.record.source} 于 ${issuedStr} 通过（耗时 ${formatDurationBrief(totalDurationMs)}），有效至 ${expiresStr}（剩余 ${formatDurationBrief(minRemainingMs)}） · ${filePath}`;
+    return `[INFO] 复用规格 (spec) 验收凭证（${kinds.join(', ')}）：树 ${shortHash}，由 ${first.record.source} 于 ${issuedStr} 通过（耗时 ${formatDurationBrief(totalDurationMs)}），有效至 ${expiresStr}（剩余 ${formatDurationBrief(minRemainingMs)}） · ${filePath}`;
   });
 }
 
@@ -507,5 +507,5 @@ export function formatAttestationRunLine(
   reason: string,
   filePath: string = ATTESTATION_FILE_REL,
 ): string {
-  return `[INFO] 执行 spec 检查（${kind}）：${reason} · ${filePath}`;
+  return `[INFO] 执行规格 (spec) 检查（${kind}）：${reason} · ${filePath}`;
 }

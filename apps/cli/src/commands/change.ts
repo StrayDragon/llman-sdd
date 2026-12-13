@@ -174,7 +174,7 @@ function enforceCloseOutHarness(
 ): void {
   if (opts.deferSpecCheck) {
     console.error(
-      '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
+      '[INFO] 规格 (spec) 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
     );
     return;
   }
@@ -633,7 +633,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
     ) => {
       assertMergeMethod(options.method);
       if (options.keepBranch === true && options.deleteBranch === true) {
-        throw new CliError('--delete-branch and --keep-branch cannot be used together', 2);
+        throw new CliError('--delete-branch 与 --keep-branch 不能同时使用', 2);
       }
       const ci = detectCiContext();
       const flagCheck = validateSpecCheckFlags({
@@ -643,7 +643,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         noCheck: options.check === false,
       });
       if (!flagCheck.ok) {
-        throw new CliError(flagCheck.message ?? 'invalid spec check flags', 2);
+        throw new CliError(flagCheck.message ?? '规格 (spec) 检查旗标组合无效', 2);
       }
       const rctx = reRootContext(ctx, options.directory);
       const resolved = resolveChangeIdOrExit(rctx, program, id);

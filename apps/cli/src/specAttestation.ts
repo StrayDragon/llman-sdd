@@ -412,7 +412,7 @@ export function makeAttestedHarnessRunner(opts: {
           writeAttestationFileAtomic(gitRoot, nextStore);
         } catch (error) {
           console.error(
-            `[WARNING] 写入 spec check 验收凭证失败（不影响本次通过结果）：${(error as Error).message}`,
+            `[WARNING] 写入规格 (spec) 检查验收凭证失败（不影响本次通过结果）：${(error as Error).message}`,
           );
         }
       }

@@ -340,7 +340,7 @@ function makeHarnessGate(
     onBeforeFirstRun: (expanded: string): void => {
       if (harnessBannerShown) return;
       harnessBannerShown = true;
-      console.error(`running spec check: ${expanded} (explicit --check harness run)`);
+      console.error(`正在执行规格 (spec) 检查：${expanded}（显式 --check）`);
     },
     flush: () => runner?.flush(),
   };
@@ -398,11 +398,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         noCheck: false,
       });
       if (!flagCheck.ok) {
-        throw new CliError(flagCheck.message ?? 'invalid spec check flags', 2);
+        throw new CliError(flagCheck.message ?? '规格 (spec) 检查旗标组合无效', 2);
       }
       if (options.deferSpecCheck === true) {
         console.error(
-          '[INFO] spec 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
+          '[INFO] 规格 (spec) 检查已延后至 CI（--defer-spec-check，本地不签发验收凭证，待 CI 终审）',
         );
       }
       const effectiveCheck = options.check === true || options.forceCheck === true;
