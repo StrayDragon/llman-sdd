@@ -8,7 +8,7 @@
     llmanspec/config.yaml MUST 位于项目根 llmanspec/ 目录;顶层字段 MUST 仅由
     schema/locale/archive/specs/sdd/change_id/review 组成(specs 承接前代 bdd 段的 spec 验证配置角色;旧 bdd 段在兼容期经兼容提升消费,见旧配置兼容条),未知字段 SHALL 宽松放行(不报错)。schema 字段必填且 MUST 为
     "spec-driven"。遗留顶层键 extra_skills SHALL 按未知键放行,不进入解析结果。
-    specs 段 MUST 仅由 framework/check_command/verify_prompt/check_dangling_bdd_command 组成(语义为「整个 spec 验证」的 harness:check_command 承接前代
+    specs 段 MUST 仅由 framework/check_command/verify_prompt/check_dangling_bdd_command/attestation_ignore 组成(语义为「整个 spec 验证」的 harness:check_command 承接前代
     run_command,支持占位符与 batch-once,由 validate 执行且缺省跳过、经 `--check` 显式执行;可选 check_dangling_bdd_command 为项目自备 dangling BDD 检查,见 @req:r180;图方言校验不经配置开关,由场景级白名单 @flow/@state/@nodes/@decision_table tag 定界,列名合法集随顶层 locale(经 r18 归一,本产品为 zh-Hans 中文列族)锁定,见 @req:r102 与 spec-graph-validation @req:r104/@req:r124);specs 段 MUST NOT 声明无消费方的字段(bindings、default_language、feature_dir 已移除或归入兼容处理;check_transitions 已移除,遗留键经宽松剥离消费,见 @req:r102)。
     旧配置的 bdd 段(framework/run_command/verify_prompt)在加载期 MUST 被识别并兼容提升为新 specs 语义(run_command → check_command 字段级映射,framework/verify_prompt 同名随迁):解析结果 MUST 以 specs 呈现、旧 bdd 段内无消费方字段 SHALL 保持宽松剥离/忽略,且 MUST 向 stderr 输出 WARNING 提示改用新形。
 
@@ -93,6 +93,10 @@
       假如 一个含全部顶层字段与未知字段的 config 内容
       当 加载该 config
       那么 加载成功且未知字段宽松放行
+
+  @req:r222
+  规则: specs.attestation_ignore 字段域
+    specs 段 MAY 含可选非空字符串数组 attestation_ignore（用于扩展 spec 检查只读工作区哈希计算的忽略路径模式，与内置默认排除 `llmanspec/changes/**`、`llmanspec/changes_deferred/**` 合并生效，且忽略列表本身参与凭证指纹计算）。缺省未配置。JSON Schema artifact MUST 含该字段定义；旧配置不加该键 MUST 仍可加载。
 
   @req:r188
   规则: 人类定理 YAML JSON Schema artifact 确定性生成与漂移门

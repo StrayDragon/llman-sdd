@@ -65,6 +65,21 @@
                 "string",
                 "null"
               ]
+            },
+            "attestation_ignore": {
+              "description": "Optional path glob patterns excluded when computing the read-only Git workspace fingerprint for spec-check attestation reuse (merged with built-in defaults llmanspec/changes/** and llmanspec/changes_deferred/**).",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },

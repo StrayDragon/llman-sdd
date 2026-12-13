@@ -27,6 +27,7 @@ import {
   validateCapability,
   validateChange,
   validateFlowAndNesting,
+  validateSpecCheckFlags,
   type ChangeIssue,
   type CrossRootCollision,
   type HarnessGate,
@@ -52,6 +53,7 @@ import {
 } from '../cli-shared.ts';
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
+import { detectCiContext, makeAttestedHarnessRunner, type CiContext } from '../specAttestation.ts';
 import { runGlossaryCheck } from './glossary.ts';
 import { capabilityForAnchor } from './specAnchors.ts';
 import { runTheoremCheckDetailed } from './theorem.ts';
@@ -302,7 +304,11 @@ let harnessBannerShown = false;
  * logic never touches process.env. Commander binary state:
  * --check → check=true, absent → undefined.
  */
-function makeHarnessGate(ctx: CliContext, options: { check?: boolean }): HarnessGate {
+function makeHarnessGate(
+  ctx: CliContext,
+  options: { check?: boolean; forceCheck?: boolean; deferSpecCheck?: boolean },
+  ci: CiContext,
+): HarnessGate {
   const specs = loadCliConfig(ctx.root)?.specs;
   const checkCommand = specs?.check_command?.trim() ?? '';
   const danglingCommand = specs?.check_dangling_bdd_command?.trim() ?? '';
@@ -313,10 +319,21 @@ function makeHarnessGate(ctx: CliContext, options: { check?: boolean }): Harness
       : []),
   ];
   const configured = commands.length > 0;
+  const checkEnabled =
+    (options.check === true || options.forceCheck === true) && options.deferSpecCheck !== true;
   return {
     nested: process.env.LLMAN_SDD_HARNESS_ACTIVE === '1',
-    check: options.check === true ? 'on' : 'off',
-    runner: configured ? makeCliHarnessRunner() : undefined,
+    check: checkEnabled ? 'on' : 'off',
+    runner: configured
+      ? makeAttestedHarnessRunner({
+          inner: makeCliHarnessRunner(),
+          instanceRoot: ctx.root,
+          source: 'validate --check',
+          forceCheck: options.forceCheck === true,
+          userIgnore: specs?.attestation_ignore,
+          ci,
+        })
+      : undefined,
     commands,
     cwd: ctx.root,
     onBeforeFirstRun: (expanded: string): void => {
@@ -345,7 +362,9 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       'aggregate: validate every discovered llmanspec root (specs scope, any root red → non-zero exit)',
     )
     .option('--include-info', 'keep INFO-level issues (default: WARNING and above)')
-    .option('--check', 'run the spec check (full harness) explicitly — opt-in, default skips');
+    .option('--check', 'run the spec check (full harness) explicitly — opt-in, default skips')
+    .option('--force-check', 'force full spec check execution and refresh local attestation')
+    .option('--defer-spec-check', 'defer spec check commands to CI (local only; rejected in CI)');
   addReportOutputOptions(validate);
   validate.action(
     (
@@ -362,11 +381,29 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         includeInfo?: boolean;
         output?: string;
         check?: boolean;
+        forceCheck?: boolean;
+        deferSpecCheck?: boolean;
         directory?: string;
         allRoots?: boolean;
       },
     ) => {
       assertCompactJsonPairing(options);
+      const ci = detectCiContext();
+      const flagCheck = validateSpecCheckFlags({
+        isCi: ci.isCi,
+        forceCheck: options.forceCheck === true,
+        deferSpecCheck: options.deferSpecCheck === true,
+        noCheck: false,
+      });
+      if (!flagCheck.ok) {
+        throw new CliError(flagCheck.message ?? 'invalid spec check flags', 2);
+      }
+      if (options.deferSpecCheck === true) {
+        console.error(
+          '[INFO] spec check 已延后至 CI：原因=显式 --defer-spec-check（本地未生成验收凭证，待 CI 终审）',
+        );
+      }
+      const effectiveCheck = options.check === true || options.forceCheck === true;
       const outMode = resolveOutMode(options.output, options.json, options.compactJson);
       const keepInfo = options.includeInfo === true;
       const stripInfo = <T extends { issues: { level: string }[] }>(it: T): T =>
@@ -405,7 +442,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           const entries = loadRootSpecEntries(rootDir, rootCtx.io);
           const items = specV1Items(
             {
-              harness: makeHarnessGate(rootCtx, options),
+              harness: makeHarnessGate(rootCtx, options, ci),
             },
             entries,
           );
@@ -462,9 +499,9 @@ export function registerValidate(program: Command, ctx: CliContext): void {
 
       const eff: CliContext = reRootContext(ctx, options.directory);
 
-      const harness = makeHarnessGate(eff, options);
+      const harness = makeHarnessGate(eff, options, ci);
 
-      if (options.check === true) {
+      if (effectiveCheck) {
         const checkMode = resolveOutMode(options.output, options.json, options.compactJson);
         const theoremOutcome = runTheoremCheckDetailed(eff, {
           directory: undefined,
@@ -596,7 +633,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             specsPrefix: specsPrefixFor(eff),
           },
         );
-        if (options.check === true) {
+        if (effectiveCheck && options.deferSpecCheck !== true) {
           const proposalPath = `${root}/llmanspec/changes/${changeId}/proposal.md`;
           const needsSpecsChange = io.exists(proposalPath)
             ? readNeedsSpecsChange(extractFrontmatter(io.readText(proposalPath)))

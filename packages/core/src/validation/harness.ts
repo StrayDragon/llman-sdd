@@ -20,6 +20,7 @@ export interface HarnessRunner {
   run(
     command: string,
     cwd: string,
+    kind?: HarnessCommandKind,
   ): {
     exitCode: number | null;
     output: string;
@@ -183,7 +184,7 @@ export function runHarnessForSpecs(
           announced = true;
         }
         executed = true;
-        const result = gate.runner.run(expanded, gate.cwd);
+        const result = gate.runner.run(expanded, gate.cwd, named.kind);
         const firstError =
           result.spawnError !== undefined
             ? `${labels.spawn}: ${expanded}: ${result.spawnError}`

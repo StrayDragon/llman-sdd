@@ -171,6 +171,31 @@ export {
   type HarnessRunOutcome,
   type HarnessTarget,
 } from './validation/harness.ts';
+export {
+  ATTESTATION_DURATION_MULTIPLIER,
+  ATTESTATION_FILE_REL,
+  ATTESTATION_MAX_ENTRIES,
+  ATTESTATION_MAX_TTL_MS,
+  ATTESTATION_MIN_TTL_MS,
+  ATTESTATION_SCHEMA_VERSION,
+  DEFAULT_ATTESTATION_IGNORE,
+  buildAttestationSlotKey,
+  computeAdaptiveTtlMs,
+  emptyAttestationStore,
+  evaluateSpecAttestation,
+  formatDurationBrief,
+  isAttestationExpired,
+  matchesAttestationIgnore,
+  normalizeAttestationIgnore,
+  parseAttestationStore,
+  pruneAttestationRecords,
+  upsertAttestationRecord,
+  validateSpecCheckFlags,
+  type AttestationRecord,
+  type AttestationStore,
+  type SpecAttestationDecision,
+  type SpecCheckFlagValidation,
+} from './validation/attestation.ts';
 export type { ChangeBinding } from './change/frontmatter.ts';
 export {
   readBinding,

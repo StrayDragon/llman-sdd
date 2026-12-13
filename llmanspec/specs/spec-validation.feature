@@ -230,3 +230,57 @@
       假如 一个含两个 capability 且 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
       当 运行 validate --specs
       那么 反向标记文件不存在
+
+  @req:r223
+  规则: spec 检查只读工作区哈希、自适应验收凭证复用与 CI 延后可观测契约
+    `validate --check` 与 `change archive` 执行 `specs.check_command` / `specs.check_dangling_bdd_command` 前 MUST 经纯域决策器统一判定：
+    1. **只读工作区指纹（零 `.git/` 写入）**：对 Git 仓库以 `git ls-tree -r --full-tree -z HEAD` 为基准，叠加 `git status --porcelain=v1 -z -uall` 返回的变更文件内存 Git blob SHA1（含文件模式位），在内存剔除内置默认排除（`llmanspec/changes/**`、`llmanspec/changes_deferred/**`）与可选 `specs.attestation_ignore` 后归约为 `workspaceHash`。非 Git 仓库或无 `HEAD` 时不启用凭证机制，直接走原有执行逻辑；遇到 submodule、合并冲突、非 sha1 仓或读取异常时 MUST Fail-Closed 并输出明确 `[INFO]` 原因后全量执行。
+    2. **自适应免配置 TTL 与单文件自清理**：凭证落盘至当前工作树 `.llman-sdd/attestations.json`（写入时幂等确保 `.llman-sdd/.gitignore` 含 `*`），按 `(instanceRelPath, kind, expandedCommand, ignorePatterns)` 分槽覆写、上限 16 条并在每次写入时自动剔除过期与溢出旧项；有效窗口由上次实测耗时自适应计算 `ttlMs = min(2h, max(15m, round(durationMs * 1.7)))`（从完成时刻 `finishedAtMs` 起算），通过后才写凭证，失败不写凭证。
+    3. **显式旗标、CI 守卫与可观测性**：提供 `--force-check`（忽略凭证强制执行并刷新）与 `--defer-spec-check`（仅本地允许，保留结构/定理/术语门禁、仅延后耗时 spec 命令并输出可观测 `[INFO]`）；CI 环境下传 `--defer-spec-check` MUST 以退出码 2 拒绝，旗标互斥冲突（如 `--force-check` 与 `--defer-spec-check` 或 `--no-check` 同传）MUST 以退出码 2 拒绝；CI 同一次 RunId 内允许复用当次已跑通的凭证。每次复用、延后或回退全量执行 MUST 在 stderr 输出含原因、树哈希与凭证路径的明确 `[INFO]`。
+
+    @decision_table
+    场景大纲: spec 检查执行与凭证复用决策表
+      例子:
+        | 运行环境 | 旗标模式 | 嵌套调用 | 凭证状态 | 决策动作 |
+        | CI | --defer-spec-check | * | * | 拒绝执行并退出码2 |
+        | * | 旗标互斥冲突 | * | * | 拒绝执行并退出码2 |
+        | * | --no-check | * | * | 跳过整包门禁并公告 |
+        | 本地 | --defer-spec-check | 否 | * | 延后至CI并输出可观测INFO |
+        | * | 默认或--check | 是 | * | 按嵌套守卫跳过或中止且不写凭证 |
+        | * | --force-check | 否 | * | 忽略凭证强制执行并刷新凭证 |
+        | 本地 | 默认或--check | 否 | 命中且未过期 | 复用本地凭证并输出树哈希与路径 |
+        | CI | 默认或--check | 否 | 命中同RunId | 复用本次CI凭证并输出树哈希与路径 |
+        | * | 默认或--check | 否 | 非Git或无法判定或未命中 | Fail-Closed说明原因并全量执行 |
+
+    @flow
+    场景大纲: spec 检查与只读树哈希验收凭证主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 执行方 |
+        | 入口守卫校验 | 参数冲突或CI传defer | [结束:门禁中止] | CLI |
+        | 入口守卫校验 | 嵌套调用 | [结束:门禁中止] | CLI |
+        | 入口守卫校验 | 传--no-check | [结束:门禁通过] | CLI |
+        | 入口守卫校验 | 本地传--defer-spec-check | 输出延后审计INFO | CLI |
+        | 输出延后审计INFO | 留给CI终审 | [结束:门禁通过] | CLI |
+        | 入口守卫校验 | 进入正常检查 | 计算只读工作区指纹 | CLI |
+        | 计算只读工作区指纹 | 非Git或强制重跑或无法判定 | 执行spec命令 | CLI |
+        | 计算只读工作区指纹 | 取得有效指纹 | 核验验收凭证 | Core |
+        | 核验验收凭证 | 槽位与指纹命中且有效 | 输出复用审计INFO | CLI |
+        | 输出复用审计INFO | 0秒复用放行 | [结束:门禁通过] | CLI |
+        | 核验验收凭证 | 未命中或过期或损坏 | 执行spec命令 | CLI |
+        | 执行spec命令 | 命令退出码非零 | [结束:门禁中止] | CLI |
+        | 执行spec命令 | 命令通过 | 落盘并自清理凭证 | CLI |
+        | 落盘并自清理凭证 | 写入完成或非Git跳过 | [结束:门禁通过] | CLI |
+
+    @nodes
+    场景大纲: spec 检查凭证流程节点说明
+      例子:
+        | 节点 | 类型 | 引用 | 执行方 | 人类说明 |
+        | 入口守卫校验 | 判断 | | CLI | 校验互斥旗标、CI禁defer、嵌套环境变量与--no-check |
+        | 计算只读工作区指纹 | 判断 | | CLI | 基于git ls-tree与status计算内存blob哈希，非Git或异常Fail-Closed |
+        | 核验验收凭证 | 判断 | | Core | 比对槽位指纹、workspaceHash、自适应TTL与CI RunId |
+        | 输出延后审计INFO | | | CLI | 输出显式--defer-spec-check延后原因与待CI终审提示 |
+        | 输出复用审计INFO | | | CLI | 输出复用的8位树哈希、上次耗时、自适应窗口与凭证文件路径 |
+        | 执行spec命令 | 判断 | | CLI | 在项目根执行check_command或check_dangling_bdd_command |
+        | 落盘并自清理凭证 | | | CLI | 幂等写.llman-sdd/.gitignore并原子更新16条定容attestations.json |
+        | [结束:门禁通过] | | | CLI | 校验通过或显式延后放行，允许继续归档或返回0 |
+        | [结束:门禁中止] | | | CLI | 参数非法、嵌套中止或命令失败，不写凭证且归档零写入 |

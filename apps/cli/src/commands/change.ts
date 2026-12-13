@@ -31,6 +31,7 @@ import {
   splitVerb,
   startChange,
   validateAllSpecs,
+  validateSpecCheckFlags,
   decideCloseOutHarness,
   decideCloseOutDangling,
   extractFrontmatter,
@@ -57,6 +58,7 @@ import {
   resolveOutMode,
 } from '../cli-shared.ts';
 import { makeCliHarnessRunner } from '../harness.ts';
+import { detectCiContext, makeAttestedHarnessRunner, type CiContext } from '../specAttestation.ts';
 import { isPromptAborted, makeInquirerPromptPort } from '../theorems/prompts.ts';
 import { changedTheoremFiles } from './theorem.ts';
 
@@ -159,16 +161,39 @@ function warnBaseBranchDeviation(
   );
 }
 
-/** r81: run or refuse the spec verification command before any merge or rename. */
-function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): void {
+/** r81/r223: run, reuse attestation for, or defer the spec verification command before close-out. */
+function enforceCloseOutHarness(
+  ctx: CliContext,
+  id: string,
+  opts: {
+    noCheck: boolean;
+    forceCheck: boolean;
+    deferSpecCheck: boolean;
+    ci: CiContext;
+  },
+): void {
+  if (opts.deferSpecCheck) {
+    console.error(
+      '[INFO] spec check 已延后至 CI：原因=显式 --defer-spec-check（本地未生成验收凭证，待 CI 终审）',
+    );
+    return;
+  }
   const proposalPath = `llmanspec/changes/${id}/proposal.md`;
   const proposal = ctx.io.exists(proposalPath) ? ctx.io.readText(proposalPath) : '';
   const needsSpecsChange = readNeedsSpecsChange(extractFrontmatter(proposal));
   const specs = loadCliConfig(ctx.root)?.specs;
   const runCommand = specs?.check_command ?? null;
   const nested = process.env.LLMAN_SDD_HARNESS_ACTIVE === '1';
+  const runner = makeAttestedHarnessRunner({
+    inner: makeCliHarnessRunner(),
+    instanceRoot: ctx.root,
+    source: 'change archive',
+    forceCheck: opts.forceCheck,
+    userIgnore: specs?.attestation_ignore,
+    ci: opts.ci,
+  });
   const decision = decideCloseOutHarness({
-    noCheck,
+    noCheck: opts.noCheck,
     needsSpecsChange,
     runCommand,
     nested,
@@ -180,14 +205,14 @@ function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): 
     if (decision.announce) console.error('已跳过规格 (specs) 检查：--no-check');
     if (decision.warning !== undefined) console.error(`[WARNING] ${decision.warning}`);
   } else {
-    const result = makeCliHarnessRunner().run(decision.command, ctx.root);
+    const result = runner.run(decision.command, ctx.root, 'check');
     if (result.spawnError !== undefined || result.exitCode !== 0) {
       const why = result.spawnError ?? `exit ${result.exitCode}`;
       throw new CliError(`close-out aborted: spec check failed (${why})`);
     }
   }
   const dangling = decideCloseOutDangling({
-    noCheck,
+    noCheck: opts.noCheck,
     needsSpecsChange,
     danglingCommand: specs?.check_dangling_bdd_command ?? null,
     nested,
@@ -196,7 +221,7 @@ function enforceCloseOutHarness(ctx: CliContext, id: string, noCheck: boolean): 
     throw new CliError(`close-out aborted: ${dangling.message}`);
   }
   if (dangling.kind === 'skip') return;
-  const danglingResult = makeCliHarnessRunner().run(dangling.command, ctx.root);
+  const danglingResult = runner.run(dangling.command, ctx.root, 'dangling');
   if (danglingResult.spawnError !== undefined || danglingResult.exitCode !== 0) {
     const why = danglingResult.spawnError ?? `exit ${danglingResult.exitCode}`;
     throw new CliError(`close-out aborted: dangling bdd check failed (${why})`);
@@ -577,6 +602,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
       'merge method: squash | ff (default: sdd.merge_method config, then squash)',
     )
     .option('--no-check', 'skip the pre-merge validation sweep')
+    .option('--force-check', 'force full spec check execution and refresh local attestation')
+    .option('--defer-spec-check', 'defer spec check commands to CI (local only; rejected in CI)')
     .option('--no-commit', 'skip the close-out commit (manual/CI history)')
     .option('--no-restack', 'skip automatic restack of downstream stacked branches')
     .option('--keep-branch', 'keep the merged feature branch (default for squash)')
@@ -590,6 +617,8 @@ export function registerChange(program: Command, ctx: CliContext): void {
         into?: string;
         method?: string;
         check?: boolean;
+        forceCheck?: boolean;
+        deferSpecCheck?: boolean;
         commit?: boolean;
         restack?: boolean;
         keepBranch?: boolean;
@@ -601,6 +630,16 @@ export function registerChange(program: Command, ctx: CliContext): void {
       assertMergeMethod(options.method);
       if (options.keepBranch === true && options.deleteBranch === true) {
         throw new CliError('--delete-branch and --keep-branch cannot be used together', 2);
+      }
+      const ci = detectCiContext();
+      const flagCheck = validateSpecCheckFlags({
+        isCi: ci.isCi,
+        forceCheck: options.forceCheck === true,
+        deferSpecCheck: options.deferSpecCheck === true,
+        noCheck: options.check === false,
+      });
+      if (!flagCheck.ok) {
+        throw new CliError(flagCheck.message ?? 'invalid spec check flags', 2);
       }
       const rctx = reRootContext(ctx, options.directory);
       const resolved = resolveChangeIdOrExit(rctx, program, id);
@@ -662,7 +701,12 @@ export function registerChange(program: Command, ctx: CliContext): void {
       if (!isCleanTree(rctx.git)) {
         throw new CliError('`change archive` requires a clean working tree');
       }
-      enforceCloseOutHarness(rctx, id, options.check === false);
+      enforceCloseOutHarness(rctx, id, {
+        noCheck: options.check === false,
+        forceCheck: options.forceCheck === true,
+        deferSpecCheck: options.deferSpecCheck === true,
+        ci,
+      });
       let result;
       try {
         result = archiveChange(rctx.git, rctx.io, id, {

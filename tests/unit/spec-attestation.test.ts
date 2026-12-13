@@ -1,0 +1,587 @@
+import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import {
+  ATTESTATION_FILE_REL,
+  ATTESTATION_MAX_ENTRIES,
+  ATTESTATION_MAX_TTL_MS,
+  ATTESTATION_MIN_TTL_MS,
+  buildAttestationSlotKey,
+  computeAdaptiveTtlMs,
+  emptyAttestationStore,
+  evaluateSpecAttestation,
+  matchesAttestationIgnore,
+  normalizeAttestationIgnore,
+  parseAttestationStore,
+  upsertAttestationRecord,
+  validateSpecCheckFlags,
+  type AttestationRecord,
+} from '@llman-sdd/core';
+
+import {
+  computeReadOnlyWorkspaceHash,
+  detectCiContext,
+  makeAttestedHarnessRunner,
+} from '../../apps/cli/src/specAttestation.ts';
+
+const CLI_ENTRY = resolve(import.meta.dir, '../../apps/cli/src/main.ts');
+
+function runGit(cwd: string, args: string[]): void {
+  const res = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  if (res.status !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${res.stderr || res.stdout}`);
+  }
+}
+
+function runCli(
+  cwd: string,
+  args: string[],
+  envOverrides: Record<string, string | undefined> = {},
+) {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of [
+    'CI',
+    'GITHUB_ACTIONS',
+    'GITHUB_RUN_ID',
+    'GITHUB_JOB',
+    'GITHUB_RUN_ATTEMPT',
+    'GITLAB_CI',
+    'CI_JOB_ID',
+    'BUILDKITE',
+    'CIRCLECI',
+    'LLMAN_SDD_CI_RUN_ID',
+    'LLMAN_SDD_HARNESS_ACTIVE',
+  ]) {
+    delete env[key];
+  }
+  for (const [k, v] of Object.entries(envOverrides)) {
+    if (v === undefined) delete env[k];
+    else env[k] = v;
+  }
+  return spawnSync('bun', [CLI_ENTRY, ...args], { cwd, encoding: 'utf8', env });
+}
+
+function makeTempDir(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+function initGitRepo(dir: string): void {
+  runGit(dir, ['init', '-b', 'main']);
+  runGit(dir, ['config', 'user.name', 'Test User']);
+  runGit(dir, ['config', 'user.email', 'test@example.com']);
+}
+
+function makeRecord(overrides: Partial<AttestationRecord> = {}): AttestationRecord {
+  const slotKey = overrides.slotKey ?? 'slot-1';
+  return {
+    slotKey,
+    instanceRelPath: '.',
+    kind: 'check',
+    expandedCommand: 'bun test',
+    workspaceHash: 'abc1234567890',
+    ignorePatterns: ['llmanspec/changes/**', 'llmanspec/changes_deferred/**'],
+    source: 'validate --check',
+    durationMs: 10_000,
+    finishedAtMs: 1_000_000,
+    ttlMs: ATTESTATION_MIN_TTL_MS,
+    ciRunId: null,
+    ...overrides,
+  };
+}
+
+describe('spec-attestation core pure logic', () => {
+  test('computeAdaptiveTtlMs clamps between 15m and 2h with 1.7x multiplier', () => {
+    expect(computeAdaptiveTtlMs(0)).toBe(ATTESTATION_MIN_TTL_MS);
+    expect(computeAdaptiveTtlMs(5_000)).toBe(ATTESTATION_MIN_TTL_MS);
+    expect(computeAdaptiveTtlMs(14 * 60 * 1000)).toBe(Math.round(14 * 60 * 1000 * 1.7));
+    expect(computeAdaptiveTtlMs(90 * 60 * 1000)).toBe(ATTESTATION_MAX_TTL_MS);
+  });
+
+  test('normalizeAttestationIgnore merges defaults and matchesAttestationIgnore matches globs', () => {
+    const patterns = normalizeAttestationIgnore(['./docs/generated/**', ' /notes/*.md ']);
+    expect(patterns).toContain('llmanspec/changes/**');
+    expect(patterns).toContain('llmanspec/changes_deferred/**');
+    expect(patterns).toContain('docs/generated/**');
+    expect(patterns).toContain('notes/*.md');
+
+    expect(matchesAttestationIgnore('llmanspec/changes/foo/tasks.md', patterns)).toBe(true);
+    expect(matchesAttestationIgnore('docs/generated/a/b.html', patterns)).toBe(true);
+    expect(matchesAttestationIgnore('notes/readme.md', patterns)).toBe(true);
+    expect(matchesAttestationIgnore('notes/sub/readme.md', patterns)).toBe(false);
+    expect(matchesAttestationIgnore('src/app.ts', patterns)).toBe(false);
+  });
+
+  test('upsertAttestationRecord overwrites matching slot, prunes expired, and caps at 16 entries', () => {
+    const now = 10_000_000;
+    let store = emptyAttestationStore();
+    store = upsertAttestationRecord(
+      store,
+      makeRecord({ slotKey: 'expired-slot', finishedAtMs: now - ATTESTATION_MIN_TTL_MS - 1 }),
+      now,
+    );
+    expect(store.records.length).toBe(0);
+
+    for (let i = 0; i < ATTESTATION_MAX_ENTRIES + 4; i += 1) {
+      store = upsertAttestationRecord(
+        store,
+        makeRecord({ slotKey: `slot-${i}`, finishedAtMs: now + i }),
+        now + i,
+      );
+    }
+    expect(store.records.length).toBe(ATTESTATION_MAX_ENTRIES);
+    expect(store.records[0]?.slotKey).toBe(`slot-${ATTESTATION_MAX_ENTRIES + 3}`);
+
+    store = upsertAttestationRecord(
+      store,
+      makeRecord({ slotKey: 'slot-10', workspaceHash: 'updated-hash', finishedAtMs: now + 100 }),
+      now + 100,
+    );
+    expect(store.records.filter((r) => r.slotKey === 'slot-10').length).toBe(1);
+    expect(store.records.find((r) => r.slotKey === 'slot-10')?.workspaceHash).toBe('updated-hash');
+  });
+
+  test('validateSpecCheckFlags enforces CI rejection and mutual exclusion', () => {
+    expect(
+      validateSpecCheckFlags({
+        isCi: true,
+        forceCheck: false,
+        deferSpecCheck: true,
+        noCheck: false,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSpecCheckFlags({
+        isCi: false,
+        forceCheck: false,
+        deferSpecCheck: true,
+        noCheck: false,
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateSpecCheckFlags({
+        isCi: false,
+        forceCheck: true,
+        deferSpecCheck: true,
+        noCheck: false,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSpecCheckFlags({
+        isCi: false,
+        forceCheck: true,
+        deferSpecCheck: false,
+        noCheck: true,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSpecCheckFlags({
+        isCi: false,
+        forceCheck: false,
+        deferSpecCheck: true,
+        noCheck: true,
+      }).ok,
+    ).toBe(false);
+  });
+
+  test('evaluateSpecAttestation handles reuse, tree mismatch, expiry, corruption, and CI RunId isolation', () => {
+    const now = 2_000_000;
+    const rec = makeRecord({
+      slotKey: 'k1',
+      workspaceHash: 'h1',
+      finishedAtMs: now - 5_000,
+      ttlMs: 60_000,
+    });
+    const store = { version: 1 as const, records: [rec] };
+
+    const reuse = evaluateSpecAttestation({
+      store,
+      storeCorrupted: false,
+      slotKey: 'k1',
+      workspaceHash: 'h1',
+      workspaceUnavailableReason: null,
+      isNonGit: false,
+      forceCheck: false,
+      isCi: false,
+      ciRunId: null,
+      nowMs: now,
+    });
+    expect(reuse.kind).toBe('reuse');
+
+    const mismatch = evaluateSpecAttestation({
+      store,
+      storeCorrupted: false,
+      slotKey: 'k1',
+      workspaceHash: 'h2',
+      workspaceUnavailableReason: null,
+      isNonGit: false,
+      forceCheck: false,
+      isCi: false,
+      ciRunId: null,
+      nowMs: now,
+    });
+    expect(mismatch.kind).toBe('run');
+
+    const expired = evaluateSpecAttestation({
+      store,
+      storeCorrupted: false,
+      slotKey: 'k1',
+      workspaceHash: 'h1',
+      workspaceUnavailableReason: null,
+      isNonGit: false,
+      forceCheck: false,
+      isCi: false,
+      ciRunId: null,
+      nowMs: now + 70_000,
+    });
+    expect(expired.kind).toBe('run');
+
+    const ciRec = makeRecord({
+      slotKey: 'k1',
+      workspaceHash: 'h1',
+      finishedAtMs: now - 1_000,
+      ttlMs: 60_000,
+      ciRunId: 'gh:42:1:test',
+    });
+    const ciStore = { version: 1 as const, records: [ciRec] };
+    expect(
+      evaluateSpecAttestation({
+        store: ciStore,
+        storeCorrupted: false,
+        slotKey: 'k1',
+        workspaceHash: 'h1',
+        workspaceUnavailableReason: null,
+        isNonGit: false,
+        forceCheck: false,
+        isCi: true,
+        ciRunId: 'gh:42:1:test',
+        nowMs: now,
+      }).kind,
+    ).toBe('reuse');
+    expect(
+      evaluateSpecAttestation({
+        store: ciStore,
+        storeCorrupted: false,
+        slotKey: 'k1',
+        workspaceHash: 'h1',
+        workspaceUnavailableReason: null,
+        isNonGit: false,
+        forceCheck: false,
+        isCi: true,
+        ciRunId: 'gh:99:1:test',
+        nowMs: now,
+      }).kind,
+    ).toBe('run');
+    expect(
+      evaluateSpecAttestation({
+        store,
+        storeCorrupted: false,
+        slotKey: 'k1',
+        workspaceHash: 'h1',
+        workspaceUnavailableReason: null,
+        isNonGit: false,
+        forceCheck: false,
+        isCi: true,
+        ciRunId: 'gh:42:1:test',
+        nowMs: now,
+      }).kind,
+    ).toBe('run');
+
+    expect(parseAttestationStore('{not valid json').corrupted).toBe(true);
+    expect(
+      buildAttestationSlotKey({
+        instanceRelPath: '.',
+        kind: 'check',
+        expandedCommand: 'bun test',
+        ignorePatterns: ['a'],
+      }),
+    ).not.toBe(
+      buildAttestationSlotKey({
+        instanceRelPath: '.',
+        kind: 'check',
+        expandedCommand: 'bun test',
+        ignorePatterns: ['a', 'b'],
+      }),
+    );
+  });
+});
+
+describe('spec-attestation read-only Git fingerprinting & runner', () => {
+  test('dirty-before-commit hash equals clean-after-commit hash and ignores llmanspec/changes/**', () => {
+    const dir = makeTempDir('llman-sdd-attest-git-');
+    try {
+      initGitRepo(dir);
+      mkdirSync(join(dir, 'src'), { recursive: true });
+      mkdirSync(join(dir, 'llmanspec/changes/c1'), { recursive: true });
+      writeFileSync(join(dir, 'src/index.ts'), 'export const x = 1;\n', 'utf8');
+      writeFileSync(join(dir, 'llmanspec/changes/c1/tasks.md'), '- [ ] T1\n', 'utf8');
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'init']);
+
+      writeFileSync(join(dir, 'src/index.ts'), 'export const x = 2;\n', 'utf8');
+      const dirtyBefore = computeReadOnlyWorkspaceHash(dir);
+      expect(dirtyBefore.status).toBe('ok');
+
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'update x']);
+      const cleanAfter = computeReadOnlyWorkspaceHash(dir);
+      expect(cleanAfter.status).toBe('ok');
+      if (dirtyBefore.status === 'ok' && cleanAfter.status === 'ok') {
+        expect(cleanAfter.hash).toBe(dirtyBefore.hash);
+      }
+
+      writeFileSync(join(dir, 'llmanspec/changes/c1/tasks.md'), '- [x] T1\n', 'utf8');
+      const afterTaskTick = computeReadOnlyWorkspaceHash(dir);
+      expect(afterTaskTick.status).toBe('ok');
+      if (cleanAfter.status === 'ok' && afterTaskTick.status === 'ok') {
+        expect(afterTaskTick.hash).toBe(cleanAfter.hash);
+      }
+
+      mkdirSync(join(dir, 'docs/generated'), { recursive: true });
+      writeFileSync(join(dir, 'docs/generated/out.txt'), 'v1\n', 'utf8');
+      const withIgnoreV1 = computeReadOnlyWorkspaceHash(dir, ['docs/generated/**']);
+      writeFileSync(join(dir, 'docs/generated/out.txt'), 'v2\n', 'utf8');
+      const withIgnoreV2 = computeReadOnlyWorkspaceHash(dir, ['docs/generated/**']);
+      expect(withIgnoreV1.status).toBe('ok');
+      expect(withIgnoreV2.status).toBe('ok');
+      if (withIgnoreV1.status === 'ok' && withIgnoreV2.status === 'ok') {
+        expect(withIgnoreV2.hash).toBe(withIgnoreV1.hash);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('non-Git directory falls back silently without creating .llman-sdd/attestations.json', () => {
+    const dir = makeTempDir('llman-sdd-attest-nongit-');
+    try {
+      const fp = computeReadOnlyWorkspaceHash(dir);
+      expect(fp.status).toBe('non-git');
+
+      let runs = 0;
+      const runner = makeAttestedHarnessRunner({
+        inner: {
+          run: () => {
+            runs += 1;
+            return { exitCode: 0, output: '' };
+          },
+        },
+        instanceRoot: dir,
+        source: 'validate --check',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+      });
+      runner.run('echo ok', dir, 'check');
+      runner.run('echo ok', dir, 'check');
+      expect(runs).toBe(2);
+      expect(existsSync(join(dir, ATTESTATION_FILE_REL))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('makeAttestedHarnessRunner reuses across commit, writes idempotent .llman-sdd/.gitignore, and respects --force-check', () => {
+    const dir = makeTempDir('llman-sdd-attest-runner-');
+    try {
+      initGitRepo(dir);
+      writeFileSync(join(dir, 'app.ts'), 'export const a = 1;\n', 'utf8');
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'init']);
+
+      let runs = 0;
+      const inner = {
+        run: () => {
+          runs += 1;
+          return { exitCode: 0, output: '' };
+        },
+      };
+
+      const r1 = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'validate --check',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+      });
+      expect(r1.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(runs).toBe(1);
+      expect(existsSync(join(dir, ATTESTATION_FILE_REL))).toBe(true);
+      expect(readFileSync(join(dir, '.llman-sdd/.gitignore'), 'utf8')).toBe('*\n');
+
+      const r2 = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'change archive',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+      });
+      expect(r2.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(runs).toBe(1);
+
+      const rForce = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'validate --check',
+        forceCheck: true,
+        ci: { isCi: false, ciRunId: null },
+      });
+      expect(rForce.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(runs).toBe(2);
+
+      writeFileSync(join(dir, 'app.ts'), 'export const a = 2;\n', 'utf8');
+      const rAfterEdit = makeAttestedHarnessRunner({
+        inner,
+        instanceRoot: dir,
+        source: 'validate --check',
+        forceCheck: false,
+        ci: { isCi: false, ciRunId: null },
+      });
+      expect(rAfterEdit.run('bun test', dir, 'check').exitCode).toBe(0);
+      expect(runs).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('detectCiContext extracts GitHub Actions and GitLab CI run IDs', () => {
+    expect(detectCiContext({})).toEqual({ isCi: false, ciRunId: null });
+    expect(
+      detectCiContext({
+        CI: 'true',
+        GITHUB_ACTIONS: 'true',
+        GITHUB_RUN_ID: '12345',
+        GITHUB_RUN_ATTEMPT: '2',
+        GITHUB_JOB: 'qa',
+      }),
+    ).toEqual({ isCi: true, ciRunId: 'gh:12345:2:qa' });
+    expect(detectCiContext({ GITLAB_CI: 'true', CI_JOB_ID: '999' })).toEqual({
+      isCi: true,
+      ciRunId: 'gl:999',
+    });
+  });
+
+  test('CLI validate --check reuses attestation and rejects --defer-spec-check in CI with exit 2', () => {
+    const dir = makeTempDir('llman-sdd-attest-cli-');
+    try {
+      initGitRepo(dir);
+      mkdirSync(join(dir, 'llmanspec/specs'), { recursive: true });
+      writeFileSync(
+        join(dir, 'llmanspec/config.yaml'),
+        'schema: spec-driven\nspecs:\n  check_command: "echo 1 >> run-count.log"\n',
+        'utf8',
+      );
+      writeFileSync(
+        join(dir, 'llmanspec/specs/sample.feature'),
+        [
+          '# language: zh-CN',
+          '# purpose: 示例能力',
+          '@spec:sample',
+          '功能: sample',
+          '',
+          '  @req:r1',
+          '  规则: 校验凭证复用',
+          '',
+          '    场景: 基本场景',
+          '      假如 仓库存在示例规格',
+          '      当 执行校验',
+          '      那么 校验通过',
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      writeFileSync(join(dir, '.gitignore'), 'run-count.log\n', 'utf8');
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'init']);
+
+      const res1 = runCli(dir, ['validate', '--specs', '--check']);
+      if (res1.status !== 0) {
+        throw new Error(`validate failed: stdout=${res1.stdout} stderr=${res1.stderr}`);
+      }
+      expect(res1.status).toBe(0);
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+
+      const res2 = runCli(dir, ['validate', '--specs', '--check']);
+      expect(res2.status).toBe(0);
+      expect(res2.stderr).toContain('复用验收凭证');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+
+      const resDeferLocal = runCli(dir, ['validate', '--specs', '--check', '--defer-spec-check']);
+      expect(resDeferLocal.status).toBe(0);
+      expect(resDeferLocal.stderr).toContain('spec check 已延后至 CI');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(1);
+
+      const resDeferCi = runCli(dir, ['validate', '--specs', '--check', '--defer-spec-check'], {
+        CI: 'true',
+      });
+      expect(resDeferCi.status).toBe(2);
+
+      mkdirSync(join(dir, 'llmanspec/changes/demo-c1'), { recursive: true });
+      writeFileSync(
+        join(dir, 'llmanspec/changes/demo-c1/proposal.md'),
+        [
+          '---',
+          'id: demo-c1',
+          'needs_specs_change: true',
+          '---',
+          '# demo-c1',
+          '',
+          '## Why',
+          'Test attestation reuse across archive.',
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      writeFileSync(join(dir, 'llmanspec/changes/demo-c1/tasks.md'), '- [ ] T1\n', 'utf8');
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'add demo change']);
+
+      const startRes = runCli(dir, ['change', 'start', 'demo-c1']);
+      if (startRes.status !== 0) {
+        throw new Error(`change start failed: ${startRes.stderr}`);
+      }
+      writeFileSync(
+        join(dir, 'llmanspec/specs/sample.feature'),
+        [
+          '# language: zh-CN',
+          '# purpose: 示例能力（已更新）',
+          '@spec:sample',
+          '功能: sample',
+          '',
+          '  @req:r1',
+          '  规则: 校验凭证复用',
+          '',
+          '    场景: 基本场景',
+          '      假如 仓库存在示例规格',
+          '      当 执行校验',
+          '      那么 校验通过',
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      const resBranchCheck = runCli(dir, ['validate', '--specs', '--check']);
+      expect(resBranchCheck.status).toBe(0);
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
+
+      writeFileSync(join(dir, 'llmanspec/changes/demo-c1/tasks.md'), '- [x] T1\n', 'utf8');
+      runGit(dir, ['add', '-A']);
+      runGit(dir, ['commit', '-m', 'complete T1']);
+
+      const archRes = runCli(dir, ['change', 'archive', 'demo-c1']);
+      if (archRes.status !== 0) {
+        throw new Error(`change archive failed: stdout=${archRes.stdout} stderr=${archRes.stderr}`);
+      }
+      expect(archRes.stderr).toContain('复用验收凭证');
+      expect(readFileSync(join(dir, 'run-count.log'), 'utf8').trim().split('\n').length).toBe(2);
+
+      const archDeferCi = runCli(dir, ['change', 'archive', 'demo-c1', '--defer-spec-check'], {
+        CI: 'true',
+      });
+      expect(archDeferCi.status).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

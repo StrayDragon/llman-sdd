@@ -28,6 +28,12 @@ export const specsSchema = z.object({
     .describe(
       'Optional project-owned dangling-BDD check (unused step/scenario glue). Same placeholders and batch-once as check_command. Executed by validate --check and change archive when set; unset skips with no warning. Not derived from framework.',
     ),
+  attestation_ignore: z
+    .array(z.string().trim().min(1))
+    .nullish()
+    .describe(
+      'Optional path glob patterns excluded when computing the read-only Git workspace fingerprint for spec-check attestation reuse (merged with built-in defaults llmanspec/changes/** and llmanspec/changes_deferred/**).',
+    ),
 });
 
 export const archiveSchema = z.object({
