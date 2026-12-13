@@ -154,6 +154,33 @@ describe('glossary pure domain validation & lookup', () => {
     expect(res.issues.filter((i) => i.kind === 'soft_anchor').length).toBeGreaterThanOrEqual(2);
   });
 
+  test('resolves @req soft anchors against reqExists and warns on missing or malformed refs', () => {
+    const yaml = [
+      `# yaml-language-server: $schema=${GLOSSARY_SCHEMA_URL}`,
+      'domain: sdd',
+      'terms:',
+      '  - id: req-anchor-demo',
+      '    name: "[[需求软锚]]"',
+      '    summary: "校验 @req 软锚点"',
+      '    anchors:',
+      '      - "@req:r1"',
+      '      - "@req:r1#合法场景"',
+      '      - "@req:r99999"',
+      '      - "@req:r1#不存在场景"',
+      '      - "@req:not-an-id"',
+    ].join('\n');
+    const res = validateGlossarySet([{ filePath: 'llmanspec/glossary/sdd.yaml', content: yaml }], {
+      reqExists: (reqId, scenarioName) =>
+        reqId === 'r1' && (scenarioName === null || scenarioName === '合法场景'),
+    });
+    expect(res.ok).toBe(true);
+    expect(res.issues).toHaveLength(3);
+    expect(res.issues.every((i) => i.level === 'WARNING' && i.kind === 'soft_anchor')).toBe(true);
+    expect(res.issues.some((i) => i.message.includes('@req:r99999'))).toBe(true);
+    expect(res.issues.some((i) => i.message.includes('@req:r1#不存在场景'))).toBe(true);
+    expect(res.issues.some((i) => i.message.includes('@req:not-an-id'))).toBe(true);
+  });
+
   test('upsertGlossarySchemaHeader adds and refreshes idempotently', () => {
     const first = upsertGlossarySchemaHeader('domain: core\nterms: []\n');
     expect(first.changed).toBe(true);
@@ -295,6 +322,67 @@ describe('glossary CLI surface & validate --check integration', () => {
     const validateFail = runCli(['validate', '--specs', '--check'], dir);
     expect(validateFail.status).toBe(1);
     expect(validateFail.stderr).toContain('术语表校验失败');
+  });
+
+  test('glossary check resolves @req anchors against current instance specs as WARNING-only (#24)', () => {
+    const dir = mkWorkspace();
+    writeFileSync(
+      join(dir, 'llmanspec', 'specs', 'demo.feature'),
+      [
+        '# language: zh-CN',
+        '# purpose: 测试术语表 @req 软锚点解析',
+        '',
+        '功能: demo',
+        '',
+        '  @req:r1',
+        '  规则: 示例规则',
+        '    描述文本',
+        '',
+        '    场景: 正常场景',
+        '      假如 前置条件',
+        '      当 执行动作',
+        '      那么 预期结果',
+        '',
+      ].join('\n'),
+    );
+    mkdirSync(join(dir, 'llmanspec', 'glossary'), { recursive: true });
+    writeFileSync(
+      join(dir, 'llmanspec', 'glossary', 'demo.yaml'),
+      [
+        `# yaml-language-server: $schema=${GLOSSARY_SCHEMA_URL}`,
+        'domain: demo',
+        'terms:',
+        '  - id: demo-term',
+        '    name: "[[示例术语]]"',
+        '    summary: "验证 @req 锚点解析"',
+        '    anchors:',
+        '      - "@req:r1"',
+        '      - "@req:r1#正常场景"',
+        '      - "@req:r99999"',
+        '      - "@req:r1#不存在场景"',
+      ].join('\n'),
+    );
+
+    const checkRes = runCli(['glossary', 'check', '--json'], dir);
+    expect(checkRes.status).toBe(0);
+    const payload = JSON.parse(checkRes.stdout) as {
+      ok: boolean;
+      errorCount: number;
+      warningCount: number;
+      issues: { level: string; kind: string; message: string }[];
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.errorCount).toBe(0);
+    expect(payload.warningCount).toBe(2);
+    expect(payload.issues.every((i) => i.level === 'WARNING' && i.kind === 'soft_anchor')).toBe(
+      true,
+    );
+    expect(payload.issues.some((i) => i.message.includes('@req:r99999'))).toBe(true);
+    expect(payload.issues.some((i) => i.message.includes('@req:r1#不存在场景'))).toBe(true);
+
+    const validateRes = runCli(['validate', '--specs', '--check', '--strict'], dir);
+    expect(validateRes.status).toBe(0);
+    expect(validateRes.stderr).toContain('@req:r99999');
   });
 
   test('glossary schema artifact is deterministically generated and tamper-checked by gen-schema --check', () => {

@@ -146,7 +146,7 @@ export {
   type ChangeFsIoLite,
   type StageGate,
 } from './validation/changeCheck.ts';
-export { discoverSpecs, type DiscoveryIo } from './validation/discover.ts';
+export { discoverFeatureFiles, discoverSpecs, type DiscoveryIo } from './validation/discover.ts';
 export {
   discoverRoots,
   isValidRoot,

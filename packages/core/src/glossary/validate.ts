@@ -4,6 +4,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 
+import { parseReqRef } from '../spec/reqRef.ts';
 import {
   GlossaryDocumentSchema,
   hasGlossarySchemaHeader,
@@ -57,7 +58,10 @@ function looksLikeRepoRelativePath(anchor: string): boolean {
  */
 export function validateGlossarySet(
   files: readonly GlossarySourceFile[],
-  opts: { anchorExists?: (relPath: string) => boolean } = {},
+  opts: {
+    anchorExists?: (relPath: string) => boolean;
+    reqExists?: (reqId: string, scenarioName: string | null) => boolean;
+  } = {},
 ): GlossaryValidationResult {
   const issues: GlossaryIssue[] = [];
   const entries: GlossaryEntry[] = [];
@@ -148,6 +152,34 @@ export function validateGlossarySet(
       }
 
       for (const anchor of term.anchors ?? []) {
+        if (anchor.startsWith('@req:')) {
+          const reqRef = parseReqRef(anchor, 'spec');
+          if (reqRef === null || reqRef.reqId === '') {
+            issues.push({
+              level: 'WARNING',
+              kind: 'soft_anchor',
+              filePath: file.filePath,
+              termId: term.id,
+              message: `soft anchor \`${anchor}\` is not a valid @req:rN reference (warning-only, does not block CI)`,
+            });
+          } else if (
+            opts.reqExists !== undefined &&
+            !opts.reqExists(reqRef.reqId, reqRef.scenarioName)
+          ) {
+            const target =
+              reqRef.scenarioName !== null
+                ? `requirement/scenario \`${anchor}\``
+                : `requirement \`@req:${reqRef.reqId}\``;
+            issues.push({
+              level: 'WARNING',
+              kind: 'soft_anchor',
+              filePath: file.filePath,
+              termId: term.id,
+              message: `soft anchor ${target} does not exist in specs (warning-only, does not block CI)`,
+            });
+          }
+          continue;
+        }
         if (INTERNAL_LEAF_CODE_ANCHOR_RE.test(anchor)) {
           issues.push({
             level: 'WARNING',

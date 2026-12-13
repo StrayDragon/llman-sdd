@@ -8,8 +8,10 @@ import {
   DEFAULT_LOCALE,
   GLOSSARY_DIR_REL,
   GLOSSARY_SCHEMA_URL,
+  SPECS_DIR,
   TEMPLATES_ROOT,
   builtinGlossaryEntries,
+  discoverFeatureFiles,
   discoverGlossaryFiles,
   findBuiltinGlossaryTerm,
   findGlossaryTerm,
@@ -18,6 +20,7 @@ import {
   hintForGlossaryNotFound,
   normalizeLocale,
   normalizeGlossaryTermKey,
+  parseCapability,
   renderGlossaryIndexTable,
   renderGlossaryStarterYaml,
   renderGlossaryTermDetail,
@@ -64,6 +67,41 @@ function loadGlossarySources(ctx: CliContext): {
   return { dirExists: true, files };
 }
 
+function buildInstanceReqLookup(
+  ctx: CliContext,
+): (reqId: string, scenarioName: string | null) => boolean {
+  let index: Map<string, Set<string>> | null = null;
+  const ensureIndex = (): Map<string, Set<string>> => {
+    if (index !== null) return index;
+    index = new Map<string, Set<string>>();
+    for (const filePath of discoverFeatureFiles(SPECS_DIR, ctx.io)) {
+      try {
+        const doc = parseCapability(ctx.io.readText(filePath), filePath);
+        for (const rule of doc.rules) {
+          if (rule.reqId === '') continue;
+          let scenarios = index.get(rule.reqId);
+          if (scenarios === undefined) {
+            scenarios = new Set<string>();
+            index.set(rule.reqId, scenarios);
+          }
+          for (const scenario of rule.scenarios) {
+            scenarios.add(scenario.name);
+          }
+        }
+      } catch {
+        continue;
+      }
+    }
+    return index;
+  };
+  return (reqId, scenarioName) => {
+    const scenarios = ensureIndex().get(reqId);
+    if (scenarios === undefined) return false;
+    if (scenarioName === null) return true;
+    return scenarios.has(scenarioName);
+  };
+}
+
 /** Run glossary structural + uniqueness + soft-anchor validation for one instance root. */
 export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
   dirExists: boolean;
@@ -75,6 +113,7 @@ export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
   }
   const result = validateGlossarySet(files, {
     anchorExists: (relPath) => ctx.io.exists(relPath),
+    reqExists: buildInstanceReqLookup(ctx),
   });
   return { dirExists, fileCount: files.length, ...result };
 }
