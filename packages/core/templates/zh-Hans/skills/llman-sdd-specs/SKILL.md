@@ -22,7 +22,7 @@ metadata:
 ## 2. 主动分层图对齐（先图后码）
 
 - **主动触发**：生命周期/重试用 `@state`；多阶段业务主干用 `@flow`；多条件组合规则矩阵（2–3 维输入→单一结论）用 `@decision_table`；节点类型、引用、执行方与说明用 `@nodes`。
-- **详细语法**：完整判定表见 `references/graph-dsl.md` 的「图谱标签判定表」。
+- **详细语法与建图克制**：完整判定表见 `references/graph-dsl.md`；建图以决策价值与防真源漂移为先，不为覆盖率建图，准入与减法细则见 `references/graph-hygiene.md`。
 
 - **顶层与下钻**：顶层主图保持 5–9 个核心节点；复杂节点通过 `@nodes` 的 `引用` 列（`@req:<id>` 或 `@req:<id>#<场景名>`）下钻子图，简单节点保持黑盒并填一句 `人类说明`。
 
@@ -37,6 +37,7 @@ metadata:
 | 场景 | 文档 |
 | --- | --- |
 | `@state` / `@flow` / `@decision_table` / `@nodes` / 伪节点语法细则 | `references/graph-dsl.md` |
+| 图谱建图准入、反模式排除、存量减法与盘点模板 | `references/graph-hygiene.md` |
 | 规格体检、未绑定规则或反向 BDD 胶水排查 | `playbooks/doctor.md` |
 | 压降裸 `规则:` 与合并冗余条目 | `playbooks/compact.md` |
 

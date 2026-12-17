@@ -17,7 +17,13 @@ export interface SkillPackageSpec {
 export const SKILL_PACKAGES: readonly SkillPackageSpec[] = [
   {
     name: 'llman-sdd-specs',
-    files: ['SKILL.md', 'references/graph-dsl.md', 'playbooks/doctor.md', 'playbooks/compact.md'],
+    files: [
+      'SKILL.md',
+      'references/graph-dsl.md',
+      'references/graph-hygiene.md',
+      'playbooks/doctor.md',
+      'playbooks/compact.md',
+    ],
   },
   {
     name: 'llman-sdd-studio',
