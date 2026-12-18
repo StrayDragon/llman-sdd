@@ -191,23 +191,21 @@ describe('studio/drift pure domain engine (r149)', () => {
     const mixed = '// @llmanspec:req:r12-sub @llmanspec:req:r12';
     expect(scanLlmanspecAnchors('src/mixed.ts', mixed).map((h) => h.target)).toEqual(['r12']);
 
-    const tight = [
+    const tightTs = [
       '/* @llmanspec:req:r1*/',
-      '<!-- @llmanspec:req:r2-->',
       '/* @llmanspec:req:r3#待办*/',
-      '<!-- @llmanspec:req:r4#"带空格 场景"-->',
       '// @llmanspec:req:r5#"带空格 场景", @llmanspec:req:r6',
     ].join('\n');
-    expect(scanLlmanspecAnchors('src/tight.ts', tight).map((h) => `${h.kind}:${h.target}`)).toEqual(
-      [
-        'req:r1',
-        'req:r2',
-        'scenario:r3#待办',
-        'scenario:r4#"带空格 场景"',
-        'scenario:r5#"带空格 场景"',
-        'req:r6',
-      ],
+    expect(
+      scanLlmanspecAnchors('src/tight.ts', tightTs).map((h) => `${h.kind}:${h.target}`),
+    ).toEqual(['req:r1', 'scenario:r3#待办', 'scenario:r5#"带空格 场景"', 'req:r6']);
+
+    const tightHtml = ['<!-- @llmanspec:req:r2-->', '<!-- @llmanspec:req:r4#"带空格 场景"-->'].join(
+      '\n',
     );
+    expect(
+      scanLlmanspecAnchors('src/tight.html', tightHtml).map((h) => `${h.kind}:${h.target}`),
+    ).toEqual(['req:r2', 'scenario:r4#"带空格 场景"']);
   });
 
   test('intersects git diff hunks with @llmanspec: anchors to build minimal DriftSlicePacket', () => {

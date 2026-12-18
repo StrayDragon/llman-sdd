@@ -202,3 +202,51 @@
       那么 退出码为 0 且输出含 当前 触发 目标、@flow @state @nodes @decision_table 及四道门禁标识
       而且 输出不含 @transitions 与 @states 与 @ignore 与 from 与 初始状态
       而且 输出说明本命令不导出边且结构合法不等于代码按表执行
+
+  @req:r225
+  规则: 锚点生成、幂等注入与场景重命名同步契约
+    `spec` 写侧助手 MUST 与 `validate --anchors` 及 `studio drift` 共用 `packages/core/src/spec/` 下的唯一锚点语法与扫描内核，提供从编写、注入到场景重命名改写的闭环工具：
+    1. **新建场景即时输出锚点**：`llman-sdd spec add-scenario` 新增可选 `--emit-anchor` 旗标；追加场景成功后 MUST 输出可直接粘贴的规范锚点片段（无空格场景名输出 `@llmanspec:req:rN#<场景名>`，含空格场景名自动双引号包裹为 `@llmanspec:req:rN#"<场景名>"`）。
+    2. **幂等注入与片段输出**：新增 `llman-sdd spec anchor add <req> [--scene <标题>] [--file <path>]`；校验目标 `req`（及可选 `scene`）存在于当前实例规格后，未传 `--file` 时仅输出规范注释片段；传入 `--file` 时按文件扩展名选择注释前缀幂等写入（目标文件已含相同锚点时零改动放行；`.json` 等无注释格式 MUST 拒绝；目标 MUST 位于工作区内，符号链接 MUST 解析到真实路径后再校验；写入 MUST 经临时文件 + rename 原子落盘并保留原文件权限位；`.md`/`.astro` MUST 在 YAML frontmatter 之后插入，`<?xml?>`/`<?php` 等 prologue 之后插入，带 shebang 的 PHP 文件 MUST 在 `<?php` 之后插入，frontmatter 未闭合时 MUST 拒绝；`.md` 围栏/行内代码示例不参与幂等判定；`spec add-scenario --emit-anchor` 与 `spec anchor add --scene` 对含双引号或换行的场景名 MUST 前置拒绝，MUST NOT 先写规格再失败）。
+    3. **场景重命名原子同步**：新增 `llman-sdd spec anchor sync --since <ref> [--dry-run] [--map <old=new>]`，对比 `<ref>` 与当前工作树规格 diff 中同 `@req` 下的场景标题变化，将全仓命中旧标题的代码锚点改写为新标题；嵌套实例根 MUST 以仓库根为基准解析历史规格路径。同 `@req` 下恰为单删单增时自动配对改写；存在显式 `--map` 时该 `req` MUST 仅按映射改写，无 `reqId` 的 `--map` MUST 仅作用于旧场景确已删除的 `req`，重复、跨形态重复或空映射 MUST 以用法错误拒绝；未映射旧场景不改写并提示 `removed`；多删多增产生配对歧义时 MUST 标为 `ambiguous` 跳过并提示使用 `--map`；传入 `--dry-run` 时 MUST 零写盘并输出待改清单；同行多个锚点 MUST 一次性替换，MUST NOT 因顺序改写产生二次命中。
+
+    @flow
+    场景大纲: 代码锚点全生命周期闭环主流程
+      例子:
+        | 当前步骤 | 分支 | 下一步 | 执行方 | 验证 |
+        | [开始] | 新建或修改规格 | 产出或注入锚点 | CLI | @req:r225 |
+        | 产出或注入锚点 | 锚点已落码 | 共享锚点扫描内核 | Core | @req:r225 |
+        | 产出或注入锚点 | 场景标题重命名 | spec anchor sync 配对改写 | CLI | @req:r225 |
+        | spec anchor sync 配对改写 | dry-run 或完成改写 | 共享锚点扫描内核 | Core | @req:r225 |
+        | 共享锚点扫描内核 | 全仓门禁校验 | validate --anchors 判定 | CLI | @req:r224 |
+        | 共享锚点扫描内核 | 变更切片对账 | studio drift 切片输出 | CLI | @req:r149 |
+        | validate --anchors 判定 | 通过或仅 WARNING | [结束:校验放行] | CLI | @req:r224 |
+        | validate --anchors 判定 | strict 下存在悬空或畸形 | [结束:门禁阻断] | CLI | @req:r224 |
+        | studio drift 切片输出 | 输出最小影响切片 | [结束:校验放行] | CLI | @req:r149 |
+
+    @nodes
+    场景大纲: 代码锚点全生命周期节点说明
+      例子:
+        | 节点 | 类型 | 引用 | 执行方 | 人类说明 |
+        | [开始] | | | CLI | 开发者或 Agent 维护规格与源码锚点绑定 |
+        | 产出或注入锚点 | 判断 | | CLI | 经 spec add-scenario --emit-anchor 或 spec anchor add 生成或幂等写入锚点 |
+        | spec anchor sync 配对改写 | | | CLI | 依据同 req 规格 diff 或显式 --map 原子改写旧场景标题锚点（判定见 @req:r225 决策表） |
+        | 共享锚点扫描内核 | 判断 | | Core | 共享锚点语法与扫描内核（零 I/O、按扩展名识别注释、字符串感知与唯一需求引用解析） |
+        | validate --anchors 判定 | 判断 | | CLI | 全仓比对 req 注册表与场景索引并按 strict 决定退出码（判定见 @req:r224 决策表） |
+        | studio drift 切片输出 | | | CLI | 按 git diff hunk 交集打包最小规格影响切片（契约见 @req:r149） |
+        | [结束:校验放行] | | | CLI | 锚点有效、默认 WARNING 放行或切片生成完成 |
+        | [结束:门禁阻断] | | | CLI | strict 模式下存在畸形或悬空锚点，返回非零退出码 |
+
+    @decision_table
+    场景大纲: spec anchor sync 场景重命名配对决策表
+      例子:
+        | 同 req 下规格 diff 形态 | 显式 --map 覆盖 | 写入模式 | 同步动作 |
+        | 1 删 1 增 | 否 | --dry-run | 输出自动配对待改清单，零写盘 |
+        | 1 删 1 增 | 否 | 实写 | 原子改写全仓旧标题锚点为新标题 |
+        | 多删多增 | 否 | * | 标为 ambiguous 跳过并提示使用 --map，零误改 |
+        | 1 删多增 | 否 | * | 标为 ambiguous 跳过并提示使用 --map，零误改 |
+        | 多删 1 增 | 否 | * | 标为 ambiguous 跳过并提示使用 --map，零误改 |
+        | 仅删场景（无新增） | 否 | * | 标为 removed 不改写，交由 validate --anchors 告警 |
+        | 任意形态 | 是 | --dry-run | 仅按 --map 映射输出待改清单，零写盘；未映射旧场景提示 removed |
+        | 任意形态 | 是 | 实写 | 仅按 --map 映射原子改写匹配锚点；未映射旧场景不改写并提示 removed |
+        | 任意形态 | 是 | 重复或空映射 | 用法错误，退出码 2 |

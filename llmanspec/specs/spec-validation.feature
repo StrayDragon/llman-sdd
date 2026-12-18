@@ -284,3 +284,23 @@
         | 落盘并自清理凭证 | | | CLI | 幂等写.llman-sdd/.gitignore并原子更新16条定容attestations.json |
         | [结束:门禁通过] | | | CLI | 校验通过或显式延后放行，允许继续归档或返回0 |
         | [结束:门禁中止] | | | CLI | 参数非法、嵌套中止或命令失败，不写凭证且归档零写入 |
+
+  @req:r224
+  规则: 全仓 @llmanspec:req: 锚点校验与 validate --anchors 契约
+    全仓代码锚点校验 MUST 复用 `packages/core/src/spec/` 下的唯一跨语言扫描与解析内核（与 `studio drift` 同源，零 I/O），覆盖 `@llmanspec:req:rN`、`@llmanspec:req:rN#<场景名>` 与 `@llmanspec:req:rN#"带空格 场景"`（按文件扩展名识别单行注释、块注释与 Python 三引号 docstring；字符串字面量、跨行模板字符串、JS 正则字面量（含控制语句 `)` 后与标识符后）、Rust lifetime、Shell heredoc、YAML 块标量、`.md` 围栏/行内代码示例与反引号文档示例不计为注释；HTML 类文件的 `<script>` 内按脚本注释语法扫描，多行 HTML 注释中的 `<script>` 文本 MUST NOT 切换脚本态；`.astro` frontmatter 内按脚本注释扫描；无扩展名脚本按 shebang 识别，`Makefile`/`Dockerfile` 等按文件名识别；`.json` 等无注释格式跳过）。
+    1. **触发与默认兼容**：缺省 `llman-sdd validate` MUST NOT 改变现有行为；显式传入 `llman-sdd validate --anchors` 时 MUST 扫描配置的 `roots`（默认仓库根；经 `git ls-files --cached --others --exclude-standard` 枚举跟踪与未跟踪未忽略文件，非 git 仓库回退目录遍历并 MUST 告警；`ignore` 按工作区相对路径前缀匹配；跳过 `llmanspec/`、`.git/`、`node_modules/`、`.venv/`、构建产物等目录）；`llmanspec/config.yaml` 中 `specs.anchors.enabled: true` 时，`llman-sdd validate --check` MUST 自动纳入全仓锚点校验，`--all-roots --check` 时 MUST 对每个已开启 anchors 的实例根分别校验，并以根标签为键的对象汇总到 `anchors` 字段。该门禁与 `specs.check_dangling_bdd_command` 独立；`--anchors` 仅支持全仓扫描，与条目名及 `--all`/`--changes`/`--specs`/`--all-roots`/`--check`/`--force-check`/`--defer-spec-check`/`--stage`/`--type` 互斥，冲突时 MUST 以用法错误退出（退出码 2）。
+    2. **可解析性诊断与输出**：按当前实例根的 req 注册表与场景/图块索引校验每条命中锚点：语法畸形（`malformed`，以 `r` + 数字或 `@req:`/`req:` 双前缀开头但未通过严格解析的 token；`rN` 占位与散文不计）、`req` 不存在（`missing_req`）或 `#场景名` 不存在（`missing_scene`）均 MUST 记为告警项；`--json` 输出 MUST 包含 `file`、`line`、`req`、`scene` 与 `reason`（MUST NOT 携带整行源码）；已开启 `specs.anchors` 的 `--check` 结构化输出 MUST 含 `anchors` 字段并复用同一诊断结构。
+    3. **级别与退出码（契合 `stable-anchor-references`）**：默认以 `WARNING` 级别报告且退出码为 0（不阻断常规迭代）；传入 `--strict` 时 MUST 升级为非零退出码阻断。
+
+    @decision_table
+    场景大纲: 全仓锚点校验判定与退出码决策表
+      例子:
+        | 触发入口 | 锚点诊断状态 | strict 旗标 | 判定级别与退出码 |
+        | 默认 validate（未传 --anchors） | * | * | 跳过全仓锚点扫描，维持既有退出码 |
+        | validate --check（specs.anchors.enabled 未开启） | * | * | 跳过全仓锚点扫描，仅跑既有门禁 |
+        | validate --anchors 或已开启 specs.anchors 的 --check | valid | * | 通过，不产生告警，退出码 0 |
+        | validate --anchors 或已开启 specs.anchors 的 --check | malformed | 否 | 记录 WARNING（含 file/line/reason），退出码 0 |
+        | validate --anchors 或已开启 specs.anchors 的 --check | missing_req | 否 | 记录 WARNING（含 file/line/req/reason），退出码 0 |
+        | validate --anchors 或已开启 specs.anchors 的 --check | missing_scene | 否 | 记录 WARNING（含 file/line/req/scene/reason），退出码 0 |
+        | validate --anchors 或已开启 specs.anchors 的 --check | malformed 或 missing_req 或 missing_scene | 是 | 升级阻断（ERROR/strict），退出码非零 |
+        | validate --anchors 与条目名或任何限定扫描范围的旗标组合 | * | * | 用法错误，退出码 2 |

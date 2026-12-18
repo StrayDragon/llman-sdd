@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 
+import { scanLlmanspecAnchors, type LlmanspecAnchorMatch } from '../spec/anchors.ts';
 import { specIdOf } from '../spec/ir.ts';
 import { parseReqRef } from '../spec/reqRef.ts';
 import { buildReqRegistry } from '../spec/reqRegistry.ts';
@@ -11,6 +12,8 @@ import type { SpecEntry } from '../validation/validate.ts';
 import { extractStudioMachines } from './extract.ts';
 import type { RevisionOp, StudioMachineIR, StudioStateDoc } from './model.ts';
 import { proposeRevision } from './revisions.ts';
+
+export { scanLlmanspecAnchors, type LlmanspecAnchorMatch };
 
 export const runtimeTraceEventSchema = z.object({
   machine: z.string().trim().min(1, 'machine must be a non-empty string'),
@@ -78,15 +81,6 @@ export interface DriftRevisionProposalDraft {
   rationale: string;
   ops: RevisionOp[];
   shadowCount: number;
-}
-
-export interface LlmanspecAnchorMatch {
-  file: string;
-  line: number;
-  /** `req` pins a rule; `scenario` pins a graph, plain scenario or decision table. */
-  kind: 'req' | 'scenario';
-  target: string;
-  rawLine: string;
 }
 
 export interface UnifiedDiffHunk {
@@ -435,79 +429,6 @@ export function applyDriftProposalsToStateDoc(
   }
 
   return { doc: nextDoc, addedProposalIds };
-}
-
-const COMMENT_PREFIX_RE = /(?:\/\/|\/\*|^\s*\*|#|--|<!--)/u;
-const ANCHOR_PREFIX = '@llmanspec:req:';
-
-/**
- * Read one anchor target token after `@llmanspec:req:`. A quoted scenario name
- * may contain spaces; a bare token stops at whitespace or comment terminators
- * (`*\/`, `-->`) and must not swallow trailing punctuation (`;`, `,`, `)`, `]`, `*`).
- */
-function readAnchorToken(rest: string): string {
-  let out = '';
-  let i = 0;
-  while (i < rest.length) {
-    const ch = rest[i]!;
-    if (ch === '"' && out.endsWith('#')) {
-      const close = rest.indexOf('"', i + 1);
-      if (close === -1) {
-        out += rest.slice(i);
-        break;
-      }
-      out += rest.slice(i, close + 1);
-      i = close + 1;
-      const after = rest.slice(i);
-      if (after === '' || /^(?:\s|\*\/|-->|[,;)\]])/u.test(after)) break;
-      continue;
-    }
-    if (/\s/u.test(ch)) break;
-    if (rest.startsWith('*/', i) || rest.startsWith('-->', i)) break;
-    out += ch;
-    i += 1;
-  }
-  if (!out.includes('"')) out = out.replace(/[*;,)\]]+$/u, '');
-  return out;
-}
-
-/**
- * Scan cross-language comment anchors `@llmanspec:req:rN`, `@llmanspec:req:rN#<场景名>`
- * and `@llmanspec:req:rN#"带空格 场景"` across TS/JS, Rust, Python, Shell, SQL and HTML
- * comment styles. The whole target token is captured and then validated strictly by
- * `parseReqRef(..., 'anchor')`: `r12-sub`, `r12abc`, `r1#`, `r1# foo` and double-prefixed
- * `@llmanspec:req:@req:r1` yield zero anchors instead of falling back to `r12` / `r1`.
- * Strictly ignores bare `llman` and any other namespace.
- */
-export function scanLlmanspecAnchors(filePath: string, content: string): LlmanspecAnchorMatch[] {
-  const matches: LlmanspecAnchorMatch[] = [];
-  const lines = content.split(/\r?\n/u);
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const rawLine = lines[i] ?? '';
-    const commentAt = COMMENT_PREFIX_RE.exec(rawLine);
-    if (commentAt === null) continue;
-    const commentSlice = rawLine.slice(commentAt.index);
-    let cursor = 0;
-    for (;;) {
-      const at = commentSlice.indexOf(ANCHOR_PREFIX, cursor);
-      if (at === -1) break;
-      cursor = at + ANCHOR_PREFIX.length;
-      const target = readAnchorToken(commentSlice.slice(cursor));
-      if (target === '') continue;
-      const ref = parseReqRef(`${ANCHOR_PREFIX}${target}`, 'anchor');
-      if (ref === null || ref.reqId === '') continue;
-      matches.push({
-        file: filePath,
-        line: i + 1,
-        kind: ref.scenarioName === null ? 'req' : 'scenario',
-        target,
-        rawLine,
-      });
-    }
-  }
-
-  return matches;
 }
 
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;

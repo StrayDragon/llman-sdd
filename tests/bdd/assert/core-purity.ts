@@ -19,7 +19,16 @@ for (const need of ['.agents/skills/', 'packages/core/templates/', 'dist/']) {
   if (!ignorePatterns.includes(need)) fail(`ignorePatterns 缺 ${need}`);
 }
 
-const SIDE_EFFECT_MODULES = ['node:fs', 'node:child_process'] as const;
+const SIDE_EFFECT_MODULES = [
+  'node:fs',
+  'node:child_process',
+  'node:net',
+  'node:http',
+  'node:https',
+  'node:dgram',
+  'node:tls',
+  'node:dns',
+] as const;
 const ADAPTER_ALLOWLIST = new Set(['packages/core/src/git/spawnGit.ts']);
 
 /** 剥离 // 行注释与块注释后的源码(注释里的 process./Date 不计违规)。 */
@@ -45,17 +54,28 @@ for (const file of files) {
   const fullPath = `${CORE_SRC}/${file}`;
   if (ADAPTER_ALLOWLIST.has(fullPath)) continue;
   const source = readFileSync(join(CORE_SRC, file), 'utf8');
+  const code = stripComments(source);
   for (const moduleName of SIDE_EFFECT_MODULES) {
-    if (source.includes(`from '${moduleName}'`)) {
+    const quoted = [`'${moduleName}'`, `"${moduleName}"`];
+    if (
+      quoted.some(
+        (q) =>
+          code.includes(`from ${q}`) ||
+          code.includes(`require(${q}`) ||
+          code.includes(`import(${q}`),
+      )
+    ) {
       fail(`${fullPath} 直连 ${moduleName}(MUST 经 ports 注入)`);
     }
   }
-  const code = stripComments(source);
   if (/\bprocess\./u.test(code)) {
     fail(`${fullPath} 读取 process.*(MUST 经参数/接口注入)`);
   }
   if (/\bDate\.now\(\)|new Date\(\s*\)/u.test(code)) {
     fail(`${fullPath} 使用无参墙钟 Date(MUST 经参数/接口注入)`);
+  }
+  if (/\bperformance\.now\(\)/u.test(code)) {
+    fail(`${fullPath} 使用墙钟 performance.now()(MUST 经参数/接口注入)`);
   }
 }
 const dualRuntimeFiles: string[] = [];

@@ -34,6 +34,29 @@ export const specsSchema = z.object({
     .describe(
       'Optional path glob patterns excluded when computing the read-only Git workspace fingerprint for spec-check attestation reuse (merged with built-in defaults llmanspec/changes/** and llmanspec/changes_deferred/**).',
     ),
+  anchors: z
+    .object({
+      enabled: z
+        .boolean()
+        .default(false)
+        .describe(
+          'When true, `validate --check` automatically runs workspace-wide @llmanspec:req: anchor validation.',
+        ),
+      roots: z
+        .array(z.string().trim().min(1))
+        .nullish()
+        .describe(
+          'Optional workspace-relative root directories to scan for @llmanspec:req: anchors (default: workspace root).',
+        ),
+      ignore: z
+        .array(z.string().trim().min(1))
+        .nullish()
+        .describe(
+          'Optional workspace-relative path prefixes to skip during workspace anchor scanning (matches the prefix and its descendants).',
+        ),
+    })
+    .nullish()
+    .describe('Optional workspace-wide @llmanspec:req: anchor validation defaults.'),
 });
 
 export const archiveSchema = z.object({

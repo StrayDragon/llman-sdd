@@ -80,6 +80,54 @@
                   "type": "null"
                 }
               ]
+            },
+            "anchors": {
+              "description": "Optional workspace-wide @llmanspec:req: anchor validation defaults.",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "default": false,
+                      "description": "When true, `validate --check` automatically runs workspace-wide @llmanspec:req: anchor validation.",
+                      "type": "boolean"
+                    },
+                    "roots": {
+                      "description": "Optional workspace-relative root directories to scan for @llmanspec:req: anchors (default: workspace root).",
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "ignore": {
+                      "description": "Optional workspace-relative path prefixes to skip during workspace anchor scanning (matches the prefix and its descendants).",
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },

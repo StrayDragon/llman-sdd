@@ -54,6 +54,7 @@ import {
 import { makeCliHarnessRunner } from '../harness.ts';
 import { makeIo } from '../io.ts';
 import { detectCiContext, makeAttestedHarnessRunner, type CiContext } from '../specAttestation.ts';
+import { runWorkspaceAnchorValidation } from '../workspaceAnchors.ts';
 import { runGlossaryCheck } from './glossary.ts';
 import { capabilityForAnchor } from './specAnchors.ts';
 import { runTheoremCheckDetailed } from './theorem.ts';
@@ -268,8 +269,36 @@ function summarizeItems(items: VItem[]) {
   };
 }
 
-function renderValidateReport(items: VItem[], mode: 'json' | 'compact-json' | 'toon'): void {
-  console.log(renderMachine({ items, summary: summarizeItems(items), version: '1.0' }, mode));
+function renderValidateReport(
+  items: VItem[],
+  mode: 'json' | 'compact-json' | 'toon',
+  extra?: Record<string, unknown>,
+): void {
+  console.log(
+    renderMachine({ items, summary: summarizeItems(items), ...extra, version: '1.0' }, mode),
+  );
+}
+
+/** Machine payload for anchor validation: `rawLine` stays out of structured output. */
+function anchorsMachinePayload(
+  result: ReturnType<typeof runWorkspaceAnchorValidation>,
+): Record<string, unknown> {
+  return {
+    ok: result.ok,
+    strict: result.strict,
+    scannedFiles: result.scannedFiles,
+    totalAnchors: result.totalAnchors,
+    issues: result.issues.map((issue) => ({
+      file: issue.file,
+      line: issue.line,
+      req: issue.req,
+      scene: issue.scene,
+      reason: issue.reason,
+      level: issue.level,
+      message: issue.message,
+    })),
+    version: '1.0',
+  };
 }
 
 const SPEC_NEXT_STEPS = [
@@ -366,7 +395,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
     .option('--include-info', 'keep INFO-level issues (default: WARNING and above)')
     .option('--check', 'run the spec check (full harness) explicitly — opt-in, default skips')
     .option('--force-check', 'force full spec check execution and refresh local attestation')
-    .option('--defer-spec-check', 'defer spec check commands to CI (local only; rejected in CI)');
+    .option('--defer-spec-check', 'defer spec check commands to CI (local only; rejected in CI)')
+    .option(
+      '--anchors',
+      'validate workspace-wide @llmanspec:req: comment anchors (exclusive with --check/--force-check/--all-roots)',
+    );
   addReportOutputOptions(validate);
   validate.action(
     (
@@ -387,9 +420,29 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         deferSpecCheck?: boolean;
         directory?: string;
         allRoots?: boolean;
+        anchors?: boolean;
       },
     ) => {
       assertCompactJsonPairing(options);
+      if (options.anchors === true) {
+        const conflicts: string[] = [];
+        if (item !== undefined) conflicts.push('条目名');
+        if (options.all === true) conflicts.push('--all');
+        if (options.changes === true) conflicts.push('--changes');
+        if (options.specs === true) conflicts.push('--specs');
+        if (options.allRoots === true) conflicts.push('--all-roots');
+        if (options.check === true) conflicts.push('--check');
+        if (options.forceCheck === true) conflicts.push('--force-check');
+        if (options.deferSpecCheck === true) conflicts.push('--defer-spec-check');
+        if (options.stage !== undefined) conflicts.push('--stage');
+        if (options.type !== undefined) conflicts.push('--type');
+        if (conflicts.length > 0) {
+          throw new CliError(
+            `--anchors 仅支持全仓扫描，不能与 ${conflicts.join('、')} 组合使用`,
+            2,
+          );
+        }
+      }
       const ci = detectCiContext();
       const flagCheck = validateSpecCheckFlags({
         isCi: ci.isCi,
@@ -432,6 +485,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           throw new CliError(`no llmanspec root at or under: ${start}`);
         }
         const reports: RootReport[] = [];
+        const anchorReports: Record<string, Record<string, unknown>> = {};
         const namespaceValues: RootNamespaceValues[] = [];
         let anyFail = false;
         for (const root of roots) {
@@ -453,6 +507,20 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           const visible = keepInfo ? items : items.map(stripInfo);
           if (visible.some((i) => !i.valid)) anyFail = true;
           const label = relative(start, rootDir) || '.';
+          if (effectiveCheck && loadCliConfig(rootDir)?.specs?.anchors?.enabled === true) {
+            const anchorResult = runWorkspaceAnchorValidation(rootCtx, {
+              strict: options.strict === true,
+            });
+            if (!anchorResult.ok) anyFail = true;
+            if (outMode === 'human') {
+              for (const issue of anchorResult.issues) {
+                console.error(
+                  `[${issue.level}] ${issue.file}:${issue.line}（${issue.reason}）：${issue.message}`,
+                );
+              }
+            }
+            anchorReports[label] = anchorsMachinePayload(anchorResult);
+          }
           reports.push({
             root: label,
             items: visible,
@@ -487,10 +555,16 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           );
           const payload =
             collisions === undefined
-              ? { roots: reports, summary: { totals }, version: '1.0' }
+              ? {
+                  roots: reports,
+                  ...(Object.keys(anchorReports).length > 0 ? { anchors: anchorReports } : {}),
+                  summary: { totals },
+                  version: '1.0',
+                }
               : {
                   roots: reports,
                   crossRootCollisions: collisions,
+                  ...(Object.keys(anchorReports).length > 0 ? { anchors: anchorReports } : {}),
                   summary: { totals, crossRootCollisions: collisions.length },
                   version: '1.0',
                 };
@@ -503,7 +577,36 @@ export function registerValidate(program: Command, ctx: CliContext): void {
 
       const eff: CliContext = reRootContext(ctx, options.directory);
 
+      if (options.anchors === true) {
+        const anchorResult = runWorkspaceAnchorValidation(eff, {
+          strict: options.strict === true,
+        });
+        if (outMode !== 'human') {
+          console.log(renderMachine(anchorsMachinePayload(anchorResult), outMode));
+        } else {
+          for (const issue of anchorResult.issues) {
+            console.error(
+              `[${issue.level}] ${issue.file}:${issue.line}（${issue.reason}）：${issue.message}`,
+            );
+          }
+          if (anchorResult.issues.length === 0) {
+            console.log(
+              `全仓代码锚点校验通过（扫描 ${anchorResult.scannedFiles} 个文件，共 ${anchorResult.totalAnchors} 条代码锚点）`,
+            );
+          } else {
+            console.log(
+              `全仓代码锚点校验完成：扫描 ${anchorResult.scannedFiles} 个文件，发现 ${anchorResult.issues.length} 条问题${options.strict === true ? '（--strict 阻断）' : '（默认 WARNING 放行）'}`,
+            );
+          }
+        }
+        if (!anchorResult.ok) console.error('Error: 代码锚点校验失败');
+        exitWith(anchorResult.ok ? 0 : 1);
+        return;
+      }
+
       const harness = makeHarnessGate(eff, options, ci);
+
+      let anchorCheck: ReturnType<typeof runWorkspaceAnchorValidation> | null = null;
 
       if (effectiveCheck) {
         const checkMode = resolveOutMode(options.output, options.json, options.compactJson);
@@ -559,7 +662,33 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             console.error(`[WARNING] ${label}（${scope}）：${issue.message}`);
           }
         }
+        if (loadCliConfig(eff.root)?.specs?.anchors?.enabled === true) {
+          const anchorResult = runWorkspaceAnchorValidation(eff, {
+            strict: options.strict === true,
+          });
+          anchorCheck = anchorResult;
+          if (!anchorResult.ok) {
+            for (const issue of anchorResult.issues) {
+              console.error(
+                `[ERROR] 代码锚点（${issue.file}:${issue.line}，${issue.reason}）：${issue.message}`,
+              );
+            }
+            console.error('Error: 代码锚点校验失败');
+            exitWith(1);
+            return;
+          }
+          if (glossaryMode !== 'json' && glossaryMode !== 'compact-json') {
+            for (const issue of anchorResult.issues) {
+              console.error(
+                `[WARNING] 代码锚点（${issue.file}:${issue.line}，${issue.reason}）：${issue.message}`,
+              );
+            }
+          }
+        }
       }
+
+      const extra =
+        anchorCheck === null ? undefined : { anchors: anchorsMachinePayload(anchorCheck) };
 
       if (item !== undefined) {
         const entries = loadRootSpecEntries(undefined, eff.io);
@@ -580,7 +709,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           }
           const shown = stripInfo(mine);
           if (outMode !== 'human') {
-            renderValidateReport([shown], outMode);
+            renderValidateReport([shown], outMode, extra);
             if (shown.valid && options.check === true) {
               emitCliHint(
                 hintForValidateCheckPass(loadCliConfig(eff.root)?.review?.handoff_mode),
@@ -684,6 +813,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
               }),
             ],
             outMode,
+            extra,
           );
           if (res.valid && options.check === true) {
             emitCliHint(
@@ -756,7 +886,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       if (!keepInfo) items = items.map(stripInfo);
 
       if (outMode !== 'human') {
-        renderValidateReport(items, outMode);
+        renderValidateReport(items, outMode, extra);
         const anyFailed = items.some((i) => !i.valid);
         if (anyFailed) {
           console.error('Error: 校验失败');

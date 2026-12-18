@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test tests/ --only-failures",
     "test:full": "bun test tests/ --reporter=dots",
+    "app:cli": "bun apps/cli/src/main.ts",
     "build": "bun --filter '@llman-sdd/studio' build && bun --filter '@llman-sdd/cli' build",
     "check": "bun scripts/qa.ts --check",
     "qa": "bun scripts/qa.ts",
