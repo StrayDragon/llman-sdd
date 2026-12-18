@@ -2,15 +2,17 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
-## 未发布（Unreleased）
+## 0.14.0 (2026-12-18)
 
-暂未发版，汇总自 `0.13.2` 以来的主干改动。升级提示词草稿见 [migrations/unreleased/UPGRADE_PROMPT.md](migrations/unreleased/UPGRADE_PROMPT.md)。
+次版本：CLI 人类可读输出与交互提示全量中文化（Breaking）、全仓代码锚点校验与场景重命名同步、规格检查验收凭证复用、内置术语表与图谱卫生参考。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.13.2 --to-version 0.14.0`；AI Coding Agent 一键升级提示词见 [migrations/v0.13.2-v0.14.0/UPGRADE_PROMPT.md](migrations/v0.13.2-v0.14.0/UPGRADE_PROMPT.md)。
 
 - **规格 (spec) 检查验收凭证复用与 CI 延后（#16）**：`validate --check` 与 `change archive` 支持只读 Git 工作区指纹与自适应 TTL 本地验收凭证复用（`.llman-sdd/attestations.json`，自动写入 `.llman-sdd/.gitignore`）；新增 `--force-check`（强制全量重跑并刷新凭证）、`--defer-spec-check`（仅本地允许，CI 环境以退出码 2 拒绝）与可选配置 `specs.attestation_ignore`；同一次调用中命中复用的 `check` 与 `dangling` 合并压缩为 1 行带时区绝对时间戳与可点击路径的中文自然语言 `[INFO]` 日志。
 - **CLI 人类可读输出与交互提示全量中文化（Breaking，仅影响抓取 `--output human` 英文文本的脚本）**：遵循 `@req:r218`，统一 `validate` / `change` / `show` / `list` / `review` / `spec` / `config` / `init` / `project` / `studio` / `theorem` / `glossary` 的人类可读输出、交互提示与错误文案为中文，受控目录/子命令采用 `中文 (英文)` 首次标注口径（如 `规格 (spec)`、`变更 (change)`、`项目定理 (theorem)`、`术语表 (glossary)`）；JSON/TOON 字段键名、状态码、日志前缀与 `--help` 保持英文。
+- **全仓代码锚点校验与场景重命名同步（#27）**：`llman-sdd validate --anchors` 复用与 `studio drift` 同源的跨语言扫描内核，校验全仓 `@llmanspec:req:rN[#<场景名>]` 锚点对应的需求与场景索引，诊断 `malformed` / `missing_req` / `missing_scene`；默认 `WARNING` 放行、`--strict` 非零退出。`specs.anchors` 配置（`enabled` / `roots` / `ignore`）支持在 `validate --check` 中自动纳入；新增 `spec add-scenario --emit-anchor`、`spec anchor add` 幂等注入与 `spec anchor sync --since <ref>` 场景重命名原子改写。
 - **内置术语表与 `@req` 软锚点校验（#24）**：新增内置术语表（`llman-sdd glossary list/show --include-builtin`）与引导面注入；`glossary check` 新增 `anchors` 中 `@req:rN` 软锚点解析，指向不存在需求时输出 `WARNING`（不阻断默认门禁）。
 - **依赖图 `changes_deferred` 作用域与环检测（#10 部分落地）**：`llman-sdd graph` 支持 `--scope active|deferred|all` 覆盖 `llmanspec/changes/` 与 `llmanspec/changes_deferred/` 及跨作用域 `depends_on` 边，并新增 `--check` 检测依赖环（有环时输出环路径并以非零退出码结束，未传 `--check` 时打印 `[WARNING]`）。
 - **Studio 工作台图谱与交互打磨**：主视图移除复合图概念并统一为可原地展开的组与叶子级递归筛选；宏连线与状态机/流程图回边自动避障路由、同侧多端口摊开与沿路径确定性标签定位（Hanan 网格 A* 改为二叉最小堆并稳定边悬浮回调减少重绘）；新增图谱 Tab 三态高亮与 Alt 邻接聚焦、强化面板内搜索命中高亮态，并移除 TextFold 折展与卡片三级切换。
+- **图谱卫生参考与 review 核验（#26）**：`llman-sdd-specs` 新增 `references/graph-hygiene.md`（建图准入判据、反模式、存量处置与可选 D/R/B/A/C 盘点表），`llman-sdd-review` 补充 load-bearing 图谱卫生核验项。
 
 ## 0.13.2 (2026-12-09)
 

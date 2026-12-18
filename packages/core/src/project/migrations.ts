@@ -425,6 +425,68 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
       },
     ],
   },
+  {
+    version: '0.14.0',
+    items: [
+      {
+        title:
+          'Human-readable CLI output is now Chinese (Breaking); consume JSON/TOON in automation',
+        steps: [
+          'Update scripts and CI that grep the human-readable CLI text (for example `OK spec/`, `FAIL spec/`, `Totals:`) to use `--output json` or `--output toon`; JSON/TOON keys, status codes, log prefixes, and `--help` remain English.',
+          'Keep `--output human` for people; do not depend on its wording or language.',
+          'Run `llman-sdd init --update` to refresh managed AGENTS blocks and the 5 `llman-sdd-*` skills (including the new `llman-sdd-specs/references/graph-hygiene.md` reference).',
+          'Run `llman-sdd validate --all --strict` — it must pass.',
+        ],
+        checks: [
+          'No project script or CI step parses English human-readable output from `llman-sdd`.',
+          '`llman-sdd validate --all --strict` exits 0.',
+        ],
+      },
+      {
+        title: 'Spec-check attestation reuse, `--force-check`, and `--defer-spec-check`',
+        steps: [
+          '`validate --check` and `change archive` now reuse a local read-only Git workspace attestation in `.llman-sdd/attestations.json` (auto-written under `.llman-sdd/.gitignore`); add generated paths to `specs.attestation_ignore` in `llmanspec/config.yaml` when needed.',
+          'Confirm CI does not pass `--defer-spec-check` — it is local-only and exits 2 in CI; use `--force-check` to force a full spec-check rerun and refresh the attestation.',
+          'Run `llman-sdd validate --check` — it must pass.',
+        ],
+        checks: [
+          '`llman-sdd validate --check --force-check` exits 0 and refreshes `.llman-sdd/attestations.json`.',
+          'Passing `--defer-spec-check` in CI exits 2.',
+        ],
+      },
+      {
+        title: 'Workspace-wide `@llmanspec:req:` anchor validation and anchor helpers',
+        steps: [
+          'Optionally set `specs.anchors.enabled: true` in `llmanspec/config.yaml` (plus optional `specs.anchors.roots` and `specs.anchors.ignore`) to include workspace anchor validation in `validate --check`; it stays off by default.',
+          'Run `llman-sdd validate --anchors` (default WARNING, exit 0) and fix `malformed` / `missing_req` / `missing_scene` diagnostics; use `llman-sdd validate --anchors --strict` when the gate must fail.',
+          'Emit anchors with `llman-sdd spec add-scenario <capability> <req> <scenario> --emit-anchor`, or inject one idempotently with `llman-sdd spec anchor add <req> [--scene <title>] --file <path>`.',
+          'After scenario renames, run `llman-sdd spec anchor sync --since <ref> --dry-run`, then rerun without `--dry-run`; pass `--map <old=new>` for ambiguous pairing.',
+        ],
+        checks: [
+          '`llman-sdd validate --anchors` reports no malformed, missing-req, or missing-scene anchors after migration.',
+          '`llman-sdd validate --anchors --strict` exits 0.',
+        ],
+      },
+      {
+        title: 'Built-in glossary, `@req` soft anchors, and deferred-change graph checks',
+        steps: [
+          'Run `llman-sdd glossary list --include-builtin` to inspect built-in terms; project entries in `llmanspec/glossary/` remain authoritative, and `llman-sdd glossary check` now warns on dangling `@req:rN` soft anchors.',
+          'If the project keeps `llmanspec/changes_deferred/`, use `llman-sdd graph --scope active|deferred|all` and run `llman-sdd graph --scope all --check` to detect dependency cycles.',
+        ],
+        checks: [
+          '`llman-sdd glossary check` exits 0 or reports only intentional warnings.',
+          '`llman-sdd graph --scope all --check` exits 0.',
+        ],
+      },
+      {
+        title: 'Studio workbench updates need no migration',
+        steps: [
+          'Restart the Studio Hub and refresh the browser to load the new graph interaction bundle; TextFold collapse and card-level three-state switching were removed in favor of graph tabs and Alt-click adjacency focus.',
+        ],
+        checks: ['`llman-sdd studio validate --specs` exits 0 where specs exist.'],
+      },
+    ],
+  },
 ];
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/u;
