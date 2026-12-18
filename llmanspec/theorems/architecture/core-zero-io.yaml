@@ -2,7 +2,10 @@
 id: core-zero-io
 title: 核心域零副作用与零墙钟
 statement: |-
-  `packages/core/src/**` 不得直接导入 `node:*`、读取 `process.*` 或调用无参 `new Date()` / `Date.now()`；所有 I/O 与时钟必须通过接口参数注入。
+  - `packages/core/src/**` 不得导入 `node:fs`、`node:child_process`、`node:net`、`node:http` 等 I/O 内建模块，
+     不得读取 `process.*`，不得调用无参 `new Date()` / `Date.now()` / `performance.now()` 等墙钟；
+  - 所有 I/O 与时钟必须通过接口参数注入；
+  - 纯计算的 `node:crypto` 哈希与 `node:path` 路径运算不在此限。
 rationale: |-
   保证纯域算法、解析器与 Studio 契约可在 CLI、单测与浏览器端安全共用且 100% 确定性可测。
 severity: hard
