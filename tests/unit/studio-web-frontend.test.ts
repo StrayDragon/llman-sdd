@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { buildDemoStudioWebDrafts } from '@llman-sdd/core';
 
 import { renderMermaidDiagram } from '../../apps/studio/src/components/ChangeDagPanel.tsx';
-import { anchorConfirmPopover } from '../../apps/studio/src/components/confirmPopoverAnchor.ts';
+import {
+  CONFIRM_POPOVER_FLOATING_OPTIONS,
+  CONFIRM_POPOVER_PLACEMENT,
+  computeAnchoredPosition,
+} from '../../apps/studio/src/components/floatingPosition.ts';
 import { anchorPropertyPanel } from '../../apps/studio/src/components/propertyPanelAnchor.ts';
 import {
   buildMetaPatch,
@@ -55,48 +59,47 @@ describe('studio-web property draft & confirm popover anchors (r196, r197)', () 
     expect(isMetaPatchNoop({ event: '流转' }, { event: '流转' })).toBe(true);
   });
 
-  test('confirm popover prefers right, flips left, then below/above, and clamps inside the viewport', () => {
+  test('confirm popover prefers right, flips left, then below/above, and clamps inside the viewport', async () => {
     const viewport = { width: 1440, height: 900 };
     const panel = { width: 320, height: 360 };
-    const right = anchorConfirmPopover({
-      anchor: { left: 100, top: 100, right: 180, bottom: 140 },
-      panel,
-      viewport,
-    });
-    expect(right.placement).toBe('right');
+    const solve = (
+      anchor: { left: number; top: number; right: number; bottom: number },
+      vp = viewport,
+    ) =>
+      computeAnchoredPosition({
+        anchor,
+        panel,
+        viewport: vp,
+        placement: CONFIRM_POPOVER_PLACEMENT,
+        options: CONFIRM_POPOVER_FLOATING_OPTIONS,
+      });
+
+    const right = await solve({ left: 100, top: 100, right: 180, bottom: 140 });
+    expect(right.placement).toBe('right-start');
     expect(right.left).toBe(188);
     expect(right.top).toBe(100);
 
-    const left = anchorConfirmPopover({
-      anchor: { left: 1300, top: 100, right: 1380, bottom: 140 },
-      panel,
-      viewport,
-    });
-    expect(left.placement).toBe('left');
+    const bottomLeft = await solve({ left: 100, top: 700, right: 180, bottom: 740 });
+    expect(bottomLeft.placement).toBe('right-start');
+    expect(bottomLeft.left).toBe(188);
+    expect(bottomLeft.top).toBe(528);
+
+    const left = await solve({ left: 1300, top: 100, right: 1380, bottom: 140 });
+    expect(left.placement).toBe('left-start');
     expect(left.left).toBe(972);
 
-    const below = anchorConfirmPopover({
-      anchor: { left: 20, top: 100, right: 1400, bottom: 140 },
-      panel,
-      viewport,
-    });
-    expect(below.placement).toBe('below');
+    const below = await solve({ left: 20, top: 100, right: 1400, bottom: 140 });
+    expect(below.placement).toBe('bottom-start');
     expect(below.top).toBe(148);
 
-    const above = anchorConfirmPopover({
-      anchor: { left: 20, top: 700, right: 1400, bottom: 740 },
-      panel,
-      viewport,
-    });
-    expect(above.placement).toBe('above');
+    const above = await solve({ left: 20, top: 700, right: 1400, bottom: 740 });
+    expect(above.placement).toBe('top-start');
     expect(above.top).toBe(332);
 
-    const clamped = anchorConfirmPopover({
-      anchor: { left: 10, top: 10, right: 20, bottom: 20 },
-      panel: { width: 320, height: 360 },
-      viewport: { width: 300, height: 300 },
-    });
-    expect(clamped.placement).toBe('clamped');
+    const clamped = await solve(
+      { left: 10, top: 10, right: 20, bottom: 20 },
+      { width: 300, height: 300 },
+    );
     expect(clamped.left).toBe(12);
     expect(clamped.top).toBe(12);
   });

@@ -23,7 +23,11 @@ import {
   type TimelineEntry,
 } from '@llman-sdd/core';
 
-import { anchorConfirmPopover } from '../../../apps/studio/src/components/confirmPopoverAnchor.ts';
+import {
+  CONFIRM_POPOVER_FLOATING_OPTIONS,
+  CONFIRM_POPOVER_PLACEMENT,
+  computeAnchoredPosition,
+} from '../../../apps/studio/src/components/floatingPosition.ts';
 import { buildMetaPatch } from '../../../apps/studio/src/components/propertyPanelCommit.ts';
 import { bdd } from '../runner.ts';
 
@@ -450,13 +454,19 @@ bdd.given('一个靠近视口四角的切换按钮与确认浮层尺寸', (ctx) 
   };
 });
 
-bdd.when('计算浮层锚点', (ctx) => {
+bdd.when('计算浮层锚点', async (ctx) => {
   const fixture = ctx.fixtures['r197Anchor'] as {
     anchor: { left: number; top: number; right: number; bottom: number };
     panel: { width: number; height: number };
     viewport: { width: number; height: number };
   };
-  ctx.fixtures['r197AnchorResult'] = anchorConfirmPopover(fixture);
+  ctx.fixtures['r197AnchorResult'] = await computeAnchoredPosition({
+    anchor: fixture.anchor,
+    panel: fixture.panel,
+    viewport: fixture.viewport,
+    placement: CONFIRM_POPOVER_PLACEMENT,
+    options: CONFIRM_POPOVER_FLOATING_OPTIONS,
+  });
 });
 
 bdd.thenStep('浮层贴按钮且完整落在视口内', (ctx) => {
@@ -469,7 +479,7 @@ bdd.thenStep('浮层贴按钮且完整落在视口内', (ctx) => {
   expect(result.top).toBeGreaterThanOrEqual(12);
   expect(result.left + 320).toBeLessThanOrEqual(1428);
   expect(result.top + 360).toBeLessThanOrEqual(888);
-  expect(['right', 'left', 'below', 'above', 'clamped']).toContain(result.placement);
+  expect(['right-start', 'left-start', 'bottom-start', 'top-start']).toContain(result.placement);
 });
 
 bdd.given('一份处于对比态且含非 head 条目的 Studio 会话', (ctx) => {

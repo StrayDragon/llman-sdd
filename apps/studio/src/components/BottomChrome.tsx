@@ -30,7 +30,7 @@ import {
   Target,
   Workflow,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   exportStudioCanvasSnapshot,
@@ -48,6 +48,7 @@ import {
 } from '../routing/multiGraph.ts';
 import type { EdgePreset } from '../routing/obstacleRouter.ts';
 import { useStudioStore, type MacroEdgeMode, type StudioSkin } from '../store/studioStore.ts';
+import { AnchoredPopover } from './AnchoredPopover.tsx';
 
 export function BottomChrome() {
   const {
@@ -110,6 +111,7 @@ export function BottomChrome() {
     getActiveMachineKey,
   } = useStudioStore();
 
+  const canvasToolbarRef = useRef<HTMLDivElement>(null);
   const [exportScope, setExportScope] = useState<SnapshotScope>('canvas');
   const [exportHeader, setExportHeader] = useState<boolean>(true);
   const [exporting, setExporting] = useState<boolean>(false);
@@ -287,7 +289,10 @@ export function BottomChrome() {
           </div>
         )}
 
-        <div className="relative flex items-center gap-1 studio-island p-[3px] text-xs">
+        <div
+          ref={canvasToolbarRef}
+          className="flex items-center gap-1 studio-island p-[3px] text-xs"
+        >
           {}
           {activeTab?.kind !== 'doc' && (
             <>
@@ -347,291 +352,96 @@ export function BottomChrome() {
             </button>
           )}
 
-          <div>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(!settingsOpen)}
-              className="inline-flex items-center gap-1 h-7 rounded-md px-2 text-xs cursor-pointer hover:bg-black/5"
-              style={{
-                background: settingsOpen ? 'var(--accent-soft)' : 'transparent',
-                color: settingsOpen ? 'var(--accent)' : 'var(--ink)',
-              }}
-            >
-              <SlidersHorizontal size={12} />
-              <span>画布</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(!settingsOpen)}
+            className="inline-flex items-center gap-1 h-7 rounded-md px-2 text-xs cursor-pointer hover:bg-black/5"
+            style={{
+              background: settingsOpen ? 'var(--accent-soft)' : 'transparent',
+              color: settingsOpen ? 'var(--accent)' : 'var(--ink)',
+            }}
+          >
+            <SlidersHorizontal size={12} />
+            <span>画布</span>
+          </button>
 
-            {}
-            {settingsOpen && (
-              <div
-                data-testid="canvas-settings-popover"
-                className="studio-float absolute bottom-full left-0 mb-2 w-76 max-w-[calc(100vw-24px)] max-h-[min(78vh,calc(100vh-112px))] overflow-y-auto p-3.5 flex flex-col gap-3.5 text-xs z-50"
-              >
-                <div className="font-semibold text-[12px]">画布设置</div>
+          <AnchoredPopover
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            anchorRef={canvasToolbarRef}
+            placement="top-start"
+            dataTestId="canvas-settings-popover"
+            className="w-76 overflow-y-auto p-3.5 flex flex-col gap-3.5 text-xs"
+          >
+            <div className="font-semibold text-[12px]">画布设置</div>
 
-                <div>
-                  <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    主题风格
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        ['linear', 'Linear 冷静灰', ['#f5f6f8', '#ffffff', '#2f54eb', '#0d7a6c']],
-                        ['washi', '和纸暖墨', ['#f9f8f4', '#f7f4ec', '#b54116', '#476f16']],
-                      ] as Array<[StudioSkin, string, string[]]>
-                    ).map(([val, label, swatches]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setSkin(val)}
-                        className="rounded-lg border px-2.5 py-2 text-left cursor-pointer flex flex-col gap-1.5"
-                        style={{
-                          borderColor: skin === val ? 'var(--ink)' : 'var(--border)',
-                          background: skin === val ? 'var(--surface-subtle)' : 'var(--surface)',
-                        }}
-                      >
-                        <span className="font-medium text-[11.5px]">{label}</span>
-                        <span className="inline-flex items-center gap-1">
-                          {swatches.map((hex) => (
-                            <span
-                              key={hex}
-                              className="w-3.5 h-3.5 rounded-full border"
-                              style={{ background: hex, borderColor: 'rgba(0,0,0,0.12)' }}
-                            />
-                          ))}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {isForestView && (
-                  <div
-                    className="flex flex-col gap-2.5 pt-2 border-t"
-                    style={{ borderColor: 'var(--border)' }}
+            <div>
+              <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                主题风格
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['linear', 'Linear 冷静灰', ['#f5f6f8', '#ffffff', '#2f54eb', '#0d7a6c']],
+                    ['washi', '和纸暖墨', ['#f9f8f4', '#f7f4ec', '#b54116', '#476f16']],
+                  ] as Array<[StudioSkin, string, string[]]>
+                ).map(([val, label, swatches]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setSkin(val)}
+                    className="rounded-lg border px-2.5 py-2 text-left cursor-pointer flex flex-col gap-1.5"
+                    style={{
+                      borderColor: skin === val ? 'var(--ink)' : 'var(--border)',
+                      background: skin === val ? 'var(--surface-subtle)' : 'var(--surface)',
+                    }}
                   >
-                    <div className="font-medium text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      主视图布局（仅本地会话）
-                    </div>
-                    <div>
-                      <div
-                        className="text-[10.5px] mb-1"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        每行最多卡片数
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {(
-                          [
-                            ['auto', '自动'],
-                            [3, '3'],
-                            [4, '4'],
-                            [5, '5'],
-                          ] as Array<[MacroMaxCols, string]>
-                        ).map(([val, label]) => (
-                          <button
-                            key={String(val)}
-                            type="button"
-                            data-testid={'layout-macro-cols-' + String(val)}
-                            onClick={() => setMacroMaxCols(val)}
-                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
-                            style={{
-                              borderColor: macroMaxCols === val ? 'var(--ink)' : 'var(--border)',
-                              background: macroMaxCols === val ? 'var(--ink)' : 'var(--surface)',
-                              color: macroMaxCols === val ? '#ffffff' : 'var(--text-secondary)',
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div
-                        className="text-[10.5px] mb-1"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        领域排布
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(
-                          [
-                            ['masonry', '瀑布流'],
-                            ['single', '单列'],
-                          ] as Array<[MacroDomainLayout, string]>
-                        ).map(([val, label]) => (
-                          <button
-                            key={val}
-                            type="button"
-                            data-testid={'layout-macro-domain-' + val}
-                            onClick={() => setMacroDomainLayout(val)}
-                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
-                            style={{
-                              borderColor:
-                                macroDomainLayout === val ? 'var(--ink)' : 'var(--border)',
-                              background:
-                                macroDomainLayout === val ? 'var(--ink)' : 'var(--surface)',
-                              color:
-                                macroDomainLayout === val ? '#ffffff' : 'var(--text-secondary)',
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div
-                        className="text-[10.5px] mb-1"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        跨能力连线
-                      </div>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(
-                          [
-                            ['hover', '悬浮高亮'],
-                            ['always', '常显'],
-                            ['hidden', '隐藏'],
-                          ] as Array<[MacroEdgeMode, string]>
-                        ).map(([val, label]) => (
-                          <button
-                            key={val}
-                            type="button"
-                            data-testid={'layout-macro-edge-' + val}
-                            onClick={() => setMacroEdgeMode(val)}
-                            className="rounded-md border px-1.5 py-1 text-center cursor-pointer font-medium"
-                            style={{
-                              borderColor: macroEdgeMode === val ? 'var(--ink)' : 'var(--border)',
-                              background: macroEdgeMode === val ? 'var(--ink)' : 'var(--surface)',
-                              color: macroEdgeMode === val ? '#ffffff' : 'var(--text-secondary)',
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                    <span className="font-medium text-[11.5px]">{label}</span>
+                    <span className="inline-flex items-center gap-1">
+                      {swatches.map((hex) => (
+                        <span
+                          key={hex}
+                          className="w-3.5 h-3.5 rounded-full border"
+                          style={{ background: hex, borderColor: 'rgba(0,0,0,0.12)' }}
+                        />
+                      ))}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
-                {activeMachineKey &&
-                  (() => {
-                    const pref = machineLayoutPrefs[activeMachineKey] ?? {
-                      direction: 'LR' as MachineLayoutDirection,
-                      maxNodesPerLine: null as MachineMaxPerLine,
-                    };
-                    return (
-                      <div
-                        className="flex flex-col gap-2.5 pt-2 border-t"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <div
-                          className="font-medium text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          状态机 / 流程图布局（单图记忆）
-                        </div>
-                        <div>
-                          <div
-                            className="text-[10.5px] mb-1"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            排列方向
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {(
-                              [
-                                ['LR', '横向 LR'],
-                                ['TB', '纵向 TB'],
-                              ] as Array<[MachineLayoutDirection, string]>
-                            ).map(([val, label]) => (
-                              <button
-                                key={val}
-                                type="button"
-                                data-testid={'layout-machine-dir-' + val}
-                                onClick={() => setMachineLayoutDirection(activeMachineKey, val)}
-                                className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
-                                style={{
-                                  borderColor:
-                                    pref.direction === val ? 'var(--ink)' : 'var(--border)',
-                                  background:
-                                    pref.direction === val ? 'var(--ink)' : 'var(--surface)',
-                                  color:
-                                    pref.direction === val ? '#ffffff' : 'var(--text-secondary)',
-                                }}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div>
-                          <div
-                            className="text-[10.5px] mb-1"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            长链每行/列最多节点数
-                          </div>
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                [null, '不限'],
-                                [4, '4'],
-                                [5, '5'],
-                                [6, '6'],
-                              ] as Array<[MachineMaxPerLine, string]>
-                            ).map(([val, label]) => (
-                              <button
-                                key={val === null ? 'none' : String(val)}
-                                type="button"
-                                data-testid={
-                                  'layout-machine-wrap-' + (val === null ? 'none' : String(val))
-                                }
-                                onClick={() => setMachineMaxPerLine(activeMachineKey, val)}
-                                className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
-                                style={{
-                                  borderColor:
-                                    pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--border)',
-                                  background:
-                                    pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--surface)',
-                                  color:
-                                    pref.maxNodesPerLine === val
-                                      ? '#ffffff'
-                                      : 'var(--text-secondary)',
-                                }}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
+            {isForestView && (
+              <div
+                className="flex flex-col gap-2.5 pt-2 border-t"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div className="font-medium text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  主视图布局（仅本地会话）
+                </div>
                 <div>
-                  <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    连线形态
+                  <div className="text-[10.5px] mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    每行最多卡片数
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {(
                       [
-                        ['smoothstep', '正交折线'],
-                        ['bezier', '平滑曲线'],
-                        ['straight', '直线'],
-                      ] as Array<[EdgePreset, string]>
+                        ['auto', '自动'],
+                        [3, '3'],
+                        [4, '4'],
+                        [5, '5'],
+                      ] as Array<[MacroMaxCols, string]>
                     ).map(([val, label]) => (
                       <button
-                        key={val}
+                        key={String(val)}
                         type="button"
-                        data-testid={'layout-edge-preset-' + val}
-                        onClick={() => setEdgePreset(val)}
+                        data-testid={'layout-macro-cols-' + String(val)}
+                        onClick={() => setMacroMaxCols(val)}
                         className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
                         style={{
-                          borderColor: edgePreset === val ? 'var(--ink)' : 'var(--border)',
-                          background: edgePreset === val ? 'var(--ink)' : 'var(--surface)',
-                          color: edgePreset === val ? '#ffffff' : 'var(--text-secondary)',
+                          borderColor: macroMaxCols === val ? 'var(--ink)' : 'var(--border)',
+                          background: macroMaxCols === val ? 'var(--ink)' : 'var(--surface)',
+                          color: macroMaxCols === val ? '#ffffff' : 'var(--text-secondary)',
                         }}
                       >
                         {label}
@@ -639,146 +449,320 @@ export function BottomChrome() {
                     ))}
                   </div>
                 </div>
-
                 <div>
-                  <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    界面组件
+                  <div className="text-[10.5px] mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    领域排布
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowMinimap(!showMinimap)}
-                      className="inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 cursor-pointer"
-                      style={{
-                        borderColor: showMinimap ? 'var(--ink)' : 'var(--border)',
-                        background: showMinimap ? 'var(--ink)' : 'var(--surface)',
-                        color: showMinimap ? '#ffffff' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <span>小地图</span>
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ background: showMinimap ? '#4ade80' : 'var(--border-strong)' }}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowLegend(!showLegend)}
-                      className="inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 cursor-pointer"
-                      style={{
-                        borderColor: showLegend ? 'var(--ink)' : 'var(--border)',
-                        background: showLegend ? 'var(--ink)' : 'var(--surface)',
-                        color: showLegend ? '#ffffff' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <span>图例筛选</span>
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ background: showLegend ? '#4ade80' : 'var(--border-strong)' }}
-                      />
-                    </button>
+                    {(
+                      [
+                        ['masonry', '瀑布流'],
+                        ['single', '单列'],
+                      ] as Array<[MacroDomainLayout, string]>
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        data-testid={'layout-macro-domain-' + val}
+                        onClick={() => setMacroDomainLayout(val)}
+                        className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                        style={{
+                          borderColor: macroDomainLayout === val ? 'var(--ink)' : 'var(--border)',
+                          background: macroDomainLayout === val ? 'var(--ink)' : 'var(--surface)',
+                          color: macroDomainLayout === val ? '#ffffff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
+                <div>
+                  <div className="text-[10.5px] mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    跨能力连线
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ['hover', '悬浮高亮'],
+                        ['always', '常显'],
+                        ['hidden', '隐藏'],
+                      ] as Array<[MacroEdgeMode, string]>
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        data-testid={'layout-macro-edge-' + val}
+                        onClick={() => setMacroEdgeMode(val)}
+                        className="rounded-md border px-1.5 py-1 text-center cursor-pointer font-medium"
+                        style={{
+                          borderColor: macroEdgeMode === val ? 'var(--ink)' : 'var(--border)',
+                          background: macroEdgeMode === val ? 'var(--ink)' : 'var(--surface)',
+                          color: macroEdgeMode === val ? '#ffffff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
-                {activeTab?.kind !== 'doc' && (
+            {activeMachineKey &&
+              (() => {
+                const pref = machineLayoutPrefs[activeMachineKey] ?? {
+                  direction: 'LR' as MachineLayoutDirection,
+                  maxNodesPerLine: null as MachineMaxPerLine,
+                };
+                return (
                   <div
-                    className="pt-2 border-t flex flex-col gap-2"
+                    className="flex flex-col gap-2.5 pt-2 border-t"
                     style={{ borderColor: 'var(--border)' }}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        只读快照导出
-                      </span>
+                    <div className="font-medium text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      状态机 / 流程图布局（单图记忆）
+                    </div>
+                    <div>
                       <div
-                        className="inline-flex rounded p-0.5 text-[10.5px]"
-                        style={{ background: 'var(--surface-subtle)' }}
+                        className="text-[10.5px] mb-1"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
+                        排列方向
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
                         {(
                           [
-                            ['canvas', '整张画布'],
-                            ['selected', '当前选中'],
-                          ] as const
-                        ).map(([sc, lbl]) => (
+                            ['LR', '横向 LR'],
+                            ['TB', '纵向 TB'],
+                          ] as Array<[MachineLayoutDirection, string]>
+                        ).map(([val, label]) => (
                           <button
-                            key={sc}
+                            key={val}
                             type="button"
-                            onClick={() => setExportScope(sc)}
-                            className="rounded px-2 py-0.5 cursor-pointer"
+                            data-testid={'layout-machine-dir-' + val}
+                            onClick={() => setMachineLayoutDirection(activeMachineKey, val)}
+                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
                             style={{
-                              background: exportScope === sc ? 'var(--surface)' : 'transparent',
-                              fontWeight: exportScope === sc ? 600 : 400,
+                              borderColor: pref.direction === val ? 'var(--ink)' : 'var(--border)',
+                              background: pref.direction === val ? 'var(--ink)' : 'var(--surface)',
+                              color: pref.direction === val ? '#ffffff' : 'var(--text-secondary)',
                             }}
                           >
-                            {lbl}
+                            {label}
                           </button>
                         ))}
                       </div>
                     </div>
-                    <label
-                      className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={exportHeader}
-                        onChange={(e) => setExportHeader(e.target.checked)}
-                      />
-                      <span>附带标题栏</span>
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={exporting}
-                        onClick={() => void handleExport('svg')}
-                        className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
-                        style={{ borderColor: 'var(--border)' }}
+                    <div>
+                      <div
+                        className="text-[10.5px] mb-1"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
-                        <Download size={11} />
-                        <span>导出 SVG</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={exporting}
-                        onClick={() => void handleExport('png')}
-                        className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <Download size={11} />
-                        <span>导出 PNG</span>
-                      </button>
+                        长链每行/列最多节点数
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            [null, '不限'],
+                            [4, '4'],
+                            [5, '5'],
+                            [6, '6'],
+                          ] as Array<[MachineMaxPerLine, string]>
+                        ).map(([val, label]) => (
+                          <button
+                            key={val === null ? 'none' : String(val)}
+                            type="button"
+                            data-testid={
+                              'layout-machine-wrap-' + (val === null ? 'none' : String(val))
+                            }
+                            onClick={() => setMachineMaxPerLine(activeMachineKey, val)}
+                            className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                            style={{
+                              borderColor:
+                                pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--border)',
+                              background:
+                                pref.maxNodesPerLine === val ? 'var(--ink)' : 'var(--surface)',
+                              color:
+                                pref.maxNodesPerLine === val ? '#ffffff' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                )}
+                );
+              })()}
 
-                <div
-                  className="pt-2 border-t grid grid-cols-2 gap-1.5"
-                  style={{ borderColor: 'var(--border)' }}
+            <div>
+              <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                连线形态
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['smoothstep', '正交折线'],
+                    ['bezier', '平滑曲线'],
+                    ['straight', '直线'],
+                  ] as Array<[EdgePreset, string]>
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    data-testid={'layout-edge-preset-' + val}
+                    onClick={() => setEdgePreset(val)}
+                    className="rounded-md border px-2 py-1 text-center cursor-pointer font-medium"
+                    style={{
+                      borderColor: edgePreset === val ? 'var(--ink)' : 'var(--border)',
+                      background: edgePreset === val ? 'var(--ink)' : 'var(--surface)',
+                      color: edgePreset === val ? '#ffffff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                界面组件
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowMinimap(!showMinimap)}
+                  className="inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 cursor-pointer"
+                  style={{
+                    borderColor: showMinimap ? 'var(--ink)' : 'var(--border)',
+                    background: showMinimap ? 'var(--ink)' : 'var(--surface)',
+                    color: showMinimap ? '#ffffff' : 'var(--text-secondary)',
+                  }}
                 >
+                  <span>小地图</span>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ background: showMinimap ? '#4ade80' : 'var(--border-strong)' }}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLegend(!showLegend)}
+                  className="inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 cursor-pointer"
+                  style={{
+                    borderColor: showLegend ? 'var(--ink)' : 'var(--border)',
+                    background: showLegend ? 'var(--ink)' : 'var(--surface)',
+                    color: showLegend ? '#ffffff' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span>图例筛选</span>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ background: showLegend ? '#4ade80' : 'var(--border-strong)' }}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {activeTab?.kind !== 'doc' && (
+              <div
+                className="pt-2 border-t flex flex-col gap-2"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    只读快照导出
+                  </span>
+                  <div
+                    className="inline-flex rounded p-0.5 text-[10.5px]"
+                    style={{ background: 'var(--surface-subtle)' }}
+                  >
+                    {(
+                      [
+                        ['canvas', '整张画布'],
+                        ['selected', '当前选中'],
+                      ] as const
+                    ).map(([sc, lbl]) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => setExportScope(sc)}
+                        className="rounded px-2 py-0.5 cursor-pointer"
+                        style={{
+                          background: exportScope === sc ? 'var(--surface)' : 'transparent',
+                          fontWeight: exportScope === sc ? 600 : 400,
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label
+                  className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={exportHeader}
+                    onChange={(e) => setExportHeader(e.target.checked)}
+                  />
+                  <span>附带标题栏</span>
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={startTour}
+                    disabled={exporting}
+                    onClick={() => void handleExport('svg')}
                     className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
                     style={{ borderColor: 'var(--border)' }}
                   >
-                    <Compass size={11} />
-                    <span>交互式向导</span>
+                    <Download size={11} />
+                    <span>导出 SVG</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSettingsOpen(false);
-                      setShortcutsOpen(true);
-                    }}
+                    disabled={exporting}
+                    onClick={() => void handleExport('png')}
                     className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
                     style={{ borderColor: 'var(--border)' }}
                   >
-                    <Keyboard size={11} />
-                    <span>快捷键 (?)</span>
+                    <Download size={11} />
+                    <span>导出 PNG</span>
                   </button>
                 </div>
               </div>
             )}
-          </div>
+
+            <div
+              className="pt-2 border-t grid grid-cols-2 gap-1.5"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <button
+                type="button"
+                onClick={startTour}
+                className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <Compass size={11} />
+                <span>交互式向导</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setShortcutsOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 cursor-pointer hover:bg-black/5"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <Keyboard size={11} />
+                <span>快捷键 (?)</span>
+              </button>
+            </div>
+          </AnchoredPopover>
         </div>
       </div>
 

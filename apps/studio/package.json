@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@floating-ui/react-dom": "^2.1.9",
     "@llman-sdd/core": "workspace:*",
     "@xyflow/react": "^12.8.0",
     "cmdk": "^1.1.1",

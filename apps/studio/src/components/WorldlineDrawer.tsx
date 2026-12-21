@@ -10,11 +10,16 @@ import {
 } from '@llman-sdd/core/studio';
 import { Check, Clock, GitBranch, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import { buildTruthWinsPrompt, getPendingDriftProposals } from '../drift/reconcileOverlay.ts';
 import { useStudioStore } from '../store/studioStore.ts';
-import { anchorConfirmPopover } from './confirmPopoverAnchor.ts';
+import { AnchoredPopover } from './AnchoredPopover.tsx';
+import { CONFIRM_POPOVER_FLOATING_OPTIONS, CONFIRM_POPOVER_PLACEMENT } from './floatingPosition.ts';
+
+function displayEntryId(id: string | null | undefined, isBase?: boolean): string {
+  if (isBase || !id || id === 'BASE') return '原规格';
+  return id;
+}
 
 export function WorldlineDrawer() {
   const {
@@ -62,15 +67,6 @@ export function WorldlineDrawer() {
   }, [pendingSwitch]);
 
   useEffect(() => {
-    if (!pendingSwitch) return;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setPendingSwitch(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pendingSwitch]);
-
-  useEffect(() => {
     setPendingSwitch(null);
   }, [machineKey, activeTabId, worldlineOpen]);
 
@@ -83,17 +79,7 @@ export function WorldlineDrawer() {
   const pendingOverlay = pendingEntry
     ? computeWorldlineOverlayDiff(currentHeadEntry?.snapshot ?? null, pendingEntry.snapshot)
     : null;
-  const popoverViewport = {
-    width: typeof window === 'undefined' ? 1440 : window.innerWidth,
-    height: typeof window === 'undefined' ? 900 : window.innerHeight,
-  };
-  const popoverPosition = pendingSwitch
-    ? anchorConfirmPopover({
-        anchor: pendingSwitch.anchor,
-        panel: { width: 320, height: 360 },
-        viewport: popoverViewport,
-      })
-    : null;
+
   const actorLabelOf = (entry: (typeof entries)[number]): string =>
     entry.isBase ? '原规格' : entry.actor === 'agent' ? 'Agent' : '你';
 
@@ -486,99 +472,100 @@ export function WorldlineDrawer() {
         </button>
       </div>
 
-      {pendingSwitch && pendingEntry && popoverPosition && typeof document !== 'undefined'
-        ? createPortal(
-            <>
-              <div
-                className="fixed inset-0 z-[60] bg-black/10"
-                onClick={() => setPendingSwitch(null)}
-                aria-hidden="true"
-              />
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label="切换世界线节点确认"
-                className="fixed z-[70] studio-float w-[320px] max-h-[min(70vh,420px)] overflow-y-auto p-3 text-xs flex flex-col gap-2"
-                style={{ left: popoverPosition.left, top: popoverPosition.top }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="font-semibold text-[12px]">切换世界线节点</div>
-                  <button
-                    type="button"
-                    aria-label="取消切换"
-                    onClick={() => setPendingSwitch(null)}
-                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-                <div
-                  className="rounded border p-2"
-                  style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
-                >
-                  <div className="font-medium text-[12px]">{pendingEntry.label}</div>
-                  <div
-                    className="font-mono text-[10px] mt-0.5"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {pendingEntry.id} · {actorLabelOf(pendingEntry)}
-                  </div>
-                </div>
-                <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-[11px]">
-                  <dt style={{ color: 'var(--text-muted)' }}>时间</dt>
-                  <dd>{formatStudioDateTime(pendingEntry.createdAt, timeZone)}</dd>
-                  <dt style={{ color: 'var(--text-muted)' }}>分支</dt>
-                  <dd className="font-mono">{pendingEntry.branchRef ?? activeWorkspace.branch}</dd>
-                  <dt style={{ color: 'var(--text-muted)' }}>父节点</dt>
-                  <dd className="font-mono">{pendingEntry.parentId ?? '原规格'}</dd>
-                  <dt style={{ color: 'var(--text-muted)' }}>当前画布</dt>
-                  <dd className="font-mono">
-                    {currentHeadEntry
-                      ? `${currentHeadEntry.id} · ${currentHeadEntry.label}`
-                      : '未记录'}
-                  </dd>
-                  <dt style={{ color: 'var(--text-muted)' }}>差异</dt>
-                  <dd>
-                    {pendingOverlay
-                      ? `+${String(pendingOverlay.addedStateUids.length)} 节点 / -${String(pendingOverlay.removedStates.length)} 节点 / ~${String(pendingOverlay.changedStateUids.length)} 节点；+${String(pendingOverlay.addedEdgeUids.length)} 边 / -${String(pendingOverlay.removedEdges.length)} 边`
-                      : '无差异'}
-                  </dd>
-                </dl>
-                <div
-                  className="text-[11px] leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  切换后画布回到该节点，后续修改会从这里分叉。
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setPendingSwitch(null)}
-                    className="rounded border px-2 py-1 text-[11px] cursor-pointer hover:bg-black/5"
-                    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-                  >
-                    取消
-                  </button>
-                  <button
-                    ref={confirmButtonRef}
-                    type="button"
-                    onClick={() => {
-                      if (!pendingSwitch || !machineKey) return;
-                      switchWorldlineTo(machineKey, pendingSwitch.idx);
-                      clearWorldlineCompare();
-                      setPendingSwitch(null);
-                    }}
-                    className="rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
-                    style={{ background: 'var(--ink)', color: 'var(--surface)' }}
-                  >
-                    确认切换
-                  </button>
-                </div>
-              </div>
-            </>,
-            document.body,
-          )
-        : null}
+      {pendingSwitch && pendingEntry && (
+        <AnchoredPopover
+          open
+          onOpenChange={(next) => {
+            if (!next) setPendingSwitch(null);
+          }}
+          virtualRect={pendingSwitch.anchor}
+          placement={CONFIRM_POPOVER_PLACEMENT}
+          fallbackPlacements={CONFIRM_POPOVER_FLOATING_OPTIONS.fallbackPlacements}
+          flipCrossAxis={CONFIRM_POPOVER_FLOATING_OPTIONS.flipCrossAxis}
+          fallbackStrategy={CONFIRM_POPOVER_FLOATING_OPTIONS.fallbackStrategy}
+          shiftMainAxis={CONFIRM_POPOVER_FLOATING_OPTIONS.shiftMainAxis}
+          offsetPx={CONFIRM_POPOVER_FLOATING_OPTIONS.offsetPx}
+          viewportPadding={CONFIRM_POPOVER_FLOATING_OPTIONS.viewportPadding}
+          maxHeightCap={CONFIRM_POPOVER_FLOATING_OPTIONS.maxHeightCap}
+          layer="confirm"
+          backdrop
+          backdropClassName="bg-black/10"
+          role="dialog"
+          ariaModal
+          ariaLabel="切换世界线节点确认"
+          className="w-[320px] overflow-y-auto p-3 text-xs flex flex-col gap-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-semibold text-[12px]">切换世界线节点</div>
+            <button
+              type="button"
+              aria-label="取消切换"
+              onClick={() => setPendingSwitch(null)}
+              className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+          <div
+            className="rounded border p-2"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
+          >
+            <div className="font-medium text-[12px]">{pendingEntry.label}</div>
+            <div className="font-mono text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              {pendingEntry.isBase
+                ? '原规格'
+                : `${displayEntryId(pendingEntry.id)} · ${actorLabelOf(pendingEntry)}`}
+            </div>
+          </div>
+          <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-[11px]">
+            <dt style={{ color: 'var(--text-muted)' }}>时间</dt>
+            <dd>{formatStudioDateTime(pendingEntry.createdAt, timeZone)}</dd>
+            <dt style={{ color: 'var(--text-muted)' }}>分支</dt>
+            <dd className="font-mono">{pendingEntry.branchRef ?? activeWorkspace.branch}</dd>
+            <dt style={{ color: 'var(--text-muted)' }}>父节点</dt>
+            <dd className="font-mono">{displayEntryId(pendingEntry.parentId)}</dd>
+            <dt style={{ color: 'var(--text-muted)' }}>当前画布</dt>
+            <dd className="font-mono">
+              {currentHeadEntry
+                ? `${displayEntryId(currentHeadEntry.id, currentHeadEntry.isBase)} · ${currentHeadEntry.label}`
+                : '未记录'}
+            </dd>
+            <dt style={{ color: 'var(--text-muted)' }}>差异</dt>
+            <dd>
+              {pendingOverlay
+                ? `+${String(pendingOverlay.addedStateUids.length)} 节点 / -${String(pendingOverlay.removedStates.length)} 节点 / ~${String(pendingOverlay.changedStateUids.length)} 节点；+${String(pendingOverlay.addedEdgeUids.length)} 边 / -${String(pendingOverlay.removedEdges.length)} 边`
+                : '无差异'}
+            </dd>
+          </dl>
+          <div className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            切换后画布回到该节点，后续修改会从这里分叉。
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setPendingSwitch(null)}
+              className="rounded border px-2 py-1 text-[11px] cursor-pointer hover:bg-black/5"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+            >
+              取消
+            </button>
+            <button
+              ref={confirmButtonRef}
+              type="button"
+              onClick={() => {
+                if (!pendingSwitch || !machineKey) return;
+                switchWorldlineTo(machineKey, pendingSwitch.idx);
+                clearWorldlineCompare();
+                setPendingSwitch(null);
+              }}
+              className="rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
+              style={{ background: 'var(--ink)', color: 'var(--surface)' }}
+            >
+              确认切换
+            </button>
+          </div>
+        </AnchoredPopover>
+      )}
     </aside>
   );
 }

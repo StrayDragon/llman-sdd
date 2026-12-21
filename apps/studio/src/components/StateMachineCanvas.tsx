@@ -172,6 +172,7 @@ import {
 import { canvasGraphKind, marqueeOverlaps, specOpensOnGraphCanvas } from '../routing/specOpen.ts';
 import { markStudioCanvasPointerBusy, useStudioStore } from '../store/studioStore.ts';
 import { computeSyncCanvasOverlay } from '../sync/overlay.ts';
+import { AnchoredPopover } from './AnchoredPopover.tsx';
 import { RadialMenu, type RadialMenuItem } from './RadialMenu.tsx';
 
 interface DomainGroupNodeData extends Record<string, unknown> {
@@ -265,7 +266,7 @@ interface PortalPillNodeData extends Record<string, unknown> {
   hovered?: boolean;
   selected?: boolean;
   onSelect?: (altKey: boolean) => void;
-  onPreview: (x: number, y: number) => void;
+  onPreview: (anchorEl: HTMLElement) => void;
   onReturn?: () => void;
 }
 
@@ -1338,7 +1339,7 @@ function PortalPillNode({ id, data, selected }: NodeProps<Node<PortalPillNodeDat
         data.onSelect?.(e.altKey);
         if (e.altKey) return;
         if (data.parentCtx && data.onReturn) data.onReturn();
-        else data.onPreview(e.clientX, e.clientY);
+        else data.onPreview(e.currentTarget);
       }}
       data-portal-id={id}
       data-parent-portal={data.parentCtx ? data.capId : undefined}
@@ -2464,8 +2465,7 @@ function StateMachineCanvasInner() {
   const [portalPopover, setPortalPopover] = useState<{
     capId: string;
     direction: 'upstream' | 'downstream';
-    x: number;
-    y: number;
+    anchorEl: HTMLElement;
     evidence: ForestEdgeEvidence[];
   } | null>(null);
   const connectingFromRef = useRef<string | null>(null);
@@ -3353,14 +3353,22 @@ function StateMachineCanvasInner() {
               setPinnedAltFocus(null);
             }
           },
-          onPreview: (x: number, y: number) =>
-            setPortalPopover({
-              capId: cap,
-              direction: 'upstream',
-              x,
-              y,
-              evidence: extractPortalEvidence(machine.capability, 'upstream', cap, macroEdges),
-            }),
+          onPreview: (anchorEl: HTMLElement) =>
+            setPortalPopover((prev) =>
+              prev && prev.capId === cap && prev.direction === 'upstream'
+                ? null
+                : {
+                    capId: cap,
+                    direction: 'upstream',
+                    anchorEl,
+                    evidence: extractPortalEvidence(
+                      machine.capability,
+                      'upstream',
+                      cap,
+                      macroEdges,
+                    ),
+                  },
+            ),
           onReturn: parentCtx ? () => jumpNestLevel(parentCtx.parentIdx, cap) : undefined,
         },
       })),
@@ -3396,14 +3404,22 @@ function StateMachineCanvasInner() {
               setPinnedAltFocus(null);
             }
           },
-          onPreview: (x: number, y: number) =>
-            setPortalPopover({
-              capId: cap,
-              direction: 'downstream',
-              x,
-              y,
-              evidence: extractPortalEvidence(machine.capability, 'downstream', cap, macroEdges),
-            }),
+          onPreview: (anchorEl: HTMLElement) =>
+            setPortalPopover((prev) =>
+              prev && prev.capId === cap && prev.direction === 'downstream'
+                ? null
+                : {
+                    capId: cap,
+                    direction: 'downstream',
+                    anchorEl,
+                    evidence: extractPortalEvidence(
+                      machine.capability,
+                      'downstream',
+                      cap,
+                      macroEdges,
+                    ),
+                  },
+            ),
           onReturn: parentCtx ? () => jumpNestLevel(parentCtx.parentIdx, cap) : undefined,
         },
       })),
@@ -5560,12 +5576,16 @@ function StateMachineCanvasInner() {
 
       {}
       {portalPopover && (
-        <div
-          className="fixed z-50 studio-float w-80 p-3 flex flex-col gap-2 text-xs"
-          style={{
-            left: Math.min(window.innerWidth - 340, Math.max(12, portalPopover.x + 12)),
-            top: Math.min(window.innerHeight - 240, Math.max(60, portalPopover.y - 20)),
+        <AnchoredPopover
+          open
+          onOpenChange={(next) => {
+            if (!next) setPortalPopover(null);
           }}
+          anchorEl={portalPopover.anchorEl}
+          placement="right-start"
+          offsetPx={12}
+          dataTestId="portal-evidence-popover"
+          className="w-80 overflow-y-auto p-3 flex flex-col gap-2 text-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="font-mono font-semibold text-[11.5px]">
@@ -5631,7 +5651,7 @@ function StateMachineCanvasInner() {
               <span>新 Tab 打开</span>
             </button>
           </div>
-        </div>
+        </AnchoredPopover>
       )}
 
       {}

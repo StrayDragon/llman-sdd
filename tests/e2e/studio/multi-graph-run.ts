@@ -213,11 +213,13 @@ async function main(): Promise<number> {
     const assertPopoverInViewport = async (
       phase: string,
       target: ReturnType<typeof page.locator>,
+      label: string,
+      anchorBox?: { x: number; y: number; width: number; height: number } | null,
     ): Promise<void> => {
       const box = await target.boundingBox();
       const vp = page.viewportSize();
       if (!box || !vp) {
-        failures.push(`${phase}: missing canvas-settings-popover boundingBox or viewport`);
+        failures.push(`${phase}: missing ${label} boundingBox or viewport`);
         return;
       }
       if (
@@ -227,19 +229,42 @@ async function main(): Promise<number> {
         box.y + box.height > vp.height
       ) {
         failures.push(
-          `${phase}: canvas-settings-popover clipped outside viewport: box=(${Math.round(box.x)},${Math.round(box.y)},${Math.round(box.width)}x${Math.round(box.height)}) viewport=(${vp.width}x${vp.height})`,
+          `${phase}: ${label} clipped outside viewport: box=(${Math.round(box.x)},${Math.round(box.y)},${Math.round(box.width)}x${Math.round(box.height)}) viewport=(${vp.width}x${vp.height})`,
         );
+      }
+      if (anchorBox) {
+        const dx = Math.max(
+          0,
+          box.x - (anchorBox.x + anchorBox.width),
+          anchorBox.x - (box.x + box.width),
+        );
+        const dy = Math.max(
+          0,
+          box.y - (anchorBox.y + anchorBox.height),
+          anchorBox.y - (box.y + box.height),
+        );
+        if (dx > 48 || dy > 48) {
+          failures.push(
+            `${phase}: ${label} detached from anchor: dx=${Math.round(dx)} dy=${Math.round(dy)}`,
+          );
+        }
       }
     };
 
     const canvasBtn = page.locator('button', { hasText: '画布' }).first();
+    const macroCanvasBtnBox = await canvasBtn.boundingBox();
     await canvasBtn.click();
     await settle(page, 250);
     const popover = page.locator('[data-testid="canvas-settings-popover"]');
     if ((await popover.count()) !== 1) {
       failures.push('canvas-settings-popover did not open');
     } else {
-      await assertPopoverInViewport('macro-view', popover);
+      await assertPopoverInViewport(
+        'macro-view',
+        popover,
+        'canvas-settings-popover',
+        macroCanvasBtnBox,
+      );
       const restMacroLabels = await page.locator('.studio-edge-label').count();
       if (restMacroLabels !== 0) {
         failures.push(
@@ -344,10 +369,17 @@ async function main(): Promise<number> {
     await invOpenBtn.click();
     await settle(page, 500);
 
-    await page.locator('button', { hasText: '画布' }).first().click();
+    const machineCanvasBtn = page.locator('button', { hasText: '画布' }).first();
+    const machineCanvasBtnBox = await machineCanvasBtn.boundingBox();
+    await machineCanvasBtn.click();
     await settle(page, 250);
     const mPopover = page.locator('[data-testid="canvas-settings-popover"]');
-    await assertPopoverInViewport('machine-view', mPopover);
+    await assertPopoverInViewport(
+      'machine-view',
+      mPopover,
+      'canvas-settings-popover',
+      machineCanvasBtnBox,
+    );
     if ((await mPopover.locator('[data-testid="layout-machine-dir-TB"]').count()) !== 1) {
       failures.push('machine-view layout-machine-dir-TB control missing in canvas settings');
     } else {
@@ -368,6 +400,122 @@ async function main(): Promise<number> {
       await settle(page, 200);
     }
 
+    const portalPill = page.locator('button[data-portal-id]').first();
+    if ((await portalPill.count()) === 1) {
+      const pillBox = await portalPill.boundingBox();
+      await portalPill.click();
+      await settle(page, 250);
+      const portalPop = page.locator('[data-testid="portal-evidence-popover"]');
+      if ((await portalPop.count()) !== 1) {
+        failures.push('portal-evidence-popover did not open on portal pill click');
+      } else {
+        await assertPopoverInViewport(
+          'machine-view-portal',
+          portalPop,
+          'portal-evidence-popover',
+          pillBox,
+        );
+        await portalPill.click();
+        await settle(page, 200);
+        if ((await portalPop.count()) !== 0) {
+          failures.push('portal-evidence-popover reopened instead of toggling closed on re-click');
+        }
+      }
+    }
+
+    const firstStateNode = page.locator('.react-flow__node-stateNode').first();
+    if ((await firstStateNode.count()) === 1) {
+      await firstStateNode.dblclick();
+      const inlineInput = page.locator('.inline-canvas-editor input');
+      if ((await inlineInput.count()) === 1) {
+        await inlineInput.fill('库存已校验');
+        await inlineInput.press('Enter');
+        await settle(page, 350);
+
+        const wlTrigger = page.locator('button').filter({ hasText: '世界线' }).last();
+        if ((await wlTrigger.count()) === 1) {
+          await wlTrigger.click();
+          await settle(page, 300);
+          const wlDrawer = page.locator('aside[aria-label="世界线抽屉"]');
+          const compareBtn = wlDrawer.locator('button', { hasText: '与当前对比' }).first();
+          if ((await compareBtn.count()) === 1) {
+            await compareBtn.click();
+            await settle(page, 200);
+          }
+          const switchBtn = wlDrawer.locator('button', { hasText: '切到此节点' }).first();
+          if ((await switchBtn.count()) !== 1) {
+            failures.push('worldline drawer missing 切到此节点 button after state edit');
+          } else {
+            const switchBtnBox = await switchBtn.boundingBox();
+            await switchBtn.click();
+            await settle(page, 250);
+            const confirmDialog = page.locator('[role="dialog"][aria-label="切换世界线节点确认"]');
+            if ((await confirmDialog.count()) !== 1) {
+              failures.push('worldline confirmation popover did not open');
+            } else {
+              await assertPopoverInViewport(
+                'worldline-confirm',
+                confirmDialog,
+                'worldline-confirm-popover',
+                switchBtnBox,
+              );
+              const confirmText = await confirmDialog.innerText();
+              if (/\b(BASE|LOCAL|REMOTE|baseHash|409|SSE)\b/u.test(confirmText)) {
+                failures.push(
+                  `worldline confirmation popover leaked internal token: ${confirmText}`,
+                );
+              }
+
+              await page.keyboard.press('Escape');
+              await settle(page, 200);
+              if ((await confirmDialog.count()) !== 0) {
+                failures.push('worldline confirmation popover did not close on Escape');
+              }
+              if ((await wlDrawer.locator('button', { hasText: '切到此节点' }).count()) < 1) {
+                failures.push('Escape on worldline confirmation mutated head unexpectedly');
+              }
+
+              await switchBtn.click();
+              await settle(page, 200);
+              await confirmDialog.locator('button', { hasText: '取消' }).click();
+              await settle(page, 200);
+              if ((await confirmDialog.count()) !== 0) {
+                failures.push('worldline confirmation popover did not close on 取消');
+              }
+
+              await switchBtn.click();
+              await settle(page, 200);
+              await page.mouse.click(120, 200);
+              await settle(page, 200);
+              if ((await confirmDialog.count()) !== 0) {
+                failures.push('worldline confirmation popover did not close on outside backdrop');
+              }
+
+              await switchBtn.click();
+              await settle(page, 200);
+              await confirmDialog.locator('button', { hasText: '确认切换' }).click();
+              await settle(page, 300);
+              if ((await confirmDialog.count()) !== 0) {
+                failures.push('worldline confirmation popover did not close after 确认切换');
+              }
+              if ((await wlDrawer.getByText('对比基准').count()) !== 0) {
+                failures.push('worldline confirmation did not clear compare state');
+              }
+              if (
+                (await page
+                  .locator('.react-flow__node-stateNode', { hasText: '库存已校验' })
+                  .count()) !== 0
+              ) {
+                failures.push('worldline confirmation did not switch canvas head back to baseline');
+              }
+            }
+          }
+          await wlTrigger.click();
+          await settle(page, 200);
+        }
+      }
+    }
+
     const switcher = page.locator('[aria-label="同 capability 视图切换器"]');
     if ((await switcher.count()) !== 1) {
       failures.push('L2 switcher missing on single-graph capability');
@@ -382,15 +530,97 @@ async function main(): Promise<number> {
         if (docBg === 'rgba(0, 0, 0, 0)' || docBg === 'transparent') {
           failures.push(`expected 文档规则 button highlighted after click, got bg=${docBg}`);
         }
-        await page.locator('button', { hasText: '画布' }).first().click();
+        const docCanvasBtn = page.locator('button', { hasText: '画布' }).first();
+        const docCanvasBtnBox = await docCanvasBtn.boundingBox();
+        await docCanvasBtn.click();
         await settle(page, 250);
         await assertPopoverInViewport(
           'doc-view',
           page.locator('[data-testid="canvas-settings-popover"]'),
+          'canvas-settings-popover',
+          docCanvasBtnBox,
         );
-        await page.locator('button', { hasText: '画布' }).first().click();
+        await page.mouse.click(400, 120);
         await settle(page, 200);
+        if ((await page.locator('[data-testid="canvas-settings-popover"]').count()) !== 0) {
+          failures.push('canvas-settings-popover did not close on outside pointerdown');
+        }
       }
+    }
+
+    await page.setViewportSize({ width: 520, height: 640 });
+    await settle(page, 250);
+    const narrowCanvasBtn = page.locator('button', { hasText: '画布' }).first();
+    const narrowCanvasBtnBox = await narrowCanvasBtn.boundingBox();
+    await narrowCanvasBtn.click();
+    await settle(page, 250);
+    await assertPopoverInViewport(
+      'narrow-520x640-canvas-settings',
+      page.locator('[data-testid="canvas-settings-popover"]'),
+      'canvas-settings-popover',
+      narrowCanvasBtnBox,
+    );
+    await page.keyboard.press('Escape');
+    await settle(page, 150);
+    if ((await page.locator('[data-testid="canvas-settings-popover"]').count()) !== 0) {
+      failures.push('narrow-520x640 canvas-settings-popover did not close on Escape');
+    }
+
+    const wsBtn = page.locator('button[title="切换工作区或 Git Worktree"]').first();
+    if ((await wsBtn.count()) === 1) {
+      const wsBtnBox = await wsBtn.boundingBox();
+      await wsBtn.click();
+      await settle(page, 250);
+      const wsPop = page.locator('[data-testid="workspace-switcher-popover"]');
+      await assertPopoverInViewport(
+        'narrow-520x640-workspace-switcher',
+        wsPop,
+        'workspace-switcher-popover',
+        wsBtnBox,
+      );
+      await page.keyboard.press('?');
+      await settle(page, 200);
+      const shortcutModalZ = await page.evaluate(() => {
+        const ws = document.querySelector<HTMLElement>(
+          '[data-testid="workspace-switcher-popover"]',
+        );
+        const modalBackdrop = Array.from(
+          document.querySelectorAll<HTMLElement>('div.fixed.inset-0'),
+        ).find((el) => el.textContent?.includes('快捷键'));
+        if (!ws || !modalBackdrop) return null;
+        return {
+          wsZ: Number(getComputedStyle(ws).zIndex || 0),
+          modalZ: Number(getComputedStyle(modalBackdrop).zIndex || 0),
+        };
+      });
+      if (!shortcutModalZ || !(shortcutModalZ.modalZ > shortcutModalZ.wsZ)) {
+        failures.push(
+          `expected modal zIndex > popover zIndex, got ${JSON.stringify(shortcutModalZ)}`,
+        );
+      }
+      await page.keyboard.press('Escape');
+      await settle(page, 150);
+      if ((await wsPop.count()) !== 0) {
+        failures.push('workspace-switcher-popover did not close on Escape');
+      }
+    }
+
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await settle(page, 250);
+    const shortCanvasBtn = page.locator('button', { hasText: '画布' }).first();
+    const shortCanvasBtnBox = await shortCanvasBtn.boundingBox();
+    await shortCanvasBtn.click();
+    await settle(page, 250);
+    await assertPopoverInViewport(
+      'short-1280x480-canvas-settings',
+      page.locator('[data-testid="canvas-settings-popover"]'),
+      'canvas-settings-popover',
+      shortCanvasBtnBox,
+    );
+    await page.keyboard.press('Escape');
+    await settle(page, 150);
+    if ((await page.locator('[data-testid="canvas-settings-popover"]').count()) !== 0) {
+      failures.push('short-1280x480 canvas-settings-popover did not close on Escape');
     }
 
     await context.close();

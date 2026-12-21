@@ -32,7 +32,7 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   buildTruthWinsPrompt,
@@ -43,6 +43,7 @@ import { readTourCompleted } from '../ergonomics/guidedTour.ts';
 import { projectMacroSpecsForChangeScope } from '../routing/changeScopeView.ts';
 import { useStudioStore } from '../store/studioStore.ts';
 import { activityBadgeLabel, SYNC_COPY } from '../sync/copy.ts';
+import { AnchoredPopover } from './AnchoredPopover.tsx';
 
 const TIPS = [
   '空白处或节点/连线右键呼出同心径向菜单，可原地新建、插中间态、改事件或留评论',
@@ -126,6 +127,10 @@ export function TopChrome() {
   const [dropIndicator, setDropIndicator] = useState<{ id: string; before: boolean } | null>(null);
   const [tabCtx, setTabCtx] = useState<{ tabId: string; x: number; y: number } | null>(null);
   const [selectedDocItemId, setSelectedDocItemId] = useState<string | null>(null);
+  const scopeSummaryTriggerRef = useRef<HTMLButtonElement>(null);
+  const activityTriggerRef = useRef<HTMLButtonElement>(null);
+  const wsTriggerRef = useRef<HTMLButtonElement>(null);
+  const linterTriggerRef = useRef<HTMLButtonElement>(null);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const isStartPage = activeTab?.kind === 'new-tab';
@@ -591,72 +596,72 @@ export function TopChrome() {
               const targetTab = tabs.find((x) => x.id === tabCtx.tabId);
               if (!targetTab) return null;
               return (
-                <>
-                  <div
-                    className="fixed inset-0 z-[78]"
-                    onClick={() => setTabCtx(null)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
+                <AnchoredPopover
+                  open
+                  onOpenChange={(next) => {
+                    if (!next) setTabCtx(null);
+                  }}
+                  virtualRect={{
+                    left: tabCtx.x,
+                    top: tabCtx.y,
+                    right: tabCtx.x,
+                    bottom: tabCtx.y,
+                  }}
+                  placement="bottom-start"
+                  offsetPx={4}
+                  layer="contextMenu"
+                  backdrop
+                  role="menu"
+                  ariaLabel="标签页管理菜单"
+                  className="w-48 overflow-y-auto p-1.5 flex flex-col gap-0.5 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      togglePinTab(targetTab.id);
                       setTabCtx(null);
                     }}
-                  />
-                  <div
-                    role="menu"
-                    aria-label="标签页管理菜单"
-                    className="fixed z-[79] studio-float w-48 p-1.5 flex flex-col gap-0.5 text-xs"
-                    style={{
-                      left: Math.min(window.innerWidth - 208, Math.max(12, tabCtx.x)),
-                      top: Math.min(window.innerHeight - 180, Math.max(48, tabCtx.y + 4)),
-                    }}
+                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        togglePinTab(targetTab.id);
-                        setTabCtx(null);
-                      }}
-                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                    >
-                      <Pin size={12} />
-                      <span>{targetTab.pinned ? '取消置顶' : '置顶此标签页'}</span>
-                    </button>
-                    <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeTab(targetTab.id, true);
-                        setTabCtx(null);
-                      }}
-                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                    >
-                      <X size={12} />
-                      <span>关闭此标签页</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeOtherUnpinnedTabs(targetTab.id);
-                        setTabCtx(null);
-                      }}
-                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                    >
-                      <Ban size={12} />
-                      <span>关闭其他未置顶标签</span>
-                    </button>
-                    <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        restoreDefaultTabs();
-                        setTabCtx(null);
-                      }}
-                      className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
-                    >
-                      <RotateCcw size={12} />
-                      <span>恢复默认工作区 Tab</span>
-                    </button>
-                  </div>
-                </>
+                    <Pin size={12} />
+                    <span>{targetTab.pinned ? '取消置顶' : '置顶此标签页'}</span>
+                  </button>
+                  <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeTab(targetTab.id, true);
+                      setTabCtx(null);
+                    }}
+                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                  >
+                    <X size={12} />
+                    <span>关闭此标签页</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeOtherUnpinnedTabs(targetTab.id);
+                      setTabCtx(null);
+                    }}
+                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                  >
+                    <Ban size={12} />
+                    <span>关闭其他未置顶标签</span>
+                  </button>
+                  <div className="h-px my-0.5" style={{ background: 'var(--border)' }} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreDefaultTabs();
+                      setTabCtx(null);
+                    }}
+                    className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-black/5 cursor-pointer"
+                  >
+                    <RotateCcw size={12} />
+                    <span>恢复默认工作区 Tab</span>
+                  </button>
+                </AnchoredPopover>
               );
             })()}
 
@@ -837,6 +842,7 @@ export function TopChrome() {
 
                 <div className="w-px h-3.5" style={{ background: 'var(--border)' }} />
                 <button
+                  ref={scopeSummaryTriggerRef}
                   type="button"
                   onClick={() => setScopeSummaryOpen((v) => !v)}
                   title={changeScope.boundChangeTitle ?? '查看本次改动直达清单'}
@@ -857,130 +863,127 @@ export function TopChrome() {
               </div>
             )}
 
-            {scopeSummaryOpen && changeScope.touchedSpecs.length > 0 && (
+            <AnchoredPopover
+              open={scopeSummaryOpen && changeScope.touchedSpecs.length > 0}
+              onOpenChange={setScopeSummaryOpen}
+              anchorRef={scopeSummaryTriggerRef}
+              placement="bottom-start"
+              offsetPx={6}
+              dataTestId="change-scope-summary-popover"
+              className="w-80 overflow-y-auto p-3 flex flex-col gap-2 text-xs"
+            >
               <div
-                className="studio-island absolute left-0 top-full mt-1.5 w-80 rounded-xl p-3 z-40 flex flex-col gap-2 text-xs"
-                style={{ background: 'var(--surface)' }}
+                className="flex items-start justify-between gap-2 pb-2 border-b"
+                style={{ borderColor: 'var(--border)' }}
               >
-                <div
-                  className="flex items-start justify-between gap-2 pb-2 border-b"
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate" style={{ color: 'var(--ink)' }}>
-                      {changeScope.boundChangeTitle ??
-                        changeScope.boundChangeId ??
-                        '工作区规格变更'}
-                    </div>
-                    <div
-                      className="font-mono text-[10.5px] mt-0.5 truncate"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {changeScope.branch ?? 'HEAD'}
-                      {changeScope.baseBranch ? ` · vs ${changeScope.baseBranch}` : ''}
-                      {changeScope.mergeBaseSha ? ` (${changeScope.mergeBaseSha})` : ''}
-                    </div>
+                <div className="min-w-0">
+                  <div className="font-semibold truncate" style={{ color: 'var(--ink)' }}>
+                    {changeScope.boundChangeTitle ?? changeScope.boundChangeId ?? '工作区规格变更'}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setScopeSummaryOpen(false)}
-                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                  <div
+                    className="font-mono text-[10.5px] mt-0.5 truncate"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    <X size={12} />
-                  </button>
+                    {changeScope.branch ?? 'HEAD'}
+                    {changeScope.baseBranch ? ` · vs ${changeScope.baseBranch}` : ''}
+                    {changeScope.mergeBaseSha ? ` (${changeScope.mergeBaseSha})` : ''}
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setScopeSummaryOpen(false)}
+                  className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
 
-                <div className="flex flex-col gap-1 max-h-64 overflow-y-auto">
-                  {changeScope.touchedSpecs.map((item) => {
-                    const spec = specs.find((s) => s.id === item.capId);
-                    const statusLabel =
-                      item.status === 'added'
-                        ? '新增'
-                        : item.status === 'deleted'
-                          ? '已删'
-                          : '已改';
-                    const statusColor =
-                      item.status === 'added'
-                        ? 'var(--green)'
-                        : item.status === 'deleted'
-                          ? 'var(--red)'
-                          : 'var(--amber)';
-                    return (
-                      <button
-                        key={item.capId}
-                        type="button"
-                        disabled={!spec}
-                        onClick={() => {
-                          if (!spec) return;
-                          setScopeSummaryOpen(false);
-                          if (item.touchedGraphIds.length > 0) {
-                            const firstMachine = item.touchedGraphIds.find(
-                              (gid) => !gid.startsWith('decision:'),
-                            );
-                            if (firstMachine) {
-                              openMachineTab(firstMachine, spec.title);
-                              return;
-                            }
+              <div className="flex flex-col gap-1 max-h-64 overflow-y-auto">
+                {changeScope.touchedSpecs.map((item) => {
+                  const spec = specs.find((s) => s.id === item.capId);
+                  const statusLabel =
+                    item.status === 'added' ? '新增' : item.status === 'deleted' ? '已删' : '已改';
+                  const statusColor =
+                    item.status === 'added'
+                      ? 'var(--green)'
+                      : item.status === 'deleted'
+                        ? 'var(--red)'
+                        : 'var(--amber)';
+                  return (
+                    <button
+                      key={item.capId}
+                      type="button"
+                      disabled={!spec}
+                      onClick={() => {
+                        if (!spec) return;
+                        setScopeSummaryOpen(false);
+                        if (item.touchedGraphIds.length > 0) {
+                          const firstMachine = item.touchedGraphIds.find(
+                            (gid) => !gid.startsWith('decision:'),
+                          );
+                          if (firstMachine) {
+                            openMachineTab(firstMachine, spec.title);
+                            return;
                           }
-                          void (item.touchedReqIds.length > 0
-                            ? openSpecDocTab(spec)
-                            : openSpecTab(spec));
-                        }}
-                        className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium truncate" style={{ color: 'var(--ink)' }}>
-                            {item.capId}
-                          </div>
-                          {item.touchedReqIds.length > 0 && (
-                            <div
-                              className="font-mono text-[10px] truncate"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {item.touchedReqIds
-                                .slice(0, 4)
-                                .map((r) => `@req:${r}`)
-                                .join(' · ')}
-                              {item.touchedReqIds.length > 4
-                                ? ` +${item.touchedReqIds.length - 4}`
-                                : ''}
-                            </div>
-                          )}
+                        }
+                        void (item.touchedReqIds.length > 0
+                          ? openSpecDocTab(spec)
+                          : openSpecTab(spec));
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-black/5 flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium truncate" style={{ color: 'var(--ink)' }}>
+                          {item.capId}
                         </div>
-                        <div className="flex items-center gap-1 shrink-0 text-[10px] font-medium">
+                        {item.touchedReqIds.length > 0 && (
+                          <div
+                            className="font-mono text-[10px] truncate"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {item.touchedReqIds
+                              .slice(0, 4)
+                              .map((r) => `@req:${r}`)
+                              .join(' · ')}
+                            {item.touchedReqIds.length > 4
+                              ? ` +${item.touchedReqIds.length - 4}`
+                              : ''}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0 text-[10px] font-medium">
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
+                          style={{
+                            background: 'var(--surface-subtle)',
+                            color: statusColor,
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ background: statusColor }}
+                          />
+                          {statusLabel}
+                        </span>
+                        {item.hasUncommitted && (
                           <span
                             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
                             style={{
-                              background: 'var(--surface-subtle)',
-                              color: statusColor,
-                              border: '1px solid var(--border)',
+                              background: 'var(--accent-soft)',
+                              color: 'var(--accent)',
                             }}
                           >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full"
-                              style={{ background: statusColor }}
-                            />
-                            {statusLabel}
+                            未提交
                           </span>
-                          {item.hasUncommitted && (
-                            <span
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
-                              style={{
-                                background: 'var(--accent-soft)',
-                                color: 'var(--accent)',
-                              }}
-                            >
-                              未提交
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </AnchoredPopover>
           </div>
         )}
 
@@ -1121,8 +1124,9 @@ export function TopChrome() {
       {}
       <div className="fixed top-3 right-3 z-30 flex items-center gap-1.5">
         {activityItems.length > 0 && (
-          <div className="relative">
+          <>
             <button
+              ref={activityTriggerRef}
               type="button"
               aria-label={activityBadgeLabel(activityItems.length)}
               onClick={() => setActivityOpen(!activityOpen)}
@@ -1130,20 +1134,26 @@ export function TopChrome() {
             >
               {activityBadgeLabel(activityItems.length)}
             </button>
-            {activityOpen && (
-              <div className="studio-float absolute right-0 top-10 z-50 w-72 p-2 text-xs">
-                {activityItems.map((item) => (
-                  <div key={item.id} className="rounded-md px-2 py-1.5">
-                    {item.label}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+            <AnchoredPopover
+              open={activityOpen}
+              onOpenChange={setActivityOpen}
+              anchorRef={activityTriggerRef}
+              placement="bottom-end"
+              dataTestId="activity-popover"
+              className="w-72 overflow-y-auto p-2 text-xs"
+            >
+              {activityItems.map((item) => (
+                <div key={item.id} className="rounded-md px-2 py-1.5">
+                  {item.label}
+                </div>
+              ))}
+            </AnchoredPopover>
+          </>
         )}
-        <div className="studio-island relative flex items-center gap-1 p-[3px] text-xs">
+        <div className="studio-island flex items-center gap-1 p-[3px] text-xs">
           {}
           <button
+            ref={wsTriggerRef}
             type="button"
             onClick={() => {
               setWsOpen(!wsOpen);
@@ -1164,64 +1174,68 @@ export function TopChrome() {
             <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
           </button>
 
-          {}
-          {wsOpen && (
-            <div className="studio-float absolute right-0 top-10 w-80 p-2 z-50 text-xs">
-              <div
-                className="px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-between"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <span>工作区与 Git Worktree</span>
-                <span>{allWorkspaceEntries.length}</span>
-              </div>
-              <div className="flex flex-col gap-1 mt-1 max-h-60 overflow-y-auto">
-                {allWorkspaceEntries.map((ws) => {
-                  const isActive = ws.wsKey === activeWorkspace?.wsKey;
-                  return (
-                    <button
-                      key={ws.wsKey}
-                      type="button"
-                      onClick={() => {
-                        setWsOpen(false);
-                        if (!isActive) void switchWorkspace(ws.wsKey);
-                      }}
-                      className="w-full text-left rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+          <AnchoredPopover
+            open={wsOpen}
+            onOpenChange={setWsOpen}
+            anchorRef={wsTriggerRef}
+            placement="bottom-end"
+            dataTestId="workspace-switcher-popover"
+            className="w-80 overflow-y-auto p-2 text-xs"
+          >
+            <div
+              className="px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-between"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <span>工作区与 Git Worktree</span>
+              <span>{allWorkspaceEntries.length}</span>
+            </div>
+            <div className="flex flex-col gap-1 mt-1 max-h-60 overflow-y-auto">
+              {allWorkspaceEntries.map((ws) => {
+                const isActive = ws.wsKey === activeWorkspace?.wsKey;
+                return (
+                  <button
+                    key={ws.wsKey}
+                    type="button"
+                    onClick={() => {
+                      setWsOpen(false);
+                      if (!isActive) void switchWorkspace(ws.wsKey);
+                    }}
+                    className="w-full text-left rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    style={{
+                      borderColor: isActive ? 'var(--ink)' : 'var(--border)',
+                      background: isActive ? 'var(--surface-subtle)' : 'var(--surface)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono font-semibold text-[11.5px] truncate flex items-center gap-1.5">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ background: ws.protected ? 'var(--amber)' : 'var(--green)' }}
+                        />
+                        <span>{ws.repo}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>· {ws.branch}</span>
+                      </div>
+                      <div
+                        className="text-[10px] mt-0.5 truncate"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {ws.specCount} 份规格 · {ws.instanceRel}
+                      </div>
+                    </div>
+                    <span
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
                       style={{
-                        borderColor: isActive ? 'var(--ink)' : 'var(--border)',
-                        background: isActive ? 'var(--surface-subtle)' : 'var(--surface)',
+                        background: ws.protected ? 'var(--amber-soft)' : 'var(--green-soft)',
+                        color: ws.protected ? 'var(--amber)' : 'var(--green)',
                       }}
                     >
-                      <div className="min-w-0">
-                        <div className="font-mono font-semibold text-[11.5px] truncate flex items-center gap-1.5">
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ background: ws.protected ? 'var(--amber)' : 'var(--green)' }}
-                          />
-                          <span>{ws.repo}</span>
-                          <span style={{ color: 'var(--text-muted)' }}>· {ws.branch}</span>
-                        </div>
-                        <div
-                          className="text-[10px] mt-0.5 truncate"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {ws.specCount} 份规格 · {ws.instanceRel}
-                        </div>
-                      </div>
-                      <span
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                        style={{
-                          background: ws.protected ? 'var(--amber-soft)' : 'var(--green-soft)',
-                          color: ws.protected ? 'var(--amber)' : 'var(--green)',
-                        }}
-                      >
-                        {ws.protected ? '写保护' : '可直写'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      {ws.protected ? '写保护' : '可直写'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </AnchoredPopover>
 
           {}
           {!isStartPage && saveStatus !== 'idle' && (
@@ -1251,6 +1265,7 @@ export function TopChrome() {
           {}
           {activeMachineKey && (
             <button
+              ref={linterTriggerRef}
               type="button"
               onClick={() => {
                 setLinterOpen(!linterOpen);
@@ -1289,8 +1304,15 @@ export function TopChrome() {
             </button>
           )}
 
-          {linterOpen && activeMachineKey && (
-            <div className="studio-float absolute right-0 top-10 w-[340px] z-50 overflow-hidden text-xs">
+          {activeMachineKey && (
+            <AnchoredPopover
+              open={linterOpen}
+              onOpenChange={setLinterOpen}
+              anchorRef={linterTriggerRef}
+              placement="bottom-end"
+              dataTestId="linter-diagnostics-popover"
+              className="w-[340px] overflow-hidden text-xs"
+            >
               <div
                 className="px-3 py-2 border-b flex items-center justify-between"
                 style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)' }}
@@ -1396,7 +1418,7 @@ export function TopChrome() {
                   ))
                 )}
               </div>
-            </div>
+            </AnchoredPopover>
           )}
         </div>
 
