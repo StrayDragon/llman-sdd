@@ -251,6 +251,13 @@ async function main(): Promise<number> {
       }
     };
 
+    const activeFocusLabel = async (): Promise<string> =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return '';
+        return el.getAttribute('aria-label')?.trim() || (el.textContent ?? '').trim();
+      });
+
     const canvasBtn = page.locator('button', { hasText: '画布' }).first();
     const macroCanvasBtnBox = await canvasBtn.boundingBox();
     await canvasBtn.click();
@@ -441,12 +448,20 @@ async function main(): Promise<number> {
           if ((await compareBtn.count()) === 1) {
             await compareBtn.click();
             await settle(page, 200);
+            if ((await wlDrawer.getByText('对比基准').count()) === 0) {
+              failures.push('worldline compare did not mark the baseline entry');
+            }
+          } else {
+            failures.push('worldline drawer missing 与当前对比 button after state edit');
           }
           const switchBtn = wlDrawer.locator('button', { hasText: '切到此节点' }).first();
           if ((await switchBtn.count()) !== 1) {
             failures.push('worldline drawer missing 切到此节点 button after state edit');
           } else {
             const switchBtnBox = await switchBtn.boundingBox();
+            const stateNodeCountBeforeDialog = await page
+              .locator('.react-flow__node-stateNode')
+              .count();
             await switchBtn.click();
             await settle(page, 250);
             const confirmDialog = page.locator('[role="dialog"][aria-label="切换世界线节点确认"]');
@@ -466,13 +481,73 @@ async function main(): Promise<number> {
                 );
               }
 
+              const confirmInitialFocus = await activeFocusLabel();
+              if (confirmInitialFocus !== '确认切换') {
+                failures.push(
+                  `worldline confirmation initial focus expected 确认切换, got ${confirmInitialFocus}`,
+                );
+              }
+              await page.keyboard.press('Tab');
+              const confirmTabFocus = await activeFocusLabel();
+              if (confirmTabFocus !== '取消切换') {
+                failures.push(
+                  `worldline confirmation Tab did not stay inside dialog, focus=${confirmTabFocus}`,
+                );
+              }
+              await page.keyboard.press('Shift+Tab');
+              const confirmShiftTabFocus = await activeFocusLabel();
+              if (confirmShiftTabFocus !== '确认切换') {
+                failures.push(
+                  `worldline confirmation Shift+Tab did not wrap back to 确认切换, focus=${confirmShiftTabFocus}`,
+                );
+              }
+              await confirmDialog.getByText('切换世界线节点', { exact: true }).first().click();
+              await settle(page, 100);
+              const containerFocusInside = await confirmDialog.evaluate((el) =>
+                el.contains(document.activeElement),
+              );
+              if (!containerFocusInside) {
+                failures.push(
+                  'clicking worldline confirmation body did not keep focus inside dialog',
+                );
+              }
+              await page.keyboard.press('Shift+Tab');
+              const containerShiftTabFocus = await activeFocusLabel();
+              if (containerShiftTabFocus !== '确认切换') {
+                failures.push(
+                  `worldline confirmation Shift+Tab from container did not wrap to 确认切换, focus=${containerShiftTabFocus}`,
+                );
+              }
+              const stateNodeCountDuringDialog = await page
+                .locator('.react-flow__node-stateNode')
+                .count();
+              if (stateNodeCountDuringDialog !== stateNodeCountBeforeDialog) {
+                failures.push(
+                  `Tab inside worldline confirmation leaked to canvas shortcut: nodes ${stateNodeCountBeforeDialog} -> ${stateNodeCountDuringDialog}`,
+                );
+              }
+
               await page.keyboard.press('Escape');
               await settle(page, 200);
               if ((await confirmDialog.count()) !== 0) {
                 failures.push('worldline confirmation popover did not close on Escape');
               }
-              if ((await wlDrawer.locator('button', { hasText: '切到此节点' }).count()) < 1) {
-                failures.push('Escape on worldline confirmation mutated head unexpectedly');
+              if (!(await switchBtn.evaluate((el) => el === document.activeElement))) {
+                const activeDesc = await page.evaluate(() => {
+                  const el = document.activeElement as HTMLElement | null;
+                  if (!el) return 'none';
+                  return `${el.tagName}:${el.getAttribute('aria-label') ?? ''}:${(el.textContent ?? '').trim().slice(0, 24)}`;
+                });
+                failures.push(
+                  `worldline confirmation did not return focus to trigger on Escape, active=${activeDesc}`,
+                );
+              }
+              if (
+                (await page
+                  .locator('.react-flow__node-stateNode', { hasText: '库存已校验' })
+                  .count()) === 0
+              ) {
+                failures.push('Escape on worldline confirmation changed canvas head unexpectedly');
               }
 
               await switchBtn.click();
@@ -481,6 +556,9 @@ async function main(): Promise<number> {
               await settle(page, 200);
               if ((await confirmDialog.count()) !== 0) {
                 failures.push('worldline confirmation popover did not close on 取消');
+              }
+              if (!(await switchBtn.evaluate((el) => el === document.activeElement))) {
+                failures.push('worldline confirmation did not return focus to trigger on 取消');
               }
 
               await switchBtn.click();
@@ -506,14 +584,28 @@ async function main(): Promise<number> {
                   .locator('.react-flow__node-stateNode', { hasText: '库存已校验' })
                   .count()) !== 0
               ) {
-                failures.push('worldline confirmation did not switch canvas head back to baseline');
+                const nodeTexts = await page.locator('.react-flow__node-stateNode').allInnerTexts();
+                const headText = await wlDrawer
+                  .locator('div', { hasText: '画布当前' })
+                  .first()
+                  .innerText()
+                  .catch(() => 'none');
+                failures.push(
+                  `worldline confirmation did not switch canvas head back to baseline, nodes=${JSON.stringify(nodeTexts)}, headCard=${JSON.stringify(headText)}`,
+                );
               }
             }
           }
           await wlTrigger.click();
           await settle(page, 200);
+        } else {
+          failures.push('multi-graph worldline setup: 世界线 trigger button missing');
         }
+      } else {
+        failures.push('multi-graph worldline setup: inline state editor input missing');
       }
+    } else {
+      failures.push('multi-graph worldline setup: state node missing');
     }
 
     const switcher = page.locator('[aria-label="同 capability 视图切换器"]');

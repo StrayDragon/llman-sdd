@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -67,6 +68,25 @@ export type AnchoredPopoverProps = AnchoredPopoverAnchorProps & {
   closeOnEscape?: boolean;
   children: ReactNode;
 };
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function listFocusable(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) => element.getClientRects().length > 0,
+  );
+}
 
 export function AnchoredPopover({
   open,
@@ -158,6 +178,7 @@ export function AnchoredPopover({
 
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -187,6 +208,60 @@ export function AnchoredPopover({
     };
   }, [open, backdrop, closeOnOutsideClick, closeOnEscape, anchorRef, anchorEl, refs.floating]);
 
+  useEffect(() => {
+    if (!open || !ariaModal) return;
+    const floating = refs.floating.current;
+    if (!floating) return;
+
+    const active = document.activeElement;
+    previousFocusRef.current =
+      active instanceof HTMLElement && !floating.contains(active) ? active : null;
+    if (!floating.contains(document.activeElement)) {
+      (listFocusable(floating).at(0) ?? floating).focus();
+    }
+
+    return () => {
+      const opener = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [open, ariaModal, refs.floating]);
+
+  const handleFloatingKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (!ariaModal) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      if (closeOnEscape) {
+        event.preventDefault();
+        onOpenChangeRef.current(false);
+      }
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const floating = event.currentTarget;
+    const focusable = listFocusable(floating);
+    const first = focusable.at(0);
+    const last = focusable.at(-1);
+    if (!first || !last) {
+      event.preventDefault();
+      floating.focus();
+      return;
+    }
+    const current = document.activeElement;
+    const activeIndex = current instanceof HTMLElement ? focusable.indexOf(current) : -1;
+    if (event.shiftKey) {
+      if (activeIndex <= 0) {
+        event.preventDefault();
+        last.focus();
+      }
+      return;
+    }
+    if (activeIndex === -1 || activeIndex === focusable.length - 1) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   if (!open || typeof document === 'undefined') return null;
 
   const zIndex = FLOATING_Z_INDEX[layer];
@@ -210,6 +285,8 @@ export function AnchoredPopover({
         role={role}
         aria-label={ariaLabel}
         aria-modal={ariaModal}
+        tabIndex={ariaModal ? -1 : undefined}
+        onKeyDown={ariaModal ? handleFloatingKeyDown : undefined}
         data-testid={dataTestId}
         className={`studio-float ${className}`.trim()}
         style={{
