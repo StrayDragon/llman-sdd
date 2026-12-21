@@ -210,6 +210,28 @@ async function main(): Promise<number> {
       failures.push(`collapsed card should omit #doc/#group fallback tag, got: ${notifyCardText}`);
     }
 
+    const assertPopoverInViewport = async (
+      phase: string,
+      target: ReturnType<typeof page.locator>,
+    ): Promise<void> => {
+      const box = await target.boundingBox();
+      const vp = page.viewportSize();
+      if (!box || !vp) {
+        failures.push(`${phase}: missing canvas-settings-popover boundingBox or viewport`);
+        return;
+      }
+      if (
+        box.x < 0 ||
+        box.y < 0 ||
+        box.x + box.width > vp.width ||
+        box.y + box.height > vp.height
+      ) {
+        failures.push(
+          `${phase}: canvas-settings-popover clipped outside viewport: box=(${Math.round(box.x)},${Math.round(box.y)},${Math.round(box.width)}x${Math.round(box.height)}) viewport=(${vp.width}x${vp.height})`,
+        );
+      }
+    };
+
     const canvasBtn = page.locator('button', { hasText: '画布' }).first();
     await canvasBtn.click();
     await settle(page, 250);
@@ -217,6 +239,7 @@ async function main(): Promise<number> {
     if ((await popover.count()) !== 1) {
       failures.push('canvas-settings-popover did not open');
     } else {
+      await assertPopoverInViewport('macro-view', popover);
       const restMacroLabels = await page.locator('.studio-edge-label').count();
       if (restMacroLabels !== 0) {
         failures.push(
@@ -324,6 +347,7 @@ async function main(): Promise<number> {
     await page.locator('button', { hasText: '画布' }).first().click();
     await settle(page, 250);
     const mPopover = page.locator('[data-testid="canvas-settings-popover"]');
+    await assertPopoverInViewport('machine-view', mPopover);
     if ((await mPopover.locator('[data-testid="layout-machine-dir-TB"]').count()) !== 1) {
       failures.push('machine-view layout-machine-dir-TB control missing in canvas settings');
     } else {
@@ -358,6 +382,14 @@ async function main(): Promise<number> {
         if (docBg === 'rgba(0, 0, 0, 0)' || docBg === 'transparent') {
           failures.push(`expected 文档规则 button highlighted after click, got bg=${docBg}`);
         }
+        await page.locator('button', { hasText: '画布' }).first().click();
+        await settle(page, 250);
+        await assertPopoverInViewport(
+          'doc-view',
+          page.locator('[data-testid="canvas-settings-popover"]'),
+        );
+        await page.locator('button', { hasText: '画布' }).first().click();
+        await settle(page, 200);
       }
     }
 

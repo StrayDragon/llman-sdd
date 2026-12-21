@@ -347,7 +347,7 @@ export function BottomChrome() {
             </button>
           )}
 
-          <div className="relative">
+          <div>
             <button
               type="button"
               onClick={() => setSettingsOpen(!settingsOpen)}
@@ -365,7 +365,7 @@ export function BottomChrome() {
             {settingsOpen && (
               <div
                 data-testid="canvas-settings-popover"
-                className="studio-float absolute bottom-10 right-0 w-76 max-h-[78vh] overflow-y-auto p-3.5 flex flex-col gap-3.5 text-xs z-50"
+                className="studio-float absolute bottom-full left-0 mb-2 w-76 max-w-[calc(100vw-24px)] max-h-[min(78vh,calc(100vh-112px))] overflow-y-auto p-3.5 flex flex-col gap-3.5 text-xs z-50"
               >
                 <div className="font-semibold text-[12px]">画布设置</div>
 
