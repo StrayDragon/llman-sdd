@@ -27,7 +27,9 @@ import { StateMachineCanvas } from './components/StateMachineCanvas.tsx';
 import { SyncConflictDock } from './components/SyncConflictDock.tsx';
 import { TheoremsDrawer } from './components/TheoremsDrawer.tsx';
 import { TopChrome } from './components/TopChrome.tsx';
+import { WorkspaceHomePage } from './components/WorkspaceHomePage.tsx';
 import { WorldlineDrawer } from './components/WorldlineDrawer.tsx';
+import { replayPopStateDeepLink } from './store/popstateReplay.ts';
 import { useStudioStore, type CanvasFocus } from './store/studioStore.ts';
 
 function readInitialWsKeyFromLocation(): string | undefined {
@@ -75,14 +77,14 @@ function readInitialFocusContext(): {
     const el = document.getElementById('studio-focus-context');
     if (el?.textContent) {
       const parsed = JSON.parse(el.textContent) as {
-        wsKey?: string;
+        wsKey?: string | null;
         targetKind?: string;
         targetId?: string;
         nest?: string[];
         focus?: unknown;
       };
       if (parsed && typeof parsed === 'object') {
-        wsKey = parsed.wsKey;
+        wsKey = typeof parsed.wsKey === 'string' && parsed.wsKey !== '' ? parsed.wsKey : undefined;
         if (typeof parsed.targetKind === 'string') targetKind = parsed.targetKind;
         if (typeof parsed.targetId === 'string') targetId = parsed.targetId;
         if (Array.isArray(parsed.nest) && parsed.nest.length > 0) nest = parsed.nest;
@@ -102,12 +104,16 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 export function App() {
   const {
+    homeMode,
     loading,
     error,
     tabs,
     activeTabId,
     toastMsg,
     init,
+    initHome,
+    applyBrowserLocation,
+    refreshWorkspacesOnly,
     refreshInPlace,
     flushPendingSaves,
     setCmdkOpen,
@@ -128,25 +134,40 @@ export function App() {
 
   useEffect(() => {
     const focusCtx = readInitialFocusContext();
-    const initialWs = readInitialWsKeyFromLocation() ?? focusCtx.wsKey;
-    void init(initialWs).then(() => {
-      const st = useStudioStore.getState();
-      const targetId = focusCtx.targetId;
-      const hasDeep =
-        (targetId !== undefined && targetId !== 'default') ||
-        focusCtx.nest.length > 0 ||
-        focusCtx.focus !== null;
-      if (!hasDeep) return;
-      st.applyDeepLink({
-        kind: focusCtx.targetKind ?? 'macro',
-        target: targetId ?? 'default',
-        nest: focusCtx.nest,
-        focus: focusCtx.focus,
+    const locationWs = readInitialWsKeyFromLocation();
+    const isHomeRoute =
+      locationWs === undefined &&
+      (window.location.pathname === '/' ||
+        window.location.pathname === '/index.html' ||
+        focusCtx.targetKind === 'home');
+
+    if (isHomeRoute) {
+      void initHome();
+    } else {
+      const initialWs = locationWs ?? focusCtx.wsKey;
+      void init(initialWs).then(() => {
+        const st = useStudioStore.getState();
+        const targetId = focusCtx.targetId;
+        const hasDeep =
+          (targetId !== undefined && targetId !== 'default') ||
+          focusCtx.nest.length > 0 ||
+          focusCtx.focus !== null;
+        if (!hasDeep) return;
+        st.applyDeepLink({
+          kind: focusCtx.targetKind ?? 'macro',
+          target: targetId ?? 'default',
+          nest: focusCtx.nest,
+          focus: focusCtx.focus,
+        });
       });
-    });
+    }
 
     const unsubscribe = studioApi.subscribeEvents((ev) => {
       if (ev.type === 'ping') return;
+      if (ev.type === 'workspaces-updated') {
+        void refreshWorkspacesOnly();
+        return;
+      }
       const activeWs = useStudioStore.getState().activeWorkspace;
       if (!activeWs || ev.wsKey !== activeWs.wsKey) return;
       if (ev.type === 'git-head-changed') {
@@ -162,6 +183,13 @@ export function App() {
       }
     });
 
+    const onPopState = (): void => {
+      void replayPopStateDeepLink(
+        () => ({ search: window.location.search, hash: window.location.hash }),
+        () => applyBrowserLocation(readInitialWsKeyFromLocation()),
+        (link) => useStudioStore.getState().applyDeepLink(link),
+      );
+    };
     const onPageHide = (): void => {
       void flushPendingSaves({ keepalive: true });
     };
@@ -171,14 +199,24 @@ export function App() {
       if (target?.closest('.select-text') && window.getSelection()?.toString()) return;
       ev.preventDefault();
     };
+    window.addEventListener('popstate', onPopState);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('contextmenu', onGlobalContextMenu, true);
     return () => {
       unsubscribe();
+      window.removeEventListener('popstate', onPopState);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('contextmenu', onGlobalContextMenu, true);
     };
-  }, [init, refreshInPlace, flushPendingSaves, showToast]);
+  }, [
+    init,
+    initHome,
+    applyBrowserLocation,
+    refreshWorkspacesOnly,
+    refreshInPlace,
+    flushPendingSaves,
+    showToast,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -257,7 +295,7 @@ export function App() {
 
   return (
     <main className="w-full h-full relative select-none">
-      <TopChrome />
+      {!homeMode && <TopChrome />}
 
       {loading ? (
         <div
@@ -266,6 +304,8 @@ export function App() {
         >
           正在加载工作区规格与画布...
         </div>
+      ) : homeMode ? (
+        <WorkspaceHomePage />
       ) : error ? (
         <div className="w-full h-full flex items-center justify-center p-6">
           <div className="studio-island max-w-md p-5 text-xs flex flex-col gap-2">
@@ -307,21 +347,25 @@ export function App() {
         <StateMachineCanvas />
       )}
 
-      <MachinePropertyPanel />
-      <BottomChrome />
-      <SyncConflictDock />
-      <WorldlineDrawer />
-      <TheoremsDrawer />
-      <RevisionDrawer />
-      <CommentPopover />
-      <ChangeDagPanel />
-      <PromptWorkbenchModal />
-      <SaveGuardModal />
-      <ShareDeepLinkModal />
-      <SearchPaletteModal />
-      <InPanelFindBar />
-      <ShortcutCheatSheetModal />
-      <GuidedTourOverlay />
+      {!homeMode && (
+        <>
+          <MachinePropertyPanel />
+          <BottomChrome />
+          <SyncConflictDock />
+          <WorldlineDrawer />
+          <TheoremsDrawer />
+          <RevisionDrawer />
+          <CommentPopover />
+          <ChangeDagPanel />
+          <PromptWorkbenchModal />
+          <SaveGuardModal />
+          <ShareDeepLinkModal />
+          <SearchPaletteModal />
+          <InPanelFindBar />
+          <ShortcutCheatSheetModal />
+          <GuidedTourOverlay />
+        </>
+      )}
 
       {toastMsg && (
         <div

@@ -1,18 +1,35 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
   bootstrapResponseSchema,
   healthResponseSchema,
+  projectTargetsResponseSchema,
   putStateResponseSchema,
+  recentWorkspacesFileSchema,
   specDetailResponseSchema,
+  workspacesResponseSchema,
   type StudioStateDoc,
 } from '@llman-sdd/core';
 
-import { resolveLiveHub, writeHubInfoFile } from '../../apps/cli/src/studio-server/hub.ts';
-import { createStudioHubApp } from '../../apps/cli/src/studio-server/server.ts';
+import {
+  registerWorkspaceOnLiveHub,
+  resolveLiveHub,
+  writeHubInfoFile,
+} from '../../apps/cli/src/studio-server/hub.ts';
+import { createStudioHubApp, startStudioHub } from '../../apps/cli/src/studio-server/server.ts';
 import {
   loadStudioAsset,
   parseEmbeddedStudioAssets,
@@ -422,5 +439,400 @@ describe('studio local Hono Hub integration (r144, r145, r147)', () => {
     } finally {
       rmSync(emptyDist, { recursive: true, force: true });
     }
+  });
+
+  test('global non-workspace mode, recent registry persistence, project targets, delete & cold-link self-heal (r226)', async () => {
+    const nonWsDir = mkdtempSync(join(tmpdir(), 'llman-studio-nonws-'));
+    cleanups.push(() => rmSync(nonWsDir, { recursive: true, force: true }));
+    const repoA = makeTempRepo();
+    const repoB = makeTempRepo();
+    const recentFile = join(nonWsDir, 'studio-workspaces.json');
+
+    const globalHub = createStudioHubApp({
+      initialDirectory: nonWsDir,
+      host: '127.0.0.1',
+      port: 4710,
+      writeHubFile: false,
+      recentWorkspacesFilePath: recentFile,
+      persistRecentWorkspaces: true,
+    });
+    cleanups.push(() => globalHub.cleanup());
+
+    expect(globalHub.activeWsKey).toBeNull();
+    const req = (path: string, init?: RequestInit) =>
+      globalHub.app.request(`http://127.0.0.1:4710${path}`, init);
+
+    const homeHtml = await (await req('/')).text();
+    expect(homeHtml).toContain('"targetKind":"home"');
+
+    const emptyWs = workspacesResponseSchema.parse(await (await req('/api/workspaces')).json());
+    expect(emptyWs.activeWsKey).toBeNull();
+    expect(emptyWs.workspaces).toEqual([]);
+    expect(emptyWs.projects).toEqual([]);
+
+    const badReg = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: nonWsDir }),
+    });
+    expect(badReg.status).toBe(400);
+    expect(((await badReg.json()) as { error?: string }).error).toContain(
+      '目录不是有效的 llman-sdd 工作区',
+    );
+    const missingReg = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: join(nonWsDir, 'missing-dir') }),
+    });
+    expect(missingReg.status).toBe(400);
+    expect(((await missingReg.json()) as { error?: string }).error).toContain('目录不存在');
+    const missingProject = await req('/api/projects/no-such-project/targets');
+    expect(missingProject.status).toBe(404);
+    expect(((await missingProject.json()) as { error?: string }).error).toContain('未找到项目');
+
+    const regA = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: repoA }),
+    });
+    expect(regA.status).toBe(201);
+    const regAData = (await regA.json()) as { workspace: { wsKey: string } };
+    const regB = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: repoB }),
+    });
+    expect(regB.status).toBe(201);
+    const regBData = (await regB.json()) as { workspace: { wsKey: string } };
+
+    const persisted = recentWorkspacesFileSchema.parse(
+      JSON.parse(readFileSync(recentFile, 'utf8')) as unknown,
+    );
+    expect(persisted.recent.length).toBe(2);
+
+    const listed = workspacesResponseSchema.parse(await (await req('/api/workspaces')).json());
+    expect(listed.projects.length).toBe(2);
+    const projA = listed.projects.find((p) => p.repoRoot.endsWith(repoA.split('/').at(-1)!));
+    expect(projA).toBeDefined();
+
+    const targetsRes = await req(`/api/projects/${encodeURIComponent(projA!.projectId)}/targets`);
+    expect(targetsRes.status).toBe(200);
+    const targetsData = projectTargetsResponseSchema.parse(await targetsRes.json());
+    expect(targetsData.missing).toBe(false);
+    expect(targetsData.targets.length).toBeGreaterThanOrEqual(1);
+
+    const restartedHub = createStudioHubApp({
+      initialDirectory: nonWsDir,
+      host: '127.0.0.1',
+      port: 4710,
+      writeHubFile: false,
+      recentWorkspacesFilePath: recentFile,
+      persistRecentWorkspaces: true,
+    });
+    cleanups.push(() => restartedHub.cleanup());
+    expect(restartedHub.activeWsKey).toBeNull();
+    const coldBootRes = await restartedHub.app.request(
+      `http://127.0.0.1:4710/api/p/${encodeURIComponent(regBData.workspace.wsKey)}/bootstrap`,
+    );
+    expect(coldBootRes.status).toBe(200);
+    const coldBoot = bootstrapResponseSchema.parse(await coldBootRes.json());
+    expect(coldBoot.workspace.wsKey).toBe(regBData.workspace.wsKey);
+    const coldWorkspaces = workspacesResponseSchema.parse(
+      await (await restartedHub.app.request('http://127.0.0.1:4710/api/workspaces')).json(),
+    );
+    expect(coldWorkspaces.activeWsKey).toBe(regBData.workspace.wsKey);
+    expect(
+      coldWorkspaces.projects.find((p) => p.repoRoot.endsWith(repoB.split('/').at(-1)!))?.active,
+    ).toBe(true);
+
+    const delRes = await req(`/api/projects/${encodeURIComponent(projA!.projectId)}`, {
+      method: 'DELETE',
+    });
+    expect(delRes.status).toBe(200);
+    expect(existsSync(repoA)).toBe(true);
+    const afterDel = recentWorkspacesFileSchema.parse(
+      JSON.parse(readFileSync(recentFile, 'utf8')) as unknown,
+    );
+    expect(afterDel.recent.length).toBe(1);
+    const afterDelList = workspacesResponseSchema.parse(
+      await (await req('/api/workspaces')).json(),
+    );
+    expect(afterDelList.projects.some((p) => p.projectId === projA!.projectId)).toBe(false);
+    expect(afterDelList.activeWsKey).toBe(regBData.workspace.wsKey);
+    expect(afterDelList.workspaces.some((w) => w.wsKey === regAData.workspace.wsKey)).toBe(true);
+    const bootA = bootstrapResponseSchema.parse(
+      await (await req(`/api/p/${encodeURIComponent(regAData.workspace.wsKey)}/bootstrap`)).json(),
+    );
+    const saveA = await req(
+      `/api/p/${encodeURIComponent(regAData.workspace.wsKey)}/states/${bootA.activeStateId}`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          doc: bootA.stateDoc,
+          expectedRevision: bootA.stateDoc.revision ?? 0,
+        }),
+      },
+    );
+    expect(saveA.status).toBe(200);
+
+    const reactivateB = await req(
+      `/api/p/${encodeURIComponent(regBData.workspace.wsKey)}/bootstrap`,
+    );
+    expect(reactivateB.status).toBe(200);
+    const projB = afterDelList.projects[0]!;
+    const delActive = await req(`/api/projects/${encodeURIComponent(projB.projectId)}`, {
+      method: 'DELETE',
+    });
+    expect(delActive.status).toBe(200);
+    const afterDelActive = workspacesResponseSchema.parse(
+      await (await req('/api/workspaces')).json(),
+    );
+    expect(afterDelActive.activeWsKey).toBeNull();
+    expect(afterDelActive.projects).toEqual([]);
+    expect(afterDelActive.workspaces.some((w) => w.wsKey === regBData.workspace.wsKey)).toBe(true);
+    const bootB = bootstrapResponseSchema.parse(
+      await (await req(`/api/p/${encodeURIComponent(regBData.workspace.wsKey)}/bootstrap`)).json(),
+    );
+    const saveB = await req(
+      `/api/p/${encodeURIComponent(regBData.workspace.wsKey)}/states/${bootB.activeStateId}`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          doc: bootB.stateDoc,
+          expectedRevision: bootB.stateDoc.revision ?? 0,
+        }),
+      },
+    );
+    expect(saveB.status).toBe(200);
+  });
+
+  test('live Hub registration errors use Chinese messages', async () => {
+    let status = 200;
+    let responseBody: unknown = {};
+    const server = createServer((_request, response) => {
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(responseBody));
+    });
+    await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+    const address = server.address() as AddressInfo;
+    cleanups.push(() => {
+      server.close();
+    });
+    const result = await registerWorkspaceOnLiveHub(
+      {
+        pid: process.pid,
+        port: address.port,
+        host: '127.0.0.1',
+        version: 'test',
+        startedAt: new Date().toISOString(),
+      },
+      '/tmp/not-a-workspace',
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain('无法向运行中的 Studio Hub 注册工作区：返回了无效的工作区响应');
+
+    status = 403;
+    responseBody = { error: 'forbidden: missing or invalid X-Studio-Token' };
+    const forbidden = await registerWorkspaceOnLiveHub(
+      {
+        pid: process.pid,
+        port: address.port,
+        host: '127.0.0.1',
+        version: 'test',
+        startedAt: new Date().toISOString(),
+      },
+      '/tmp/not-a-workspace',
+    );
+    expect(forbidden.ok).toBe(false);
+    if (forbidden.ok) return;
+    expect(forbidden.error).not.toContain('forbidden');
+    expect(forbidden.error).toContain('身份校验或请求来源校验未通过');
+
+    status = 400;
+    responseBody = { error: 'invalid directory: /home/用户/demo' };
+    const invalidDirectory = await registerWorkspaceOnLiveHub(
+      {
+        pid: process.pid,
+        port: address.port,
+        host: '127.0.0.1',
+        version: 'test',
+        startedAt: new Date().toISOString(),
+      },
+      '/tmp/not-a-workspace',
+    );
+    expect(invalidDirectory.ok).toBe(false);
+    if (invalidDirectory.ok) return;
+    expect(invalidDirectory.error).not.toContain('invalid directory');
+    expect(invalidDirectory.error).toContain('目录参数无效或不是有效的 llman-sdd 工作区');
+  });
+
+  test('wildcard Hub bind host maps to loopback entry URL and browser routes', async () => {
+    const repoDir = makeTempRepo();
+    const hub = await startStudioHub({
+      initialDirectory: repoDir,
+      host: '0.0.0.0',
+      port: 0,
+      authEnabled: false,
+      writeHubFile: false,
+    });
+    cleanups.push(() => {
+      void hub.close();
+    });
+    expect(hub.url.startsWith('http://127.0.0.1:')).toBe(true);
+    const homeHtml = await (await fetch(`${hub.url}/`)).text();
+    expect(homeHtml).toContain('"canonicalUrl":"http://127.0.0.1:');
+  });
+
+  test('live Hub security failures return Chinese messages', async () => {
+    const repoDir = makeTempRepo();
+    const hub = await startStudioHub({
+      initialDirectory: repoDir,
+      host: '127.0.0.1',
+      port: 0,
+      authEnabled: true,
+      authToken: 'test-token',
+      writeHubFile: false,
+    });
+    cleanups.push(() => {
+      void hub.close();
+    });
+    const res = await fetch(`${hub.url}/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: repoDir }),
+    });
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toContain('X-Studio-Token');
+    expect(body.error).not.toContain('forbidden');
+  });
+
+  test('same-named repositories keep distinct workspace keys across projects and cold links', async () => {
+    const parentA = mkdtempSync(join(tmpdir(), 'llman-same-name-a-'));
+    const parentB = mkdtempSync(join(tmpdir(), 'llman-same-name-b-'));
+    cleanups.push(() => rmSync(parentA, { recursive: true, force: true }));
+    cleanups.push(() => rmSync(parentB, { recursive: true, force: true }));
+    const makeNamedRepo = (parent: string): string => {
+      const dir = join(parent, 'demo');
+      mkdirSync(join(dir, 'llmanspec', 'specs'), { recursive: true });
+      writeFileSync(
+        join(dir, 'llmanspec', 'config.yaml'),
+        'version: "1.0"\nlocale: zh-Hans\n',
+        'utf8',
+      );
+      writeFileSync(join(dir, 'llmanspec', 'specs', 'order-flow.feature'), SAMPLE_SPEC, 'utf8');
+      return dir;
+    };
+    const repoA = makeNamedRepo(parentA);
+    const repoB = makeNamedRepo(parentB);
+    const nonWsDir = mkdtempSync(join(tmpdir(), 'llman-same-name-nonws-'));
+    cleanups.push(() => rmSync(nonWsDir, { recursive: true, force: true }));
+    const recentFile = join(nonWsDir, 'studio-workspaces.json');
+    const hub = createStudioHubApp({
+      initialDirectory: nonWsDir,
+      host: '127.0.0.1',
+      port: 4710,
+      writeHubFile: false,
+      recentWorkspacesFilePath: recentFile,
+      persistRecentWorkspaces: true,
+    });
+    cleanups.push(() => hub.cleanup());
+    const req = (path: string, init?: RequestInit) =>
+      hub.app.request(`http://127.0.0.1:4710${path}`, init);
+    const regA = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: repoA }),
+    });
+    const regB = await req('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: repoB }),
+    });
+    const wsA = (await regA.json()) as { workspace: { wsKey: string } };
+    const wsB = (await regB.json()) as { workspace: { wsKey: string } };
+    expect(wsA.workspace.wsKey).not.toBe(wsB.workspace.wsKey);
+    expect(wsA.workspace.wsKey).toContain('@demo-');
+    expect(wsB.workspace.wsKey).toContain('@demo-');
+
+    const listed = workspacesResponseSchema.parse(await (await req('/api/workspaces')).json());
+    expect(listed.projects).toHaveLength(2);
+    const projA = listed.projects.find((p) => p.repoRoot === realpathSync(repoA));
+    const projB = listed.projects.find((p) => p.repoRoot === realpathSync(repoB));
+    expect(projA).toBeDefined();
+    expect(projB).toBeDefined();
+    expect(projA!.projectId).not.toBe(projB!.projectId);
+    const targetsA = projectTargetsResponseSchema.parse(
+      await (await req(`/api/projects/${encodeURIComponent(projA!.projectId)}/targets`)).json(),
+    );
+    const targetsB = projectTargetsResponseSchema.parse(
+      await (await req(`/api/projects/${encodeURIComponent(projB!.projectId)}/targets`)).json(),
+    );
+    expect(targetsA.targets.map((t) => t.wsKey)).toEqual([wsA.workspace.wsKey]);
+    expect(targetsB.targets.map((t) => t.wsKey)).toEqual([wsB.workspace.wsKey]);
+
+    const bootA = bootstrapResponseSchema.parse(
+      await (await req(`/api/p/${encodeURIComponent(wsA.workspace.wsKey)}/bootstrap`)).json(),
+    );
+    expect(bootA.workspace.instanceRoot).toBe(realpathSync(repoA));
+    const restarted = createStudioHubApp({
+      initialDirectory: nonWsDir,
+      host: '127.0.0.1',
+      port: 4710,
+      writeHubFile: false,
+      recentWorkspacesFilePath: recentFile,
+      persistRecentWorkspaces: true,
+    });
+    cleanups.push(() => restarted.cleanup());
+    const coldA = bootstrapResponseSchema.parse(
+      await (
+        await restarted.app.request(
+          `http://127.0.0.1:4710/api/p/${encodeURIComponent(wsA.workspace.wsKey)}/bootstrap`,
+        )
+      ).json(),
+    );
+    expect(coldA.workspace.instanceRoot).toBe(realpathSync(repoA));
+    const coldListed = workspacesResponseSchema.parse(
+      await (await restarted.app.request('http://127.0.0.1:4710/api/workspaces')).json(),
+    );
+    expect(coldListed.activeWsKey).toBe(wsA.workspace.wsKey);
+    expect(coldListed.projects.find((p) => p.projectId === projA!.projectId)?.active).toBe(true);
+    expect(coldListed.projects.find((p) => p.projectId === projB!.projectId)?.active).toBe(false);
+  });
+
+  test('switching to a mounted workspace updates activeWsKey and project active flags', async () => {
+    const nonWsDir = mkdtempSync(join(tmpdir(), 'llman-studio-switch-nonws-'));
+    cleanups.push(() => rmSync(nonWsDir, { recursive: true, force: true }));
+    const repoA = makeTempRepo();
+    const repoB = makeTempRepo();
+    const hub = createStudioHubApp({
+      initialDirectory: nonWsDir,
+      host: '127.0.0.1',
+      port: 4710,
+      writeHubFile: false,
+    });
+    cleanups.push(() => hub.cleanup());
+    const req = (path: string, init?: RequestInit) =>
+      hub.app.request(`http://127.0.0.1:4710${path}`, init);
+    const post = async (directory: string) => {
+      const res = await req('/api/workspaces', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ directory }),
+      });
+      return (await res.json()) as { workspace: { wsKey: string } };
+    };
+    const wsA = await post(repoA);
+    const wsB = await post(repoB);
+    const bootA = await req(`/api/p/${encodeURIComponent(wsA.workspace.wsKey)}/bootstrap`);
+    expect(bootA.status).toBe(200);
+    const listed = workspacesResponseSchema.parse(await (await req('/api/workspaces')).json());
+    expect(listed.activeWsKey).toBe(wsA.workspace.wsKey);
+    expect(listed.projects.find((p) => p.repoRoot === realpathSync(repoA))?.active).toBe(true);
+    expect(listed.projects.find((p) => p.repoRoot === realpathSync(repoB))?.active).toBe(false);
+    expect(wsB.workspace.wsKey).not.toBe(wsA.workspace.wsKey);
   });
 });

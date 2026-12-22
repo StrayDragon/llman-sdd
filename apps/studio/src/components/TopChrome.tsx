@@ -44,6 +44,7 @@ import { projectMacroSpecsForChangeScope } from '../routing/changeScopeView.ts';
 import { useStudioStore } from '../store/studioStore.ts';
 import { activityBadgeLabel, SYNC_COPY } from '../sync/copy.ts';
 import { AnchoredPopover } from './AnchoredPopover.tsx';
+import { WorkspaceSwitcherPopover } from './WorkspaceSwitcherPopover.tsx';
 
 const TIPS = [
   '空白处或节点/连线右键呼出同心径向菜单，可原地新建、插中间态、改事件或留评论',
@@ -54,9 +55,7 @@ const TIPS = [
 
 export function TopChrome() {
   const {
-    workspaces,
     activeWorkspace,
-    peerWorktrees,
     stateDoc,
     specs,
     edges,
@@ -83,7 +82,6 @@ export function TopChrome() {
     reorderTab,
     navBack,
     navForward,
-    switchWorkspace,
     setWorldlineOpen,
     setTheoremsOpen,
     toggleWorldlineCompare,
@@ -442,11 +440,6 @@ export function TopChrome() {
       </div>
     );
   };
-
-  const allWorkspaceEntries = [
-    ...workspaces,
-    ...peerWorktrees.filter((pw) => !workspaces.some((w) => w.wsKey === pw.wsKey)),
-  ];
 
   return (
     <>
@@ -1174,68 +1167,11 @@ export function TopChrome() {
             <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
           </button>
 
-          <AnchoredPopover
+          <WorkspaceSwitcherPopover
             open={wsOpen}
             onOpenChange={setWsOpen}
             anchorRef={wsTriggerRef}
-            placement="bottom-end"
-            dataTestId="workspace-switcher-popover"
-            className="w-80 overflow-y-auto p-2 text-xs"
-          >
-            <div
-              className="px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-between"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span>工作区与 Git Worktree</span>
-              <span>{allWorkspaceEntries.length}</span>
-            </div>
-            <div className="flex flex-col gap-1 mt-1 max-h-60 overflow-y-auto">
-              {allWorkspaceEntries.map((ws) => {
-                const isActive = ws.wsKey === activeWorkspace?.wsKey;
-                return (
-                  <button
-                    key={ws.wsKey}
-                    type="button"
-                    onClick={() => {
-                      setWsOpen(false);
-                      if (!isActive) void switchWorkspace(ws.wsKey);
-                    }}
-                    className="w-full text-left rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                    style={{
-                      borderColor: isActive ? 'var(--ink)' : 'var(--border)',
-                      background: isActive ? 'var(--surface-subtle)' : 'var(--surface)',
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-mono font-semibold text-[11.5px] truncate flex items-center gap-1.5">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ background: ws.protected ? 'var(--amber)' : 'var(--green)' }}
-                        />
-                        <span>{ws.repo}</span>
-                        <span style={{ color: 'var(--text-muted)' }}>· {ws.branch}</span>
-                      </div>
-                      <div
-                        className="text-[10px] mt-0.5 truncate"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {ws.specCount} 份规格 · {ws.instanceRel}
-                      </div>
-                    </div>
-                    <span
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                      style={{
-                        background: ws.protected ? 'var(--amber-soft)' : 'var(--green-soft)',
-                        color: ws.protected ? 'var(--amber)' : 'var(--green)',
-                      }}
-                    >
-                      {ws.protected ? '写保护' : '可直写'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </AnchoredPopover>
+          />
 
           {}
           {!isStartPage && saveStatus !== 'idle' && (

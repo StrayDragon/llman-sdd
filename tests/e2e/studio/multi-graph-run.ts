@@ -156,7 +156,7 @@ async function main(): Promise<number> {
       studioDistDir: DIST_DIR,
     });
 
-    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`;
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
 
@@ -670,6 +670,10 @@ async function main(): Promise<number> {
         'workspace-switcher-popover',
         wsBtnBox,
       );
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement) active.blur();
+      });
       await page.keyboard.press('?');
       await settle(page, 200);
       const shortcutModalZ = await page.evaluate(() => {

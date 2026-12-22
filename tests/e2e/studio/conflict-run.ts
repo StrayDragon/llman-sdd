@@ -175,11 +175,11 @@ function jargonHits(text: string): string[] {
 
 async function openMachine(page: Page, hub: RunningStudioHub): Promise<string> {
   const boot = (await (
-    await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`)
+    await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey!)}/bootstrap`)
   ).json()) as { specs?: Array<{ machineKeys?: string[] }> };
   const machineKey = boot.specs?.[0]?.machineKeys?.[0];
   if (!machineKey) throw new Error('fixture machineKey missing from bootstrap');
-  const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+  const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`;
   await page.goto(`${wsUrl}?kind=machine&target=${encodeURIComponent(machineKey)}`);
   await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
   await settle(page, 900);
@@ -455,7 +455,7 @@ async function scenarioActivityAndComment(browser: Browser): Promise<Failure[]> 
     await badge.waitFor({ state: 'visible', timeout: 8_000 });
     hub.broadcastEvent({
       type: 'state-updated',
-      wsKey: hub.activeWsKey,
+      wsKey: hub.activeWsKey!,
       stateId: 'workspace-draft',
       revision: 9,
       originClientId: 'other-tab',
@@ -501,10 +501,10 @@ async function scenarioTabRevision409(browser: Browser): Promise<Failure[]> {
     await editor.fill('草稿X');
     await editor.press('Enter');
     const boot = (await (
-      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`)
+      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey!)}/bootstrap`)
     ).json()) as { token: string; stateDoc: StudioStateDoc };
     const put = await fetch(
-      `${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/states/${encodeURIComponent(boot.stateDoc.id)}`,
+      `${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey!)}/states/${encodeURIComponent(boot.stateDoc.id)}`,
       {
         method: 'PUT',
         headers: {

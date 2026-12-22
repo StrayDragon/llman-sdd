@@ -65,6 +65,7 @@ export function buildDemoStudioWebDrafts(): MachineDraft[] {
     columns: { source: '当前', label: '触发', target: '目标', condition: '条件' },
     states: [
       { name: '启动与工作区就绪', initial: true },
+      { name: '全局工作区选择态' },
       { name: '主视图与导航态' },
       { name: '画布直编与草稿态' },
       { name: '推演试跑态' },
@@ -72,7 +73,20 @@ export function buildDemoStudioWebDrafts(): MachineDraft[] {
       { name: '写保护与保存变更' },
     ],
     transitions: [
-      { from: '启动与工作区就绪', event: '打开主视图或深链', to: '主视图与导航态' },
+      {
+        from: '启动与工作区就绪',
+        event: '打开主视图或深链',
+        condition: '当前命中工作区',
+        to: '主视图与导航态',
+      },
+      {
+        from: '启动与工作区就绪',
+        event: '打开全局工作区首页',
+        condition: '当前非工作区',
+        to: '全局工作区选择态',
+      },
+      { from: '全局工作区选择态', event: '选择最近或新增工作区', to: '主视图与导航态' },
+      { from: '主视图与导航态', event: '返回全局工作区首页', to: '全局工作区选择态' },
       { from: '主视图与导航态', event: '切换工作区或标签', to: '启动与工作区就绪' },
       { from: '主视图与导航态', event: '进入规格编辑', to: '画布直编与草稿态' },
       { from: '画布直编与草稿态', event: '启动单步推演', to: '推演试跑态' },

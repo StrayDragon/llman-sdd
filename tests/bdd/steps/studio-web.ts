@@ -284,7 +284,7 @@ bdd.given('一个已启动的随机端口 Studio 本地服务', (ctx) => {
 bdd.when('以不同 Accept 与 format 参数访问深链', async (ctx) => {
   const hub = ctx.fixtures['r145Hub'] as CreatedStudioHubApp;
   const req = (p: string, init?: RequestInit) => hub.app.request(`http://127.0.0.1:4710${p}`, init);
-  const wsPath = `/p/${encodeURIComponent(hub.activeWsKey)}`;
+  const wsPath = `/p/${encodeURIComponent(hub.activeWsKey!)}`;
   const mdRes = await req(wsPath, { headers: { accept: '*/*' } });
   const jsonRes = await req(`${wsPath}?format=json`);
   const htmlRes = await req(wsPath, { headers: { accept: 'text/html' } });
@@ -475,6 +475,8 @@ bdd.when('调用前端 XState 编译器创建 actor 并分别在条件为假与�
     ReturnType<typeof buildDemoStudioWebDrafts>[0]['current']
   >;
   const sim = createMachineSimulationSession(machine);
+  sim.setGuard('当前命中工作区', true);
+  sim.setGuard('当前非工作区', true);
   sim.send('打开主视图或深链');
   sim.send('进入规格编辑');
   sim.send('打开世界线与对比');
@@ -822,7 +824,7 @@ bdd.when('先以中文关键词请求 /api/search，再传入含未知 `endpoint
   try {
     const post = (body: unknown) =>
       hub.app.fetch(
-        new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey)}/search`, {
+        new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey!)}/search`, {
           method: 'POST',
           headers: {
             host: '127.0.0.1:4710',
@@ -1467,13 +1469,13 @@ bdd.when('请求 /api/bootstrap 与以定理关键词请求 /api/search', async 
   const { dir, hub } = ctx.fixtures['r162App'] as { dir: string; hub: CreatedStudioHubApp };
   try {
     const bootRes = await hub.app.fetch(
-      new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`, {
+      new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey!)}/bootstrap`, {
         headers: { host: '127.0.0.1:4710' },
       }),
     );
     const boot = bootstrapResponseSchema.parse(await bootRes.json());
     const searchRes = await hub.app.fetch(
-      new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey)}/search`, {
+      new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey!)}/search`, {
         method: 'POST',
         headers: {
           host: '127.0.0.1:4710',

@@ -158,7 +158,9 @@ async function run(): Promise<void> {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto(hub.url, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`, {
+      waitUntil: 'domcontentloaded',
+    });
     await page.waitForSelector('[aria-label="变更作用域切换器"]', { timeout: 10000 });
 
     const initialNodes = await page.evaluate(() =>

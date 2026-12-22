@@ -103,7 +103,7 @@ export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): M
       hostHeaderMatches(host, boundHost) ||
       (wildcardBind === true && hasHostHeader(host));
     if (!hostOk) {
-      return c.json({ error: 'forbidden: non-loopback Host header rejected' }, 403);
+      return c.json({ error: '请求被拒绝：Host 头不是回环地址' }, 403);
     }
 
     if (MUTATING_METHODS.has(c.req.method.toUpperCase())) {
@@ -113,12 +113,12 @@ export function createLoopbackSecurityMiddleware(opts: StudioSecurityOptions): M
         originMatches(origin, boundHost) ||
         (wildcardBind === true && hasOrigin(origin));
       if (!originOk) {
-        return c.json({ error: 'forbidden: non-loopback Origin header rejected' }, 403);
+        return c.json({ error: '请求被拒绝：Origin 头不是回环地址' }, 403);
       }
       if (opts.authEnabled) {
         const provided = c.req.header('x-studio-token') ?? c.req.query('auth') ?? '';
         if (provided === '' || !tokensEqual(provided, opts.expectedToken)) {
-          return c.json({ error: 'forbidden: missing or invalid X-Studio-Token' }, 403);
+          return c.json({ error: '请求被拒绝：缺少或无效的 X-Studio-Token' }, 403);
         }
       }
     }

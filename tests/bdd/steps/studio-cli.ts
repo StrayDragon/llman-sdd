@@ -1102,3 +1102,166 @@ bdd.thenStep('退出码为 1 且 stderr 含 already running、studio stop 与现
     cleanupHubGuard(fixture);
   }
 });
+
+interface GlobalHubReuseFixture {
+  nonWsDir: string;
+  repo: ReturnType<typeof makeTempRepo>;
+  home: string;
+  env: NodeJS.ProcessEnv;
+  child: ReturnType<typeof spawn>;
+  hubPort: number;
+}
+
+function cleanupGlobalHubReuse(fixture: GlobalHubReuseFixture): void {
+  runCliIn(['studio', 'stop'], fixture.nonWsDir, undefined, fixture.env);
+  fixture.child.kill();
+  rmSync(fixture.home, { recursive: true, force: true });
+  rmSync(fixture.nonWsDir, { recursive: true, force: true });
+  rmSync(fixture.repo.root, { recursive: true, force: true });
+}
+
+bdd.given(
+  '一个以非工作区目录启动并运行的随机端口 Studio 全局 Hub 与一个包含真实规格的临时仓库',
+  async (ctx) => {
+    const nonWsDir = mkdtempSync(join(tmpdir(), 'llman-sdd-nonws-'));
+    const repo = makeTempRepo({ prefix: 'llman-sdd-global-reuse-' });
+    const home = mkdtempSync(join(tmpdir(), 'llman-sdd-global-home-'));
+    const { LLMAN_SDD_HARNESS_ACTIVE: _guard, ...baseEnv } = process.env;
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      LLMAN_SDD_STUDIO_AUTH_TOKEN: '',
+      LLMAN_SDD_STUDIO_NO_BROWSER: '1',
+    };
+    const child = spawn('bun', [CLI, 'studio', 'serve', '--port', '0', '--directory', nonWsDir], {
+      cwd: nonWsDir,
+      env: { ...baseEnv, ...env },
+      stdio: 'ignore',
+    });
+    try {
+      const hubFile = join(home, '.llman-sdd', 'studio-hub.json');
+      const deadline = Date.now() + 20_000;
+      while (!existsSync(hubFile) && Date.now() < deadline) {
+        await new Promise<void>((resolveWait) => setTimeout(resolveWait, 100));
+      }
+      if (!existsSync(hubFile)) {
+        throw new Error('global studio serve did not write studio-hub.json');
+      }
+      const hubPort = (JSON.parse(readFileSync(hubFile, 'utf8')) as { port: number }).port;
+      let healthy = false;
+      const healthDeadline = Date.now() + 20_000;
+      while (!healthy && Date.now() < healthDeadline) {
+        try {
+          const res = await fetch(`http://127.0.0.1:${String(hubPort)}/api/health`);
+          healthy = res.ok;
+        } catch {
+          healthy = false;
+        }
+        if (!healthy) await new Promise<void>((resolveWait) => setTimeout(resolveWait, 100));
+      }
+      if (!healthy) {
+        throw new Error(`global studio serve did not become healthy on port ${String(hubPort)}`);
+      }
+      ctx.fixtures['globalHubReuse'] = {
+        nonWsDir,
+        repo,
+        home,
+        env,
+        child,
+        hubPort,
+      } satisfies GlobalHubReuseFixture;
+    } catch (error) {
+      cleanupGlobalHubReuse({ nonWsDir, repo, home, env, child, hubPort: 0 });
+      throw error;
+    }
+  },
+);
+
+bdd.when(
+  '在非工作区目录与真实仓库目录分别以 --open 复用活 Hub 并查询工作区与项目目标列表',
+  async (ctx) => {
+    const fixture = ctx.fixtures['globalHubReuse'] as GlobalHubReuseFixture;
+    const nonWsReuse = runCliIn(
+      ['studio', 'serve', '--open', '--directory', fixture.nonWsDir],
+      fixture.nonWsDir,
+      undefined,
+      fixture.env,
+    );
+    const wsReuse = runCliIn(
+      ['studio', 'serve', '--open', '--directory', fixture.repo.root],
+      fixture.repo.root,
+      undefined,
+      fixture.env,
+    );
+    const wsRes = await fetch(`http://127.0.0.1:${String(fixture.hubPort)}/api/workspaces`);
+    const wsJson = (await wsRes.json()) as {
+      activeWsKey: string | null;
+      projects: Array<{ projectId: string; name: string; repoRoot: string; missing: boolean }>;
+    };
+    const firstProj = wsJson.projects[0];
+    let targetCount = 0;
+    if (firstProj) {
+      const tRes = await fetch(
+        `http://127.0.0.1:${String(fixture.hubPort)}/api/projects/${encodeURIComponent(firstProj.projectId)}/targets`,
+      );
+      const tJson = (await tRes.json()) as { targets: unknown[] };
+      targetCount = tJson.targets.length;
+    }
+    const recentFile = join(fixture.home, '.llman-sdd', 'studio-workspaces.json');
+    const recentJson = existsSync(recentFile)
+      ? (JSON.parse(readFileSync(recentFile, 'utf8')) as { recent: Array<{ path: string }> })
+      : { recent: [] };
+    ctx.fixtures['globalHubReuseResult'] = {
+      nonWsReuse,
+      wsReuse,
+      wsJson,
+      targetCount,
+      recentJson,
+    };
+  },
+);
+
+bdd.thenStep(
+  '两次复用均以退出码 0 结束、分别路由至全局首页与工作区深链且注册表持久化与项目目标枚举正确',
+  (ctx) => {
+    const fixture = ctx.fixtures['globalHubReuse'] as GlobalHubReuseFixture;
+    try {
+      const res = ctx.fixtures['globalHubReuseResult'] as {
+        nonWsReuse: CliResult;
+        wsReuse: CliResult;
+        wsJson: {
+          activeWsKey: string | null;
+          projects: Array<{ projectId: string; name: string; repoRoot: string; missing: boolean }>;
+        };
+        targetCount: number;
+        recentJson: { recent: Array<{ path: string }> };
+      };
+      if (res.nonWsReuse.code !== 0) {
+        throw new Error(`non-workspace --open reuse failed: ${res.nonWsReuse.stderr}`);
+      }
+      if (!res.nonWsReuse.stdout.includes('全局工作区首页')) {
+        throw new Error(`expected global home route in stdout: ${res.nonWsReuse.stdout}`);
+      }
+      if (res.wsReuse.code !== 0) {
+        throw new Error(`workspace --open reuse failed: ${res.wsReuse.stderr}`);
+      }
+      if (!res.wsReuse.stdout.includes('/p/')) {
+        throw new Error(`expected workspace deep-link in stdout: ${res.wsReuse.stdout}`);
+      }
+      if (res.wsJson.projects.length !== 1 || res.targetCount < 1) {
+        throw new Error(
+          `expected 1 project with >=1 target, got projects=${String(res.wsJson.projects.length)} targets=${String(res.targetCount)}`,
+        );
+      }
+      if (res.recentJson.recent.length !== 1) {
+        throw new Error(
+          `expected 1 persisted recent workspace, got ${JSON.stringify(res.recentJson)}`,
+        );
+      }
+      if (fixture.child.exitCode !== null) {
+        throw new Error('global Hub exited unexpectedly during reuse');
+      }
+    } finally {
+      cleanupGlobalHubReuse(fixture);
+    }
+  },
+);

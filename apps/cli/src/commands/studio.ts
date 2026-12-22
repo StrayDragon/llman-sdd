@@ -66,12 +66,13 @@ import {
 } from '../cli-shared.ts';
 import {
   defaultHubFilePath,
-  formatLoopbackUrl,
+  formatConnectUrl,
   isLoopbackHost,
+  registerWorkspaceOnLiveHub,
   removeHubInfoFile,
   resolveLiveHub,
 } from '../studio-server/hub.ts';
-import { startStudioHub } from '../studio-server/server.ts';
+import { isStudioWorkspaceDirectory, startStudioHub } from '../studio-server/server.ts';
 import { collectDiskSyncPreview } from '../studio-server/syncDisk.ts';
 import { capabilityForAnchor } from './specAnchors.ts';
 import { registerStudioMcp } from './studioMcp.ts';
@@ -1270,6 +1271,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
   );
 
   const openInBrowser = (targetUrl: string): void => {
+    if (process.env.LLMAN_SDD_STUDIO_NO_BROWSER === '1') return;
     const cmd =
       process.platform === 'darwin'
         ? ['open', targetUrl]
@@ -1310,11 +1312,26 @@ export function registerStudio(program: Command, ctx: CliContext): void {
     const { host, port, dir } = parseServeBind(options);
     const live = await resolveLiveHub(defaultHubFilePath());
     if (live !== null) {
-      const base = `${formatLoopbackUrl(live.info.host, live.info.port)}/`;
-      const entryUrl =
-        live.info.token !== undefined
-          ? `${base}?auth=${encodeURIComponent(live.info.token)}`
-          : base;
+      const baseOrigin = formatConnectUrl(live.info.host, live.info.port);
+      const authQuery =
+        live.info.token !== undefined ? `?auth=${encodeURIComponent(live.info.token)}` : '';
+      if (options.open === true) {
+        if (isStudioWorkspaceDirectory(dir)) {
+          const reg = await registerWorkspaceOnLiveHub(live.info, dir);
+          if (!reg.ok) {
+            throw new CliError(reg.error, 1);
+          }
+          const wsUrl = `${baseOrigin}/p/${encodeURIComponent(reg.data.workspace.wsKey)}${authQuery}`;
+          console.log(`已复用运行中的 Studio Hub：${wsUrl}（工作区 ${reg.data.workspace.wsKey}）`);
+          openInBrowser(wsUrl);
+          return;
+        }
+        const homeUrl = `${baseOrigin}/${authQuery}`;
+        console.log(`已复用运行中的 Studio Hub：${homeUrl}（全局工作区首页）`);
+        openInBrowser(homeUrl);
+        return;
+      }
+      const entryUrl = `${baseOrigin}/${authQuery}`;
       throw new CliError(
         `Studio Hub already running at ${entryUrl}; run \`llman-sdd studio stop\` before starting another one`,
         1,
@@ -1344,14 +1361,18 @@ export function registerStudio(program: Command, ctx: CliContext): void {
       }
       throw error;
     }
-    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+    const hasWorkspace = hub.activeWsKey !== null;
+    const targetBase = hasWorkspace
+      ? `${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`
+      : `${hub.url}/`;
+    const scopeLabel = hasWorkspace ? `工作区 ${hub.activeWsKey!}` : '全局工作区首页';
     if (authEnabled && envToken === '' && hub.token !== null) {
-      const entryUrl = `${wsUrl}?auth=${encodeURIComponent(hub.token)}`;
-      console.log(`Studio：${entryUrl}（工作区 ${hub.activeWsKey}）`);
+      const entryUrl = `${targetBase}?auth=${encodeURIComponent(hub.token)}`;
+      console.log(`Studio：${entryUrl}（${scopeLabel}）`);
       if (options.open === true) openInBrowser(entryUrl);
     } else {
-      console.log(`Studio：${hub.url}/（工作区 ${hub.activeWsKey}）`);
-      if (options.open === true) openInBrowser(wsUrl);
+      console.log(`Studio：${hub.url}/（${scopeLabel}）`);
+      if (options.open === true) openInBrowser(targetBase);
     }
     const shutdown = (): void => {
       void hub.close().finally(() => process.exit(0));

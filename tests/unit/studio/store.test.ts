@@ -5,6 +5,7 @@ import {
   StudioStateError,
   applyAllocatedReqIds,
   buildDemoStudioDrafts,
+  buildDemoStudioWebDrafts,
   createMachineDraft,
   planStudioApply,
   renderUpdatedFeatureSource,
@@ -89,6 +90,13 @@ describe('studio/store & demos (r132)', () => {
       const diags = validateMachineGraph(demo.current!);
       expect(hasBlockingDiagnostics(diags)).toBe(false);
     }
+    const studioWebTransitions = buildDemoStudioWebDrafts()[0]?.current?.transitions ?? [];
+    expect(studioWebTransitions.find((t) => t.event === '打开主视图或深链')?.condition).toBe(
+      '当前命中工作区',
+    );
+    expect(studioWebTransitions.find((t) => t.event === '打开全局工作区首页')?.condition).toBe(
+      '当前非工作区',
+    );
   });
 
   test('rejects path-traversal or malformed state ids', () => {

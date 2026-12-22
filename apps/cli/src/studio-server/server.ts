@@ -17,7 +17,7 @@ import {
   type FSWatcher,
 } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { serve, type ServerType } from '@hono/node-server';
 import {
@@ -29,6 +29,7 @@ import {
   buildProposalDraft,
   buildWorkspaceSearchDocuments,
   computeMachineDiff,
+  computeProjectId,
   createStudioStateDoc,
   currentBranch,
   defaultBranch,
@@ -37,6 +38,7 @@ import {
   discoverSpecs,
   exportProposalRequestSchema,
   extractDecisionTables,
+  extractProjectName,
   extractStudioMachines,
   fillMissingExtractedMachines,
   formatSemanticDiff,
@@ -44,6 +46,7 @@ import {
   listStudioStates,
   makeSpawnGit,
   previewFeatureUnifiedDiff,
+  projectTargetsResponseSchema,
   pruneStudioTimelines,
   putLayoutRequestSchema,
   putStateRequestSchema,
@@ -51,6 +54,10 @@ import {
   readStudioState,
   readStudioViews,
   registerWorkspaceRequestSchema,
+  registerWorkspaceResponseSchema,
+  removeRecentWorkspace,
+  upsertRecentWorkspace,
+  workspacesResponseSchema,
   planStudioApply,
   rejectRevisionProposal,
   renderUpdatedFeatureSource,
@@ -81,7 +88,9 @@ import {
   formatStudioNestToken,
   parseStudioDeepLink,
   studioDeepLinkJsonSchema,
+  type RecentWorkspaceEntry,
   type StudioFocusContext,
+  type StudioProjectSummary,
   type StudioSseEvent,
   type StudioStateDoc,
   type StudioTheoremDto,
@@ -98,10 +107,14 @@ import { currentPlatform, makeCommandRunner } from '../theorems/runner.ts';
 import { loadTheoremWorkspace } from '../theorems/workspace.ts';
 import { computeWorkspaceChangeScope } from './changeScope.ts';
 import {
+  canonicalizeFsPath,
   defaultHubFilePath,
-  formatLoopbackUrl,
+  defaultRecentWorkspacesFilePath,
+  formatConnectUrl,
+  readRecentWorkspacesFile,
   removeHubInfoFile,
   writeHubInfoFile,
+  writeRecentWorkspacesFile,
 } from './hub.ts';
 import { renderNegotiatedMarkdown, resolveNegotiatedFormat } from './negotiate.ts';
 import { createLoopbackSecurityMiddleware, generateStudioToken } from './security.ts';
@@ -153,7 +166,7 @@ function loadStudioTheorems(instanceRoot: string): {
   };
 }
 export interface StudioHubOptions {
-  initialDirectory: string;
+  initialDirectory?: string;
   host?: string;
   port?: number;
   authEnabled?: boolean;
@@ -162,6 +175,8 @@ export interface StudioHubOptions {
   version?: string;
   hubFilePath?: string;
   writeHubFile?: boolean;
+  recentWorkspacesFilePath?: string;
+  persistRecentWorkspaces?: boolean;
   studioDistDir?: string;
 }
 
@@ -171,7 +186,7 @@ export interface RunningStudioHub {
   port: number;
   url: string;
   token: string | null;
-  activeWsKey: string;
+  activeWsKey: string | null;
   registerWorkspace: (directory: string) => WorkspaceItem;
   broadcastEvent: (event: StudioSseEvent) => void;
   close: () => Promise<void>;
@@ -179,6 +194,7 @@ export interface RunningStudioHub {
 
 interface WorkspaceRecord {
   item: WorkspaceItem;
+  repoRoot: string;
   demoMode: boolean;
 }
 
@@ -188,13 +204,14 @@ function sha256Hex(text: string): string {
 
 let atomicWriteSeq = 0;
 
-function makeWsKey(repo: string, branch: string, instanceRel: string): string {
+function makeWsKey(repoRoot: string, repo: string, branch: string, instanceRel: string): string {
+  const projectKey = computeProjectId(canonicalizeFsPath(repoRoot));
   const safeBranch = branch.replaceAll(/[^\w.-]+/gu, '-').replace(/\.+$/u, '') || 'branch';
   const safeRel =
     instanceRel === '' || instanceRel === '.'
       ? 'root'
       : instanceRel.replaceAll('\\', '/').replaceAll('/', '_').replace(/\.+$/u, '') || 'root';
-  return `${repo}@${safeBranch}@${safeRel}`;
+  return `${repo}@${projectKey}@${safeBranch}@${safeRel}`;
 }
 
 function resolveGitDir(worktreePath: string): string | null {
@@ -218,38 +235,140 @@ function isProtectedBranchName(branch: string, defBranch: string): boolean {
   return branch === defBranch || branch === 'main' || branch === 'master';
 }
 
-function discoverWorkspaceRecord(directory: string, demoMode: boolean): WorkspaceRecord {
-  const absDir = resolve(directory);
+export function detectWorkspaceRoots(directory: string): string[] {
+  const absDir = canonicalizeFsPath(directory);
+  if (!existsSync(absDir)) return [];
   const io = makeIo(absDir);
-  const instanceRoot = resolveInstanceRoot(absDir, io) ?? absDir;
+  const discovered = discoverRoots(absDir, io);
+  if (discovered.length > 0) {
+    return discovered.map((r) => canonicalizeFsPath(r.rootDir));
+  }
+  const enclosing = resolveInstanceRoot(absDir, io);
+  if (enclosing !== null) {
+    return [canonicalizeFsPath(enclosing)];
+  }
+  return [];
+}
+
+export function isStudioWorkspaceDirectory(directory: string): boolean {
+  return detectWorkspaceRoots(directory).length > 0;
+}
+
+function discoverWorkspaceRecord(directory: string, demoMode: boolean): WorkspaceRecord {
+  const absDir = canonicalizeFsPath(directory);
+  const io = makeIo(absDir);
+  const instanceRoot = canonicalizeFsPath(resolveInstanceRoot(absDir, io) ?? absDir);
   const git = makeSpawnGit(instanceRoot);
   let branch = 'main';
   let defBranch = 'main';
   let repoRoot = instanceRoot;
+  let worktreePath = instanceRoot;
   try {
     branch = currentBranch(git) || 'main';
     defBranch = defaultBranch(git) || 'main';
     const wts = worktreeList(git);
-    if (wts[0]?.path) repoRoot = wts[0].path;
+    if (wts[0]?.path) repoRoot = canonicalizeFsPath(wts[0].path);
+    let bestLen = -1;
+    for (const wt of wts) {
+      const wtPath = canonicalizeFsPath(wt.path);
+      if (
+        (instanceRoot === wtPath || instanceRoot.startsWith(`${wtPath}${sep}`)) &&
+        wtPath.length > bestLen
+      ) {
+        bestLen = wtPath.length;
+        worktreePath = wtPath;
+        if (wt.branch) branch = wt.branch;
+      }
+    }
   } catch {}
   const repo = basename(repoRoot) || 'workspace';
-  const relRaw = relative(repoRoot, instanceRoot).replaceAll('\\', '/');
+  const relRaw = relative(worktreePath, instanceRoot).replaceAll('\\', '/');
   const instanceRel = relRaw === '' || relRaw.startsWith('..') ? '.' : relRaw;
   const specIo = makeIo(instanceRoot);
   const entries = discoverSpecs('llmanspec/specs', specIo);
-  const wsKey = makeWsKey(repo, branch, instanceRel);
+  const wsKey = makeWsKey(repoRoot, repo, branch, instanceRel);
   return {
     item: {
       wsKey,
       repo,
       branch,
-      worktreePath: repoRoot,
+      worktreePath,
       instanceRoot,
       instanceRel,
       protected: isProtectedBranchName(branch, defBranch),
       specCount: entries.length,
     },
+    repoRoot,
     demoMode,
+  };
+}
+
+function discoverProjectTargets(
+  repoRootOrDir: string,
+  demoMode: boolean,
+): { repoRoot: string; name: string; missing: boolean; targets: WorkspaceItem[] } {
+  const canonical = canonicalizeFsPath(repoRootOrDir);
+  if (!existsSync(canonical)) {
+    return {
+      repoRoot: canonical,
+      name: extractProjectName(canonical),
+      missing: true,
+      targets: [],
+    };
+  }
+  const seen = new Map<string, WorkspaceItem>();
+  try {
+    const git = makeSpawnGit(canonical);
+    const wts = worktreeList(git);
+    if (wts.length > 0) {
+      const mainRoot = canonicalizeFsPath(wts[0]!.path);
+      const repo = basename(mainRoot) || extractProjectName(mainRoot);
+      const defBranch = defaultBranch(makeSpawnGit(mainRoot)) || 'main';
+      for (const wt of wts) {
+        const wtPath = canonicalizeFsPath(wt.path);
+        if (!existsSync(wtPath)) continue;
+        const roots = discoverRoots(wtPath, makeIo(wtPath));
+        for (const r of roots) {
+          const instRoot = canonicalizeFsPath(r.rootDir);
+          const relRaw = relative(wtPath, instRoot).replaceAll('\\', '/');
+          const instanceRel = relRaw === '' || relRaw.startsWith('..') ? '.' : relRaw;
+          const br = wt.branch || 'detached';
+          const entries = discoverSpecs('llmanspec/specs', makeIo(instRoot));
+          const wsKey = makeWsKey(mainRoot, repo, br, instanceRel);
+          if (!seen.has(wsKey)) {
+            seen.set(wsKey, {
+              wsKey,
+              repo,
+              branch: br,
+              worktreePath: wtPath,
+              instanceRoot: instRoot,
+              instanceRel,
+              protected: isProtectedBranchName(br, defBranch),
+              specCount: entries.length,
+            });
+          }
+        }
+      }
+      return {
+        repoRoot: mainRoot,
+        name: repo,
+        missing: false,
+        targets: [...seen.values()],
+      };
+    }
+  } catch {}
+  const roots = detectWorkspaceRoots(canonical);
+  for (const rootDir of roots) {
+    const rec = discoverWorkspaceRecord(rootDir, demoMode);
+    if (!seen.has(rec.item.wsKey)) {
+      seen.set(rec.item.wsKey, rec.item);
+    }
+  }
+  return {
+    repoRoot: canonical,
+    name: extractProjectName(canonical),
+    missing: false,
+    targets: [...seen.values()],
   };
 }
 
@@ -259,6 +378,7 @@ function discoverPeerWorktrees(ws: WorkspaceItem): WorkspaceItem[] {
     const git = makeSpawnGit(ws.instanceRoot);
     const defBranch = defaultBranch(git) || 'main';
     const wts = worktreeList(git);
+    const mainRoot = canonicalizeFsPath(wts[0]?.path ?? ws.worktreePath);
     for (const wt of wts) {
       if (resolve(wt.path) === resolve(ws.worktreePath)) continue;
       const targetRoot = ws.instanceRel === '.' ? wt.path : join(wt.path, ws.instanceRel);
@@ -266,7 +386,7 @@ function discoverPeerWorktrees(ws: WorkspaceItem): WorkspaceItem[] {
       const br = wt.branch || 'detached';
       const entries = discoverSpecs('llmanspec/specs', makeIo(targetRoot));
       peers.push({
-        wsKey: makeWsKey(ws.repo, br, ws.instanceRel),
+        wsKey: makeWsKey(mainRoot, ws.repo, br, ws.instanceRel),
         repo: ws.repo,
         branch: br,
         worktreePath: wt.path,
@@ -445,7 +565,7 @@ export interface CreatedStudioHubApp {
   app: Hono;
   host: string;
   token: string | null;
-  activeWsKey: string;
+  activeWsKey: string | null;
   registerWorkspace: (directory: string) => WorkspaceItem;
   broadcastEvent: (event: StudioSseEvent) => void;
   setBoundPort: (port: number) => void;
@@ -460,24 +580,58 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   const token = authEnabled ? (options.authToken ?? generateStudioToken()) : null;
   const demoDefault = options.demo === true;
   let boundPort = options.port ?? 4710;
+  const recentFilePath = options.recentWorkspacesFilePath ?? defaultRecentWorkspacesFilePath();
+  const persistRecent =
+    options.persistRecentWorkspaces ?? options.recentWorkspacesFilePath !== undefined;
+
+  let recentEntries: RecentWorkspaceEntry[] = persistRecent
+    ? readRecentWorkspacesFile(recentFilePath).recent
+    : [];
+
+  const syncRecentFromDisk = (): RecentWorkspaceEntry[] => {
+    if (!persistRecent) return recentEntries;
+    const disk = readRecentWorkspacesFile(recentFilePath).recent;
+    recentEntries = disk;
+    return recentEntries;
+  };
+
+  const recordProject = (repoRoot: string): void => {
+    const canonical = canonicalizeFsPath(repoRoot);
+    const base = persistRecent ? readRecentWorkspacesFile(recentFilePath).recent : recentEntries;
+    recentEntries = upsertRecentWorkspace(base, canonical, new Date().toISOString());
+    if (persistRecent) {
+      writeRecentWorkspacesFile(recentFilePath, { recent: recentEntries });
+    }
+  };
 
   const workspaces = new Map<string, WorkspaceRecord>();
-  const registerWorkspace = (dir: string): WorkspaceItem => {
-    const absDir = resolve(dir);
-    const io = makeIo(absDir);
-    const discoveredRoots = discoverRoots(absDir, io);
-    const roots = discoveredRoots.length > 0 ? discoveredRoots.map((r) => r.rootDir) : [absDir];
-    let firstItem: WorkspaceItem | null = null;
+  const registerWorkspace = (dir: string, recordInRecent = true): WorkspaceItem => {
+    const absDir = canonicalizeFsPath(dir);
+    const detected = detectWorkspaceRoots(absDir);
+    const roots = detected.length > 0 ? detected : [absDir];
+    let firstRec: WorkspaceRecord | null = null;
     for (const rootDir of roots) {
       const rec = discoverWorkspaceRecord(rootDir, demoDefault);
       workspaces.set(rec.item.wsKey, rec);
-      if (!firstItem) firstItem = rec.item;
+      if (!firstRec) firstRec = rec;
     }
-    return firstItem ?? discoverWorkspaceRecord(absDir, demoDefault).item;
+    const chosen = firstRec ?? discoverWorkspaceRecord(absDir, demoDefault);
+    if (recordInRecent && detected.length > 0) {
+      recordProject(chosen.repoRoot);
+    }
+    return chosen.item;
   };
 
-  const primaryWs = registerWorkspace(options.initialDirectory);
-  let activeWsKey = primaryWs.wsKey;
+  let primaryWs: WorkspaceItem | null = null;
+  if (options.initialDirectory !== undefined && options.initialDirectory.trim() !== '') {
+    const initialRoots = detectWorkspaceRoots(options.initialDirectory);
+    if (initialRoots.length > 0) {
+      primaryWs = registerWorkspace(options.initialDirectory, true);
+    } else if (demoDefault) {
+      primaryWs = registerWorkspace(options.initialDirectory, false);
+    }
+  }
+  let activeWsKey: string | null = primaryWs?.wsKey ?? null;
 
   const subscribers = new Set<(event: StudioSseEvent) => void>();
   const sseClosers = new Set<() => void>();
@@ -560,10 +714,70 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       } catch {}
     }
   };
-  attachWatchers(primaryWs);
+  if (primaryWs) {
+    attachWatchers(primaryWs);
+  }
+
+  const findProjectRepoRoot = (projectId: string): string | null => {
+    const entries = syncRecentFromDisk();
+    for (const entry of entries) {
+      const canonical = canonicalizeFsPath(entry.path);
+      if (computeProjectId(canonical) === projectId) return canonical;
+    }
+    for (const rec of workspaces.values()) {
+      if (computeProjectId(rec.repoRoot) === projectId) return rec.repoRoot;
+    }
+    return null;
+  };
+
+  const buildProjectSummaries = (): StudioProjectSummary[] => {
+    const entries = syncRecentFromDisk();
+    const byRoot = new Map<string, { repoRoot: string; lastOpenedAt: string }>();
+    for (const entry of entries) {
+      const canonical = canonicalizeFsPath(entry.path);
+      if (!byRoot.has(canonical)) {
+        byRoot.set(canonical, { repoRoot: canonical, lastOpenedAt: entry.lastOpenedAt });
+      }
+    }
+    const summaries: StudioProjectSummary[] = [];
+    for (const { repoRoot, lastOpenedAt } of byRoot.values()) {
+      const projectId = computeProjectId(repoRoot);
+      const name = extractProjectName(repoRoot);
+      const missing = !existsSync(repoRoot);
+      const mounted = [...workspaces.values()]
+        .filter((w) => w.repoRoot === repoRoot)
+        .map((w) => w.item);
+      const active = activeWsKey !== null && mounted.some((w) => w.wsKey === activeWsKey);
+      let targets: WorkspaceItem[] | undefined;
+      if (active && !missing) {
+        const discovered = discoverProjectTargets(repoRoot, demoDefault);
+        const merged = new Map<string, WorkspaceItem>();
+        for (const t of discovered.targets) merged.set(t.wsKey, t);
+        for (const m of mounted) if (!merged.has(m.wsKey)) merged.set(m.wsKey, m);
+        targets = [...merged.values()];
+      }
+      summaries.push({
+        projectId,
+        name,
+        repoRoot,
+        lastOpenedAt,
+        missing,
+        active,
+        ...(targets !== undefined ? { targets } : {}),
+      });
+    }
+    summaries.sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      const cmp = b.lastOpenedAt.localeCompare(a.lastOpenedAt);
+      if (cmp !== 0) return cmp;
+      return a.name.localeCompare(b.name);
+    });
+    return summaries;
+  };
 
   const resolveWs = (wsKeyParam?: string): WorkspaceRecord | null => {
     if (!wsKeyParam || wsKeyParam === 'default') {
+      if (activeWsKey === null) return null;
       return workspaces.get(activeWsKey) ?? workspaces.values().next().value ?? null;
     }
     let decoded: string;
@@ -579,7 +793,26 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       : decoded.endsWith('@')
         ? `${decoded}root`
         : decoded;
-    return workspaces.get(normalized) ?? null;
+    const hit = workspaces.get(normalized);
+    if (hit) return hit;
+
+    const repoHint = normalized.split('@')[0] ?? '';
+    for (const entry of syncRecentFromDisk()) {
+      if (!existsSync(entry.path)) continue;
+      if (repoHint !== '' && extractProjectName(entry.path) !== repoHint) continue;
+      const discovered = discoverProjectTargets(entry.path, demoDefault);
+      const matched = discovered.targets.find((t) => t.wsKey === normalized);
+      if (matched) {
+        const mounted = registerWorkspace(matched.instanceRoot, true);
+        const record = workspaces.get(normalized) ?? workspaces.get(mounted.wsKey);
+        if (!record) continue;
+        attachWatchers(record.item);
+        activeWsKey = record.item.wsKey;
+        broadcastEvent({ type: 'workspaces-updated' });
+        return record;
+      }
+    }
+    return null;
   };
 
   const app = new Hono();
@@ -604,30 +837,92 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
   });
 
   app.get('/api/workspaces', (c) => {
-    return c.json({
-      activeWsKey,
-      workspaces: [...workspaces.values()].map((w) => w.item),
-    });
+    return c.json(
+      workspacesResponseSchema.parse({
+        activeWsKey,
+        workspaces: [...workspaces.values()].map((w) => w.item),
+        projects: buildProjectSummaries(),
+      }),
+    );
+  });
+
+  app.get('/api/projects/:projectId/targets', (c) => {
+    const projectId = decodeURIComponent(c.req.param('projectId'));
+    const repoRoot = findProjectRepoRoot(projectId);
+    if (!repoRoot) {
+      return c.json({ error: `未找到项目：${projectId}` }, 404);
+    }
+    const discovered = discoverProjectTargets(repoRoot, demoDefault);
+    const merged = new Map<string, WorkspaceItem>();
+    for (const t of discovered.targets) merged.set(t.wsKey, t);
+    for (const rec of workspaces.values()) {
+      if (rec.repoRoot === repoRoot && !merged.has(rec.item.wsKey)) {
+        merged.set(rec.item.wsKey, rec.item);
+      }
+    }
+    return c.json(
+      projectTargetsResponseSchema.parse({
+        projectId,
+        name: discovered.name,
+        repoRoot: discovered.repoRoot,
+        missing: discovered.missing,
+        targets: [...merged.values()],
+      }),
+    );
+  });
+
+  app.delete('/api/projects/:projectId', (c) => {
+    const projectId = decodeURIComponent(c.req.param('projectId'));
+    const repoRoot = findProjectRepoRoot(projectId);
+    const base = persistRecent ? readRecentWorkspacesFile(recentFilePath).recent : recentEntries;
+    recentEntries = removeRecentWorkspace(base, repoRoot ?? projectId);
+    if (persistRecent) {
+      writeRecentWorkspacesFile(recentFilePath, { recent: recentEntries });
+    }
+    if (repoRoot && activeWsKey !== null) {
+      const activeRec = workspaces.get(activeWsKey);
+      if (activeRec?.repoRoot === repoRoot) activeWsKey = null;
+    }
+    broadcastEvent({ type: 'workspaces-updated' });
+    return c.json({ ok: true, projectId });
   });
 
   app.post('/api/workspaces', async (c) => {
     const raw = (await c.req.json().catch(() => null)) as unknown;
     const parsed = registerWorkspaceRequestSchema.safeParse(raw);
     if (!parsed.success) {
-      return c.json({ error: 'invalid request body', issues: parsed.error.issues }, 400);
+      return c.json({ error: '请求体无效', issues: parsed.error.issues }, 400);
     }
     if (!existsSync(parsed.data.directory)) {
-      return c.json({ error: `directory does not exist: ${parsed.data.directory}` }, 400);
+      return c.json({ error: `目录不存在：${parsed.data.directory}` }, 400);
     }
-    const item = registerWorkspace(parsed.data.directory);
+    if (!demoDefault && !isStudioWorkspaceDirectory(parsed.data.directory)) {
+      return c.json(
+        {
+          error: `目录不是有效的 llman-sdd 工作区（缺少 llmanspec/）：${parsed.data.directory}`,
+        },
+        400,
+      );
+    }
+    const item = registerWorkspace(parsed.data.directory, true);
     activeWsKey = item.wsKey;
     attachWatchers(item);
-    return c.json({ activeWsKey, workspace: item }, 201);
+    broadcastEvent({ type: 'workspaces-updated' });
+    return c.json(
+      registerWorkspaceResponseSchema.parse({ activeWsKey: item.wsKey, workspace: item }),
+      201,
+    );
   });
 
   const handleBootstrap = (wsKeyParam?: string): BootstrapResponse | null => {
     const rec = resolveWs(wsKeyParam);
     if (!rec) return null;
+    const selectedExplicitly =
+      wsKeyParam !== undefined && wsKeyParam !== '' && wsKeyParam !== 'default';
+    if (selectedExplicitly && activeWsKey !== rec.item.wsKey) {
+      activeWsKey = rec.item.wsKey;
+      broadcastEvent({ type: 'workspaces-updated' });
+    }
     const io = makeIo(rec.item.instanceRoot);
     const entries = discoverSpecs('llmanspec/specs', io);
     const stateDoc = loadOrCreateActiveStateDoc(rec.item.instanceRoot, entries, rec.demoMode);
@@ -639,7 +934,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
     const peerWorktrees = discoverPeerWorktrees(rec.item);
     for (const peer of peerWorktrees) {
       if (!workspaces.has(peer.wsKey)) {
-        workspaces.set(peer.wsKey, { item: peer, demoMode: rec.demoMode });
+        workspaces.set(peer.wsKey, { item: peer, repoRoot: rec.repoRoot, demoMode: rec.demoMode });
       }
     }
     const theoremView = loadStudioTheorems(rec.item.instanceRoot);
@@ -1297,7 +1592,7 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
       ['macro', 'machine', 'doc', 'state', 'edge'].includes(parsed.kind) ? parsed.kind : 'macro'
     ) as StudioFocusContext['targetKind'];
     const targetId = parsed.target;
-    const baseUrl = formatLoopbackUrl(host, boundPort);
+    const baseUrl = formatConnectUrl(host, boundPort);
     const path = `/p/${encodeURIComponent(boot.workspace.wsKey)}`;
     const canonParams = new URLSearchParams();
     canonParams.set('kind', targetKind);
@@ -1360,15 +1655,14 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
         headers: { 'content-type': asset.contentType },
       });
     }
-    const boot = handleBootstrap(activeWsKey);
     const focus: StudioFocusContext = {
-      wsKey: boot?.workspace.wsKey ?? activeWsKey,
-      repo: boot?.workspace.repo ?? primaryWs.repo,
-      branch: boot?.workspace.branch ?? primaryWs.branch,
-      targetKind: 'macro',
-      targetId: 'default',
-      canonicalUrl: `${formatLoopbackUrl(host, boundPort)}/`,
-      summary: `${primaryWs.repo} (${primaryWs.branch})`,
+      wsKey: null,
+      repo: 'llman-sdd',
+      branch: '',
+      targetKind: 'home',
+      targetId: 'home',
+      canonicalUrl: `${formatConnectUrl(host, boundPort)}/`,
+      summary: 'Studio 全局工作区首页',
     };
     return c.html(renderSpaHtmlWithFocus(focus, options.studioDistDir));
   });
@@ -1401,7 +1695,14 @@ export function createStudioHubApp(options: StudioHubOptions): CreatedStudioHubA
 export async function startStudioHub(options: StudioHubOptions): Promise<RunningStudioHub> {
   const hubFilePath = options.hubFilePath ?? defaultHubFilePath();
   const version = options.version ?? '0.12.0';
-  const created = createStudioHubApp(options);
+  const persistRecentWorkspaces =
+    options.persistRecentWorkspaces ??
+    (options.recentWorkspacesFilePath !== undefined || options.writeHubFile !== false);
+  const created = createStudioHubApp({
+    ...options,
+    persistRecentWorkspaces,
+    recentWorkspacesFilePath: options.recentWorkspacesFilePath ?? defaultRecentWorkspacesFilePath(),
+  });
   const listenPort = options.port ?? 4710;
   let boundPort = listenPort;
   let serverRef: ServerType;
@@ -1421,7 +1722,7 @@ export async function startStudioHub(options: StudioHubOptions): Promise<Running
     serverRef.once('error', rejectListen);
   });
 
-  const url = formatLoopbackUrl(created.host, boundPort);
+  const url = formatConnectUrl(created.host, boundPort);
   if (options.writeHubFile !== false) {
     writeHubInfoFile(hubFilePath, {
       pid: process.pid,

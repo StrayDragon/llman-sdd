@@ -7,7 +7,9 @@ import {
   bootstrapResponseSchema,
   exportProposalResponseSchema,
   previewDiffResponseSchema,
+  projectTargetsResponseSchema,
   putStateResponseSchema,
+  registerWorkspaceResponseSchema,
   syncApplyResponseSchema,
   syncPreviewResponseSchema,
   specDetailResponseSchema,
@@ -21,7 +23,9 @@ import {
   type ExportProposalResponse,
   type NodePosition,
   type PreviewDiffResponse,
+  type ProjectTargetsResponse,
   type PutStateResponse,
+  type RegisterWorkspaceResponse,
   type SyncApplyRequest,
   type SyncApplyResponse,
   type SyncPreviewResponse,
@@ -101,14 +105,47 @@ export class StudioApiClient {
 
   async fetchWorkspaces(): Promise<WorkspacesResponse> {
     const res = await fetch('/api/workspaces');
-    if (!res.ok) throw new Error(`GET /api/workspaces failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`获取工作区列表失败（HTTP ${String(res.status)}）`);
     return workspacesResponseSchema.parse(await res.json());
+  }
+
+  async fetchProjectTargets(projectId: string): Promise<ProjectTargetsResponse> {
+    const url = `/api/projects/${encodeURIComponent(projectId)}/targets`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`获取项目目标列表失败（HTTP ${String(res.status)}）`);
+    return projectTargetsResponseSchema.parse(await res.json());
+  }
+
+  async registerWorkspace(directory: string): Promise<RegisterWorkspaceResponse> {
+    const res = await fetch('/api/workspaces', {
+      method: 'POST',
+      headers: this.writeHeaders(),
+      body: JSON.stringify({ directory }),
+    });
+    const json = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) {
+      const msg =
+        json && typeof json === 'object' && 'error' in json && typeof json.error === 'string'
+          ? json.error
+          : `注册工作区失败（HTTP ${String(res.status)}）`;
+      throw new Error(msg);
+    }
+    return registerWorkspaceResponseSchema.parse(json);
+  }
+
+  async removeProject(projectId: string): Promise<void> {
+    const url = `/api/projects/${encodeURIComponent(projectId)}`;
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers: this.writeHeaders(),
+    });
+    if (!res.ok) throw new Error(`移除项目失败（HTTP ${String(res.status)}）`);
   }
 
   async fetchBootstrap(wsKey?: string): Promise<BootstrapResponse> {
     const url = wsKey ? `/api/p/${encodeURIComponent(wsKey)}/bootstrap` : '/api/bootstrap';
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`GET ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`获取工作区数据失败（HTTP ${String(res.status)}）`);
     const parsed = bootstrapResponseSchema.parse(await res.json());
     if (parsed.token !== undefined && this.token === '') {
       this.setToken(parsed.token);
@@ -121,7 +158,7 @@ export class StudioApiClient {
       ? `/api/p/${encodeURIComponent(wsKey)}/specs/${encodeURIComponent(capId)}`
       : `/api/specs/${encodeURIComponent(capId)}`;
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`GET ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`获取规格详情失败（HTTP ${String(res.status)}）`);
     return specDetailResponseSchema.parse(await res.json());
   }
 
@@ -157,7 +194,7 @@ export class StudioApiClient {
         body.latestDoc,
       );
     }
-    if (!res.ok) throw new Error(`PUT ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`保存画布状态失败（HTTP ${String(res.status)}）`);
     return putStateResponseSchema.parse(await res.json());
   }
 
@@ -175,7 +212,7 @@ export class StudioApiClient {
       body: JSON.stringify({ positions, ...(edgeBends ? { edgeBends } : {}) }),
       keepalive: opts?.keepalive === true,
     });
-    if (!res.ok) throw new Error(`PUT /api/layouts failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`保存画布布局失败（HTTP ${String(res.status)}）`);
   }
 
   async decideRevision(
@@ -189,7 +226,7 @@ export class StudioApiClient {
       `/api/states/${encodeURIComponent(stateId)}/revisions/${encodeURIComponent(revId)}/${action}${qs}`,
       { method: 'POST', headers: this.writeHeaders() },
     );
-    if (!res.ok) throw new Error(`POST revision ${action} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`处理修订操作失败（HTTP ${String(res.status)}）`);
     const body = (await res.json()) as { doc: StudioStateDoc };
     return body.doc;
   }
@@ -200,7 +237,7 @@ export class StudioApiClient {
       method: 'POST',
       headers: this.writeHeaders(),
     });
-    if (!res.ok) throw new Error(`POST sync-preview failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`获取同步预览失败（HTTP ${String(res.status)}）`);
     return syncPreviewResponseSchema.parse(await res.json());
   }
 
@@ -215,7 +252,7 @@ export class StudioApiClient {
       headers: this.writeHeaders(),
       body: JSON.stringify({ picks }),
     });
-    if (!res.ok) throw new Error(`POST sync-apply failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`应用同步结果失败（HTTP ${String(res.status)}）`);
     return syncApplyResponseSchema.parse(await res.json());
   }
 
@@ -225,7 +262,7 @@ export class StudioApiClient {
       method: 'POST',
       headers: this.writeHeaders(),
     });
-    if (!res.ok) throw new Error(`POST preview-diff failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`预览差异失败（HTTP ${String(res.status)}）`);
     return previewDiffResponseSchema.parse(await res.json());
   }
 
@@ -240,14 +277,14 @@ export class StudioApiClient {
       headers: this.writeHeaders(),
       body: JSON.stringify(input),
     });
-    if (!res.ok) throw new Error(`POST export-proposal failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`导出提案失败（HTTP ${String(res.status)}）`);
     return exportProposalResponseSchema.parse(await res.json());
   }
 
   async fetchViews(wsKey?: string): Promise<ViewsResponse> {
     const url = wsKey ? `/api/p/${encodeURIComponent(wsKey)}/views` : '/api/views';
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`GET ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`获取视图配置失败（HTTP ${String(res.status)}）`);
     return viewsResponseSchema.parse(await res.json());
   }
 
@@ -263,7 +300,7 @@ export class StudioApiClient {
       body: JSON.stringify({ viewsDoc }),
       keepalive: opts?.keepalive === true,
     });
-    if (!res.ok) throw new Error(`PUT ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`保存视图配置失败（HTTP ${String(res.status)}）`);
     return viewsResponseSchema.parse(await res.json());
   }
 
@@ -280,7 +317,7 @@ export class StudioApiClient {
         ...(opts?.topK ? { topK: opts.topK } : {}),
       }),
     });
-    if (!res.ok) throw new Error(`POST ${url} failed (${String(res.status)})`);
+    if (!res.ok) throw new Error(`搜索工作区失败（HTTP ${String(res.status)}）`);
     return studioSearchResponseSchema.parse(await res.json());
   }
 
@@ -303,6 +340,7 @@ export class StudioApiClient {
     es.addEventListener('views-updated', handle as EventListener);
     es.addEventListener('specs-changed', handle as EventListener);
     es.addEventListener('git-head-changed', handle as EventListener);
+    es.addEventListener('workspaces-updated', handle as EventListener);
     return () => es.close();
   }
 }

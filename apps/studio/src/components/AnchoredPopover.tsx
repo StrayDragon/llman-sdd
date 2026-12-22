@@ -66,6 +66,7 @@ export type AnchoredPopoverProps = AnchoredPopoverAnchorProps & {
   dataTestId?: string;
   closeOnOutsideClick?: boolean;
   closeOnEscape?: boolean;
+  onEscape?: () => boolean;
   children: ReactNode;
 };
 
@@ -113,6 +114,7 @@ export function AnchoredPopover({
   dataTestId,
   closeOnOutsideClick = true,
   closeOnEscape = true,
+  onEscape,
   children,
 }: AnchoredPopoverProps) {
   const fallbackKey = fallbackPlacements?.join(',') ?? '';
@@ -178,6 +180,8 @@ export function AnchoredPopover({
 
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -196,6 +200,10 @@ export function AnchoredPopover({
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (!closeOnEscape) return;
       if (event.key === 'Escape') {
+        if (onEscapeRef.current?.() === true) {
+          event.preventDefault();
+          return;
+        }
         onOpenChangeRef.current(false);
       }
     };
@@ -233,7 +241,9 @@ export function AnchoredPopover({
     if (event.key === 'Escape') {
       if (closeOnEscape) {
         event.preventDefault();
-        onOpenChangeRef.current(false);
+        if (onEscapeRef.current?.() !== true) {
+          onOpenChangeRef.current(false);
+        }
       }
       return;
     }

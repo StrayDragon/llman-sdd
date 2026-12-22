@@ -205,6 +205,8 @@ describe('studio-web frontend pure logic, routing axioms & pele smoke (r147, r14
     const uidOf = (name: string): string => machine.states.find((s) => s.name === name)!.uid;
     expect(sim.currentStateUid()).toBe(uidOf('启动与工作区就绪'));
 
+    sim.setGuard('当前命中工作区', true);
+    sim.setGuard('当前非工作区', true);
     expect(sim.send('打开主视图或深链').transitioned).toBe(true);
     expect(sim.send('进入规格编辑').transitioned).toBe(true);
     expect(sim.send('打开世界线与对比').transitioned).toBe(true);

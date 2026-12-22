@@ -213,7 +213,7 @@ async function runViewport(
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
-  const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+  const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`;
 
   const judge = async (scope: string) => {
     const snap = await collectSnapshot(page);
@@ -376,7 +376,7 @@ async function runViewport(
     }
 
     const boot = (await (
-      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`)
+      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey!)}/bootstrap`)
     ).json()) as {
       specs?: Array<{ id: string; machineKeys?: string[] }>;
     };
@@ -538,8 +538,22 @@ async function runViewport(
           fail('graph-focus-states', 'releasing Alt after Alt+hover did not clear dimming');
         }
 
-        const edgeHit = page.locator('.studio-edge-hit').first();
-        if ((await edgeHit.count()) > 0) {
+        const edgeHitIndex = await page.evaluate(() => {
+          const hits = [...document.querySelectorAll<SVGPathElement>('.studio-edge-hit')];
+          return hits.findIndex((hit) => {
+            const rect = hit.getBoundingClientRect();
+            return (
+              rect.width > 0 &&
+              rect.height > 0 &&
+              rect.left >= 0 &&
+              rect.top >= 0 &&
+              rect.right <= window.innerWidth &&
+              rect.bottom <= window.innerHeight
+            );
+          });
+        });
+        const edgeHit = page.locator('.studio-edge-hit').nth(Math.max(0, edgeHitIndex));
+        if (edgeHitIndex >= 0 && (await edgeHit.count()) > 0) {
           await edgeHit.click({ force: true });
           await settle(page, 180);
           const selectedEdges = await page

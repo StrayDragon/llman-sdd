@@ -50,9 +50,41 @@ export const workspaceItemSchema = z.object({
 });
 export type WorkspaceItem = z.infer<typeof workspaceItemSchema>;
 
+export const recentWorkspaceEntrySchema = z.object({
+  path: z.string().min(1),
+  lastOpenedAt: z.string().min(1),
+});
+export type RecentWorkspaceEntry = z.infer<typeof recentWorkspaceEntrySchema>;
+
+export const recentWorkspacesFileSchema = z.object({
+  recent: z.array(recentWorkspaceEntrySchema),
+});
+export type RecentWorkspacesFile = z.infer<typeof recentWorkspacesFileSchema>;
+
+export const studioProjectSummarySchema = z.object({
+  projectId: z.string().min(1),
+  name: z.string().min(1),
+  repoRoot: z.string().min(1),
+  lastOpenedAt: z.string().min(1),
+  missing: z.boolean(),
+  active: z.boolean(),
+  targets: z.array(workspaceItemSchema).optional(),
+});
+export type StudioProjectSummary = z.infer<typeof studioProjectSummarySchema>;
+
+export const projectTargetsResponseSchema = z.object({
+  projectId: z.string().min(1),
+  name: z.string().min(1),
+  repoRoot: z.string().min(1),
+  missing: z.boolean(),
+  targets: z.array(workspaceItemSchema),
+});
+export type ProjectTargetsResponse = z.infer<typeof projectTargetsResponseSchema>;
+
 export const workspacesResponseSchema = z.object({
-  activeWsKey: z.string().min(1),
+  activeWsKey: z.string().min(1).nullable(),
   workspaces: z.array(workspaceItemSchema),
+  projects: z.array(studioProjectSummarySchema).default([]),
 });
 export type WorkspacesResponse = z.infer<typeof workspacesResponseSchema>;
 
@@ -60,6 +92,12 @@ export const registerWorkspaceRequestSchema = z.object({
   directory: z.string().min(1),
 });
 export type RegisterWorkspaceRequest = z.infer<typeof registerWorkspaceRequestSchema>;
+
+export const registerWorkspaceResponseSchema = z.object({
+  activeWsKey: z.string().min(1),
+  workspace: workspaceItemSchema,
+});
+export type RegisterWorkspaceResponse = z.infer<typeof registerWorkspaceResponseSchema>;
 
 export const specGraphItemSchema = z.object({
   id: z.string().min(1),
@@ -336,6 +374,9 @@ export const studioSseEventSchema = z.discriminatedUnion('type', [
     originClientId: z.string().nullable(),
   }),
   z.object({
+    type: z.literal('workspaces-updated'),
+  }),
+  z.object({
     type: z.literal('ping'),
     ts: z.string(),
   }),
@@ -349,10 +390,10 @@ export const studioFocusObjectSchema = z.object({
 export type StudioFocusObject = z.infer<typeof studioFocusObjectSchema>;
 
 export const studioFocusContextSchema = z.object({
-  wsKey: z.string(),
+  wsKey: z.string().nullable(),
   repo: z.string(),
   branch: z.string(),
-  targetKind: z.enum(['macro', 'machine', 'doc', 'state', 'edge']),
+  targetKind: z.enum(['home', 'macro', 'machine', 'doc', 'state', 'edge']),
   targetId: z.string(),
   canonicalUrl: z.string(),
   summary: z.string(),

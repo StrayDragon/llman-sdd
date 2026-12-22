@@ -134,7 +134,7 @@ async function main(): Promise<number> {
       studioDistDir: DIST_DIR,
     });
     const boot = (await (
-      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey)}/bootstrap`)
+      await fetch(`${hub.url}/api/p/${encodeURIComponent(hub.activeWsKey!)}/bootstrap`)
     ).json()) as {
       specs?: Array<{ id: string; machineKeys?: string[] }>;
       edges?: Array<{ id: string; from: string; to: string }>;
@@ -146,7 +146,7 @@ async function main(): Promise<number> {
       console.error('[qa-studio-e2e nest] nest machine keys missing from bootstrap');
       return 1;
     }
-    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey)}`;
+    const wsUrl = `${hub.url}/p/${encodeURIComponent(hub.activeWsKey!)}`;
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
 

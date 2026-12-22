@@ -38,6 +38,7 @@ import {
   type SpecIndexItem,
   type StudioChangeScope,
   type StudioMachineIR,
+  type StudioProjectSummary,
   type StudioScopeViewMode,
   type StudioSearchHit,
   type StudioStateDoc,
@@ -181,7 +182,11 @@ export interface StudioStoreState {
   saveStatus: 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
   toastMsg: string | null;
 
+  homeMode: boolean;
   workspaces: WorkspaceItem[];
+  projects: StudioProjectSummary[];
+  projectTargetsById: Record<string, WorkspaceItem[]>;
+  projectTargetsLoadingId: string | null;
   activeWorkspace: WorkspaceItem | null;
   peerWorktrees: WorkspaceItem[];
   demoMode: boolean;
@@ -288,8 +293,16 @@ export interface StudioStoreState {
   customSearchProviders: SearchProvider[];
 
   init: (wsKey?: string) => Promise<void>;
+  initHome: () => Promise<void>;
+  refreshWorkspacesOnly: () => Promise<void>;
+  loadProjectTargets: (projectId: string) => Promise<WorkspaceItem[]>;
+  openWorkspaceTarget: (target: WorkspaceItem) => Promise<void>;
+  registerAndSwitchWorkspace: (directory: string) => Promise<{ ok: boolean; error?: string }>;
+  removeRecentProject: (projectId: string) => Promise<void>;
+  openGlobalHome: () => Promise<void>;
+  applyBrowserLocation: (wsKey?: string) => Promise<boolean>;
   refreshInPlace: (wsKey?: string) => Promise<void>;
-  switchWorkspace: (wsKey: string) => Promise<void>;
+  switchWorkspace: (wsKey: string) => Promise<boolean>;
   flushPendingSaves: (opts?: {
     keepalive?: boolean;
     includeState?: boolean;
@@ -509,11 +522,17 @@ export interface StudioStoreState {
 let stateSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let layoutSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let lastRenderedUrl: string | null = null;
 /** True while a canvas node drag is in progress — layout PUT must wait. */
 let canvasPointerBusy = false;
 
 const STATE_SAVE_IDLE_MS = 400;
 const LAYOUT_SAVE_IDLE_MS = 3000;
+
+function currentDocumentUrl(): string {
+  if (typeof window === 'undefined') return '';
+  return `${window.location.pathname}${window.location.search ?? ''}${window.location.hash ?? ''}`;
+}
 
 export function markStudioCanvasPointerBusy(busy: boolean): void {
   canvasPointerBusy = busy;
@@ -639,6 +658,7 @@ function savePersistedUiSession(state: StudioStoreState): void {
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
+    lastRenderedUrl = currentDocumentUrl();
   }
 }
 
@@ -837,13 +857,91 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     }, STATE_SAVE_IDLE_MS);
   };
 
+  const seedProjectTargets = (
+    wsRes: Awaited<ReturnType<typeof studioApi.fetchWorkspaces>>,
+  ): Record<string, WorkspaceItem[]> => {
+    const seededTargets: Record<string, WorkspaceItem[]> = {};
+    for (const proj of wsRes.projects) {
+      if (proj.targets && proj.targets.length > 0) {
+        seededTargets[proj.projectId] = proj.targets;
+      }
+    }
+    return seededTargets;
+  };
+
+  const flushWorkspaceBeforeLeave = async (blockedMessage: string): Promise<boolean> => {
+    if (get().homeMode || !get().activeWorkspace) return true;
+    get().flushPropertyDraft();
+    const flushed = await get().flushPendingSaves();
+    if (!flushed) {
+      get().showToast(blockedMessage);
+      return false;
+    }
+    get().stopSimulation();
+    get().setWorldlineOpen(false);
+    return true;
+  };
+
+  const loadWorkspaceRoute = async (
+    wsKey: string,
+    options: { pushHistory: boolean; notify: boolean },
+  ): Promise<boolean> => {
+    autoResolvedStaleKey = null;
+    set({ loading: true, error: null, homeMode: false, commentPopover: null });
+    try {
+      const boot = await studioApi.fetchBootstrap(wsKey);
+      const [wsRes, viewsRes] = await Promise.all([
+        studioApi.fetchWorkspaces(),
+        studioApi.fetchViews(wsKey).catch(() => null),
+      ]);
+      const seededTargets = seedProjectTargets(wsRes);
+      set((prev) => ({
+        ...applyBootstrapToState(boot, wsRes.workspaces),
+        homeMode: false,
+        projects: wsRes.projects,
+        projectTargetsById: { ...prev.projectTargetsById, ...seededTargets },
+        viewsDoc: viewsRes?.viewsDoc ?? defaultStudioViewsDoc(),
+        dirtyViews: false,
+        localTagsByCap: {},
+        macroDraftNotes: [],
+        focusAdjacencyCapId: null,
+      }));
+      if (options.pushHistory && typeof window !== 'undefined') {
+        const nextPath = `/p/${encodeURIComponent(boot.workspace.wsKey)}`;
+        if (window.location.pathname !== nextPath) {
+          window.history.pushState({}, '', nextPath);
+        }
+      }
+      if (typeof window !== 'undefined') lastRenderedUrl = currentDocumentUrl();
+      if (options.notify) {
+        get().showToast(`已切换工作区：${boot.workspace.repo} (${boot.workspace.branch})`);
+      }
+      return true;
+    } catch (error) {
+      set({ loading: false, error: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  };
+
+  const loadHomeRoute = async (pushHistory: boolean): Promise<boolean> => {
+    if (pushHistory && typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+    await get().initHome();
+    return get().error === null;
+  };
+
   return {
     loading: true,
     error: null,
     saveStatus: 'idle',
     toastMsg: null,
 
+    homeMode: false,
     workspaces: [],
+    projects: [],
+    projectTargetsById: {},
+    projectTargetsLoadingId: null,
     activeWorkspace: null,
     peerWorktrees: [],
     demoMode: false,
@@ -945,23 +1043,220 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     layoutSessionBends: {},
     customSearchProviders: [],
 
-    init: async (wsKey?: string) => {
-      set({ loading: true, error: null });
+    initHome: async () => {
+      set({ loading: true, error: null, homeMode: true, activeWorkspace: null });
       try {
-        const [wsRes, boot, viewsRes] = await Promise.all([
+        const wsRes = await studioApi.fetchWorkspaces();
+        const seededTargets: Record<string, WorkspaceItem[]> = {};
+        for (const proj of wsRes.projects) {
+          if (proj.targets && proj.targets.length > 0) {
+            seededTargets[proj.projectId] = proj.targets;
+          }
+        }
+        set((prev) => ({
+          loading: false,
+          error: null,
+          homeMode: true,
+          activeWorkspace: null,
+          workspaces: wsRes.workspaces,
+          projects: wsRes.projects,
+          projectTargetsById: { ...prev.projectTargetsById, ...seededTargets },
+        }));
+        if (typeof window !== 'undefined') lastRenderedUrl = currentDocumentUrl();
+      } catch (error) {
+        set({
+          loading: false,
+          homeMode: true,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
+
+    refreshWorkspacesOnly: async () => {
+      try {
+        const wsRes = await studioApi.fetchWorkspaces();
+        const seededTargets: Record<string, WorkspaceItem[]> = {};
+        for (const proj of wsRes.projects) {
+          if (proj.targets && proj.targets.length > 0) {
+            seededTargets[proj.projectId] = proj.targets;
+          }
+        }
+        set((prev) => ({
+          workspaces: wsRes.workspaces,
+          projects: wsRes.projects,
+          projectTargetsById: { ...prev.projectTargetsById, ...seededTargets },
+        }));
+      } catch {}
+    },
+
+    loadProjectTargets: async (projectId: string) => {
+      set({ projectTargetsLoadingId: projectId });
+      try {
+        const res = await studioApi.fetchProjectTargets(projectId);
+        set((prev) => ({
+          projectTargetsLoadingId:
+            prev.projectTargetsLoadingId === projectId ? null : prev.projectTargetsLoadingId,
+          projectTargetsById: {
+            ...prev.projectTargetsById,
+            [projectId]: res.targets,
+          },
+          projects: prev.projects.map((p) =>
+            p.projectId === projectId ? { ...p, missing: res.missing, targets: res.targets } : p,
+          ),
+        }));
+        return res.targets;
+      } catch {
+        set((prev) => ({
+          projectTargetsLoadingId:
+            prev.projectTargetsLoadingId === projectId ? null : prev.projectTargetsLoadingId,
+        }));
+        return [];
+      }
+    },
+
+    openWorkspaceTarget: async (target: WorkspaceItem) => {
+      const mounted = get().workspaces.some((w) => w.wsKey === target.wsKey);
+      if (mounted) {
+        const switched = await get().switchWorkspace(target.wsKey);
+        if (!switched) {
+          const error = get().error;
+          if (error) get().showToast(error);
+        }
+        return;
+      }
+      const res = await get().registerAndSwitchWorkspace(target.instanceRoot);
+      if (!res.ok) {
+        get().showToast(res.error ?? '无法切换目标工作区');
+      }
+    },
+
+    registerAndSwitchWorkspace: async (directory: string) => {
+      if (!get().homeMode && get().activeWorkspace) {
+        get().flushPropertyDraft();
+        const flushed = await get().flushPendingSaves();
+        if (!flushed) {
+          const message = '当前工作区尚有未保存改动，请先解决冲突后再切换';
+          get().showToast(message);
+          return { ok: false, error: message };
+        }
+      }
+      try {
+        const res = await studioApi.registerWorkspace(directory);
+        const switched = await get().switchWorkspace(res.workspace.wsKey);
+        if (!switched) {
+          return {
+            ok: false,
+            error: get().error ?? '无法切换到目标工作区',
+          };
+        }
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+
+    removeRecentProject: async (projectId: string) => {
+      const curActive = get().activeWorkspace;
+      const targetProj = get().projects.find((p) => p.projectId === projectId);
+      const activeTargets = targetProj?.targets ?? get().projectTargetsById[projectId] ?? [];
+      const removedActive =
+        curActive !== null &&
+        targetProj !== undefined &&
+        (targetProj.active || activeTargets.some((t) => t.wsKey === curActive.wsKey));
+      if (removedActive) {
+        get().flushPropertyDraft();
+        const flushed = await get().flushPendingSaves();
+        if (!flushed) {
+          get().showToast('当前工作区尚有未保存改动，请先解决冲突后再移除');
+          return;
+        }
+      }
+      try {
+        await studioApi.removeProject(projectId);
+        set((prev) => {
+          const nextTargets = { ...prev.projectTargetsById };
+          delete nextTargets[projectId];
+          return {
+            projects: prev.projects.filter((p) => p.projectId !== projectId),
+            projectTargetsById: nextTargets,
+          };
+        });
+        await get().refreshWorkspacesOnly();
+        if (removedActive) {
+          await get().openGlobalHome();
+        } else {
+          get().showToast('已从最近列表移除该项目');
+        }
+      } catch (error) {
+        get().showToast(error instanceof Error ? error.message : '移除项目失败');
+      }
+    },
+
+    openGlobalHome: async () => {
+      const ok = await flushWorkspaceBeforeLeave('当前工作区尚有未保存改动，请先解决冲突后再离开');
+      if (!ok) return;
+      await loadHomeRoute(true);
+    },
+
+    applyBrowserLocation: async (wsKey?: string): Promise<boolean> => {
+      const restorePath = get().homeMode
+        ? '/'
+        : get().activeWorkspace
+          ? `/p/${encodeURIComponent(get().activeWorkspace!.wsKey)}`
+          : '/';
+      const ok = await flushWorkspaceBeforeLeave('当前工作区尚有未保存改动，请先解决冲突后再离开');
+      if (!ok) {
+        let restoreUrl = restorePath;
+        if (lastRenderedUrl !== null) {
+          try {
+            const previous = new URL(lastRenderedUrl, 'http://127.0.0.1');
+            if (previous.pathname === restorePath) {
+              restoreUrl = `${previous.pathname}${previous.search}${previous.hash}`;
+            }
+          } catch {}
+        }
+        if (typeof window !== 'undefined' && currentDocumentUrl() !== restoreUrl) {
+          window.history.replaceState({}, '', restoreUrl);
+        }
+        return false;
+      }
+      if (wsKey !== undefined) {
+        return loadWorkspaceRoute(wsKey, { pushHistory: false, notify: false });
+      } else {
+        return loadHomeRoute(false);
+      }
+    },
+
+    init: async (wsKey?: string) => {
+      set({ loading: true, error: null, homeMode: false });
+      try {
+        const boot = await studioApi.fetchBootstrap(wsKey);
+        const [wsRes, viewsRes] = await Promise.all([
           studioApi.fetchWorkspaces(),
-          studioApi.fetchBootstrap(wsKey),
           studioApi.fetchViews(wsKey).catch(() => null),
         ]);
         const nextSlice = applyBootstrapToState(boot, wsRes.workspaces);
-        set({
+        const seededTargets: Record<string, WorkspaceItem[]> = {};
+        for (const proj of wsRes.projects) {
+          if (proj.targets && proj.targets.length > 0) {
+            seededTargets[proj.projectId] = proj.targets;
+          }
+        }
+        set((prev) => ({
           ...nextSlice,
+          homeMode: false,
+          projects: wsRes.projects,
+          projectTargetsById: { ...prev.projectTargetsById, ...seededTargets },
           viewsDoc: viewsRes?.viewsDoc ?? defaultStudioViewsDoc(),
           dirtyViews: false,
           localTagsByCap: {},
           macroDraftNotes: [],
           focusAdjacencyCapId: null,
-        });
+        }));
+        if (typeof window !== 'undefined') lastRenderedUrl = currentDocumentUrl();
         const st = get();
         const activeTab = st.tabs.find((t) => t.id === st.activeTabId);
         if (activeTab?.kind === 'doc' && !st.specDetails[activeTab.targetId]) {
@@ -991,8 +1286,16 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         const cur = get();
         const bootDoc = pruneLoadedStateDoc(boot.stateDoc);
         const nextDoc = cur.dirtyState ? cur.stateDoc : bootDoc;
-        set({
+        const seededTargets: Record<string, WorkspaceItem[]> = {};
+        for (const proj of wsRes.projects) {
+          if (proj.targets && proj.targets.length > 0) {
+            seededTargets[proj.projectId] = proj.targets;
+          }
+        }
+        set((prev) => ({
           workspaces: wsRes.workspaces,
+          projects: wsRes.projects,
+          projectTargetsById: { ...prev.projectTargetsById, ...seededTargets },
           activeWorkspace: boot.workspace,
           peerWorktrees: boot.peerWorktrees,
           specs: boot.specs,
@@ -1024,7 +1327,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
                 stateDoc: bootDoc,
                 syncedRevision: bootDoc.revision ?? 0,
               }),
-        });
+        }));
         if (boot.staleFiles.length === 0) {
           autoResolvedStaleKey = null;
         }
@@ -1119,34 +1422,9 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     },
 
     switchWorkspace: async (wsKey: string) => {
-      get().flushPropertyDraft();
-      const flushed = await get().flushPendingSaves();
-      if (!flushed) {
-        get().showToast('当前工作区尚有未保存改动，请先解决冲突后再切换');
-        return;
-      }
-      get().stopSimulation();
-      get().setWorldlineOpen(false);
-      autoResolvedStaleKey = null;
-      set({ loading: true, commentPopover: null });
-      try {
-        const [wsRes, boot, viewsRes] = await Promise.all([
-          studioApi.fetchWorkspaces(),
-          studioApi.fetchBootstrap(wsKey),
-          studioApi.fetchViews(wsKey).catch(() => null),
-        ]);
-        set({
-          ...applyBootstrapToState(boot, wsRes.workspaces),
-          viewsDoc: viewsRes?.viewsDoc ?? defaultStudioViewsDoc(),
-          dirtyViews: false,
-          localTagsByCap: {},
-          macroDraftNotes: [],
-          focusAdjacencyCapId: null,
-        });
-        get().showToast(`已切换工作区：${boot.workspace.repo} (${boot.workspace.branch})`);
-      } catch (error) {
-        set({ loading: false, error: error instanceof Error ? error.message : String(error) });
-      }
+      const ok = await flushWorkspaceBeforeLeave('当前工作区尚有未保存改动，请先解决冲突后再切换');
+      if (!ok) return false;
+      return loadWorkspaceRoute(wsKey, { pushHistory: true, notify: true });
     },
 
     openSpecTab: async (spec) => {
@@ -2615,7 +2893,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 });
 
 useStudioStore.subscribe((state, prev) => {
-  if (state.loading || !state.activeWorkspace) return;
+  if (!state.activeWorkspace) {
+    lastRenderedUrl = null;
+    return;
+  }
+  if (state.loading) return;
   if (
     state.tabs !== prev.tabs ||
     state.activeTabId !== prev.activeTabId ||

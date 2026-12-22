@@ -114,7 +114,7 @@ describe('studio search & recall (r158, r159)', () => {
 
     const postSearch = (body: unknown) =>
       hub.app.fetch(
-        new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey)}/search`, {
+        new Request(`http://127.0.0.1:4710/api/p/${encodeURIComponent(hub.activeWsKey!)}/search`, {
           method: 'POST',
           headers: {
             host: '127.0.0.1:4710',

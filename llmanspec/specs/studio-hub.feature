@@ -6,7 +6,7 @@
   @req:r144
   规则: 单实例 Hub、Zod 端到端契约与三态令牌安全
     前置依赖 @req:r128 的核心状态机 IR 协议与 @req:r11 的全仓规格校验约束；后置协同输出面向 @req:r134 CLI 协商命令与 @req:r141 MCP 工具链的统一本地草稿与内容协商入口。
-    `llman-sdd studio` MUST 提供基于纯 Web 标准 `Hono` 与 `@hono/node-server` 的本地服务（`studio serve [--open]` / `studio stop`），缺省监听 `127.0.0.1`，显式传入非回环 `--host`（如 `0.0.0.0`）时 MUST 放行绑定，且零 `Bun.*` 专属调用以遵守双运行时纪律。`serve` MUST 恒前台常驻且缺省不打开浏览器，仅在显式 `--open` 时打开浏览器；启动前 MUST 探测 `~/.llman-sdd/studio-hub.json` 与 `/api/health`，已有活 Hub 时 MUST 打印现有入口 URL 与 `studio stop` 提示并以退出码 1 结束，MUST NOT 静默换端口启动第二个实例。
+    `llman-sdd studio` MUST 提供基于纯 Web 标准 `Hono` 与 `@hono/node-server` 的本地服务（`studio serve [--open]` / `studio stop`），缺省监听 `127.0.0.1`，显式传入非回环 `--host`（如 `0.0.0.0`）时 MUST 放行绑定，且零 `Bun.*` 专属调用以遵守双运行时纪律。`serve` MUST 恒前台常驻且缺省不打开浏览器，仅在显式 `--open` 时打开浏览器；启动前 MUST 探测 `~/.llman-sdd/studio-hub.json` 与 `/api/health`，已有活 Hub 且未传 `--open` 时 MUST 打印现有入口 URL 与 `studio stop` 提示并以退出码 1 结束，MUST NOT 静默换端口启动第二个实例（显式 `--open` 时的全局单实例复用路由见 @req:r226）。
     写请求令牌 MUST 按三态决策：环境变量 `LLMAN_SDD_STUDIO_AUTH_TOKEN` 非空时无条件以该固定值启用令牌检查；未设且绑定回环 host 时关闭令牌检查；未设且绑定非回环 host 时 MUST 随机生成令牌、启用检查，并在 stdout 打印唯一一行含 `?auth=` 入口 URL 供用户直接复制（令牌不得写入日志文件）。启用检查时写接口 MUST 逐请求校验 `X-Studio-Token`，免令牌领取通道为 `/api/bootstrap` 与入口 URL `?auth=` 查询参数（仅启用检查时下发）；浏览器端 MUST 消费 URL 令牌后立即经 `history.replaceState` 从地址栏抹除并存 sessionStorage，同一标签页会话内零重复输入。
     前后端 REST、SSE 与 Hub 元数据 MUST 共享 `packages/core/src/studio/contracts.ts` 的 Zod v4 契约 SSOT；非法写请求 MUST 返回 HTTP 400 并附字段路径。
     服务 MUST 提供 `/api/health` 探活与 `~/.llman-sdd/studio-hub.json` 僵尸锁自愈；写接口 MUST 校验 `Host`/`Origin`（回环绑定时限回环地址，具名非回环绑定时放行绑定 host，通配绑定 `0.0.0.0`/`::` 时放行任意可达地址）与启用检查时的会话 `X-Studio-Token`；`/api/bootstrap` 仅下发轻量索引并由 `/api/specs/:capId` 按需懒加载正文；`PUT /api/states/:id` MUST 经 `If-Match`（`revision`）防多标签与并发 Agent 覆写并返回 `409`，且严禁直写 `llmanspec/specs/`。
@@ -82,3 +82,30 @@
       假如 一个包含特性分支已提交与工作区未提交 .feature 改动的临时仓库并启动随机端口 Studio 服务
       当 请求 /api/bootstrap
       那么 changeScope.active 为真、包含分支与基准信息及受影响能力清单且 specs 目录零修改
+
+  @req:r226
+  规则: 全局单实例 Hub 路由、最近工作区注册表与双栏工作区切换器
+    前置依赖 @req:r144 的本地单实例 Hub 契约与 @req:r143 的 Studio Web 主态流转。
+    Studio Hub MUST 维护与进程锁独立的极简最近工作区注册表 `~/.llman-sdd/studio-workspaces.json`（仅持久化规范化仓库根路径 `path` 与最近访问时间 `lastOpenedAt`，以同目录临时文件原子 `rename` 落盘，按 Git 主仓根或实例根去重），且仅在 Studio 链路（`studio serve [--open]` 与 Studio Web 工作区切换/添加）自动写入。
+    `llman-sdd studio serve [--open]` 启动前 MUST 判定目标目录是否命中有效 `llmanspec/` 工作区：命中时注册并默认进入 `/p/<wsKey>/`；未命中（且未启用 `--demo`）时 MUST 以全局无活跃工作区模式启动并默认进入全局工作区首页 `/`，MUST NOT 强行挂载空伪工作区。
+    已有活 Hub 运行时再次执行 `llman-sdd studio serve --open` MUST 维持全局单实例复用：目标目录为有效工作区时 MUST 向活 Hub 幂等注册并打开 `/p/<wsKey>/`；目标目录非工作区时 MUST 直接打开全局工作区首页 `/`；两种情况均以退出码 0 结束并输出简体中文复用提示。
+    Hub 服务端 MUST 提供按项目分组的工作区索引（`GET /api/workspaces`）、按需实时枚举指定项目全量 `worktree / branch / sub-llmanspec` 实例（`GET /api/projects/:projectId/targets`）、从最近列表移除失效或不需要的项目（`DELETE /api/projects/:projectId`，严禁触碰磁盘目录）、`workspaces-updated` SSE 实时广播以及重启后 `/p/:wsKey` 冷链按注册表懒挂载自愈。
+    Studio Web MUST 将 `/` 固定为全局工作区首页，并将顶栏工作区胶囊展开态升级为双栏 Master-Detail 浮层（顶行全宽搜索栏、带项目名的文字左栏含全局首页入口、右栏实时展示选中项目下的 `branch / worktree / sub-llmanspec` 列表与内联添加本地工作区表单，严禁彩色 Emoji 与 `window.prompt()`）。
+
+    @decision_table
+    场景大纲: studio serve 启动与活 Hub 复用路由判定
+      例子:
+        | 已有活 Hub | 传入 --open | 目标目录为工作区 | 启动新进程 | 打开目标页 | 退出码 |
+        | 否         | 否          | 是               | 是         | 不打开     | 常驻   |
+        | 否         | 否          | 否               | 是         | 不打开     | 常驻   |
+        | 否         | 是          | 是               | 是         | 工作区深链 | 常驻   |
+        | 否         | 是          | 否               | 是         | 全局首页   | 常驻   |
+        | 是         | 否          | 是               | 否         | 不打开     | 1      |
+        | 是         | 否          | 否               | 否         | 不打开     | 1      |
+        | 是         | 是          | 是               | 否         | 工作区深链 | 0      |
+        | 是         | 是          | 否               | 否         | 全局首页   | 0      |
+
+    场景: 非工作区启动进入全局首页且已有活 Hub 下 serve --open 按目录智能路由复用
+      假如 一个以非工作区目录启动并运行的随机端口 Studio 全局 Hub 与一个包含真实规格的临时仓库
+      当 在非工作区目录与真实仓库目录分别以 --open 复用活 Hub 并查询工作区与项目目标列表
+      那么 两次复用均以退出码 0 结束、分别路由至全局首页与工作区深链且注册表持久化与项目目标枚举正确
