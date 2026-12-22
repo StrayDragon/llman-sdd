@@ -4,8 +4,8 @@ description: 跨会话立项、多任务 depends_on 依赖规划、绑定 sdd/ �
 metadata:
   version: "0.14.0"
   ethics.risk_level: medium
-  ethics.prohibited_actions: 默认分支改写 specs；将 change archive 写入 tasks.md；跳过 --check 宣称通过。
-  ethics.required_evidence: 规划前定理核对；干净工作区与 `validate <id> --check --strict` 真实结果。
+  ethics.prohibited_actions: 默认分支改写 specs；将 change archive 写入 tasks.md；跳过配置要求的验收门禁或伪造 harness 输出宣称通过。
+  ethics.required_evidence: 规划前定理核对；干净工作区与按配置自判的验收证据：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict` 真实结果，均未配置时为 `validate --all --strict`（启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`）与项目自身测试输出。
   ethics.refusal_contract: 目标与项目定理冲突或缺少分支绑定前提时立即停机上报。
   ethics.escalation_policy: 批量规划命中定理、依赖或合并冲突时升级人类裁决。
 ---
@@ -43,4 +43,4 @@ metadata:
 | 仅沉淀排期草案（不切分支、不改 specs） | `playbooks/draft.md` |
 | 独立裁判通过后合并删盘与级联重栈收口 | `playbooks/archive.md` |
 
-- **收尾必检**：逐级验证至 `llman-sdd validate <id> --check --strict` + `llman-sdd theorem check --deny-changes --run-verify`，再调用 `llman-sdd-review` 完成独立只读裁判核验。
+- **收尾必检**：先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判验收门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时逐级验证至 `llman-sdd validate <id> --check --strict`；两者均未配置时逐级验证至 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时追加 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出；再运行 `llman-sdd theorem check --deny-changes --run-verify`，最后调用 `llman-sdd-review` 完成独立只读裁判核验。

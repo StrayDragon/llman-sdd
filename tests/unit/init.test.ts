@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -91,6 +91,77 @@ describe('init managed-block output (CLI end-to-end)', () => {
     expect(afterUpdate).toContain('# My Project\n');
     expect(runInit(root, ['--update', '--lang', 'zh-Hans']).status).toBe(0);
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(afterUpdate);
+  });
+});
+
+describe('init specs/.gitkeep idempotence (r19)', () => {
+  const runInit = (root: string, args: string[]) => runCli(['init', ...args], root);
+
+  test('fresh init creates .gitkeep in an empty specs directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'llman-initgitkeep-fresh-'));
+    expect(runInit(root, ['--lang', 'zh-Hans']).status).toBe(0);
+    expect(existsSync(join(root, 'llmanspec', 'specs', '.gitkeep'))).toBe(true);
+  });
+
+  test('update creates .gitkeep when an existing specs directory is empty', () => {
+    const root = mkdtempSync(join(tmpdir(), 'llman-initgitkeep-empty-update-'));
+    mkdirSync(join(root, 'llmanspec', 'specs'), { recursive: true });
+    writeFileSync(join(root, 'llmanspec', 'config.yaml'), 'schema: spec-driven\nlocale: zh-Hans\n');
+    const gitkeep = join(root, 'llmanspec', 'specs', '.gitkeep');
+
+    expect(runInit(root, ['--update']).status).toBe(0);
+    expect(existsSync(gitkeep)).toBe(true);
+  });
+
+  test('update does not recreate .gitkeep in a non-empty specs directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'llman-initgitkeep-update-'));
+    expect(runInit(root, []).status).toBe(0);
+    const gitkeep = join(root, 'llmanspec', 'specs', '.gitkeep');
+    const spec = join(root, 'llmanspec', 'specs', 'demo.feature');
+    const content = '# language: zh-CN\n# purpose: demo\n\n功能: demo\n';
+    rmSync(gitkeep);
+    writeFileSync(spec, content);
+
+    expect(runInit(root, ['--update']).status).toBe(0);
+    expect(existsSync(gitkeep)).toBe(false);
+    expect(readFileSync(spec, 'utf8')).toBe(content);
+
+    expect(runInit(root, ['--update']).status).toBe(0);
+    expect(existsSync(gitkeep)).toBe(false);
+    expect(readFileSync(spec, 'utf8')).toBe(content);
+  });
+});
+
+describe('init --update does not bake specs.verify_prompt (r19/r70)', () => {
+  const runInit = (root: string, args: string[]) => runCli(['init', ...args], root);
+
+  test('changing or deleting verify_prompt leaves no stale command in the review skill', () => {
+    const root = mkdtempSync(join(tmpdir(), 'llman-initprompt-'));
+    mkdirSync(join(root, 'llmanspec'), { recursive: true });
+    const configPath = join(root, 'llmanspec', 'config.yaml');
+    const writePrompt = (prompt: string) => {
+      writeFileSync(
+        configPath,
+        `schema: spec-driven\nlocale: zh-Hans\nspecs:\n  verify_prompt: "${prompt}"\n`,
+      );
+    };
+    writePrompt('bun test ghost-old-command');
+    expect(runInit(root, []).status).toBe(0);
+
+    const reviewPath = join(root, '.agents', 'skills', 'llman-sdd-review', 'SKILL.md');
+    const before = readFileSync(reviewPath, 'utf8');
+    expect(before).not.toContain('ghost-old-command');
+
+    writePrompt('bun test ghost-new-command');
+    expect(runInit(root, ['--update']).status).toBe(0);
+    const afterChange = readFileSync(reviewPath, 'utf8');
+    expect(afterChange).not.toContain('ghost-old-command');
+    expect(afterChange).not.toContain('ghost-new-command');
+    expect(afterChange).toBe(before);
+
+    writeFileSync(configPath, 'schema: spec-driven\nlocale: zh-Hans\n');
+    expect(runInit(root, ['--update']).status).toBe(0);
+    expect(readFileSync(reviewPath, 'utf8')).toBe(before);
   });
 });
 

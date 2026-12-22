@@ -69,7 +69,6 @@ export function buildTemplateVars(config: SddConfig, version: string): Record<st
   const vars: Record<string, string> = { llman_version: version };
   if (config.specs) {
     vars['specs_enabled'] = 'true';
-    if (config.specs.verify_prompt) vars['specs_verify_prompt'] = config.specs.verify_prompt;
   }
   if (config.review?.handoff_mode) {
     vars['review_handoff_mode'] = config.review.handoff_mode;

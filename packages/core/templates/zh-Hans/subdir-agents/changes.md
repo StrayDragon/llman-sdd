@@ -8,7 +8,7 @@
 
 1. **自由工作区**：`llmanspec/changes/<id>/` 仅 `proposal.md` 为必需文件（正文自由格式，frontmatter 含 `title`/`depends_on`）；`design.md`、`tasks.md`、草图、原型脚本或交互式 HTML 均可选。
 2. **洁净树绑定与栈式分叉**：默认分支草拟后先 `git commit` 草案，再运行 `llman-sdd change start <id>` 绑定 `sdd/<id>` 分支（单一未合并绑定前驱自动栈式分叉；worktree 模式建议先提交绑定元数据）。
-3. **收口边界**：可选 `tasks.md` 只列实现与验证项，收口归档属于流水线步骤；合并前须工作区干净并通过 `llman-sdd validate <id> --check --strict`。
+3. **收口边界**：可选 `tasks.md` 只列实现与验证项，收口归档属于流水线步骤；合并前须工作区干净并通过按配置自判的验收门禁：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时显式运行 `llman-sdd validate <id> --check --strict`；两者均未配置时运行 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时再运行 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出。
 4. **归档删盘与延后移出**：
    - 收口：`llman-sdd change archive <id>` 合并目标分支、删除本目录、自动剪枝下游 `depends_on` 并级联重栈。
    - 延后：直接将整个 `<id>/` 目录原样移至 `llmanspec/changes_deferred/`（零编辑原文件），并同步清理活跃队列指向它的 `depends_on`。
@@ -16,4 +16,4 @@
 ## 常用命令
 
 - 查看队列与依赖：`llman-sdd list`、`llman-sdd graph --output human`、`llman-sdd show <id>`
-- 生命周期：`llman-sdd change new <id>`、`llman-sdd change start <id>`、`llman-sdd validate <id> --check --strict`、`llman-sdd change restack <id>`、`llman-sdd change archive <id>`
+- 生命周期：`llman-sdd change new <id>`、`llman-sdd change start <id>`、按配置自判的验收（先读 `llmanspec/config.yaml` 的 `specs:` 段：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时 `llman-sdd validate <id> --check --strict`；均未配置时 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时追加 `llman-sdd validate --anchors --strict`）、`llman-sdd change restack <id>`、`llman-sdd change archive <id>`

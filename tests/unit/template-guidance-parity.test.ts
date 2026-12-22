@@ -102,7 +102,11 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '[[术语]]',
     'theorem list',
     '[hint]',
-    'validate --check',
+    'validate --all --check --strict',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
     '@state',
     '@flow',
   ],
@@ -121,6 +125,10 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '可执行场景优先判据',
     '就地改绑定',
     'check_dangling_bdd_command',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
     'studio serve --open',
   ],
   'skills/llman-sdd-specs/references/graph-dsl.md': [
@@ -137,12 +145,33 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'studio serve --open',
     'kind=machine&target=',
     'kind=doc&target=',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
   'skills/llman-sdd-specs/playbooks/doctor.md': [
     'Features/Gherkin',
     'validate --specs --check --strict',
+    'validate --specs --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
     'spec unbound',
     'check_dangling_bdd_command',
+  ],
+  'skills/llman-sdd-specs/playbooks/compact.md': [
+    'specs.check_command',
+    'validate --specs --check --strict',
+    'validate --specs --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
+  ],
+  'skills/llman-sdd-studio/playbooks/drift.md': [
+    'specs.check_command',
+    'validate --all --check --strict',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
   'skills/llman-sdd-change/SKILL.md': [
     'tasks.md',
@@ -152,11 +181,18 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '用例数',
     'validate',
     '--check',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
   'skills/llman-sdd-change/playbooks/archive.md': [
     'change archive',
     'specs.check_command',
     'archive(sdd)',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
   'skills/llman-sdd-review/SKILL.md': [
     'review-agent-env-preflight',
@@ -164,11 +200,32 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'CRITICAL',
     '--check --strict',
     'merge-base',
+    'specs.verify_prompt',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
   'skills/llman-sdd-autopilot/SKILL.md': [
     'disable-model-invocation: true',
     'llman-sdd-review',
     'theorem check',
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
+  ],
+  'subdir-agents/changes.md': [
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
+  ],
+  'subdir-agents/specs.md': [
+    'specs.check_command',
+    'validate --all --strict',
+    'validate --anchors --strict',
+    'specs.anchors.enabled',
   ],
 };
 
@@ -237,6 +294,24 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
   }
 
   expect(checked.size).toBeGreaterThan(0);
+  expect(violations).toEqual([]);
+});
+
+test('template gate guidance never requires --check --strict without a config branch (r70)', () => {
+  const violations: string[] = [];
+  for (const rel of collectAllTemplateRels()) {
+    const lines = readFileSync(join(TEMPLATES_DIR, 'zh-Hans', rel), 'utf8').split('\n');
+    for (const [index, line] of lines.entries()) {
+      if (!line.includes('--check --strict')) continue;
+      if (
+        line.includes('specs.check_command') ||
+        line.includes('specs.check_dangling_bdd_command')
+      ) {
+        continue;
+      }
+      violations.push(`${rel}:${index + 1}: ${line.trim()}`);
+    }
+  }
   expect(violations).toEqual([]);
 });
 

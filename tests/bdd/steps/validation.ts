@@ -225,7 +225,11 @@ bdd.when('运行 validate --specs', (ctx) => {
 });
 
 bdd.when('运行 validate --specs --check', (ctx) => {
-  const { repo } = ctx.fixtures['validate仓库'] as { repo: TempRepo };
+  const fixture =
+    (ctx.fixtures['验证仓库'] as ValidateRepoFixture | undefined) ??
+    (ctx.fixtures['validate仓库'] as ValidateRepoFixture | undefined);
+  if (fixture === undefined) throw new Error('no temp repo fixture — did the 假如 step run?');
+  const { repo } = fixture;
   const result = repo.run('bun', [CLI, 'validate', '--specs', '--check']);
   ctx.fixtures['validate结果'] = {
     code: result.code,
@@ -365,10 +369,18 @@ bdd.thenStep('反向标记文件不存在', (ctx) => {
   }
 });
 
-bdd.thenStep('输出不含 "--check has no effect"', (ctx) => {
+bdd.thenStep('输出不含 "未配置 specs.check_command"', (ctx) => {
   const r = ctx.fixtures['validate结果'] as { code: number; stdout: string; stderr: string };
-  if (`${r.stdout}${r.stderr}`.includes('--check has no effect')) {
-    throw new Error(`output must not contain --check has no effect: ${r.stdout}${r.stderr}`);
+  if (`${r.stdout}${r.stderr}`.includes('未配置 specs.check_command')) {
+    throw new Error(`output must not contain 未配置 specs.check_command: ${r.stdout}${r.stderr}`);
+  }
+});
+
+bdd.thenStep('stderr 含 "{text}" 的人类可读提示且退出码为 0', (ctx, text: string) => {
+  const r = ctx.fixtures['validate结果'] as { code: number; stdout: string; stderr: string };
+  if (r.code !== 0) throw new Error(`validate must exit 0, got ${r.code}: ${r.stderr}`);
+  if (!r.stderr.includes(text)) {
+    throw new Error(`stderr must contain "${text}", got: ${r.stderr}`);
   }
 });
 

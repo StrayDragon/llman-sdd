@@ -34,6 +34,39 @@ afterEach(() => {
   }
 });
 
+describe('validate --check without specs harness', () => {
+  test('emits an explicit human note while still exiting by structure/aux gates', () => {
+    const root = makeTempGitRepo();
+    const proc = runCli(['validate', '--specs', '--check'], root);
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toContain('[NOTE] 未配置 specs.check_command');
+    expect(proc.stderr).toContain('不执行测试 harness');
+    expect(proc.stderr).toContain('结构门');
+  });
+
+  test('emits a per-root note for --all-roots --check and stays silent in JSON mode', () => {
+    const root = makeTempGitRepo();
+    mkdirSync(join(root, 'sub', 'llmanspec', 'specs'), { recursive: true });
+    writeFileSync(
+      join(root, 'sub', 'llmanspec', 'config.yaml'),
+      'schema: spec-driven\nlocale: zh-Hans\n',
+    );
+    writeFileSync(
+      join(root, 'sub', 'llmanspec', 'specs', 'sub.feature'),
+      '# language: zh-CN\n# purpose: sub spec\n\n功能: sub\n\n  @req:r1\n  规则: 子规则\n    系统 MUST 正常\n',
+    );
+
+    const human = runCli(['validate', '--specs', '--all-roots', '--check'], root);
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain('[NOTE] 实例根 sub 未配置 specs.check_command');
+    expect(human.stderr).toContain('不执行测试 harness');
+
+    const machine = runCli(['validate', '--specs', '--all-roots', '--check', '--json'], root);
+    expect(machine.status).toBe(0);
+    expect(machine.stderr).not.toContain('[NOTE]');
+  });
+});
+
 describe('guidance CLI contract regressions (fix-guidance-cli-contract-gaps)', () => {
   test('studio serve refuses a second Hub and points at studio stop', async () => {
     const root = makeTempGitRepo();

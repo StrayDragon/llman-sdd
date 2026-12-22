@@ -327,6 +327,13 @@ function warnDirtySpecsOnDefaultBranch(ctx: CliContext): void {
 /** r13: stderr banner before the first harness execution — once per process. */
 let harnessBannerShown = false;
 
+function specsHarnessConfigured(root: string): boolean {
+  const specs = loadCliConfig(root)?.specs;
+  return [specs?.check_command, specs?.check_dangling_bdd_command].some(
+    (command) => typeof command === 'string' && command.trim() !== '',
+  );
+}
+
 /**
  * r13/r48 trigger state: the nested guard env and the check flag are read
  * here (CLI boundary) and injected into core as parameters — core harness
@@ -490,6 +497,12 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         let anyFail = false;
         for (const root of roots) {
           const rootDir = resolve(root.rootDir);
+          const label = relative(start, rootDir) || '.';
+          if (effectiveCheck && shouldEmitCliHint(outMode) && !specsHarnessConfigured(rootDir)) {
+            console.error(
+              `[NOTE] 实例根 ${label} 未配置 specs.check_command（或 specs.check_dangling_bdd_command）：本次显式验收在该根不执行测试 harness，仅执行结构门及已启用时的全仓代码锚点校验`,
+            );
+          }
           const rootCtx: CliContext = {
             ...ctx,
             root: rootDir,
@@ -506,7 +519,6 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           rootHarness.flush();
           const visible = keepInfo ? items : items.map(stripInfo);
           if (visible.some((i) => !i.valid)) anyFail = true;
-          const label = relative(start, rootDir) || '.';
           if (effectiveCheck && loadCliConfig(rootDir)?.specs?.anchors?.enabled === true) {
             const anchorResult = runWorkspaceAnchorValidation(rootCtx, {
               strict: options.strict === true,
@@ -610,6 +622,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
 
       if (effectiveCheck) {
         const checkMode = resolveOutMode(options.output, options.json, options.compactJson);
+        if (!specsHarnessConfigured(eff.root) && shouldEmitCliHint(checkMode)) {
+          console.error(
+            '[NOTE] 未配置 specs.check_command（或 specs.check_dangling_bdd_command）：本次显式验收不执行测试 harness，仅执行结构门、定理与术语表检查，以及已启用时的全仓代码锚点校验',
+          );
+        }
         const theoremOutcome = runTheoremCheckDetailed(eff, {
           directory: undefined,
           runVerify: process.env.LLMAN_SDD_HARNESS_ACTIVE !== '1',

@@ -84,10 +84,21 @@ describe('M2 stack & concurrency JIT hints', () => {
       id: 'dep-b',
       parentId: 'dep-a',
       parentBranch: 'sdd/dep-a',
+      harnessConfigured: true,
     });
     expect(stacked.kind).toBe('next');
     expect(stacked.text).toContain('dep-a');
     expect(stacked.text).toContain('llman-sdd validate dep-b');
+
+    const adaptiveStacked = hintForChangeStartStacked({
+      id: 'dep-b',
+      parentId: 'dep-a',
+      parentBranch: 'sdd/dep-a',
+      harnessConfigured: false,
+    });
+    expect(adaptiveStacked.text).toContain('llman-sdd validate --all --strict');
+    expect(adaptiveStacked.text).toContain('llman-sdd validate --anchors --strict');
+    expect(adaptiveStacked.text).not.toContain('--check --strict');
 
     const diamond = hintForStackDiamondConflict({
       id: 'dep-c',

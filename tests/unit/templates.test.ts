@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
 
 import {
+  TEMPLATES_ROOT,
   buildTemplateVars,
   enforceEthicsGovernance,
   loadConfig,
+  loadSkillTemplates,
   localeFallbacks,
   normalizeLocale,
   renderTemplate,
@@ -70,6 +73,31 @@ describe('buildTemplateVars', () => {
     expect(vars['specs_enabled']).toBe('true');
     expect(vars['review_handoff_mode']).toBe('file');
     expect(vars['review_handoff_file']).toBe('.llman-sdd/custom.md');
+  });
+
+  test('specs.verify_prompt is never baked into template variables (r70)', () => {
+    const cfg = loadConfig(
+      'schema: spec-driven\nspecs:\n  verify_prompt: bun test ghost-old-command\n',
+    );
+    const vars = buildTemplateVars(cfg, '0.12.2');
+    expect(vars['specs_verify_prompt']).toBeUndefined();
+  });
+});
+
+describe('review skill reads specs.verify_prompt directly (r70)', () => {
+  test('render never contains the configured command text and instructs a direct config read', () => {
+    const cfg = loadConfig(
+      'schema: spec-driven\nspecs:\n  verify_prompt: bun test ghost-old-command\n',
+    );
+    const io = {
+      exists: (path: string) => existsSync(path),
+      readText: (path: string) => readFileSync(path, 'utf8'),
+    };
+    const skills = loadSkillTemplates(io, TEMPLATES_ROOT, cfg, buildTemplateVars(cfg, '0.12.2'));
+    const review = skills.find((skill) => skill.name === 'llman-sdd-review');
+    expect(review).toBeDefined();
+    expect(review?.content).not.toContain('ghost-old-command');
+    expect(review?.content).toContain('specs.verify_prompt');
   });
 });
 

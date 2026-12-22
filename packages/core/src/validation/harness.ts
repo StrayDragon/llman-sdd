@@ -143,7 +143,8 @@ export function runHarnessForSpecs(
         {
           level: 'INFO',
           id: first.featurePath,
-          message: '--check has no effect: specs.check_command is not configured',
+          message:
+            '未配置 specs.check_command 与 specs.check_dangling_bdd_command，--check 跳过测试 harness',
         },
       ]);
     }

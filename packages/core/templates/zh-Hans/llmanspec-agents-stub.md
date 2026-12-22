@@ -29,6 +29,6 @@
 ## 收尾门禁与输出铁律
 
 1. **编辑与验证串行**：编辑落盘后再执行验证，不并行混跑。
-2. **真实门禁证据**：全量验收须显式执行 `llman-sdd validate --check`（缺省仅结构门），并保留真实输出。
+2. **按配置自判的真实门禁证据**：全量验收前先读 `llmanspec/config.yaml` 的 `specs:` 段。配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时，须显式执行 `llman-sdd validate --all --check --strict`（按实际范围也可用 `validate <id> --check --strict` 或 `validate --specs --check --strict`），并保留真实 harness 输出，跳过即违规；两者均未配置时，执行 `llman-sdd validate --all --strict`，若 `specs.anchors.enabled: true` 再执行 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出作为证据，不得因未执行 `--check` 判违规。
 3. **独立裁判**：非平凡改动必经 `llman-sdd-review` 独立只读复验，优先排查项目定理语义违背。
 4. **遵循 CLI 动态信号**：完整阅读并遵循命令输出中的 `[hint]`、`[NOTE]`、`[WARNING]` 指引。

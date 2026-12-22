@@ -178,7 +178,10 @@ bdd.thenStep(
     for (const marker of [
       '就地改绑定',
       'check_dangling_bdd_command',
-      'validate --check',
+      'specs.check_command',
+      'validate --all --strict',
+      'validate --anchors --strict',
+      'specs.anchors.enabled',
       ...ETHICS_KEYS,
     ]) {
       if (!top.includes(marker)) {

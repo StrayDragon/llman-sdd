@@ -53,7 +53,7 @@
               ]
             },
             "verify_prompt": {
-              "description": "Extra prompt text injected during verify phase.",
+              "description": "Project-owned extra verification requirements read directly by the review skill from llmanspec/config.yaml; never baked into rendered skill templates.",
               "type": [
                 "string",
                 "null"

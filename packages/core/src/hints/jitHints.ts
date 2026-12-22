@@ -37,10 +37,17 @@ export function hintForChangeNew(id: string): CliHint {
   };
 }
 
-export function hintForChangeStart(id: string): CliHint {
+function completionHint(id: string, harnessConfigured: boolean): string {
+  if (harnessConfigured) {
+    return `完成后运行 \`llman-sdd validate ${id} --check --strict\``;
+  }
+  return '完成后运行 `llman-sdd validate --all --strict`（若 `specs.anchors.enabled` 为 true 再运行 `llman-sdd validate --anchors --strict`），并以项目自身测试输出为证据';
+}
+
+export function hintForChangeStart(id: string, opts: { harnessConfigured: boolean }): CliHint {
   return {
     kind: 'next',
-    text: `在当前分支编码并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**，否则设 needs_specs_change: false）；完成后运行 \`llman-sdd validate ${id} --check --strict\``,
+    text: `在当前分支编码并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**，否则设 needs_specs_change: false）；${completionHint(id, opts.harnessConfigured)}`,
   };
 }
 
@@ -48,10 +55,11 @@ export function hintForChangeStartStacked(opts: {
   id: string;
   parentId: string;
   parentBranch: string;
+  harnessConfigured: boolean;
 }): CliHint {
   return {
     kind: 'next',
-    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。在当前分支实现并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**），完成后运行 \`llman-sdd validate ${opts.id} --check --strict\``,
+    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。在当前分支实现并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**），${completionHint(opts.id, opts.harnessConfigured)}`,
   };
 }
 

@@ -432,6 +432,10 @@ export function registerChange(program: Command, ctx: CliContext): void {
       const resolved = resolveChangeIdOrExit(rctx, program, id);
       const git = rctx.git;
       const config = loadCliConfig(rctx.root);
+      const harnessConfigured = [
+        config?.specs?.check_command,
+        config?.specs?.check_dangling_bdd_command,
+      ].some((command) => typeof command === 'string' && command.trim() !== '');
       const startOpts = {
         branchPrefix: options.branchPrefix ?? config?.sdd?.branch_prefix ?? 'sdd/',
         base: options.base,
@@ -487,11 +491,12 @@ export function registerChange(program: Command, ctx: CliContext): void {
               id: resolved.id,
               parentId: result.stackedOnChangeId,
               parentBranch: result.baseBranch,
+              harnessConfigured,
             }),
             'human',
           );
         } else {
-          emitCliHint(hintForChangeStart(resolved.id), 'human');
+          emitCliHint(hintForChangeStart(resolved.id, { harnessConfigured }), 'human');
         }
       } catch (error) {
         if (error instanceof StackDiamondError) {

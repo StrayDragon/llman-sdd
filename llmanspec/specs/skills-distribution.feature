@@ -25,7 +25,7 @@
         | 判定复杂度与载体 | 跨会话或依赖规划           | 自由变更工作区   | Agent  |
         | 分层图谱对齐     | 人类确认主干与下钻粒度     | 编码与常规测试   | 人类   |
         | 自由变更工作区   | 完成探索并绑定分支         | 编码与常规测试   | Agent  |
-        | 编码与常规测试   | 通过 validate --check      | 独立裁判核验     | Agent  |
+        | 编码与常规测试   | 按配置自判验收门禁通过     | 独立裁判核验     | Agent  |
         | 独立裁判核验     | 核验通过                   | [结束:交付完成]  | Agent  |
         | 独立裁判核验     | 等待人类独立审查           | [结束:等待人类审查] | 人类 |
         | 独立裁判核验     | 停机升级人类               | [结束:冲突停机交人类] | 人类 |
@@ -44,7 +44,7 @@
 
   @req:r70
   规则: 模板指引语义对齐
-    模板 skills(含嵌套 playbooks/references)与 units(内置 zh-Hans)中对 CLI 的行为性指引 MUST 与实际值域与行为一致:review 人审检查点 MUST 用无旗标调用(--capability 值域仅限 spec id)、已删除的兼容旗标 MUST NOT 再被推荐、change archive 收口 MUST 表述为自动提交 `archive(sdd)` 且要求干净工作区、定位规格 MUST 用 `list --specs` 再直读 `.feature` 且 MUST NOT 推荐 `index` 或 `context`、引用不存在的 JSON 字段 MUST NOT 出现;change 模板 MUST 声明 tasks.md 为可选且只列实现与验证任务,收口(change archive)是流水线步骤 MUST NOT 列为任务;review 模板 MUST 含 `review-agent-env-preflight` 预检(禁止选手自审、无子代理环境按 `review.handoff_mode` 停机交接、有子代理环境按多侧面派发独立只读裁判)与真实 harness 证据约束(`--check --strict`,MUST NOT 采信实现者报告,不符为 CRITICAL)。对账 MUST 以自动门禁纳入 bun test 套件(随 qa 运行),以禁用模式与必含标记声明(模式 MUST 覆盖已移除命令 checkpoint/change delta/feature_delta/solidify/project import 与已删除旗标及修饰符),违例 MUST 逐条报出来源模板与违例原因,缺失必含标记 MUST 同样报出模板与缺失标记;对账面为 packages/core/templates/** 模板源头。模板源头 MUST 自洽:围栏代码块之外的行加粗标记 MUST 成对(`**` 计数为偶数);模板中以 `# language:` 头声明的示例块 MUST 能被本仓 spec 解析器解析;`UNIT_FILES` 的每个单元 MUST 至少被一处模板 `unit("<id>")` 引用;生成单元的标签集合 MUST 与 `BUILTIN_GLOSSARY` 及 `DIALECT_TAGS` 一致,有固定列族的标签列名 MUST 与 `TRANSITIONS_INTROSPECTION` 一致,形态与边界为编辑口径;模板中的 `@tag` MUST 属于 `DIALECT_TAGS` 加 `@req`,`@llmanspec` 漂移锚点命名空间除外;托管块与受控子目录 AGENTS 渲染 MUST 加载单元注册表。
+    模板 skills(含嵌套 playbooks/references)与 units(内置 zh-Hans)中对 CLI 的行为性指引 MUST 与实际值域与行为一致:review 人审检查点 MUST 用无旗标调用(--capability 值域仅限 spec id)、已删除的兼容旗标 MUST NOT 再被推荐、change archive 收口 MUST 表述为自动提交 `archive(sdd)` 且要求干净工作区、定位规格 MUST 用 `list --specs` 再直读 `.feature` 且 MUST NOT 推荐 `index` 或 `context`、引用不存在的 JSON 字段 MUST NOT 出现;change 模板 MUST 声明 tasks.md 为可选且只列实现与验证任务,收口(change archive)是流水线步骤 MUST NOT 列为任务;托管 AGENTS 与 5 个领域技能模板的验收门禁引导 MUST 先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判,不得无条件要求 `--check --strict`:配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时 MUST 保留 `--check --strict` 强门禁与真实 harness 证据,两者均未配置时 MUST 引导 `validate --all --strict`、启用 `specs.anchors.enabled` 时的 `validate --anchors --strict` 并结合项目自身测试输出;review 模板 MUST 含 `review-agent-env-preflight` 预检(禁止选手自审、无子代理环境按 `review.handoff_mode` 停机交接、有子代理环境按多侧面派发独立只读裁判)与按配置自判的真实门禁证据约束(MUST NOT 采信实现者报告,不符为 CRITICAL),且 MUST 要求裁判直接读取 `llmanspec/config.yaml` 的 `specs.verify_prompt`,不得把易变命令文本静态烘入模板。对账 MUST 以自动门禁纳入 bun test 套件(随 qa 运行),以禁用模式与必含标记声明(模式 MUST 覆盖已移除命令 checkpoint/change delta/feature_delta/solidify/project import 与已删除旗标及修饰符),违例 MUST 逐条报出来源模板与违例原因,缺失必含标记 MUST 同样报出模板与缺失标记;对账面为 packages/core/templates/** 模板源头。模板源头 MUST 自洽:围栏代码块之外的行加粗标记 MUST 成对(`**` 计数为偶数);模板中以 `# language:` 头声明的示例块 MUST 能被本仓 spec 解析器解析;`UNIT_FILES` 的每个单元 MUST 至少被一处模板 `unit("<id>")` 引用;生成单元的标签集合 MUST 与 `BUILTIN_GLOSSARY` 及 `DIALECT_TAGS` 一致,有固定列族的标签列名 MUST 与 `TRANSITIONS_INTROSPECTION` 一致,形态与边界为编辑口径;模板中的 `@tag` MUST 属于 `DIALECT_TAGS` 加 `@req`,`@llmanspec` 漂移锚点命名空间除外;托管块与受控子目录 AGENTS 渲染 MUST 加载单元注册表。
 
     场景: 指引语义对齐门禁通过
       假如 工作目录是仓库根

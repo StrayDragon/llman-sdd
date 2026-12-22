@@ -21,7 +21,12 @@ export const specsSchema = z.object({
     .describe(
       'Spec verification command executed by validate for spec targets (opt-in via --check; default skips). Placeholders: {feature_path}, {feature_dir}, {feature_name}; without placeholders it runs once per validate invocation (batch-once). Legacy `bdd.run_command` is elevated onto this key at load time.',
     ),
-  verify_prompt: z.string().nullish().describe('Extra prompt text injected during verify phase.'),
+  verify_prompt: z
+    .string()
+    .nullish()
+    .describe(
+      'Project-owned extra verification requirements read directly by the review skill from llmanspec/config.yaml; never baked into rendered skill templates.',
+    ),
   check_dangling_bdd_command: z
     .string()
     .nullish()

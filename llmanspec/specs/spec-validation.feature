@@ -63,7 +63,7 @@
   @req:r13
   规则: spec 验证命令执行与 check 旗标
     配置了非空 `specs.check_command`(含经旧 `bdd.check_command` 兼容提升的等价配置)时,`validate` 的目标集含 spec 或指向 `needs_specs_change` 不为 false 的 change(`validate <change-id> --check`)即 MUST 缺省跳过该 harness 执行(仅结构/状态门),`--check`
-    MUST 显式执行已配置的 `check_command` 与 `check_dangling_bdd_command`(反向语义见 @req:r181);二者均未配置时显式 `--check` MUST 追加 INFO 提示其无效且 MUST NOT 执行任何命令;环境变量
+    MUST 显式执行已配置的 `check_command` 与 `check_dangling_bdd_command`(反向语义见 @req:r181);二者均未配置时显式 `--check` MUST 追加 INFO 提示未配置 harness 命令并跳过测试 harness,MUST NOT 执行任何 harness 命令,CLI MUST 在机器输出模式之外的默认/human 模式输出中文提示:单根 validate 说明本次仍执行结构门、定理与术语表检查以及已启用时的全仓代码锚点校验,`--all-roots` 按实例根说明该根仍执行结构门及已启用时的全仓代码锚点校验;结构或附加校验失败时仍 MUST 非零退出;环境变量
     `LLMAN_SDD_HARNESS_ACTIVE=1` 存在时 MUST NOT 执行并 MUST 为每个 spec 条目追加 INFO(嵌套调用守卫),harness 子进程 MUST
     继承该变量;review 的校验 sweep 与 show 的 validate 门 MUST NOT 执行 harness;finalize/archive 的预合并验收由
     change-archive r81 与 r182 规定,本条不再禁止收口执行;`specs.framework` 派生的缺省命令 MUST NOT 被执行;CLI help 与模板文案 MUST 与该语义一致。
@@ -85,11 +85,16 @@
       而且 输出含 "nested invocation" 的 INFO
 
 
-    场景: 未配置 check_command 时 check 无效提示
+    场景: 未配置 check_command 时 check 跳过测试 harness 并提示
       假如 一个含有效 specs 的临时仓库
       当 运行 validate --specs --check --json --include-info
-      那么 输出含 "--check has no effect" 的 INFO
+      那么 输出含 "--check 跳过测试 harness" 的 INFO
       而且 退出码为 0
+
+    场景: 未配置 check_command 时显式 check 输出人类可读提示
+      假如 一个含有效 specs 的临时仓库
+      当 运行 validate --specs --check
+      那么 stderr 含 "[NOTE] 未配置 specs.check_command" 的人类可读提示且退出码为 0
 
 
     场景: review 与 show 不执行 harness
@@ -200,13 +205,13 @@
 
   @req:r181
   规则: validate --check 执行 check_dangling_bdd_command
-    配置了非空 specs.check_dangling_bdd_command 时,validate 的目标集含 spec 且显式 --check MUST 在项目根执行该命令(占位符展开与 batch-once 同 r48);退出码 0 MUST 产出 INFO(消息含 dangling bdd check passed),非零或无法启动 MUST 产出 ERROR(消息含 dangling bdd check failed、退出码与展开后的命令)并使该 capability FAIL。与 check_command 独立:可只配其一或两者都配;两者都配时 --check MUST 都执行,正向失败 MUST NOT 短路反向。两条都未配置时显式 --check 的 INFO 无效果语义同 r13。LLMAN_SDD_HARNESS_ACTIVE=1 时 MUST NOT 执行反向命令。缺省 validate MUST NOT 执行之。
+    配置了非空 specs.check_dangling_bdd_command 时,validate 的目标集含 spec 且显式 --check MUST 在项目根执行该命令(占位符展开与 batch-once 同 r48);退出码 0 MUST 产出 INFO(消息含 dangling bdd check passed),非零或无法启动 MUST 产出 ERROR(消息含 dangling bdd check failed、退出码与展开后的命令)并使该 capability FAIL。与 check_command 独立:可只配其一或两者都配;两者都配时 --check MUST 都执行,正向失败 MUST NOT 短路反向。两条都未配置时显式 --check 的 INFO 跳过测试 harness 语义同 r13。LLMAN_SDD_HARNESS_ACTIVE=1 时 MUST NOT 执行反向命令。缺省 validate MUST NOT 执行之。
 
-    场景: 仅 check_dangling_bdd_command 时 check 执行反向且不报无效果
+    场景: 仅 check_dangling_bdd_command 时 check 执行反向且不报未配置 harness 提示
       假如 一个含两个 capability 且仅 check_dangling_bdd_command 无占位符并写反向标记文件的临时仓库
       当 运行 validate --specs --check --json --include-info
       那么 反向标记文件恰有 1 行
-      而且 输出不含 "--check has no effect"
+      而且 输出不含 "未配置 specs.check_command"
 
     场景: 正向与反向命令并存时 check 都执行
       假如 一个含两个 capability 且 check_command 与 check_dangling_bdd_command 均无占位符并分别写标记文件的临时仓库

@@ -178,7 +178,7 @@ export function runInit(
 
   io.mkdirp(SPECS_DIR);
   io.mkdirp(CHANGES_DIR);
-  if (!io.exists('llmanspec/specs/.gitkeep')) io.writeText('llmanspec/specs/.gitkeep', '');
+  if (io.listDir(SPECS_DIR).length === 0) io.writeText(`${SPECS_DIR}/.gitkeep`, '');
 
   writeManagedBlocks(io, templates, config, opts.version, opts.onWarning);
   const vars = buildTemplateVars(config, opts.version);
