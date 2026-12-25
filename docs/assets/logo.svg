@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <title>llman-sdd Icon - Light Chalkboard SDD, Drafting Square &amp; Seal</title>
+  <defs>
+
+    <linearGradient id="wood-frame" x1="17" y1="18" x2="105" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B07D4F" />
+      <stop offset="50%" stop-color="#8C5A34" />
+      <stop offset="100%" stop-color="#6B4226" />
+    </linearGradient>
+
+
+    <linearGradient id="chalkboard-surface" x1="22" y1="23" x2="100" y2="89" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#24433B" />
+      <stop offset="55%" stop-color="#1B352F" />
+      <stop offset="100%" stop-color="#142924" />
+    </linearGradient>
+
+
+    <linearGradient id="ruler-amber" x1="15" y1="56" x2="74" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+
+
+    <linearGradient id="seal-emerald" x1="74" y1="70" x2="110" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="55%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+
+
+  <rect x="1" y="1" width="126" height="126" rx="28" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2" />
+
+
+  <g id="sdd-chalkboard">
+
+    <rect x="20" y="22" width="88" height="76" rx="8" fill="#CBD5E1" fill-opacity="0.6" />
+
+    <rect x="17" y="18" width="88" height="76" rx="8" fill="url(#wood-frame)" stroke="#5C371E" stroke-width="1.5" />
+
+    <rect x="22" y="23" width="78" height="66" rx="4" fill="url(#chalkboard-surface)" />
+
+    <rect x="22.75" y="23.75" width="76.5" height="64.5" rx="3.5" stroke="#0B1916" stroke-opacity="0.55" stroke-width="1.5" />
+
+
+    <g id="chalk-sdd" stroke-linecap="round" stroke-linejoin="round">
+
+      <g stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="6.4">
+        <path d="M 44.5 34.5 C 43 31, 32 30.5, 31.5 36.5 C 31 41.5, 45 41.5, 44.5 47.5 C 44 53.5, 33 53.5, 31 49.5" />
+        <path d="M 53 32 V 52.5 M 53 32.2 H 59 C 65.5 32.2, 67.5 36.5, 67.5 42.2 C 67.5 48, 65.5 52.3, 59 52.3 H 53" />
+        <path d="M 75 32 V 52.5 M 75 32.2 H 81 C 87.5 32.2, 89.5 36.5, 89.5 42.2 C 89.5 48, 87.5 52.3, 81 52.3 H 75" />
+      </g>
+
+      <g stroke="#F8FAFC" stroke-width="4.2">
+
+        <path d="M 44.5 34.5 C 43 31, 32 30.5, 31.5 36.5 C 31 41.5, 45 41.5, 44.5 47.5 C 44 53.5, 33 53.5, 31 49.5" />
+
+        <path d="M 53 32 V 52.5 M 53 32.2 H 59 C 65.5 32.2, 67.5 36.5, 67.5 42.2 C 67.5 48, 65.5 52.3, 59 52.3 H 53" />
+
+        <path d="M 75 32 V 52.5 M 75 32.2 H 81 C 87.5 32.2, 89.5 36.5, 89.5 42.2 C 89.5 48, 87.5 52.3, 81 52.3 H 75" />
+      </g>
+
+      <path d="M 32 59.5 Q 61 57.5 89 59.2" stroke="#F8FAFC" stroke-opacity="0.55" stroke-width="2.2" />
+    </g>
+  </g>
+
+
+  <g id="drafting-set-square">
+    <path d="M 18 60 Q 18 56 22 59 L 83 110 Q 86 113 81 113 H 22 Q 18 113 18 109 Z M 30 79 V 100 H 55 Z" fill="#0F172A" fill-opacity="0.22" fill-rule="evenodd" />
+    <path d="M 15 57 Q 15 53 19 56 L 80 107 Q 83 110 78 110 H 19 Q 15 110 15 106 Z M 27 76 V 97 H 52 Z" fill="url(#ruler-amber)" stroke="#B45309" stroke-width="1.8" stroke-linejoin="round" fill-rule="evenodd" />
+
+    <g stroke="#92400E" stroke-width="1.6" stroke-linecap="round">
+      <line x1="16" y1="71" x2="20.5" y2="71" />
+      <line x1="16" y1="79" x2="22" y2="79" />
+      <line x1="16" y1="87" x2="20.5" y2="87" />
+      <line x1="16" y1="95" x2="22" y2="95" />
+      <line x1="16" y1="102" x2="20.5" y2="102" />
+      <line x1="31" y1="109" x2="31" y2="104.5" />
+      <line x1="41" y1="109" x2="41" y2="103" />
+      <line x1="51" y1="109" x2="51" y2="104.5" />
+      <line x1="61" y1="109" x2="61" y2="103" />
+    </g>
+  </g>
+
+
+  <g id="verification-seal">
+    <circle cx="93" cy="91" r="21" fill="#0F172A" fill-opacity="0.18" />
+    <circle cx="92" cy="88" r="21" fill="url(#seal-emerald)" stroke="#FFFFFF" stroke-width="2.5" />
+    <circle cx="92" cy="88" r="15.8" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5" />
+    <path d="M 83 88.5 L 89.2 94.8 L 101.5 81.5" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

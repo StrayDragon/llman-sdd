@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/assets/logo.svg" alt="logo" width="60%">
 
 # llman-sdd
 
