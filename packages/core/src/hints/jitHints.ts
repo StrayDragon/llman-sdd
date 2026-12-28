@@ -26,7 +26,7 @@ export function formatCliHint(hint: CliHint): string {
 export function hintForInitNext(): CliHint {
   return {
     kind: 'next',
-    text: '在仓库根 `AGENTS.md`（或 `CLAUDE.md`）引入 `llmanspec/AGENTS.md`（Claude Code/Cursor 按需将 `.agents/skills/` 链接至宿主技能目录）；按需在 `llmanspec/config.yaml` 配置 `specs.check_command`',
+    text: '实例根 `AGENTS.md` 已写入瘦指针块指向 `llmanspec/AGENTS.md`（`CLAUDE.md` 宿主请手动引入该文件；Claude Code/Cursor 按需将 `.agents/skills/` 链接至宿主技能目录）；按需在 `llmanspec/config.yaml` 配置 `specs.check_command`',
   };
 }
 
