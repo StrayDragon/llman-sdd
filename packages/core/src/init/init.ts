@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import { CHANGES_DIR, SPECS_DIR } from '../change/lifecycle.ts';
 import { loadConfigDetail } from '../config/load.ts';
+import { resolveModules } from '../config/modules.ts';
 import type { SddConfig } from '../config/schema.ts';
 import { DEFAULT_LOCALE, localeFallbacks, normalizeLocale } from '../locale.ts';
 import { renderTemplate } from '../templates/engine.ts';
@@ -36,11 +37,23 @@ import {
 
 export { stripManagedBlock, updateFileWithMarkers };
 
-function stripRootAgents(io: InitIo): void {
-  if (!io.exists('AGENTS.md')) return;
-  const next = stripManagedBlock(io.readText('AGENTS.md'));
-  if (next === null) io.remove('AGENTS.md');
-  else if (next !== io.readText('AGENTS.md')) io.writeText('AGENTS.md', next);
+function writeRootPointer(
+  io: InitIo,
+  templates: TemplateIo,
+  config: SddConfig,
+  version: string,
+): void {
+  const vars = buildTemplateVars(config, version);
+  const locales = localeFallbacks(config.locale);
+  const raw = loadLocaleResource(templates, TEMPLATES_ROOT, locales, 'root-agents-pointer.md');
+  if (raw === null) {
+    throw new Error(
+      `template resource missing: root-agents-pointer.md (locales tried: ${locales.join(', ')})`,
+    );
+  }
+  const existing = io.exists('AGENTS.md') ? io.readText('AGENTS.md') : '';
+  const body = renderTemplate(raw, loadUnitRegistry(templates, TEMPLATES_ROOT, locales), vars);
+  io.writeText('AGENTS.md', updateFileWithMarkers(existing, body));
 }
 
 export const TEMPLATES_ROOT = join(import.meta.dirname, '..', '..', 'templates');
@@ -120,7 +133,7 @@ export interface UncommentConfigOutcome {
 
 const SKILLS_BASE = '.agents/skills';
 
-/** Managed llmanspec/AGENTS.md + controlled subdir AGENTS.md blocks, plus root block removal. */
+/** Managed llmanspec/AGENTS.md + controlled subdir AGENTS.md blocks, plus the instance-root pointer block. */
 function writeManagedBlocks(
   io: InitIo,
   templates: TemplateIo,
@@ -146,7 +159,7 @@ function writeManagedBlocks(
   const body = renderTemplate(stubRaw, loadUnitRegistry(templates, TEMPLATES_ROOT, locales), vars);
   io.writeText(agentsPath, updateFileWithMarkers(existing, body));
   syncAllManagedSubdirAgents(io, templates, TEMPLATES_ROOT, config, version, onWarning);
-  stripRootAgents(io);
+  writeRootPointer(io, templates, config, version);
 }
 
 export function runInit(
@@ -176,9 +189,12 @@ export function runInit(
   const uncomment =
     opts.uncomment === false ? undefined : patchExistingUncommentConfig(io, opts.onWarning);
 
-  io.mkdirp(SPECS_DIR);
-  io.mkdirp(CHANGES_DIR);
-  if (io.listDir(SPECS_DIR).length === 0) io.writeText(`${SPECS_DIR}/.gitkeep`, '');
+  const modules = resolveModules(config);
+  if (modules.specs) {
+    io.mkdirp(SPECS_DIR);
+    if (io.listDir(SPECS_DIR).length === 0) io.writeText(`${SPECS_DIR}/.gitkeep`, '');
+  }
+  if (modules.changes) io.mkdirp(CHANGES_DIR);
 
   writeManagedBlocks(io, templates, config, opts.version, opts.onWarning);
   const vars = buildTemplateVars(config, opts.version);

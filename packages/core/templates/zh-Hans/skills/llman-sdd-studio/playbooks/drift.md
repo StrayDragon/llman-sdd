@@ -43,7 +43,7 @@
 | --- | --- | --- |
 | 1. 纯内部重构 | 不改变任何外部行为、状态迁移或接口合约 | 放行，无需修改 specs |
 | 2. 合规细化 | 在原有合约允许范围内补充实现细节或边界处理 | 向人类提出是否补充规格细化的建议，不强制改写 |
-| 3. 破坏既有真理 | 违反已有规格合约或 `llmanspec/theorems/` 硬不变量 | **修代码**恢复遵守，禁止倒改规格迁就错误代码 |
+| 3. 破坏既有真理 | 违反已有规格合约{% if modules_theorems %}或 `llmanspec/theorems/` 硬不变量{% endif %} | **修代码**恢复遵守，禁止倒改规格迁就错误代码 |
 | 4. 业务意图变化 | 需求语义本身发生了有意的演进或变更 | 不直接覆盖 specs：有运行时轨迹时运行 `llman-sdd studio drift --trace <jsonl-path> --write-state` 推送 `drift-trace` 建议；已有活跃草稿时用 `llman-sdd studio revise <draft-id> --file <ops.json> --rationale "<修订原因>"`，或在特性分支经人类确认后按 `llman-sdd-specs` 更新 |
 
 ## 第三步：核验收尾

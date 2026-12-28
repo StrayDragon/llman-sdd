@@ -31,6 +31,7 @@ metadata:
 2. **先对齐规格再实现**：
    - 仅高层边界、状态、流程或决策矩阵变化时在绑定分支更新 `llmanspec/specs/`，否则在 `proposal.md` 置 `needs_specs_change: false`。
    - 可先仅提交规格改动，跑 `llman-sdd validate --specs --strict` + `llman-sdd studio validate --specs`；需要图谱预览时提示人类运行 `llman-sdd studio serve --open`。实现阶段编辑与验证串行。
+
 3. **重栈与并发检查**：
    - 上游推进或冲突恢复时运行 `llman-sdd change restack <id>`（支持 `--onto <branch>` / `--dry-run`）。
    - 同级无依赖活跃分支不得并发修改同一 `.feature`（`llman-sdd validate --changes` 会报 `concurrent spec overlap`）。

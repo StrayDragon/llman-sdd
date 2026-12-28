@@ -16,7 +16,7 @@ metadata:
 
 ## 1. 动笔前预检（默认分支禁改）
 
-- 先运行 `llman-sdd theorem list` 确认不触碰项目定理；再运行 `llman-sdd glossary list --include-builtin` 对齐领域词表；遇到 `[[词]]` 用 `llman-sdd glossary show "[[词]]"` 查询（内置术语无需项目 `llmanspec/glossary/`）。
+- {% if modules_theorems %}先运行 `llman-sdd theorem list` 确认不触碰项目定理；{% endif %}{% if modules_glossary %}再运行 `llman-sdd glossary list --include-builtin` 对齐领域词表；{% endif %}遇到 `[[词]]` 用 `llman-sdd glossary show "[[词]]"` 查询（内置术语无需项目 `llmanspec/glossary/`）。
 - 仅在非默认特性分支编辑 `.feature` 并提交（老项目首次反向梳理业务图谱时，同步参阅 `llman-sdd-studio` 的 `playbooks/onboard.md`）。
 
 ## 2. 主动分层图对齐（先图后码）

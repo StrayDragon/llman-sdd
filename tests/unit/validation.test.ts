@@ -292,6 +292,16 @@ describe('validateChange completeness WARNINGs (r63)', () => {
     expect(r.issues.some((i) => i.message.includes('specs not landed'))).toBe(false);
   });
 
+  test('no warning when the specs module is disabled (config-modules r228)', () => {
+    const r = validateChange(io(files('true')), '.', 'demo', config, {
+      git: gitWith('src/x.ts\n'),
+      specsEnabled: false,
+      siblingOverlaps: [],
+    });
+    expect(r.issues.some((i) => i.message.includes('specs not landed'))).toBe(false);
+    expect(r.issues.some((i) => i.message.includes('concurrent spec overlap'))).toBe(false);
+  });
+
   test('no warning when not bound (planned stage)', () => {
     const bare: Record<string, string> = {
       'llmanspec/changes/demo/proposal.md': '---\ndepends_on: []\n---\n\n## Why\nx\n',

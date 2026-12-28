@@ -249,6 +249,47 @@
           "type": "null"
         }
       ]
+    },
+    "modules": {
+      "description": "Optional module switches (specs/changes/glossary/theorems). Absent means all enabled; false disables that surface in aggregate validation, init shaping, and skill distribution (config-modules capability).",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "specs": {
+              "description": "Optional module switch for llmanspec/specs/ (spec harness, anchors, studio). Default: enabled.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "changes": {
+              "description": "Optional module switch for llmanspec/changes/ (incl. changes_deferred). Default: enabled.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "glossary": {
+              "description": "Optional module switch for llmanspec/glossary/. Default: enabled.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "theorems": {
+              "description": "Optional module switch for llmanspec/theorems/. Default: enabled.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

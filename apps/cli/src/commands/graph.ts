@@ -4,6 +4,7 @@ import type { Command } from 'commander';
 import {
   cliMaxScanDepth,
   CliError,
+  noteDisabledModuleRead,
   type CliContext,
   addSpecDirOption,
   resolveCommandRoot,
@@ -60,6 +61,7 @@ export function registerGraph(program: Command, ctx: CliContext): void {
         maxScanDepth: cliMaxScanDepth(program),
       };
       const root = resolveCommandRoot(ctx, options.directory);
+      noteDisabledModuleRead(root, 'changes');
       const cycles = graphCycles(ctx.io, root, graphOpts);
       if (options.check && cycles.length > 0) {
         const paths = cycles.map((c) => c.join(' -> ')).join('\n');

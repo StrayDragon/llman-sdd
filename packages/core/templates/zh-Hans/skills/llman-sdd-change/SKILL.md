@@ -4,18 +4,18 @@ description: 跨会话立项、多任务 depends_on 依赖规划、绑定 sdd/ �
 metadata:
   version: "{{ llman_version }}"
   ethics.risk_level: medium
-  ethics.prohibited_actions: 默认分支改写 specs；将 change archive 写入 tasks.md；跳过配置要求的验收门禁或伪造 harness 输出宣称通过。
-  ethics.required_evidence: 规划前定理核对；干净工作区与按配置自判的验收证据：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict` 真实结果，均未配置时为 `validate --all --strict`（启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`）与项目自身测试输出。
-  ethics.refusal_contract: 目标与项目定理冲突或缺少分支绑定前提时立即停机上报。
+  ethics.prohibited_actions: {% if modules_specs %}默认分支改写 specs；{% endif %}将 change archive 写入 tasks.md；跳过配置要求的验收门禁或伪造 harness 输出宣称通过。
+  ethics.required_evidence: {% if modules_theorems %}规划前定理核对；{% endif %}干净工作区与按配置自判的验收证据{% if modules_specs %}：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict` 真实结果，均未配置时为 `validate --all --strict`（启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`）{% else %}为 `llman-sdd validate --all --strict`（已关闭的可选模块配置会自动跳过）{% endif %}与项目自身测试输出。
+  ethics.refusal_contract: 目标{% if modules_theorems %}与项目定理冲突{% else %}与已启用可选配置约束冲突{% endif %}或缺少分支绑定前提时立即停机上报。
   ethics.escalation_policy: 批量规划命中定理、依赖或合并冲突时升级人类裁决。
 ---
 
 # llman-sdd-change：轻量规划、栈式依赖与收口
 
-## 1. 规划前先查定理
+{% if modules_theorems %}## 1. 规划前先查定理
 
 创建单个或一批 change 前，先运行 `llman-sdd theorem list` 对照全部计划目标与活跃项目定理；存在潜在冲突须在立项阶段暴露给人类裁决。
-
+{% endif %}
 ## 2. 自由工作区与延后纪律
 
 - `llmanspec/changes/<id>/` 仅 `proposal.md` 为必需文件（自由正文 + frontmatter）；`design.md`、`tasks.md`、草图、原型脚本或交互式 HTML 均可选。
@@ -28,12 +28,13 @@ metadata:
    - `llman-sdd change new <id>`（或 `--from "<描述>"`）起草 `proposal.md`。
    - 默认分支草拟后先 `git commit` 草案保持工作树干净，再运行 `llman-sdd change start <id>`（并行加 `--worktree`，预演加 `--dry-run`），约定 `sdd/` 分支前缀。
    - `depends_on` 恰有唯一已绑定活跃前驱时自动从前驱分支栈式分叉（可用 `--no-stack` 或 `--base <branch>` 覆写；菱形多前驱零写入拒绝）。`--worktree` 模式下建议先提交绑定元数据以免阻塞下游重栈。
-2. **先对齐规格再实现**：
+{% if modules_specs %}2. **先对齐规格再实现**：
    - 仅高层边界、状态、流程或决策矩阵变化时在绑定分支更新 `llmanspec/specs/`，否则在 `proposal.md` 置 `needs_specs_change: false`。
    - 可先仅提交规格改动，跑 `llman-sdd validate --specs --strict` + `llman-sdd studio validate --specs`；需要图谱预览时提示人类运行 `llman-sdd studio serve --open`。实现阶段编辑与验证串行。
+{% endif %}
 3. **重栈与并发检查**：
    - 上游推进或冲突恢复时运行 `llman-sdd change restack <id>`（支持 `--onto <branch>` / `--dry-run`）。
-   - 同级无依赖活跃分支不得并发修改同一 `.feature`（`llman-sdd validate --changes` 会报 `concurrent spec overlap`）。
+   - 同级无依赖活跃分支不得并发修改同一 `.feature`{% if modules_specs %}（`llman-sdd validate --changes` 会报 `concurrent spec overlap`）{% endif %}。
 4. **常用查询**：`llman-sdd list`、`llman-sdd graph --output human`、`llman-sdd show <id>`、`llman-sdd change diff <id>`。
 
 ## 4. 按需子手册与收尾门禁
@@ -43,4 +44,4 @@ metadata:
 | 仅沉淀排期草案（不切分支、不改 specs） | `playbooks/draft.md` |
 | 独立裁判通过后合并删盘与级联重栈收口 | `playbooks/archive.md` |
 
-- **收尾必检**：先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判验收门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时逐级验证至 `llman-sdd validate <id> --check --strict`；两者均未配置时逐级验证至 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时追加 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出；再运行 `llman-sdd theorem check --deny-changes --run-verify`，最后调用 `llman-sdd-review` 完成独立只读裁判核验。
+- **收尾必检**：{% if modules_specs %}先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判验收门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时逐级验证至 `llman-sdd validate <id> --check --strict`；两者均未配置时逐级验证至 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时追加 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出；{% else %}运行 `llman-sdd validate --all --strict`（已关闭的可选模块配置会自动跳过），并结合项目自身测试输出；{% endif %}{% if modules_theorems %}再运行 `llman-sdd theorem check --deny-changes --run-verify`，{% endif %}最后调用 `llman-sdd-review` 完成独立只读裁判核验。

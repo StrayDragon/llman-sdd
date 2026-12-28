@@ -11,7 +11,13 @@
  */
 import { Command } from 'commander';
 
-import { CliError, versionDisplay, type CliContext } from './cli-shared.ts';
+import {
+  CliError,
+  loadCliModules,
+  resolveCommandRoot,
+  versionDisplay,
+  type CliContext,
+} from './cli-shared.ts';
 import { registerChange } from './commands/change.ts';
 import { registerConfig } from './commands/config.ts';
 import { registerGlossary } from './commands/glossary.ts';
@@ -60,6 +66,36 @@ export function createProgram(ctx: CliContext): Command {
   registerStudio(program, ctx);
   registerTheorem(program, ctx);
   registerGlossary(program, ctx);
+
+  program.hook('preAction', (_thisCommand, actionCommand) => {
+    if (actionCommand.commands.length > 0) return;
+    let cursor: Command | null = actionCommand;
+    let underStudio = false;
+    while (cursor !== null) {
+      if (cursor.name() === 'studio') underStudio = true;
+      cursor = cursor.parent;
+    }
+    if (!underStudio) return;
+    const opts = actionCommand.optsWithGlobals() as { directory?: string };
+    let root: string;
+    try {
+      root = resolveCommandRoot(ctx, opts.directory);
+    } catch {
+      return;
+    }
+    let specsEnabled = true;
+    try {
+      specsEnabled = loadCliModules(root).specs;
+    } catch {
+      return;
+    }
+    if (!specsEnabled) {
+      throw new CliError(
+        '规格 (specs) 可选模块配置已关闭，Studio 工作台整组不可用；如需使用请先在 llmanspec/config.yaml 的 modules 段启用 specs（改为 true 或删除该键）',
+        1,
+      );
+    }
+  });
 
   const attachPureParentUsage = (group: Command): void => {
     group.action(() => {

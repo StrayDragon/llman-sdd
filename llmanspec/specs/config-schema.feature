@@ -6,8 +6,8 @@
   @req:r5
   规则: 顶层字段域
     llmanspec/config.yaml MUST 位于项目根 llmanspec/ 目录;顶层字段 MUST 仅由
-    schema/locale/archive/specs/sdd/change_id/review 组成(specs 承接前代 bdd 段的 spec 验证配置角色;旧 bdd 段在兼容期经兼容提升消费,见旧配置兼容条),未知字段 SHALL 宽松放行(不报错)。schema 字段必填且 MUST 为
-    "spec-driven"。遗留顶层键 extra_skills SHALL 按未知键放行,不进入解析结果。
+    schema/locale/archive/specs/sdd/change_id/review/modules 组成(specs 承接前代 bdd 段的 spec 验证配置角色;旧 bdd 段在兼容期经兼容提升消费,见旧配置兼容条),未知字段 SHALL 宽松放行(不报错)。schema 字段必填且 MUST 为
+    "spec-driven"。遗留顶层键 extra_skills SHALL 按未知键放行,不进入解析结果。可选顶层 `modules` 段仅由 specs、changes、glossary、theorems 四个布尔可选模块配置项组成,其解析缺省、派生与子段忽略口径见 config-modules @req:r227/r228。
     specs 段 MUST 仅由 framework/check_command/verify_prompt/check_dangling_bdd_command/attestation_ignore/anchors 组成(其中可选 anchors 子段含 enabled/roots/ignore, 控制全仓锚点校验默认行为, 见 @req:r224)(语义为「整个 spec 验证」的 harness:check_command 承接前代
     run_command,支持占位符与 batch-once,由 validate 执行且缺省跳过、经 `--check` 显式执行;可选 check_dangling_bdd_command 为项目自备 dangling BDD 检查,见 @req:r180;可选 verify_prompt 为项目自备附加核验要求,由 review 裁判直接读取 `specs.verify_prompt`,缺省忽略,渲染期 MUST NOT 注入模板;图方言校验不经配置开关,由场景级白名单 @flow/@state/@nodes/@decision_table tag 定界,列名合法集随顶层 locale(经 r18 归一,本产品为 zh-Hans 中文列族)锁定,见 @req:r102 与 spec-graph-validation @req:r104/@req:r124);specs 段 MUST NOT 声明无消费方的字段(bindings、default_language、feature_dir 已移除或归入兼容处理;check_transitions 已移除,遗留键经宽松剥离消费,见 @req:r102)。
     旧配置的 bdd 段(framework/run_command/verify_prompt)在加载期 MUST 被识别并兼容提升为新 specs 语义(run_command → check_command 字段级映射,framework/verify_prompt 同名随迁):解析结果 MUST 以 specs 呈现、旧 bdd 段内无消费方字段 SHALL 保持宽松剥离/忽略,且 MUST 向 stderr 输出 WARNING 提示改用新形。
@@ -122,13 +122,13 @@
   @req:r37
   规则: config 只读概览
     `config`(无子命令)MUST 只读输出 llmanspec/config.yaml 概览,内容 MUST 覆盖
-    schema/locale/specs(开或关,含经旧 bdd 兼容提升)/archive 四要素;config 缺失或非法 MUST 报错且退出码非零;本命令 MUST NOT
+    schema/locale/specs(开或关,含经旧 bdd 兼容提升)/archive/modules(已启用可选模块配置清单或全开缺省)五要素;config 缺失或非法 MUST 报错且退出码非零;本命令 MUST NOT
     修改任何文件。
 
     场景: config 概览只读
       假如 一个带注释与 extra_skills 的 llmanspec config
       当 运行 config 概览
-      那么 概览四要素输出且文件未被修改
+      那么 概览五要素输出且文件未被修改
 
   @req:r38
   规则: config 不提供 skills 子命令

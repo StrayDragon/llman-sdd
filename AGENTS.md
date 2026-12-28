@@ -1,3 +1,9 @@
+<!-- LLMANSPEC:START -->
+
+本项目以 `llmanspec/` 承载 llman-sdd 工作流；动手前先读 `llmanspec/AGENTS.md`（托管块，每会话仅加载一次）。
+已启用的可选模块配置：specs、changes、glossary、theorems（见 `llmanspec/config.yaml` 的 `modules:` 段）。
+<!-- LLMANSPEC:END -->
+
 # 项目速览
 
 llman-sdd:spec 驱动开发(SDD)工作流 CLI(Bun + TypeScript monorepo)。本节为项目自述。

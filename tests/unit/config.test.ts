@@ -167,12 +167,13 @@ describe('config command surface (r37/r38)', () => {
   const BASE =
     '# yaml-language-server: $schema=https://x/y.json\nschema: spec-driven\nlocale: en\n';
 
-  test('overview renders the four elements', () => {
+  test('overview renders the five elements', () => {
     expect(renderConfigOverview(BASE)).toEqual([
       'schema：spec-driven',
       '语言：en',
       '规格 (specs)：关闭',
       '归档：默认',
+      '可选模块配置 (modules)：全部启用（缺省）',
     ]);
     const full = renderConfigOverview(`schema: spec-driven
 locale: zh-Hans
@@ -189,6 +190,7 @@ specs:
       '语言：zh-Hans',
       '规格 (specs)：开启',
       '归档：已配置',
+      '可选模块配置 (modules)：全部启用（缺省）',
     ]);
   });
 });

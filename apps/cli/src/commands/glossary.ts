@@ -40,6 +40,8 @@ import {
   addReportOutputOptions,
   addSpecDirOption,
   assertCompactJsonPairing,
+  assertModuleEnabledForWrite,
+  noteDisabledModuleRead,
   emitCliHint,
   emitCliNote,
   emitReport,
@@ -111,9 +113,10 @@ export function runGlossaryCheck(ctx: CliContext): GlossaryValidationResult & {
   if (!dirExists || files.length === 0) {
     return { dirExists, fileCount: 0, ok: true, entries: [], issues: [] };
   }
+  const specsModuleDisabled = loadCliConfig(ctx.root)?.modules?.specs === false;
   const result = validateGlossarySet(files, {
     anchorExists: (relPath) => ctx.io.exists(relPath),
-    reqExists: buildInstanceReqLookup(ctx),
+    ...(specsModuleDisabled ? {} : { reqExists: buildInstanceReqLookup(ctx) }),
   });
   return { dirExists, fileCount: files.length, ...result };
 }
@@ -202,6 +205,7 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
           : [];
       const combined = [...filtered, ...builtin];
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      noteDisabledModuleRead(rctx.root, 'glossary', mode);
       if (result.entries.length === 0 && options.includeBuiltin !== true) {
         emitCliHint(
           {
@@ -258,6 +262,7 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
       if (found === null && builtin !== null) {
         emitCliNote('命中 llman-sdd 内置术语（未写入 llmanspec/glossary/）', mode);
       }
+      if (found !== null) noteDisabledModuleRead(rctx.root, 'glossary', mode);
       emitReport(entry, options, () => renderGlossaryTermDetail(entry));
     },
   );
@@ -284,6 +289,7 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
         issues: result.issues,
       };
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      noteDisabledModuleRead(rctx.root, 'glossary', mode);
       emitReport(payload, options, () => {
         if (!result.dirExists || result.fileCount === 0) {
           return '术语表 (glossary) 检查：通过（llmanspec/glossary/ 下无术语表文件）';
@@ -318,6 +324,7 @@ export function registerGlossary(program: Command, ctx: CliContext): void {
   addSpecDirOption(initCmd);
   initCmd.action((options: { refreshSchema?: boolean; schema?: string; directory?: string }) => {
     const rctx = reRootContext(ctx, options.directory);
+    assertModuleEnabledForWrite(rctx.root, 'glossary');
     const schemaRef = options.schema ?? GLOSSARY_SCHEMA_URL;
     const agentsPath = `${GLOSSARY_DIR_REL}/AGENTS.md`;
     const created: string[] = [];

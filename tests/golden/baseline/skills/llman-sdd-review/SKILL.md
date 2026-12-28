@@ -5,7 +5,7 @@ metadata:
   version: "0.14.0"
   ethics.risk_level: high
   ethics.prohibited_actions: 选手自审放行；传递选手推理历史；未按配置复跑对应门禁（配置了 specs.check_command 或 specs.check_dangling_bdd_command 时须 --check --strict，均未配置时须 --all --strict 及启用锚点时的 --anchors --strict）或采信选手报告。
-  ethics.required_evidence: 独立裁判亲自复跑 `theorem list --full`、`theorem check --deny-changes --run-verify` 与按配置对应的 validate 门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时复跑 `validate <id> --check --strict` 或 `validate --specs --check --strict`；均未配置时复跑 `validate --all --strict`，启用 `specs.anchors.enabled` 时再加 `validate --anchors --strict`，并核对项目自身测试输出与 `specs.verify_prompt` 要求的证据。
+  ethics.required_evidence: 独立裁判亲自复跑已启用可选模块配置对应的门禁：`theorem list --full`、`theorem check --deny-changes --run-verify`，以及按配置对应的 validate 门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时复跑 `validate <id> --check --strict` 或 `validate --specs --check --strict`；均未配置时复跑 `validate --all --strict`，启用 `specs.anchors.enabled` 时再加 `validate --anchors --strict`，并核对项目自身测试输出与 `specs.verify_prompt` 要求的证据。
   ethics.refusal_contract: 无独立可执行命令子代理时拒绝自审，按 review.handoff_mode 停机交接人类。
   ethics.escalation_policy: 任意 CRITICAL 或达最大返工轮次仍未收敛时立即上报人类。
 ---
@@ -29,7 +29,7 @@ metadata:
 
 | 侧面 | 时机 | 核心核对项 |
 | --- | --- | --- |
-| **1. 项目定理、规格与术语（必检）** | 始终执行 | 亲自运行 `llman-sdd theorem list --full` 与 `llman-sdd theorem check --deny-changes --run-verify`；穿透审查脚本查不出的**语义与隐性违背**（挪出 `scope`、间接封装或削弱测试绕过约束、触碰 `llmanspec/theorems/`）；核对 `specs/` 合约与 `llmanspec/glossary/` 的 `not` 排除边界；涉及新增或修改图谱时，核验其是否为 load-bearing（具备决策价值、读者、维护归属与稳定行为绑定），纯索引、模块内部实现细节或无信息增量图判 `WARNING` 建议降级或删图，不以覆盖率为由要求补图、强转 GWT 或全量补锚点 |
+| **1. 项目定理、规格与术语（必检）** | 始终执行 | 亲自运行 `llman-sdd theorem list --full` 与 `llman-sdd theorem check --deny-changes --run-verify`；穿透审查脚本查不出的**语义与隐性违背**（挪出 `scope`、间接封装或削弱测试绕过约束、触碰 `llmanspec/theorems/`）；核对`specs/` 合约与 `llmanspec/glossary/` 的 `not` 排除边界；涉及新增或修改图谱时，核验其是否为 load-bearing（具备决策价值、读者、维护归属与稳定行为绑定），纯索引、模块内部实现细节或无信息增量图判 `WARNING` 建议降级或删图，不以覆盖率为由要求补图、强转 GWT 或全量补锚点 |
 | **2. 真实门禁与证据** | 中/高复杂度 | 亲自读取 `llmanspec/config.yaml`：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时复跑 `llman-sdd validate <id> --check --strict`（或 `llman-sdd validate --specs --check --strict`）；均未配置时复跑 `llman-sdd validate --all --strict`，且 `specs.anchors.enabled: true` 时复跑 `llman-sdd validate --anchors --strict`，并核对项目自身测试输出；未按配置对应门禁复跑、与真实结果不符或采信选手报告即判 `CRITICAL`；核对前后对比是否在分支相对 `merge-base` 测量 |
 | **3. 边界与回归** | 重构/并发/IO | 异常分支、空值与竞态、向后兼容性、重构后测试用例数是否缩水 |
 | **4. 注释卫生与根因审查** | 含注释/`~keep`/lint 抑制或有 `.uncomment.toml` | 按下方 5 条清单逐项审计 |

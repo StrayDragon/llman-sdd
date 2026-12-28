@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import {
   SKILL_PACKAGES,
   checkSkillVersions,
+  skillCandidates,
   discoverRoots,
   hintForInitNext,
   isValidRoot,
@@ -18,6 +19,7 @@ import type { Command } from 'commander';
 import {
   CliError,
   emitCliHint,
+  loadCliConfig,
   skillSurfaceRoot,
   templateIo,
   version,
@@ -84,10 +86,11 @@ export function registerInit(program: Command, _ctx: CliContext): void {
             name: entry.name,
             markdown: entry.markdown ?? '',
           }));
+          const cliConfig = loadCliConfig(scanRoot);
           const result = checkSkillVersions(
             skills,
             version,
-            SKILL_PACKAGES.map((pkg) => pkg.name),
+            cliConfig ? skillCandidates(cliConfig) : SKILL_PACKAGES.map((pkg) => pkg.name),
           );
           if (!result.ok) throw new CliError(result.message, 1);
           console.log(result.message);

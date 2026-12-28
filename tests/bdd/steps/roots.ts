@@ -127,8 +127,12 @@ bdd.thenStep('子根 llmanspec 托管块写入且缺省无 .agents/skills 且 --
   if (r.firstCode !== 0) throw new Error(`sub-root init failed: ${r.firstOut}`);
   const agents = readFileSync(join(subRootOf(repo), 'llmanspec', 'AGENTS.md'), 'utf8');
   if (!agents.includes('LLMANSPEC:START')) throw new Error('sub-root managed block missing');
-  if (existsSync(join(subRootOf(repo), 'AGENTS.md'))) {
-    throw new Error('sub-root must not write a root AGENTS.md');
+  if (existsSync(join(repo.root, 'AGENTS.md'))) {
+    throw new Error('sub-root must not write the repo-root AGENTS.md');
+  }
+  const subAgents = readFileSync(join(subRootOf(repo), 'AGENTS.md'), 'utf8');
+  if (!subAgents.includes('LLMANSPEC:START') || !subAgents.includes('已启用的可选模块配置')) {
+    throw new Error('sub-root pointer block missing at its own instance root');
   }
   if (r.skillsAfterDefault) throw new Error('sub-root default must not inject skills');
   if (r.secondCode !== 0) throw new Error('sub-root init --skills failed');

@@ -32,12 +32,15 @@ import type { Command } from 'commander';
 import {
   addReportOutputOptions,
   addSpecDirOption,
+  assertModuleEnabledForWrite,
   CliError,
   loadCliConfig,
   loadRootSpecEntries,
   emitReport,
+  noteDisabledModuleRead,
   resolveCommandRoot,
   resolveRootSpecsDir,
+  resolveOutMode,
   type CliContext,
 } from '../cli-shared.ts';
 import { collectWorkspaceAnchorFiles, loadSpecEntriesAtGitRef } from '../workspaceAnchors.ts';
@@ -97,6 +100,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     .option('--force', 'overwrite an existing spec file');
   addSpecDirOption(skeleton);
   skeleton.action((capability: string, options: { force?: boolean; directory?: string }) => {
+    assertModuleEnabledForWrite(resolveCommandRoot(ctx, options.directory), 'specs');
     const locale =
       loadCliConfig(resolveCommandRoot(ctx, options.directory))?.locale ?? DEFAULT_LOCALE;
     const specsDir = resolveRootSpecsDir(options.directory, ctx.io);
@@ -140,6 +144,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
       reqId: string,
       options: { title: string; statement: string; directory?: string },
     ) => {
+      assertModuleEnabledForWrite(resolveCommandRoot(ctx, options.directory), 'specs');
       const io = ctx.io;
       const path = addReq(
         io,
@@ -180,6 +185,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
         directory?: string;
       },
     ) => {
+      assertModuleEnabledForWrite(resolveCommandRoot(ctx, options.directory), 'specs');
       const io = ctx.io;
       if (/["\r\n]/u.test(scenarioId)) {
         throw new CliError('场景名不能包含双引号或换行', 2);
@@ -210,6 +216,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
     .argument('<req_id>');
   addSpecDirOption(resolveReqCmd);
   resolveReqCmd.action((reqId: string, options: { directory?: string }) => {
+    noteDisabledModuleRead(resolveCommandRoot(ctx, options.directory), 'specs');
     const resolved = resolveReq(loadRootSpecEntries(options.directory, ctx.io), reqId);
     if (resolved === null) {
       throw new CliError(`req id not found: ${reqId}`);
@@ -261,6 +268,11 @@ export function registerSpec(program: Command, ctx: CliContext): void {
         throw new CliError(`invalid --limit: ${raw} (non-negative integer)`, 2);
       }
       const limit = Number(raw);
+      noteDisabledModuleRead(
+        resolveCommandRoot(ctx, options.directory),
+        'specs',
+        resolveOutMode(options.output, options.json, options.compactJson),
+      );
       const feed: UnboundFeed = buildUnboundFeed(
         loadRootSpecEntries(options.directory, ctx.io),
         limit,
@@ -288,6 +300,9 @@ export function registerSpec(program: Command, ctx: CliContext): void {
   addSpecDirOption(anchorAdd);
   anchorAdd.action(
     (reqId: string, options: { scene?: string; file?: string; directory?: string }) => {
+      if (options.file !== undefined) {
+        assertModuleEnabledForWrite(resolveCommandRoot(ctx, options.directory), 'specs');
+      }
       const entries = loadRootSpecEntries(options.directory, ctx.io);
       if (options.scene !== undefined && /["\r\n]/u.test(options.scene)) {
         throw new CliError('场景名不能包含双引号或换行', 2);
@@ -388,6 +403,7 @@ export function registerSpec(program: Command, ctx: CliContext): void {
       directory?: string;
     }) => {
       const rootDir = resolveCommandRoot(ctx, options.directory);
+      if (options.dryRun !== true) assertModuleEnabledForWrite(rootDir, 'specs');
       const parsedMaps: AnchorSyncMapInput[] = [];
       for (const item of options.map) {
         const eq = item.indexOf('=');

@@ -4,7 +4,7 @@
 
 ## 步骤
 
-1. **检查初始化与前置约束**：确认存在 `llmanspec/config.yaml` 与 `llmanspec/specs/`（未初始化先运行 `llman-sdd init`）；若存在 `llmanspec/theorems/` 或 `llmanspec/glossary/`，先运行 `llman-sdd theorem list` / `llman-sdd glossary list`。
+1. **检查初始化与前置约束**：确认存在 `llmanspec/config.yaml` 与 `llmanspec/specs/`（未初始化先运行 `llman-sdd init`）；若存在 `llmanspec/theorems/`，先运行 `llman-sdd theorem list`。若存在 `llmanspec/glossary/`，先运行 `llman-sdd glossary list`。
 2. **只读扫描业务主干**：阅读核心入口、状态流转与关键分支代码，识别高价值状态机或主流程（聚焦核心领域逻辑，不逐文件照搬实现细节）。
 3. **在特性分支反向提炼图大纲**：
    - 切至非默认特性分支（`git switch -c` 或 `llman-sdd change new` + `change start`）。

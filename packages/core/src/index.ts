@@ -1,12 +1,26 @@
 export {
   archiveSchema,
   changeIdSchema,
+  modulesSchema,
   sddConfigSchema,
   specsSchema,
   sddSchema,
   type SddConfig,
   type SddConfigInput,
 } from './config/schema.ts';
+export {
+  MODULE_SURFACE_IDS,
+  MODULE_SURFACE_REGISTRY,
+  disabledModuleIds,
+  enabledModuleIds,
+  findModuleSurface,
+  isModuleEnabled,
+  resolveModules,
+  surfaceSkillNames,
+  type ModuleSurfaceId,
+  type ModuleSurfaceSpec,
+  type ResolvedModules,
+} from './config/modules.ts';
 export {
   ConfigValidationError,
   MAX_REPORTED_ISSUES,

@@ -479,6 +479,19 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
         ],
       },
       {
+        title: 'Optional module switches (`modules` config) and root AGENTS.md pointer block',
+        steps: [
+          'Optionally disable unused surfaces in `llmanspec/config.yaml` with a `modules:` section (`specs` / `changes` / `glossary` / `theorems`, each boolean); undeclared surfaces default to enabled, so existing projects need no change. Setting `modules.specs: false` ignores the `specs.*` segment (harness, anchors) and disables the whole `studio` command group.',
+          'Run `llman-sdd init --update`: it creates directories and managed AGENTS blocks only for enabled surfaces, installs only the derived skill candidates, and writes a slim pointer block (enabled-module list) into the instance-root `AGENTS.md` while keeping the full managed block solely in `llmanspec/AGENTS.md`.',
+          'Aggregate `validate` entry points skip disabled surfaces and report them in `surfaces` / `skipped`; explicit reads still inspect on-disk files with a NOTE, and writes to a disabled surface fail with guidance to enable it in `modules`.',
+        ],
+        checks: [
+          '`llman-sdd config` overview lists the resolved optional-module switches.',
+          '`llman-sdd validate --all --strict` passes; disabled surfaces appear in `skipped` rather than failing.',
+          '`llman-sdd init --check` passes against the derived skill candidate set.',
+        ],
+      },
+      {
         title: 'Studio workbench updates need no migration',
         steps: [
           'Restart the Studio Hub and refresh the browser to load the new graph interaction bundle; TextFold collapse and card-level three-state switching were removed in favor of graph tabs and Alt-click adjacency focus.',

@@ -190,6 +190,8 @@ export function validateChange(
     git?: GitLike;
     specsPrefix?: string;
     siblingOverlaps?: readonly SiblingSpecOverlap[];
+    /** Config-modules: false when the specs module is disabled — specs-landed and sibling-overlap gates are exempt. */
+    specsEnabled?: boolean;
   } = {},
 ): ChangeCheckResult {
   const issues: ChangeIssue[] = [];
@@ -326,7 +328,12 @@ export function validateChange(
     push('INFO', 'completeness', COMPLETENESS[stage] ?? '');
 
     // r63: Full-but-not-ready WARNING with skill guidance (predecessor r1 surface).
-    if (opts.git !== undefined && binding !== null && stage === 'full') {
+    if (
+      opts.git !== undefined &&
+      binding !== null &&
+      stage === 'full' &&
+      opts.specsEnabled !== false
+    ) {
       const needs = readNeedsSpecsChange(fm);
       const specsPrefix = opts.specsPrefix ?? DEFAULT_SPECS_PREFIX;
       const landed = specsLanded(opts.git, binding, specsPrefix);
@@ -339,7 +346,7 @@ export function validateChange(
       }
     }
 
-    if (opts.git !== undefined) {
+    if (opts.git !== undefined && opts.specsEnabled !== false) {
       const overlaps =
         opts.siblingOverlaps ??
         detectSiblingSpecOverlaps(opts.git, io as unknown as StackFsIo, {

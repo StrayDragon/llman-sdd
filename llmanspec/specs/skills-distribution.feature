@@ -87,7 +87,7 @@
 
   @req:r122
   规则: init --check 核对技能版本
-    `init --check` MUST 读取技能面下 `llman-sdd-*` 条目的 frontmatter `metadata.version`，技能面位置与 r208 一致（优先 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根），且 MUST NOT 写入文件。内置技能包齐备、且全部技能版本的主次版本（major.minor）等于当前 CLI 版本的主次版本时退出码 MUST 为 0。技能主次版本落后于 CLI、技能之间主次版本不一致、缺少任一内置技能包、没有 llman-sdd 技能或读不出版本时退出码 MUST 非零；技能主次版本超前于 CLI 时 MUST 非零并指引升级 CLI 或 `init --update` 降级。非零输出 MUST 包含 `llman-sdd init --update`（超前时 MUST 同时指引升级 CLI）。`--check` 与 `--update` 同给 MUST 报错且退出码非零。
+    `init --check` MUST 读取技能面下 `llman-sdd-*` 条目的 frontmatter `metadata.version`，技能面位置与 r208 一致（优先 git toplevel 的 `.agents/skills`，读不到可读技能时回退实例根），且 MUST NOT 写入文件。候选集内应装技能包齐备（候选集按仓库根实例 modules 派生，见 config-modules @req:r234；无 modules 段时为全部五包）、且全部已装 llman-sdd-* 技能版本的主次版本（major.minor）等于当前 CLI 版本的主次版本时退出码 MUST 为 0。技能主次版本落后于 CLI、技能之间主次版本不一致、缺少任一应装技能包、没有 llman-sdd 技能或读不出版本时退出码 MUST 非零；技能主次版本超前于 CLI 时 MUST 非零并指引升级 CLI 或 `init --update` 降级。非零输出 MUST 包含 `llman-sdd init --update`（超前时 MUST 同时指引升级 CLI）。`--check` 与 `--update` 同给 MUST 报错且退出码非零。
 
     场景: 版本匹配的技能通过检查
       假如 一个已由 init 生成技能的临时工作区
@@ -258,7 +258,7 @@
 
   @req:r163
   规则: 项目定理最高优先级协议、概念说明、CLI `[hint]` 关注与治理下沉托管块
-    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 在首行保留极简一句概念定位（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），并将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于 Primacy 最高优先级首节，中段以任务分流表与受控目录路由承载主动分层 `@state`/`@flow`/`@decision_table` 对齐、自由 `llmanspec/changes/<id>/` 工作区约定并统一指向 `llmanspec/**/AGENTS.md` 避免跨层复读，尾段 Recency 区沉淀收尾门禁与 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门、模板命令面校验门与 golden 一致性门禁。
+    内置 zh-Hans 模板的 `llmanspec-agents-stub.md`（落盘至 `llmanspec/AGENTS.md` 托管块，每会话仅加载一次）MUST 在首行保留极简一句概念定位（说明 `llman-sdd`、`llmanspec/` 与 `llman-sdd-*` 技能），并在 theorems 可选配置启用时将人类维护的项目定理（`llmanspec/theorems/`）只读查阅、写代码/批量规划前先运行 `llman-sdd theorem list` 核对全量索引与冲突停机协议置于 Primacy 最高优先级首节（未启用时该节不渲染，见 config-modules @req:r232/@req:r236），中段以任务分流表与受控目录路由承载主动分层 `@state`/`@flow`/`@decision_table` 对齐、自由 `llmanspec/changes/<id>/` 工作区约定并统一指向 `llmanspec/**/AGENTS.md` 避免跨层复读，尾段 Recency 区沉淀收尾门禁与 **「必须完整阅读并遵循带 `[hint]`、`[NOTE]`、`[WARNING]` 前缀的 CLI 输出指引」** 约定；5 个内置领域技能顶层 `SKILL.md` 保持精简高信噪比，完整通过 ethics 治理门、模板命令面校验门与 golden 一致性门禁。
 
     场景: llmanspec AGENTS 托管块与全部渲染技能均满足治理门禁
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)

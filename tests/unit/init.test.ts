@@ -72,22 +72,26 @@ describe('updateFileWithMarkers blank-line shape (formatter parity, 0.0.78)', ()
 describe('init managed-block output (CLI end-to-end)', () => {
   const runInit = (root: string, args: string[]) => runCli(['init', ...args], root);
 
-  test('root AGENTS.md without markers is left untouched; llmanspec block is written', () => {
+  test('root AGENTS.md without markers gains the slim pointer block and keeps user text (r233)', () => {
     const root = mkdtempSync(join(tmpdir(), 'llman-initblank-'));
     writeFileSync(join(root, 'AGENTS.md'), '# My Project\n\nSome rules.\n');
     expect(runInit(root, ['--lang', 'zh-Hans']).status).toBe(0);
-    expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe('# My Project\n\nSome rules.\n');
+    const rootAgents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+    expect(rootAgents).toContain('<!-- LLMANSPEC:START -->');
+    expect(rootAgents).toContain('已启用的可选模块配置');
+    expect(rootAgents.endsWith('# My Project\n\nSome rules.\n')).toBe(true);
     expect(readFileSync(join(root, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain('LLMANSPEC:START');
   });
 
-  test('update strips a root managed block and keeps the suffix', () => {
+  test('init replaces a legacy root managed block with the slim pointer and keeps the suffix (r233)', () => {
     const root = mkdtempSync(join(tmpdir(), 'llman-initupd-'));
     const legacy =
       '<!-- LLMANSPEC:START -->\n\n# 旧标题\n\n<!-- LLMANSPEC:END -->\n\n# My Project\n\nSome rules.\n';
     writeFileSync(join(root, 'AGENTS.md'), legacy);
     expect(runInit(root, ['--lang', 'zh-Hans']).status).toBe(0);
     const afterUpdate = readFileSync(join(root, 'AGENTS.md'), 'utf8');
-    expect(afterUpdate).not.toContain('LLMANSPEC:START');
+    expect(afterUpdate).toContain('<!-- LLMANSPEC:START -->');
+    expect(afterUpdate).not.toContain('旧标题');
     expect(afterUpdate).toContain('# My Project\n');
     expect(runInit(root, ['--update', '--lang', 'zh-Hans']).status).toBe(0);
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(afterUpdate);
@@ -201,7 +205,9 @@ describe('init per-root skills policy (r93)', () => {
     expect(runInit(sub, []).status).toBe(0);
     expect(existsSync(join(sub, 'llmanspec', 'config.yaml'))).toBe(true);
     expect(readFileSync(join(sub, 'llmanspec', 'AGENTS.md'), 'utf8')).toContain('LLMANSPEC:START');
-    expect(existsSync(join(sub, 'AGENTS.md'))).toBe(false);
+    expect(existsSync(join(sub, 'AGENTS.md'))).toBe(true);
+    expect(readFileSync(join(sub, 'AGENTS.md'), 'utf8')).toContain('已启用的可选模块配置');
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(false);
     expect(existsSync(join(sub, '.agents', 'skills'))).toBe(false);
     expect(runInit(sub, ['--skills']).status).toBe(0);
     expect(existsSync(join(sub, '.agents', 'skills'))).toBe(true);
@@ -218,7 +224,8 @@ describe('init per-root skills policy (r93)', () => {
     expect(runInit(root, ['--update']).status).toBe(0);
     expect(existsSync(join(root, '.agents', 'skills'))).toBe(true);
     const swept = readFileSync(join(root, 'packages', 'tui', 'AGENTS.md'), 'utf8');
-    expect(swept).toBe('# TUI notes\n');
+    expect(swept).toContain('<!-- LLMANSPEC:START -->');
+    expect(swept.endsWith('# TUI notes\n')).toBe(true);
     expect(readFileSync(join(root, 'packages', 'tui', 'llmanspec', 'AGENTS.md'), 'utf8')).toContain(
       'LLMANSPEC:START',
     );

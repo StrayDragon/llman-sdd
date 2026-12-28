@@ -20,6 +20,7 @@ import {
   cliMaxScanDepth,
   formatNotFound,
   loadRootSpecEntries,
+  noteDisabledModuleRead,
   reRootContext,
   specsPrefixFor,
   resolveCommandRoot,
@@ -176,6 +177,7 @@ export function registerShow(program: Command, ctx: CliContext): void {
       const isSpec = options.type === 'spec' || existsSync(flatSpecPath) || specEntry !== undefined;
 
       if (isSpec) {
+        noteDisabledModuleRead(specRoot, 'specs', asJson ? showMode : 'human');
         const specPath =
           specEntry !== undefined && !existsSync(flatSpecPath) ? specEntry.fileName : flatSpecPath;
         if (!existsSync(specPath)) {
@@ -215,6 +217,7 @@ export function registerShow(program: Command, ctx: CliContext): void {
         if (options.directory !== undefined) throw error;
       }
       const resolved = resolveChangeIdOrExit(rctx, program, item, { suppressHint: asJson });
+      noteDisabledModuleRead(rctx.root, 'changes', asJson ? showMode : 'human');
       const changeId = resolved.id;
       const viaPrefix = resolved.viaPrefix;
       const proposal = readFileSync(

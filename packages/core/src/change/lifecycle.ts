@@ -669,6 +669,8 @@ export function closeOutGate(change: {
   binding: ChangeBinding | null;
   /** r119: instance-relative specs prefix of the change's own root. */
   specsPrefix?: string;
+  /** Config-modules: false exempts the specs-landed close-out requirement. */
+  specsEnabled?: boolean;
 }): { ok: boolean; reason: string | null } {
   const { git, io, id, binding } = change;
   const specsPrefix = change.specsPrefix ?? DEFAULT_SPECS_PREFIX;
@@ -693,7 +695,7 @@ export function closeOutGate(change: {
   const needsSpecsChange = readNeedsSpecsChange(extractFrontmatter(proposal));
   if (binding !== null) {
     const landed = specsLanded(git, binding, specsPrefix);
-    if (!landed && needsSpecsChange) {
+    if (!landed && needsSpecsChange && change.specsEnabled !== false) {
       return {
         ok: false,
         reason: `close-out blocked: no changes under ${specsPrefix} on the bound branch (or set needs_specs_change to false)`,
@@ -1041,6 +1043,8 @@ export function archiveChange(
     noRestack?: boolean;
     /** r119: instance-relative specs prefix of the change's own root. */
     specsPrefix?: string;
+    /** Config-modules: false exempts the specs-landed close-out requirement. */
+    specsEnabled?: boolean;
   } = {},
 ): FinalizeResult {
   if (opts.deleteBranch === true && opts.keepBranch === true) {
@@ -1051,7 +1055,14 @@ export function archiveChange(
   if (binding === null) {
     throw new LifecycleError(`change \`${id}\` has no branch binding — run \`change start\` first`);
   }
-  const closeOut = closeOutGate({ git, io, id, binding, specsPrefix: opts.specsPrefix });
+  const closeOut = closeOutGate({
+    git,
+    io,
+    id,
+    binding,
+    specsPrefix: opts.specsPrefix,
+    specsEnabled: opts.specsEnabled,
+  });
   if (!closeOut.ok) throw new LifecycleError(closeOut.reason as string);
   const current = currentBranch(git);
   if (current === null || current === '') throw new LifecycleError(detachedHead('change archive'));

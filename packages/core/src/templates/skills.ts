@@ -1,3 +1,4 @@
+import { enabledModuleIds, resolveModules, surfaceSkillNames } from '../config/modules.ts';
 import type { SddConfig } from '../config/schema.ts';
 /**
  * Skills rendering + init orchestration (init-generators capability, r19).
@@ -70,6 +71,12 @@ export function buildTemplateVars(config: SddConfig, version: string): Record<st
   if (config.specs) {
     vars['specs_enabled'] = 'true';
   }
+  const modules = resolveModules(config);
+  if (modules.specs) vars['modules_specs'] = 'true';
+  if (modules.changes) vars['modules_changes'] = 'true';
+  if (modules.glossary) vars['modules_glossary'] = 'true';
+  if (modules.theorems) vars['modules_theorems'] = 'true';
+  vars['modules_enabled_list'] = enabledModuleIds(modules).join('、') || '无（全部关闭）';
   if (config.review?.handoff_mode) {
     vars['review_handoff_mode'] = config.review.handoff_mode;
   }
@@ -128,8 +135,10 @@ export interface SkillTemplate {
   files: SkillTemplateFile[];
 }
 
-export function skillCandidates(_config: SddConfig): string[] {
-  return SKILL_PACKAGES.map((p) => p.name);
+export function skillCandidates(config: SddConfig): string[] {
+  const allowed = new Set(surfaceSkillNames(resolveModules(config)));
+  allowed.add('llman-sdd-review');
+  return SKILL_PACKAGES.map((p) => p.name).filter((name) => allowed.has(name));
 }
 
 export function loadSkillTemplates(
@@ -140,8 +149,10 @@ export function loadSkillTemplates(
 ): SkillTemplate[] {
   const locales = localeFallbacks(config.locale);
   const units = loadUnitRegistry(io, templatesRoot, locales);
+  const candidates = new Set(skillCandidates(config));
   const templates: SkillTemplate[] = [];
   for (const pkg of SKILL_PACKAGES) {
+    if (!candidates.has(pkg.name)) continue;
     const mainRaw = loadLocaleResource(io, templatesRoot, locales, `skills/${pkg.name}/SKILL.md`);
     if (mainRaw === null) {
       throw new Error(`template not found: skills/${pkg.name}/SKILL.md`);

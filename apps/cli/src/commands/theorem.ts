@@ -23,6 +23,7 @@ import {
   assertCompactJsonPairing,
   emitCliHint,
   formatNotFound,
+  noteDisabledModuleRead,
   resolveCommandRoot,
   resolveOutMode,
   type CliContext,
@@ -124,6 +125,7 @@ function registerList(theorem: Command, ctx: CliContext): void {
     }) => {
       assertCompactJsonPairing(options);
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      noteDisabledModuleRead(resolveCommandRoot(ctx, options.directory), 'theorems', mode);
       const workspace = loadFor(ctx, options.directory);
       const forPaths = options.changed === true ? changedPaths(ctx) : options.for;
       const theorems = selectTheorems(workspace.theorems, {
@@ -227,6 +229,7 @@ function registerShow(theorem: Command, ctx: CliContext): void {
     ) => {
       assertCompactJsonPairing(options);
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      noteDisabledModuleRead(resolveCommandRoot(ctx, options.directory), 'theorems', mode);
       const workspace = loadFor(ctx, options.directory);
       const theoremEntry = workspace.theorems.find((entry) => entry.id === id);
       if (theoremEntry === undefined) {
@@ -324,6 +327,7 @@ function registerCheck(theorem: Command, ctx: CliContext): void {
       }
       assertCompactJsonPairing(options);
       const mode = resolveOutMode(options.output, options.json, options.compactJson);
+      noteDisabledModuleRead(resolveCommandRoot(ctx, options.directory), 'theorems', mode);
       const outcome = runTheoremCheckDetailed(ctx, options);
       const result = outcome.result;
       if (options.quiet === true) {

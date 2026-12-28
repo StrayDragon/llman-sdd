@@ -20,11 +20,14 @@ import {
   makeEmbeddedTemplateIo,
   resolveChangeId,
   resolveInstanceRoot,
+  resolveModules,
   renderMachine,
   scanInstalledSkills,
   shouldEmitCliHint,
   specsPrefixOfInstance,
   type CliHint,
+  type ModuleSurfaceId,
+  type ResolvedModules,
   type TemplateIo,
 } from '@llman-sdd/core';
 import type { Command } from 'commander';
@@ -228,12 +231,42 @@ function warnLegacyCheckTransitions(stripped: boolean): void {
   );
 }
 
+/** One-time unknown `modules:` key warning (config-modules r227). */
+let unknownModuleKeysWarningShown = false;
+
+function warnUnknownModuleKeys(keys: readonly string[]): void {
+  if (keys.length === 0 || unknownModuleKeysWarningShown) return;
+  unknownModuleKeysWarningShown = true;
+  console.error(
+    `[WARNING] llmanspec/config.yaml modules 含未知配置键（${keys.join('、')}），已忽略；合法键为 specs/changes/glossary/theorems`,
+  );
+}
+
+/** One-time ignored-`specs:`-segment warning (config-modules r227). */
+let specsSegmentIgnoredWarningShown = false;
+
+function warnSpecsSegmentIgnored(keys: readonly string[]): void {
+  if (keys.length === 0 || specsSegmentIgnoredWarningShown) return;
+  specsSegmentIgnoredWarningShown = true;
+  console.error(
+    `[WARNING] llmanspec/config.yaml modules.specs 为 false，specs 段配置项（${keys.join('、')}）将被忽略；如需恢复规格校验请在 modules 中同时启用 specs`,
+  );
+}
+
 /** Surface the legacy-section warnings from a raw config source (config command). */
 export function warnLegacyBddOnce(source: string): void {
-  if (legacyBddWarningShown && legacyCheckTransitionsWarningShown) return;
+  if (
+    legacyBddWarningShown &&
+    legacyCheckTransitionsWarningShown &&
+    unknownModuleKeysWarningShown &&
+    specsSegmentIgnoredWarningShown
+  )
+    return;
   const detail = loadConfigDetail(source);
   warnLegacyBdd(detail.legacyBddElevated);
   warnLegacyCheckTransitions(detail.legacyCheckTransitionsStripped);
+  warnUnknownModuleKeys(detail.unknownModuleKeys);
+  warnSpecsSegmentIgnored(detail.specsSegmentIgnoredKeys);
 }
 
 /**
@@ -316,8 +349,42 @@ export function loadCliConfig(root: string = process.cwd()): ReturnType<typeof l
   const detail = loadConfigDetail(readFileSync(configPath, 'utf8'));
   warnLegacyBdd(detail.legacyBddElevated);
   warnLegacyCheckTransitions(detail.legacyCheckTransitionsStripped);
+  warnUnknownModuleKeys(detail.unknownModuleKeys);
+  warnSpecsSegmentIgnored(detail.specsSegmentIgnoredKeys);
   if (root === process.cwd()) noteSkillSurfaceOnce();
   return detail.config;
+}
+
+/** Resolved optional-module switches for one instance root (config-modules). */
+export function loadCliModules(root: string = process.cwd()): ResolvedModules {
+  return resolveModules(loadCliConfig(root));
+}
+
+export const MODULE_SURFACE_CN_LABELS: Record<string, string> = {
+  specs: '规格 (specs)',
+  changes: '变更 (changes)',
+  glossary: '术语表 (glossary)',
+  theorems: '项目定理 (theorems)',
+};
+
+export function assertModuleEnabledForWrite(root: string, id: ModuleSurfaceId): void {
+  if (loadCliModules(root)[id]) return;
+  throw new CliError(
+    `可选模块配置 ${MODULE_SURFACE_CN_LABELS[id] ?? id} 已关闭，写入被拒绝；如需写入请先在 llmanspec/config.yaml 的 modules 段启用 ${id}（改为 true 或删除该键）`,
+    1,
+  );
+}
+
+export function noteDisabledModuleRead(
+  root: string,
+  id: ModuleSurfaceId,
+  mode: OutMode = 'human',
+): void {
+  if (loadCliModules(root)[id]) return;
+  emitCliNote(
+    `可选模块配置 ${MODULE_SURFACE_CN_LABELS[id] ?? id} 已关闭；显式作用域优先，本次按磁盘存量读取/检查`,
+    mode,
+  );
 }
 
 export function cliMaxScanDepth(program: Command): number {

@@ -14,6 +14,13 @@ locale: zh-Hans
 # 内置技能由 llman-sdd init --update 全部写入 .agents/skills/。
 # 无 llman-sdd- 前缀的自定义技能不会被删除。
 
+# 可选模块配置（modules，缺省四项全启用；设为 false 即关闭该配置项的聚合校验、init 塑造与技能分发，存量文件保留）
+# modules:
+#   specs: true
+#   changes: true
+#   glossary: true
+#   theorems: true
+
 # Spec 验证（可选，取消注释以启用）
 # specs:
 #   framework: pytest-bdd

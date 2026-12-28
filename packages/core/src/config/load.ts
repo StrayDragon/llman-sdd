@@ -9,6 +9,7 @@
 import { parse } from 'yaml';
 
 import { compileChangeIdPattern } from './changeId.ts';
+import { MODULE_SURFACE_IDS } from './modules.ts';
 import { sddConfigSchema, type SddConfig } from './schema.ts';
 
 export const MAX_REPORTED_ISSUES = 5;
@@ -99,6 +100,11 @@ export function loadConfigDetail(source: string): {
   legacyBddElevated: boolean;
   legacyCheckTransitionsStripped: boolean;
   localeExplicit: boolean;
+  /** Unknown `modules:` keys stripped by the schema (config-modules r227). */
+  unknownModuleKeys: string[];
+  /** `modules.specs: false` while a non-empty `specs:` segment is present. */
+  specsSegmentIgnored: boolean;
+  specsSegmentIgnoredKeys: string[];
 } {
   let data: unknown;
   try {
@@ -129,11 +135,35 @@ export function loadConfigDetail(source: string): {
       throw new ConfigValidationError([(error as Error).message]);
     }
   }
+  const root =
+    typeof stripped.data === 'object' && stripped.data !== null && !Array.isArray(stripped.data)
+      ? (stripped.data as Record<string, unknown>)
+      : {};
+  const modulesRaw =
+    typeof root['modules'] === 'object' &&
+    root['modules'] !== null &&
+    !Array.isArray(root['modules'])
+      ? (root['modules'] as Record<string, unknown>)
+      : null;
+  const known = new Set<string>(MODULE_SURFACE_IDS);
+  const unknownModuleKeys =
+    modulesRaw === null ? [] : Object.keys(modulesRaw).filter((key) => !known.has(key));
+  const specsRaw =
+    typeof root['specs'] === 'object' && root['specs'] !== null && !Array.isArray(root['specs'])
+      ? (root['specs'] as Record<string, unknown>)
+      : null;
+  const specsSegmentIgnored =
+    modulesRaw?.['specs'] === false && specsRaw !== null && Object.keys(specsRaw).length > 0;
+  const specsSegmentIgnoredKeys =
+    modulesRaw?.['specs'] === false && specsRaw !== null ? Object.keys(specsRaw) : [];
   return {
     config: result.data,
     legacyBddElevated: elevated.legacyBddElevated,
     legacyCheckTransitionsStripped: stripped.stripped,
     localeExplicit,
+    unknownModuleKeys,
+    specsSegmentIgnored,
+    specsSegmentIgnoredKeys,
   };
 }
 

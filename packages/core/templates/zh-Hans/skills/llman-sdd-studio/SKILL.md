@@ -6,7 +6,7 @@ metadata:
   ethics.risk_level: medium
   ethics.prohibited_actions: 默认分支改写 specs；编造 studio 子命令；跳过漂移分流覆盖人类真源。
   ethics.required_evidence: 落盘前通过 `llman-sdd studio validate`；漂移与规格收尾先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判验收门禁：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时保留 `--check --strict` 真实输出，均未配置时以 `validate --all --strict`（启用 `specs.anchors.enabled` 时加 `validate --anchors --strict`）与项目自身测试输出为证据。
-  ethics.refusal_contract: 修订与项目定理冲突或存在未决分歧时停止写入并交人类裁决。
+  ethics.refusal_contract: 修订{% if modules_theorems %}与项目定理冲突{% else %}与已启用可选配置约束冲突{% endif %}或存在未决分歧时停止写入并交人类裁决。
   ethics.escalation_policy: 遇写保护拦截或业务意图漂移时通知人类通过 Studio 审阅。
 ---
 

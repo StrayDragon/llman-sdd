@@ -9,7 +9,11 @@ import {
   currentBranch,
   defaultBranch,
   detectSiblingSpecOverlaps,
+  discoverFeatureFiles,
+  discoverGlossaryFiles,
   discoverRoots,
+  discoverTheoremFiles,
+  disabledModuleIds,
   extractFrontmatter,
   formatTotals,
   hintForGlossaryCheckFailure,
@@ -41,8 +45,10 @@ import {
   CliError,
   cliMaxScanDepth,
   emitCliHint,
+  emitCliNote,
   exitWith,
   loadCliConfig,
+  loadCliModules,
   loadRootSpecEntries,
   reRootContext,
   addSpecDirOption,
@@ -164,6 +170,7 @@ function changeV1Items(
         git,
         specsPrefix,
         siblingOverlaps,
+        specsEnabled: loadCliModules(root).specs,
       },
     );
     items.push({
@@ -244,6 +251,8 @@ interface RootReport {
   root: string;
   items: VItem[];
   summary: ReturnType<typeof summarizeItems>;
+  modules: ReturnType<typeof loadCliModules>;
+  skipped: string[];
 }
 
 function summarizeItems(items: VItem[]) {
@@ -314,6 +323,7 @@ const CHANGE_NEXT_STEPS = [
 
 /** r63: default-branch dirty live specs — workspace-level guard, once per run. */
 function warnDirtySpecsOnDefaultBranch(ctx: CliContext): void {
+  if (!loadCliModules(ctx.root).specs) return;
   const { git } = ctx;
   const current = currentBranch(git);
   if (current === null || current !== defaultBranch(git)) return;
@@ -321,6 +331,62 @@ function warnDirtySpecsOnDefaultBranch(ctx: CliContext): void {
   if (out.trim() === '') return;
   console.error(
     `[WARNING] llmanspec/specs: live specs dirty on default branch \`${current}\`: do not commit unimplemented contracts to the default branch. Switch to the change's bound branch (or \`llman-sdd change start <id>\`) before editing llmanspec/specs/.`,
+  );
+}
+
+const MODULE_LABELS: Record<string, string> = {
+  specs: '规格 (specs)',
+  changes: '变更 (changes)',
+  glossary: '术语表 (glossary)',
+  theorems: '项目定理 (theorems)',
+};
+
+function countModuleSurfaceFiles(ctx: CliContext, id: string): number {
+  switch (id) {
+    case 'specs':
+      return discoverFeatureFiles('llmanspec/specs', ctx.io).length;
+    case 'changes':
+      return collectChanges(ctx.io, ctx.root, new Date(), { maxScanDepth: 8 }).length;
+    case 'glossary':
+      return discoverGlossaryFiles('llmanspec/glossary', ctx.io).length;
+    case 'theorems':
+      return discoverTheoremFiles('llmanspec/theorems', ctx.io).length;
+    default:
+      return 0;
+  }
+}
+
+/** Config-modules r231: one WARNING line per disabled surface that still holds files. */
+function warnDisabledSurfaceOrphans(
+  ctx: CliContext,
+  modules: ReturnType<typeof loadCliModules>,
+  outMode: string,
+  onlyIds?: readonly string[],
+): void {
+  if (!shouldEmitCliHint(outMode as never)) return;
+  for (const id of disabledModuleIds(modules)) {
+    if (onlyIds !== undefined && !onlyIds.includes(id)) continue;
+    const count = countModuleSurfaceFiles(ctx, id);
+    if (count === 0) continue;
+    console.error(
+      `[WARNING] ${MODULE_LABELS[id]} 对应的可选模块配置已关闭，但 llmanspec/${id}/ 仍有 ${count} 个存量文件；本次聚合校验已跳过该配置项，存量保持不变`,
+    );
+  }
+}
+
+function noteSkippedModules(ids: readonly string[], outMode: string): void {
+  if (ids.length === 0 || !shouldEmitCliHint(outMode as never)) return;
+  emitCliNote(
+    `以下可选模块配置已关闭，本次聚合校验已跳过：${ids.join('、')}（显式作用域命令不受影响）`,
+    outMode as never,
+  );
+}
+
+function noteExplicitDisabledModule(id: string, outMode: string): void {
+  if (!shouldEmitCliHint(outMode as never)) return;
+  emitCliNote(
+    `${MODULE_LABELS[id]} 对应的可选模块配置已关闭，本次按显式作用域执行磁盘存量校验`,
+    outMode as never,
   );
 }
 
@@ -342,18 +408,28 @@ function specsHarnessConfigured(root: string): boolean {
  */
 function makeHarnessGate(
   ctx: CliContext,
-  options: { check?: boolean; forceCheck?: boolean; deferSpecCheck?: boolean },
+  options: {
+    check?: boolean;
+    forceCheck?: boolean;
+    deferSpecCheck?: boolean;
+    specsExplicit?: boolean;
+  },
   ci: CiContext,
 ): HarnessGate & { flush: () => void } {
   const specs = loadCliConfig(ctx.root)?.specs;
   const checkCommand = specs?.check_command?.trim() ?? '';
   const danglingCommand = specs?.check_dangling_bdd_command?.trim() ?? '';
-  const commands = [
-    ...(checkCommand !== '' ? ([{ kind: 'check' as const, command: checkCommand }] as const) : []),
-    ...(danglingCommand !== ''
-      ? ([{ kind: 'dangling' as const, command: danglingCommand }] as const)
-      : []),
-  ];
+  const specsModuleActive = loadCliModules(ctx.root).specs || options.specsExplicit === true;
+  const commands = specsModuleActive
+    ? [
+        ...(checkCommand !== ''
+          ? ([{ kind: 'check' as const, command: checkCommand }] as const)
+          : []),
+        ...(danglingCommand !== ''
+          ? ([{ kind: 'dangling' as const, command: danglingCommand }] as const)
+          : []),
+      ]
+    : [];
   const configured = commands.length > 0;
   const checkEnabled =
     (options.check === true || options.forceCheck === true) && options.deferSpecCheck !== true;
@@ -498,7 +574,13 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         for (const root of roots) {
           const rootDir = resolve(root.rootDir);
           const label = relative(start, rootDir) || '.';
-          if (effectiveCheck && shouldEmitCliHint(outMode) && !specsHarnessConfigured(rootDir)) {
+          const rootModules = loadCliModules(rootDir);
+          if (
+            effectiveCheck &&
+            rootModules.specs &&
+            shouldEmitCliHint(outMode) &&
+            !specsHarnessConfigured(rootDir)
+          ) {
             console.error(
               `[NOTE] 实例根 ${label} 未配置 specs.check_command（或 specs.check_dangling_bdd_command）：本次显式验收在该根不执行测试 harness，仅执行结构门及已启用时的全仓代码锚点校验`,
             );
@@ -508,8 +590,19 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             root: rootDir,
             io: makeIo(rootDir),
           };
-          const entries = loadRootSpecEntries(rootDir, rootCtx.io);
-          const rootHarness = makeHarnessGate(rootCtx, options, ci);
+          warnDisabledSurfaceOrphans(rootCtx, rootModules, outMode, disabledModuleIds(rootModules));
+          noteSkippedModules(disabledModuleIds(rootModules), outMode);
+          const entries = rootModules.specs ? loadRootSpecEntries(rootDir, rootCtx.io) : [];
+          const rootHarness = makeHarnessGate(
+            rootCtx,
+            {
+              check: options.check,
+              forceCheck: options.forceCheck,
+              deferSpecCheck: options.deferSpecCheck,
+              specsExplicit: false,
+            },
+            ci,
+          );
           const items = specV1Items(
             {
               harness: rootHarness,
@@ -519,7 +612,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           rootHarness.flush();
           const visible = keepInfo ? items : items.map(stripInfo);
           if (visible.some((i) => !i.valid)) anyFail = true;
-          if (effectiveCheck && loadCliConfig(rootDir)?.specs?.anchors?.enabled === true) {
+          if (
+            effectiveCheck &&
+            rootModules.specs &&
+            loadCliConfig(rootDir)?.specs?.anchors?.enabled === true
+          ) {
             const anchorResult = runWorkspaceAnchorValidation(rootCtx, {
               strict: options.strict === true,
             });
@@ -537,6 +634,8 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             root: label,
             items: visible,
             summary: summarizeItems(visible),
+            modules: rootModules,
+            skipped: disabledModuleIds(rootModules),
           });
           namespaceValues.push({
             root: label,
@@ -588,8 +687,11 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       }
 
       const eff: CliContext = reRootContext(ctx, options.directory);
+      const modules = loadCliModules(eff.root);
+      const skippedSurfaces: string[] = [];
 
       if (options.anchors === true) {
+        if (!modules.specs) noteExplicitDisabledModule('specs', outMode);
         const anchorResult = runWorkspaceAnchorValidation(eff, {
           strict: options.strict === true,
         });
@@ -616,23 +718,58 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         return;
       }
 
-      const harness = makeHarnessGate(eff, options, ci);
+      if (item === undefined) {
+        if ((options.all === true || (!options.changes && !options.specs)) && !modules.specs) {
+          skippedSurfaces.push('specs');
+        }
+        if (options.all === true && !modules.changes) {
+          skippedSurfaces.push('changes');
+        }
+        warnDisabledSurfaceOrphans(eff, modules, outMode, disabledModuleIds(modules));
+        noteSkippedModules(skippedSurfaces, outMode);
+      }
+      const harness = makeHarnessGate(
+        eff,
+        {
+          check: options.check,
+          forceCheck: options.forceCheck,
+          deferSpecCheck: options.deferSpecCheck,
+          specsExplicit: item !== undefined || options.specs === true,
+        },
+        ci,
+      );
 
       let anchorCheck: ReturnType<typeof runWorkspaceAnchorValidation> | null = null;
 
       if (effectiveCheck) {
         const checkMode = resolveOutMode(options.output, options.json, options.compactJson);
+        const anchorsModuleActive =
+          modules.specs && loadCliConfig(eff.root)?.specs?.anchors?.enabled === true;
+        const executedGates = [
+          '结构门',
+          ...(modules.theorems ? ['项目定理'] : []),
+          ...(modules.glossary ? ['术语表'] : []),
+          ...(anchorsModuleActive ? ['全仓代码锚点'] : []),
+        ];
+        if (!modules.theorems && !skippedSurfaces.includes('theorems'))
+          skippedSurfaces.push('theorems');
+        if (!modules.glossary && !skippedSurfaces.includes('glossary'))
+          skippedSurfaces.push('glossary');
         if (!specsHarnessConfigured(eff.root) && shouldEmitCliHint(checkMode)) {
           console.error(
-            '[NOTE] 未配置 specs.check_command（或 specs.check_dangling_bdd_command）：本次显式验收不执行测试 harness，仅执行结构门、定理与术语表检查，以及已启用时的全仓代码锚点校验',
+            modules.specs
+              ? `[NOTE] 未配置 specs.check_command（或 specs.check_dangling_bdd_command）：本次显式验收不执行测试 harness，仅执行${executedGates.join('、')}检查`
+              : `[NOTE] specs 可选模块配置已关闭：本次显式验收不执行规格 harness，仅执行${executedGates.join('、')}检查`,
           );
         }
-        const theoremOutcome = runTheoremCheckDetailed(eff, {
-          directory: undefined,
-          runVerify: process.env.LLMAN_SDD_HARNESS_ACTIVE !== '1',
-        });
-        const theoremResult = theoremOutcome.result;
-        if (!theoremResult.ok) {
+        const theoremOutcome = modules.theorems
+          ? runTheoremCheckDetailed(eff, {
+              directory: undefined,
+              runVerify: process.env.LLMAN_SDD_HARNESS_ACTIVE !== '1',
+            })
+          : null;
+        const theoremResult = theoremOutcome?.result;
+        if (theoremOutcome !== null && theoremResult !== undefined && !theoremResult.ok) {
           for (const [idx, failure] of theoremResult.failures.entries()) {
             const label = idx === 0 ? '项目定理 (theorem)' : '项目定理';
             console.error(`[ERROR] ${label}：${failure}`);
@@ -651,7 +788,9 @@ export function registerValidate(program: Command, ctx: CliContext): void {
           exitWith(1);
           return;
         }
-        const glossaryResult = runGlossaryCheck(eff);
+        const glossaryResult = modules.glossary
+          ? runGlossaryCheck(eff)
+          : { ok: true, entries: [], issues: [], dirExists: false, fileCount: 0 };
         const glossaryMode = checkMode;
         if (!glossaryResult.ok) {
           let annotatedGlossaryErr = false;
@@ -679,7 +818,7 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             console.error(`[WARNING] ${label}（${scope}）：${issue.message}`);
           }
         }
-        if (loadCliConfig(eff.root)?.specs?.anchors?.enabled === true) {
+        if (anchorsModuleActive) {
           const anchorResult = runWorkspaceAnchorValidation(eff, {
             strict: options.strict === true,
           });
@@ -704,14 +843,27 @@ export function registerValidate(program: Command, ctx: CliContext): void {
         }
       }
 
-      const extra =
-        anchorCheck === null ? undefined : { anchors: anchorsMachinePayload(anchorCheck) };
+      const extra: Record<string, unknown> = {
+        surfaces: modules,
+        skipped: skippedSurfaces,
+        ...(anchorCheck === null ? {} : { anchors: anchorsMachinePayload(anchorCheck) }),
+      };
 
       if (item !== undefined) {
         const entries = loadRootSpecEntries(undefined, eff.io);
-        const specEntry =
+        const autoSpecEntry =
           options.type === 'change' ? undefined : entries.find((e) => specIdOf(e) === item);
+        const skipSpecHit =
+          autoSpecEntry !== undefined && !modules.specs && options.type === undefined;
+        const specEntry = skipSpecHit ? undefined : autoSpecEntry;
+        if (skipSpecHit) {
+          emitCliNote(
+            `规格 (specs) 可选模块配置已关闭：跳过规格命中 '${item}'，按变更 (change) 路径校验`,
+            outMode,
+          );
+        }
         if (specEntry !== undefined) {
+          if (!modules.specs) noteExplicitDisabledModule('specs', outMode);
           const items = specV1Items(
             {
               harness,
@@ -782,9 +934,10 @@ export function registerValidate(program: Command, ctx: CliContext): void {
             strict: options.strict === true,
             git: eff.git,
             specsPrefix: specsPrefixFor(eff),
+            specsEnabled: modules.specs,
           },
         );
-        if (effectiveCheck && options.deferSpecCheck !== true) {
+        if (effectiveCheck && options.deferSpecCheck !== true && modules.specs) {
           const proposalPath = `${root}/llmanspec/changes/${changeId}/proposal.md`;
           const needsSpecsChange = io.exists(proposalPath)
             ? readNeedsSpecsChange(extractFrontmatter(io.readText(proposalPath)))
@@ -876,8 +1029,14 @@ export function registerValidate(program: Command, ctx: CliContext): void {
       const specScope = options.all || !options.changes || options.specs === true;
       const changeScope = options.all || options.changes === true;
       const defaultSpecsOnly = !options.all && !options.changes;
-      const effectiveSpecs = defaultSpecsOnly ? true : specScope;
-      const effectiveChanges = defaultSpecsOnly ? false : changeScope;
+      const explicitSpecsScope = options.specs === true && options.all !== true;
+      const explicitChangesScope = options.changes === true && options.all !== true;
+      const effectiveSpecs =
+        (defaultSpecsOnly ? true : specScope) && (modules.specs || explicitSpecsScope);
+      const effectiveChanges =
+        (defaultSpecsOnly ? false : changeScope) && (modules.changes || explicitChangesScope);
+      if (explicitSpecsScope && !modules.specs) noteExplicitDisabledModule('specs', outMode);
+      if (explicitChangesScope && !modules.changes) noteExplicitDisabledModule('changes', outMode);
 
       let items: VItem[] = [];
       if (effectiveSpecs) {

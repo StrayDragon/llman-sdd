@@ -14,8 +14,10 @@ import type { Command } from 'commander';
 import {
   CliError,
   addSpecDirOption,
+  assertModuleEnabledForWrite,
   loadCliConfig,
   loadRootSpecEntries,
+  resolveCommandRoot,
   type CliContext,
   resolveRootSpecsDir,
 } from '../cli-shared.ts';
@@ -45,6 +47,9 @@ export function registerProject(program: Command, ctx: CliContext): void {
     .description('Remap globally duplicated req ids (report with --dry-run)')
     .option('--dry-run', 'report the remap plan without writing')
     .action((options: { dryRun?: boolean; directory?: string }) => {
+      if (options.dryRun !== true) {
+        assertModuleEnabledForWrite(resolveCommandRoot(ctx, options.directory), 'specs');
+      }
       const entries = loadRootSpecEntries(options.directory, ctx.io);
       const { duplicates } = buildReqRegistry(entries);
       if (duplicates.length === 0) {

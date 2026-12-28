@@ -4,7 +4,12 @@ import { basename, join } from 'node:path';
 import { THEOREMS_DIR_REL, discoverTheoremFiles, validateTheoremSet } from '@llman-sdd/core';
 import type { Command } from 'commander';
 
-import { CliError, resolveCommandRoot, type CliContext } from '../cli-shared.ts';
+import {
+  CliError,
+  assertModuleEnabledForWrite,
+  resolveCommandRoot,
+  type CliContext,
+} from '../cli-shared.ts';
 import { promptEditTheorem, promptNewTheorem, type TheoremDraft } from '../theorems/draft.ts';
 import {
   applyStrongLock,
@@ -172,6 +177,7 @@ export function registerLock(theorem: Command, ctx: CliContext): void {
           printCommands(context, files);
           return;
         }
+        assertModuleEnabledForWrite(context.root, 'theorems');
         demandTty('lock');
         console.log(OS_LOCK_NOTICE);
         const capability = probeCapability(context);
@@ -227,6 +233,7 @@ export function registerUnlock(theorem: Command, ctx: CliContext): void {
           printCommands(context, files);
           return;
         }
+        assertModuleEnabledForWrite(context.root, 'theorems');
         demandTty('unlock');
         const outcome = removeStrongLock(files, {
           platform: context.platform,
@@ -283,6 +290,7 @@ export function registerAdd(theorem: Command, ctx: CliContext): void {
         printCommands(context, theoremFiles(context));
         return;
       }
+      assertModuleEnabledForWrite(context.root, 'theorems');
       demandTty('add');
       const shape = workspaceShape(context);
       const plan: TransactionPlan = { targetFile: '', yaml: '', deleteInstead: false };
@@ -324,6 +332,7 @@ export function registerEdit(theorem: Command, ctx: CliContext): void {
         printCommands(context, theoremFiles(context));
         return;
       }
+      assertModuleEnabledForWrite(context.root, 'theorems');
       demandTty('edit');
       const shape = workspaceShape(context);
       if (shape.ids.length === 0)
@@ -438,6 +447,7 @@ export function registerRemove(theorem: Command, ctx: CliContext): void {
         printCommands(context, theoremFiles(context));
         return;
       }
+      assertModuleEnabledForWrite(context.root, 'theorems');
       demandTty('remove');
       const shape = workspaceShape(context);
       const target = pickTheoremFile(context, id)[0];
@@ -485,6 +495,7 @@ export function registerMigrate(theorem: Command, ctx: CliContext): void {
         printCommands(context, theoremFiles(context));
         return;
       }
+      assertModuleEnabledForWrite(context.root, 'theorems');
       demandTty('migrate');
       if (!context.io.exists(context.directory)) {
         console.log('未找到项目定理 (theorems) 目录，无需迁移。');

@@ -17,6 +17,7 @@ import {
   assertCompactJsonPairing,
   addReportOutputOptions,
   cliMaxScanDepth,
+  noteDisabledModuleRead,
   resolveCommandRoot,
   resolveOutMode,
   type CliContext,
@@ -49,6 +50,7 @@ export function registerList(program: Command, ctx: CliContext): void {
       };
       if (options.specs) {
         const root = resolveCommandRoot(ctx, options.directory);
+        noteDisabledModuleRead(root, 'specs', mode);
         const summaries = collectSpecs(discoverSpecs(join(root, 'llmanspec', 'specs'), ctx.io));
         emit(
           mode === 'human'
@@ -57,6 +59,7 @@ export function registerList(program: Command, ctx: CliContext): void {
         );
         return;
       }
+      noteDisabledModuleRead(resolveCommandRoot(ctx, options.directory), 'changes', mode);
       let changes = collectChanges(ctx.io, resolveCommandRoot(ctx, options.directory), new Date(), {
         maxScanDepth: cliMaxScanDepth(program),
       });

@@ -45,7 +45,9 @@ import type { Command } from 'commander';
 import {
   CliError,
   addSpecDirOption,
+  assertModuleEnabledForWrite,
   loadCliConfig,
+  loadCliModules,
   loadRootSpecEntries,
   reRootContext,
   instanceDirRelFor,
@@ -195,7 +197,7 @@ function enforceCloseOutHarness(
   try {
     const decision = decideCloseOutHarness({
       noCheck: opts.noCheck,
-      needsSpecsChange,
+      needsSpecsChange: needsSpecsChange && loadCliModules(ctx.root).specs,
       runCommand,
       nested,
     });
@@ -379,6 +381,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         console.log(id ?? deriveNewId(rctx, options.from as string, options.verb));
         return;
       }
+      assertModuleEnabledForWrite(rctx.root, 'changes');
       if (options.from !== undefined) {
         const derived = deriveNewId(rctx, options.from, options.verb);
         console.log(`已生成变更 (change) id：${derived}`);
@@ -429,6 +432,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
       },
     ) => {
       const rctx = reRootContext(ctx, options.directory);
+      if (options.dryRun !== true) assertModuleEnabledForWrite(rctx.root, 'changes');
       const resolved = resolveChangeIdOrExit(rctx, program, id);
       const git = rctx.git;
       const config = loadCliConfig(rctx.root);
@@ -569,6 +573,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         }
         return;
       }
+      assertModuleEnabledForWrite(rctx.root, 'changes');
       const summary = executeManualRestack(rctx.git, rctx.io, plan, { instanceDirRel });
       reportRestackSummary(summary);
       if (summary.hasConflictOrSkip) {
@@ -685,6 +690,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
         console.log(`提交标题：${plan.commitSubject}`);
         return;
       }
+      assertModuleEnabledForWrite(rctx.root, 'changes');
       const tasksPath = `llmanspec/changes/${id}/tasks.md`;
       const gate = archiveTaskGate(rctx.io.exists(tasksPath) ? rctx.io.readText(tasksPath) : null);
       if (gate.blocked) {
@@ -727,6 +733,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
           deleteBranch: options.deleteBranch === true,
           noRestack: options.restack === false,
           specsPrefix: specsPrefixFor(rctx),
+          specsEnabled: loadCliModules(rctx.root).specs,
         });
       } catch (error) {
         if (error instanceof ArchiveConflictError) {

@@ -79,7 +79,7 @@ function makeMemIo(
 }
 
 describe('managed subdir AGENTS.md registry & init integration (r216)', () => {
-  test('init writes specs & changes AGENTS.md with managed markers and does not create optional dirs', () => {
+  test('init writes specs & changes AGENTS.md with managed markers and creates enabled glossary/theorems dirs (r236)', () => {
     const { io, files, dirs } = makeMemIo();
     runInit(io, realTemplates, { update: false, skills: false, version: '0.13.0' });
 
@@ -87,11 +87,12 @@ describe('managed subdir AGENTS.md registry & init integration (r216)', () => {
     expect(files.get('llmanspec/specs/AGENTS.md')).toContain('<!-- LLMANSPEC:END -->');
     expect(files.get('llmanspec/changes/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
     expect(dirs.has('llmanspec/changes_deferred')).toBe(false);
-    expect(dirs.has('llmanspec/glossary')).toBe(false);
-    expect(dirs.has('llmanspec/theorems')).toBe(false);
+    expect(dirs.has('llmanspec/glossary')).toBe(true);
+    expect(dirs.has('llmanspec/theorems')).toBe(true);
     expect(files.has('llmanspec/changes_deferred/AGENTS.md')).toBe(false);
-    expect(files.has('llmanspec/glossary/AGENTS.md')).toBe(false);
-    expect(files.has('llmanspec/theorems/AGENTS.md')).toBe(false);
+    expect(files.get('llmanspec/glossary/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
+    expect(files.get('llmanspec/theorems/AGENTS.md')).toContain('<!-- LLMANSPEC:START -->');
+    expect(files.get('AGENTS.md')).toContain('已启用的可选模块配置');
   });
 
   test('init --update and refreshSubRootBlocks sync existing optional dirs while preserving user text outside markers', () => {

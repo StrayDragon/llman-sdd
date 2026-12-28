@@ -120,6 +120,29 @@ export const reviewSchema = z.object({
     ),
 });
 
+export const modulesSchema = z.object({
+  specs: z
+    .boolean()
+    .nullish()
+    .describe(
+      'Optional module switch for llmanspec/specs/ (spec harness, anchors, studio). Default: enabled.',
+    ),
+  changes: z
+    .boolean()
+    .nullish()
+    .describe(
+      'Optional module switch for llmanspec/changes/ (incl. changes_deferred). Default: enabled.',
+    ),
+  glossary: z
+    .boolean()
+    .nullish()
+    .describe('Optional module switch for llmanspec/glossary/. Default: enabled.'),
+  theorems: z
+    .boolean()
+    .nullish()
+    .describe('Optional module switch for llmanspec/theorems/. Default: enabled.'),
+});
+
 export const sddConfigSchema = z.object({
   schema: z.literal('spec-driven').describe('Schema identifier. Must be "spec-driven".'),
   locale: z.string().default(DEFAULT_LOCALE).describe('Locale used for SDD templates and skills.'),
@@ -140,6 +163,11 @@ export const sddConfigSchema = z.object({
   review: reviewSchema
     .nullish()
     .describe('Independent review handoff preferences for single-session environments.'),
+  modules: modulesSchema
+    .nullish()
+    .describe(
+      'Optional module switches (specs/changes/glossary/theorems). Absent means all enabled; false disables that surface in aggregate validation, init shaping, and skill distribution (config-modules capability).',
+    ),
 });
 
 export type SddConfig = z.output<typeof sddConfigSchema>;

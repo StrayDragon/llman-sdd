@@ -3,6 +3,7 @@
  * surfaces (init-templates r216). Pure domain logic: all filesystem and template
  * effects are injected via FsPort / TemplateIo (`core-zero-io`).
  */
+import { resolveModules, type ResolvedModules } from '../config/modules.ts';
 import type { SddConfig } from '../config/schema.ts';
 import { localeFallbacks } from '../locale.ts';
 import { renderTemplate } from '../templates/engine.ts';
@@ -95,7 +96,8 @@ export type SubdirAgentSyncStatus =
   | 'updated'
   | 'unchanged'
   | 'skipped-absent'
-  | 'skipped-readonly';
+  | 'skipped-readonly'
+  | 'skipped-disabled';
 
 export interface SubdirAgentSyncOutcome {
   id: ManagedSubdirId;
@@ -149,10 +151,17 @@ export function syncManagedSubdirAgent(
   spec: ManagedSubdirAgentSpec,
   opts: {
     forceCreate?: boolean;
+    modules?: ResolvedModules;
     onWarning?: (message: string) => void;
   } = {},
 ): SubdirAgentSyncOutcome {
-  const shouldCreate = spec.createMode === 'always' || opts.forceCreate === true;
+  const modules = opts.modules ?? resolveModules(config);
+  const surfaceId = spec.id === 'changes_deferred' ? 'changes' : spec.id;
+  if (!modules[surfaceId]) {
+    return { id: spec.id, path: spec.agentsPathRel, status: 'skipped-disabled' };
+  }
+  const enabledCreate = (spec.id === 'theorems' || spec.id === 'glossary') && modules[spec.id];
+  const shouldCreate = spec.createMode === 'always' || opts.forceCreate === true || enabledCreate;
   if (!shouldCreate && !isDirPresent(io, spec.dirRel)) {
     return { id: spec.id, path: spec.agentsPathRel, status: 'skipped-absent' };
   }
@@ -198,7 +207,8 @@ export function syncAllManagedSubdirAgents(
   version: string,
   onWarning?: (message: string) => void,
 ): SubdirAgentSyncOutcome[] {
-  const opts = onWarning !== undefined ? { onWarning } : {};
+  const baseOpts = onWarning !== undefined ? { onWarning } : {};
+  const opts = { ...baseOpts, modules: resolveModules(config) };
   return MANAGED_SUBDIR_AGENTS.map((spec) =>
     syncManagedSubdirAgent(io, templates, templatesRoot, config, version, spec, opts),
   );

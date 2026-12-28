@@ -30,7 +30,7 @@
 
   @req:r19
   规则: init 产物面与命名空间治理
-    `init` MUST 产出 llmanspec/config.yaml(含 $schema 头行与 locale 缺省)与 changes/ 目录,并以托管块方式写 llmanspec/AGENTS.md 及各就绪受控子目录的 `AGENTS.md`(见 r216,已有内容保留);`llmanspec/specs/.gitkeep` MUST 仅在 specs 目录为空时创建(含首次 init 与空目录 update),已有内容的 specs 目录执行 `init --update` MUST NOT 重建或写入 `.gitkeep`,重复 `init --update` MUST 保持目录内容不变;根 AGENTS.md MUST NOT 写入托管块,`init --update` 遇到已有 LLMANSPEC 标记段时 MUST 删除该段并保留标记外正文,删完只剩空白时 MUST 删除该文件;`init --update` MUST 将 5 个内置领域技能包(`llman-sdd-specs`/`llman-sdd-studio`/`llman-sdd-change`/`llman-sdd-review`/`llman-sdd-autopilot`)渲染到 `.agents/skills/<name>/SKILL.md` 及对应嵌套 `playbooks/*.md` / `references/*.md`,且 MUST 仅清理 `llman-sdd-` 前缀内候选集外的目录及已保留技能目录内的过期子文件,并输出迁移摘要;每个顶层 `SKILL.md` MUST 通过 ethics 治理门(5 个 ethics 键齐全)。渲染产物与 golden 基线(tests/golden/baseline/)的版本号归一化比对 MUST 覆盖内置 zh-Hans locale 全部子树文件,且 MUST 随 bun test 套件运行;比对失败 MUST 报出差异文件名并区分缺失、多余与内容不同。
+    `init` MUST 产出 llmanspec/config.yaml(含 $schema 头行与 locale 缺省),并仅为已启用的可选模块配置项创建其目录(specs/changes 缺省启用,见 config-modules @req:r232),并以托管块方式写 llmanspec/AGENTS.md 及各就绪已启用受控子目录的 `AGENTS.md`(见 r216,已有内容保留);specs 启用时 `llmanspec/specs/.gitkeep` MUST 仅在 specs 目录为空时创建(含首次 init 与空目录 update),已有内容的 specs 目录执行 `init --update` MUST NOT 重建或写入 `.gitkeep`,重复 `init --update` MUST 保持目录内容不变;仓库根实例 MUST 以瘦指针托管块写入根 AGENTS.md(见 config-modules @req:r233),标记外正文保留、文件缺席时创建、存量旧全量块原位替换为瘦指针;`init --update` MUST 将按 modules 候选集派生的内置领域技能包(全开时为 5 个:`llman-sdd-specs`/`llman-sdd-studio`/`llman-sdd-change`/`llman-sdd-review`/`llman-sdd-autopilot`,见 config-modules @req:r234)渲染到 `.agents/skills/<name>/SKILL.md` 及对应嵌套 `playbooks/*.md` / `references/*.md`,且 MUST 仅清理 `llman-sdd-` 前缀内候选集外的目录及已保留技能目录内的过期子文件,并输出迁移摘要;每个顶层 `SKILL.md` MUST 通过 ethics 治理门(5 个 ethics 键齐全)。渲染产物与 golden 基线(tests/golden/baseline/)的版本号归一化比对 MUST 覆盖内置 zh-Hans locale 全部子树文件,且 MUST 随 bun test 套件运行;比对失败 MUST 报出差异文件名并区分缺失、多余与内容不同。
 
     场景: 渲染与基线归一化一致
       假如 本仓库的等价 config(zh-Hans 与 bdd 配置)
@@ -82,7 +82,7 @@
 
   @req:r93
   规则: init 逐根与 agent 面 skills 策略
-    init MUST 保持逐根构造(init [path] 定根、路径根相对、无嵌套守卫,根间重叠不做交叉校验);子根 init 写 llmanspec/AGENTS.md 及就绪受控子目录 `AGENTS.md` 托管块,MUST NOT 写根 AGENTS.md 托管块。`.agents/skills` 仅当目标为仓库根实例时注入:子根 init 缺省 MUST NOT 注入 skills 且 MUST NOT 清理 skills 命名空间,--skills 旗标显式开启子根注入。`init --update` 在任意实例根上运行 MUST 复用根发现算子刷新全部发现根的 llmanspec/AGENTS.md 与已就绪受控子目录 `AGENTS.md` 托管块,并剥离各根 AGENTS.md 上已有的 LLMANSPEC 标记段(per-workspace,不限于仓库根目标),skills 渲染与 llman-sdd-* 命名空间清理仍仅作用于仓库根实例。
+    init MUST 保持逐根构造(init [path] 定根、路径根相对、无嵌套守卫,根间重叠不做交叉校验);子根 init 写 llmanspec/AGENTS.md 及就绪已启用受控子目录 `AGENTS.md` 托管块与自身实例根的瘦指针块,MUST NOT 写仓库根 AGENTS.md。`.agents/skills` 仅当目标为仓库根实例时注入:子根 init 缺省 MUST NOT 注入 skills 且 MUST NOT 清理 skills 命名空间,--skills 旗标显式开启子根注入。`init --update` 在任意实例根上运行 MUST 复用根发现算子刷新全部发现根的 llmanspec/AGENTS.md 与已就绪已启用受控子目录 `AGENTS.md` 托管块及各实例根瘦指针块(per-workspace,不限于仓库根目标;仓库根指针仅由仓库根实例写入,sweep 不触仓库根文件),skills 渲染与 llman-sdd-* 命名空间清理仍仅作用于仓库根实例。
     托管块 marker 更新契约:START 与 END 双标记齐且有序时 MUST 原位替换块体(标记外既有内容保留);END 先于 START MUST 报错;标记缺失时 MUST 将整块前置插入。
 
     场景: 子根 init 缺省不注入 skills
@@ -198,8 +198,10 @@
     场景大纲: 受控子目录 AGENTS.md 注入与保护决策表
       例子:
         | 目录类别 | 目录物理状态 | 托管块写入处置 |
-        | 默认受控目录（specs/changes） | 目录不存在 | init 自动创建目录并以 LLMANSPEC 托管块写入 AGENTS.md |
-        | 默认受控目录（specs/changes） | 目录已存在且可写 | 幂等刷新 LLMANSPEC 托管块并保留块外正文 |
-        | 可选受控目录（changes_deferred/glossary/theorems） | 目录不存在 | init 静默跳过不空建目录，待目录创建或专属初始化时再注入 |
+        | 默认受控目录（specs/changes） | 对应可选配置已启用且目录不存在 | init 自动创建目录并以 LLMANSPEC 托管块写入 AGENTS.md |
+        | 默认受控目录（specs/changes） | 对应可选配置已启用且目录已存在可写 | 幂等刷新 LLMANSPEC 托管块并保留块外正文 |
+        | 可选受控目录（changes_deferred/glossary/theorems） | 目录不存在 | init 静默跳过不空建目录（glossary/theorems 可选配置启用时的建制除外，见 config-modules @req:r236），待目录创建或专属初始化时再注入 |
         | 可选受控目录（changes_deferred/glossary/theorems） | 目录已存在且可写 | init --update 或专属初始化以 LLMANSPEC 托管块幂等刷新 |
         | 可选受控目录（changes_deferred/glossary/theorems） | 目录只读或强锁 | 输出 WARNING 并优雅跳过，不触碰定理文件也不阻断其余目录 |
+        | 任意受控目录 | 对应可选配置在 modules 中关闭 | 跳过不创建、不刷新、不删除存量 |
+        | glossary/theorems 目录 | 对应可选配置已启用且目录不存在 | 建目录并写入托管块（见 config-modules @req:r236） |
