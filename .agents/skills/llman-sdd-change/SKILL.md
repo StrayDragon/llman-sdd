@@ -2,7 +2,7 @@
 name: llman-sdd-change
 description: 跨会话立项、多任务 depends_on 依赖规划、绑定 sdd/ 特性分支或 worktree、栈式重栈(restack)、延后(changes_deferred)与 change archive 收口时使用；常规小改直接编码测试。
 metadata:
-  version: "0.14.0"
+  version: "0.15.0"
   ethics.risk_level: medium
   ethics.prohibited_actions: 默认分支改写 specs；将 change archive 写入 tasks.md；跳过配置要求的验收门禁或伪造 harness 输出宣称通过。
   ethics.required_evidence: 规划前定理核对；干净工作区与按配置自判的验收证据：配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict` 真实结果，均未配置时为 `validate --all --strict`（启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`）与项目自身测试输出。

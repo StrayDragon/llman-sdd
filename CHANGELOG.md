@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.15.0 (2026-12-28)
+
+次版本：`llmanspec/config.yaml` 新增 `modules:` 可选模块配置开关（四类管理面任意子集、validate 分级执行、根 `AGENTS.md` 瘦指针块）、Studio 全局单实例 Hub 与工作区注册表、托管引导面按配置自适应验收门禁与幂等 init。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.14.0 --to-version 0.15.0`；AI Coding Agent 一键升级提示词见 [migrations/v0.14.0-v0.15.0/UPGRADE_PROMPT.md](migrations/v0.14.0-v0.15.0/UPGRADE_PROMPT.md)。
+
+- **可选模块配置开关（`config-modules`）**：`modules:` 顶层段四个布尔项（`specs` / `changes` / `glossary` / `theorems`）声明项目实际使用的管理面子集，缺省全启用、存量项目零改动；`init` 只为已启用项建目录、写子目录托管块（theorems/glossary 仅 upsert `AGENTS.md`）并按派生规则安装技能（`specs→specs+studio`、`changes→change+autopilot`、`review` 恒装），仓库根 `AGENTS.md` 写入仅含指引与已启用清单的瘦指针块、全量托管块单份存于 `llmanspec/AGENTS.md`（子根只写自身实例根）；聚合 `validate`（`--all`/缺省扫描/`--all-roots`/`--check` 附加门）按配置分级跳过并以 `surfaces`/`skipped` 加性字段如实上报，关闭项存量仅打一行 WARNING 不改写且不影响退出码；显式读/检查作用域照磁盘存量执行并打 NOTE，写命令对关闭项硬拒绝并指引改 `modules` 配置；`modules.specs: false` 使 `specs.*` 段（harness、anchors）失效并整组停用 `studio` 命令组（非工作区目录的全局首页启动不受影响）。
+- **Studio 全局单实例 Hub 与工作区注册表**：`studio serve` 改为全仓单实例常驻 Hub，最近工作区持久化于 `~/.llman-sdd/studio-workspaces.json`；已有活 Hub 时 `serve --open` 按启动目录智能路由（工作区深链或全局首页）并退出 0，工作区切换器支持双栏与键盘操作；非工作区目录启动进入全局首页并可枚举全部已注册项目的目标。
+- **托管引导面按配置自适应门禁与幂等 init**：托管块与技能正文按 `llmanspec/config.yaml` 的 `specs:` 段自判验收证据（配置了 `specs.check_command` / `specs.check_dangling_bdd_command` 时保留 `--check --strict` 真实输出，否则以 `--all --strict` 与项目自身测试为证据）；`init --update` 托管块刷新幂等，无变更时工作区零 diff。
+- **Studio 浮层与锚定竞态修复**：模态浮层补焦点陷阱与键盘隔离；统一浮层锚定原语并修复 Escape 关闭竞态；修复左下角画布设置弹层在窄视口下的边界裁切。
+
 ## 0.14.0 (2026-12-18)
 
 次版本：CLI 人类可读输出与交互提示全量中文化（Breaking）、全仓代码锚点校验与场景重命名同步、规格检查验收凭证复用、内置术语表与图谱卫生参考。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.13.2 --to-version 0.14.0`；AI Coding Agent 一键升级提示词见 [migrations/v0.13.2-v0.14.0/UPGRADE_PROMPT.md](migrations/v0.13.2-v0.14.0/UPGRADE_PROMPT.md)。

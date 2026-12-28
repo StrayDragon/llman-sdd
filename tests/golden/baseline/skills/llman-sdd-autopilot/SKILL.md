@@ -3,7 +3,7 @@ name: llman-sdd-autopilot
 description: 仅手动触发：完成全量定理冲突预检后，驱动实现、硬门禁与独立只读裁判核验的受控自治闭环。
 disable-model-invocation: true
 metadata:
-  version: "0.14.0"
+  version: "0.15.0"
   ethics.risk_level: high
   ethics.prohibited_actions: 未经手动触发启动；跳过定理预检；绕过独立裁判；超重试上限；改 theorems/；跳过配置要求的验收门禁或采信选手报告。
   ethics.required_evidence: 启动前无定理冲突；每轮按配置自判的验收门禁（配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict`；均未配置时为 `validate --all --strict`，启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`，并结合项目自身测试输出）、`theorem check --deny-changes --run-verify` 与 `llman-sdd-review` 无 CRITICAL。

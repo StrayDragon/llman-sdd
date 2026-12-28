@@ -479,6 +479,42 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
         ],
       },
       {
+        title: 'Studio workbench updates need no migration',
+        steps: [
+          'Restart the Studio Hub and refresh the browser to load the new graph interaction bundle; TextFold collapse and card-level three-state switching were removed in favor of graph tabs and Alt-click adjacency focus.',
+        ],
+        checks: ['`llman-sdd studio validate --specs` exits 0 where specs exist.'],
+      },
+    ],
+  },
+  {
+    version: '0.15.0',
+    items: [
+      {
+        title: 'Studio global single-instance hub and workspace registry',
+        steps: [
+          'Stop any per-workspace Hub (`llman-sdd studio stop`) and restart once with `llman-sdd studio serve --open`; the hub now serves every workspace from one process and persists recent workspaces in `~/.llman-sdd/studio-workspaces.json`.',
+          'When a live hub already exists, `serve --open` prints the routed deep link (workspace page or global home for non-workspace directories) and exits 0 instead of starting a second hub; run `llman-sdd studio stop` to recycle it.',
+          'Re-open previously used workspaces once so they repopulate the recent-workspace registry and project-target enumeration.',
+        ],
+        checks: [
+          '`llman-sdd studio serve --open` from a second directory reuses the live hub and routes correctly.',
+          '`llman-sdd studio validate --specs` exits 0 where specs exist.',
+        ],
+      },
+      {
+        title: 'Managed guidance self-judges acceptance gates from config; idempotent init',
+        steps: [
+          'Run `llman-sdd init --update` to refresh the managed blocks and skills: acceptance-gate guidance now reads the `specs:` segment of `llmanspec/config.yaml` and self-judges whether `--check` harness evidence is required.',
+          'Optionally configure `specs.check_command` / `specs.check_dangling_bdd_command`; with neither configured, `validate --all --strict` (plus `--anchors` when enabled) is the gate evidence.',
+          'Re-running `llman-sdd init --update` on an unchanged tree must be a no-op (idempotent managed blocks).',
+        ],
+        checks: [
+          '`llman-sdd validate --all --strict` exits 0.',
+          'A second `llman-sdd init --update` leaves the working tree unchanged.',
+        ],
+      },
+      {
         title: 'Optional module switches (`modules` config) and root AGENTS.md pointer block',
         steps: [
           'Optionally disable unused surfaces in `llmanspec/config.yaml` with a `modules:` section (`specs` / `changes` / `glossary` / `theorems`, each boolean); undeclared surfaces default to enabled, so existing projects need no change. Setting `modules.specs: false` ignores the `specs.*` segment (harness, anchors) and disables the whole `studio` command group.',
@@ -490,13 +526,6 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
           '`llman-sdd validate --all --strict` passes; disabled surfaces appear in `skipped` rather than failing.',
           '`llman-sdd init --check` passes against the derived skill candidate set.',
         ],
-      },
-      {
-        title: 'Studio workbench updates need no migration',
-        steps: [
-          'Restart the Studio Hub and refresh the browser to load the new graph interaction bundle; TextFold collapse and card-level three-state switching were removed in favor of graph tabs and Alt-click adjacency focus.',
-        ],
-        checks: ['`llman-sdd studio validate --specs` exits 0 where specs exist.'],
       },
     ],
   },
