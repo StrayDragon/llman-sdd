@@ -529,6 +529,37 @@ export const MIGRATIONS: readonly MigrationDoc[] = [
       },
     ],
   },
+  {
+    version: '0.15.1',
+    items: [
+      {
+        title:
+          'Refresh managed guidance blocks and skills (`modules:` pruning fixes and unified gate unit)',
+        steps: [
+          'Run `llman-sdd init --update` to refresh managed `AGENTS.md` blocks and the 5 `llman-sdd-*` skills with the fixed 16-combination `modules:` rendering, shared gate-evidence unit, and updated command guidance (`spec anchor add/sync`, `studio state list`, `studio mcp --print-config`, `graph --check`/`--scope all`, `project dedupe-req-ids`).',
+          'Re-run `llman-sdd init --update` on the clean tree to verify idempotence (zero extra diff).',
+          'Run `llman-sdd init --check` and `llman-sdd validate --all --strict` — both must pass.',
+        ],
+        checks: [
+          '`llman-sdd init --check` exits 0.',
+          'A second `llman-sdd init --update` produces no diff.',
+          '`llman-sdd validate --all --strict` exits 0.',
+        ],
+      },
+      {
+        title:
+          'CLI stderr `[WARNING]` / `[NOTE]` messages are now Chinese; consume JSON/TOON in automation',
+        steps: [
+          'Audit scripts or CI jobs that grep English stderr `[WARNING]` or `[NOTE]` text from `llman-sdd` (legacy `bdd:` / `check_transitions` notices, skill-version drift, dirty default-branch specs, missing `locale`, read-only subdirs, `uncomment` patching, or Studio static-asset/MCP notices) and switch them to `--output json` or `--output toon` (status codes, JSON/TOON keys, and `[WARNING]`/`[NOTE]` prefixes remain English).',
+          'No action is needed if your automation already reads exit codes or JSON/TOON output.',
+        ],
+        checks: [
+          'No project script or CI step depends on English wording inside `llman-sdd` stderr `[WARNING]` / `[NOTE]` lines.',
+          '`llman-sdd validate --all --strict` exits 0.',
+        ],
+      },
+    ],
+  },
 ];
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/u;

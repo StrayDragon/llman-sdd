@@ -2,7 +2,7 @@
 name: llman-sdd-review
 description: 代码改动后执行独立只读代码审查、合入前门禁复验、项目定理语义违背排查与注释卫生（~keep/uncomment）核验时使用；严禁选手自审。
 metadata:
-  version: "0.15.0"
+  version: "0.15.1"
   ethics.risk_level: high
   ethics.prohibited_actions: 选手自审放行；传递选手推理历史；未按配置复跑对应门禁、以 `--defer-spec-check` 代替验收证据或采信选手报告。
   ethics.required_evidence: 独立裁判亲自复跑已启用可选模块配置对应的门禁（`llman-sdd theorem list --full`、`llman-sdd theorem check --deny-changes --run-verify`）与侧面 2 要求的 validate 门禁，并核对项目自身测试输出及 `specs.verify_prompt` 要求。

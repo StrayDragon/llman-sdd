@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本（SemVer）。breaking 变更随大版本/次版本标注迁移说明。
 
+## 0.15.1 (2026-12-29)
+
+补丁：引导面模板重构与 `modules:` 全组合裁剪修复、新能力引导补齐与口径统一、动态提示感知 `modules:` 及 CLI stderr 告警全量中文化。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.15.0 --to-version 0.15.1`；AI Coding Agent 一键升级提示词见 [migrations/v0.15.0-v0.15.1/UPGRADE_PROMPT.md](migrations/v0.15.0-v0.15.1/UPGRADE_PROMPT.md)。
+
+- **引导面（`[[引导面]]`）模板与 `modules:` 全组合裁剪修复**：修复 `graph-dsl.md` 最小示例漏 `@state`；修复 16 种 `modules` 组合渲染时的残句、悬空标点、跳号与模块泄漏；新增 `units/gate-evidence.md` 消除 12 处门禁文案复读；新增 16 组合渲染卫生门禁与 3 级命令对账测试。
+- **新能力引导补齐与口径统一**：补齐 `spec anchor add/sync`、`studio state list`、`studio mcp --print-config`、`graph --check`/`--scope all`、`project dedupe-req-ids` 引导；明确 `llman-sdd-review` 同树哈希凭证复用、`--force-check` 与禁 `--defer-spec-check` 口径；统一 `Agent 严禁` 中文表达与受控目录分类。
+- **动态提示感知 `modules:` 与 CLI stderr 告警全量中文化**：`init`、`change new`、`change start`、`studio prompt`、`validate` 动态提示按 `modules` 开关裁剪；统一将旧 `bdd:`/`check_transitions`、技能版本漂移、默认分支脏 specs、新建实例、缺少 `locale`、只读子目录、`uncomment` 修补及 Studio 静态资产/MCP 告警收敛为中文 `[WARNING]`/`[NOTE]`。
+
 ## 0.15.0 (2026-12-28)
 
 次版本：`llmanspec/config.yaml` 新增 `modules:` 可选模块配置开关（四类管理面任意子集、validate 分级执行、根 `AGENTS.md` 瘦指针块）、Studio 全局单实例 Hub 与工作区注册表、托管引导面按配置自适应验收门禁与幂等 init。升级后运行 `llman-sdd init --update`；跨版本手册：`llman-sdd project migrate prompt --from-version 0.14.0 --to-version 0.15.0`；AI Coding Agent 一键升级提示词见 [migrations/v0.14.0-v0.15.0/UPGRADE_PROMPT.md](migrations/v0.14.0-v0.15.0/UPGRADE_PROMPT.md)。
