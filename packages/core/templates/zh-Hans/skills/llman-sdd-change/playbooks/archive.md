@@ -6,7 +6,7 @@
 
 1. 位于该 change 的绑定特性分支且工作区干净（`git status` 无未提交改动）。
 2. 若存在 `tasks.md`，全部实现与验证任务已勾选。
-3. 已完成 `llman-sdd-review` 独立裁判核验，且按配置自判的验收门禁{% if modules_theorems %}与 `llman-sdd theorem check --deny-changes --run-verify`{% endif %}全绿{% if modules_specs %}：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时须有 `llman-sdd validate <id> --check --strict` 真实结果；均未配置时须有 `llman-sdd validate --all --strict`、启用 `specs.anchors.enabled` 时的 `llman-sdd validate --anchors --strict` 以及项目自身测试输出{% else %}：须有 `llman-sdd validate --all --strict`（已关闭的可选模块配置会自动跳过）以及项目自身测试输出{% endif %}。
+3. 已完成 `llman-sdd-review` 独立裁判核验，且{% if modules_theorems %}`llman-sdd theorem check --deny-changes --run-verify` 与{% endif %}按配置自判的验收门禁全绿（{{ unit("gate-evidence") }}）。
 
 ## 2. 执行收口
 
@@ -18,5 +18,5 @@
   - 归档后默认按拓扑序以 `git rebase --onto` 自动重栈全部下游栈式分支（传 `--no-restack` 可跳过）。
   - `squash` 模式默认保留原特性分支（传 `--delete-branch` 清理）；`ff` 模式默认删除已合并分支（传 `--keep-branch` 保留）。
 - **冲突恢复**：
-  - **主合并冲突**：自动回滚目标分支保洁并保留 `changes/<id>/`；请在特性分支合并或变基目标分支解冲、重跑验收与独立审查后重执行 `change archive <id>`（若涉{% if modules_specs %}`llmanspec/specs/` 语义漂移{% if modules_theorems %}或硬定理{% endif %}{% else %}已启用可选配置约束{% endif %}，先停工向人类汇报）。
+  - **主合并冲突**：自动回滚目标分支保洁并保留 `changes/<id>/`；请在特性分支合并或变基目标分支解冲、重跑验收与独立审查后重执行 `change archive <id>`（若涉{% if modules_specs %}`llmanspec/specs/` 语义漂移{% if modules_theorems %}或硬定理{% endif %}{% elseif modules_theorems %}硬定理{% else %}已启用可选配置约束{% endif %}，先停工向人类汇报）。
   - **下游重栈冲突**：自动 `git rebase --abort` 回滚保洁、保留已完成归档并保活原上游分支；解冲后执行 `llman-sdd change restack <downstream>`。

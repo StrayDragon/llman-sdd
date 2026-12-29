@@ -1,12 +1,12 @@
 ---
 name: llman-sdd-autopilot
-description: 仅手动触发：完成全量定理冲突预检后，驱动实现、硬门禁与独立只读裁判核验的受控自治闭环。
+description: 仅手动触发：{% if modules_theorems %}完成全量定理冲突预检后，{% endif %}驱动实现、硬门禁与独立只读裁判核验的受控自治闭环。
 disable-model-invocation: true
 metadata:
   version: "{{ llman_version }}"
   ethics.risk_level: high
   ethics.prohibited_actions: 未经手动触发启动；{% if modules_theorems %}跳过定理预检；{% endif %}绕过独立裁判；超重试上限；{% if modules_theorems %}改 theorems/；{% endif %}跳过配置要求的验收门禁或采信选手报告。
-  ethics.required_evidence: {% if modules_theorems %}启动前无定理冲突；{% endif %}每轮按配置自判的验收门禁{% if modules_specs %}（配置了 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时为 `validate <id> --check --strict`；均未配置时为 `validate --all --strict`，启用 `specs.anchors.enabled` 时含 `validate --anchors --strict`，并结合项目自身测试输出）{% else %}（`llman-sdd validate --all --strict`，已关闭的可选模块配置会自动跳过，并结合项目自身测试输出）{% endif %}{% if modules_theorems %}、`theorem check --deny-changes --run-verify`{% endif %} 与 `llman-sdd-review` 无 CRITICAL。
+  ethics.required_evidence: {% if modules_theorems %}启动前无定理冲突；{% endif %}每轮按自治闭环硬门禁口径保留 validate 真实输出{% if modules_theorems %}、`llman-sdd theorem check --deny-changes --run-verify`{% endif %} 与 `llman-sdd-review` 无 CRITICAL。
   ethics.refusal_contract: {% if modules_theorems %}命中定理冲突、{% endif %}无完整子代理能力或达重试上限时立即停机汇报。
   ethics.escalation_policy: 停机时输出已完成项、阻塞原因与人工决策选项，等待人类介入。
 ---
@@ -15,15 +15,14 @@ metadata:
 
 ## 1. 启动前预检（写第一行代码前）
 
-1. **{% if modules_theorems %}全量定理与{% endif %}队列结构预检**：运行{% if modules_theorems %} `llman-sdd theorem list`、`llman-sdd theorem check --deny-changes --run-verify` 与{% endif %} `llman-sdd validate --changes`（此处不加 `--strict`，避免未开始的 `tasks.md`{% if modules_specs %} 或未落盘 specs{% endif %}误锁起步，重点拦截结构/未知依赖 `ERROR`{% if modules_specs %} 与 `concurrent spec overlap` 警告{% endif %}）。{% if modules_theorems %}将全部待执行目标逐一对照活跃项目定理，命中任意冲突**立即停机汇报**。{% endif %}
-{% if modules_specs %}2. **图谱确认门检查**：若待执行项涉及新增或变更核心状态机/业务主流程且尚未经人类确认图谱主干，先停机并请人类运行 `llman-sdd studio serve --open` 对齐图谱，获确认后再进入编码；Agent MUST NOT 自行启动 Hub。
-{% endif %}
-3. **环境与预算确认**：确认支持可运行只读校验命令的独立子代理（否则停机询问人工分步或门禁交接），明确拓扑顺序与最大返工轮次（默认 3 轮）。
+- **{% if modules_theorems %}全量定理与{% endif %}队列结构预检**：运行{% if modules_theorems %} `llman-sdd theorem list`、`llman-sdd theorem check --deny-changes --run-verify` 与{% endif %} `llman-sdd validate --changes`（此处不加 `--strict`，避免未开始的 `tasks.md`{% if modules_specs %} 或未落盘 specs{% endif %} 误锁起步，重点拦截结构/未知依赖 `ERROR`{% if modules_specs %} 与 `concurrent spec overlap` 警告{% endif %}）。{% if modules_theorems %}将全部待执行目标逐一对照活跃项目定理，命中任意冲突**立即停机汇报**。{% endif %}{% if modules_specs %}
+- **图谱确认门检查**：若待执行项涉及新增或变更核心状态机/业务主流程且尚未经人类确认图谱主干，先停机并请人类运行 `llman-sdd studio serve --open` 对齐图谱，获确认后再进入编码；Agent 严禁自行启动 Hub。{% endif %}
+- **环境与预算确认**：确认支持可运行只读校验命令的独立子代理（否则停机询问人工分步或门禁交接），明确拓扑顺序与最大返工轮次（默认 3 轮）。
 
 ## 2. 自治闭环
 
-1. **实施**：按 `depends_on` 拓扑序推进（已栈式对齐规格的分支可直接进入实现），遵守{% if modules_theorems %}全部定理{% else %}已启用可选配置约束{% endif %}编码并测试，编辑与验证严格串行。
-2. **硬门禁**：{% if modules_specs %}先读 `llmanspec/config.yaml` 的 `specs:` 段按配置自判运行验收门禁：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时用 `llman-sdd validate <id> --check --strict`；两者均未配置时用 `llman-sdd validate --all --strict`，启用 `specs.anchors.enabled` 时追加 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出；{% else %}运行 `llman-sdd validate --all --strict`（已关闭的可选模块配置会自动跳过），并结合项目自身测试输出；{% endif %}{% if modules_theorems %}再运行 `llman-sdd theorem check --deny-changes --run-verify`，{% endif %}全绿后再进审查。
+1. **实施**：按 `depends_on` 拓扑序推进（已栈式对齐的分支可直接进入实现），遵守{% if modules_theorems %}全部定理{% else %}已启用可选配置约束{% endif %}编码并测试，编辑与验证严格串行。
+2. **硬门禁**：{{ unit("gate-evidence") }}；{% if modules_theorems %}再运行 `llman-sdd theorem check --deny-changes --run-verify`，{% endif %}全绿后再进审查。
 3. **独立裁判**：执行 `llman-sdd-review`，派发全新只读子代理核验{% if modules_theorems %}项目定理（含语义违背）与{% endif %}门禁证据。
 4. **收敛与归档分流**：
    - **无 `CRITICAL`**：汇报达标；若已授权 `llman-sdd change archive <id>`，归档后自动重栈下游栈式分支{% if modules_specs %}（若下游冲突文件含 `llmanspec/specs/`，立即停机交人类确认语义；其余代码冲突按提示解冲后跑 `llman-sdd change restack <downstream>`）{% else %}（冲突按提示解冲后跑 `llman-sdd change restack <downstream>`）{% endif %}。

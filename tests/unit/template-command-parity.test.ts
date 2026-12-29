@@ -70,7 +70,7 @@ function extractRefs(file: string, text: string): CommandRef[] {
           flags.push(token.split('=')[0] as string);
           continue;
         }
-        if (flags.length === 0 && path.length < 2 && PATH_WORD.test(token)) {
+        if (flags.length === 0 && path.length < 3 && PATH_WORD.test(token)) {
           path.push(token);
         }
       }

@@ -49,7 +49,11 @@ export const DEFAULT_SKILL_FILES: readonly string[] = SKILL_PACKAGES.map((p) => 
 
 export const OPTIONAL_SKILL_FILES: readonly string[] = [];
 
-export const UNIT_FILES: readonly string[] = ['spec-tags.md', 'spec-tag-index.md'];
+export const UNIT_FILES: readonly string[] = [
+  'spec-tags.md',
+  'spec-tag-index.md',
+  'gate-evidence.md',
+];
 
 export const ETHICS_KEYS: readonly string[] = [
   'ethics.risk_level',
@@ -66,6 +70,13 @@ export const MANUAL_INVOCATION_SKILLS: readonly string[] = SKILL_PACKAGES.filter
 
 export const OPENAI_EXPLICIT_POLICY = `policy:\n  allow_implicit_invocation: false\n`;
 
+function joinZhList(items: readonly string[], finalConj = '与'): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0]!;
+  if (items.length === 2) return `${items[0]!}${finalConj}${items[1]!}`;
+  return `${items.slice(0, -1).join('、')}${finalConj}${items[items.length - 1]!}`;
+}
+
 export function buildTemplateVars(config: SddConfig, version: string): Record<string, string> {
   const vars: Record<string, string> = { llman_version: version };
   if (config.specs) {
@@ -77,6 +88,45 @@ export function buildTemplateVars(config: SddConfig, version: string): Record<st
   if (modules.glossary) vars['modules_glossary'] = 'true';
   if (modules.theorems) vars['modules_theorems'] = 'true';
   vars['modules_enabled_list'] = enabledModuleIds(modules).join('、') || '无（全部关闭）';
+
+  const introSurfaces: string[] = [];
+  if (modules.theorems) introSurfaces.push('项目定理');
+  if (modules.specs) introSurfaces.push('高层规格');
+  if (modules.glossary) introSurfaces.push('术语表');
+  if (modules.changes) introSurfaces.push('变更规划');
+  vars['modules_intro_surfaces'] =
+    introSurfaces.length > 0 ? joinZhList(introSurfaces) : '受控工作流配置';
+
+  const initDirs: string[] = [];
+  if (modules.specs) initDirs.push('`llmanspec/specs/`（行为与图谱锚点）');
+  if (modules.changes) initDirs.push('`llmanspec/changes/`（活跃规划工作区）');
+  if (modules.glossary) initDirs.push('`llmanspec/glossary/`（项目术语表）');
+  if (modules.theorems) initDirs.push('`llmanspec/theorems/`（项目定理）');
+  vars['modules_init_dirs'] = initDirs.join('、');
+
+  const reviewPointers: string[] = ['diff 范围'];
+  if (modules.specs) reviewPointers.push('相关 `specs/`');
+  if (modules.theorems) reviewPointers.push('`theorems/`');
+  if (modules.changes) reviewPointers.push('change id');
+  vars['review_artifact_pointers'] = joinZhList(reviewPointers);
+
+  const facet1Names: string[] = [];
+  if (modules.theorems) facet1Names.push('项目定理');
+  if (modules.specs) facet1Names.push('规格');
+  if (modules.glossary) facet1Names.push('术语');
+  vars['review_facet1_title'] = facet1Names.length > 0 ? joinZhList(facet1Names) : '项目约束与语义';
+
+  const facet1Targets: string[] = [];
+  if (modules.specs) facet1Targets.push('`specs/` 合约');
+  if (modules.glossary) facet1Targets.push('`llmanspec/glossary/` 的 `not` 排除边界');
+  vars['review_facet1_targets'] = joinZhList(facet1Targets);
+
+  const criticalClauses: string[] = [];
+  if (modules.theorems) criticalClauses.push('直接或语义违背 `hard` 定理');
+  if (modules.specs) criticalClauses.push('违背规格');
+  criticalClauses.push('门禁复跑失败', '伪造证据');
+  vars['review_critical_clauses'] = `${criticalClauses.join('、')}或严重缺陷`;
+
   if (config.review?.handoff_mode) {
     vars['review_handoff_mode'] = config.review.handoff_mode;
   }

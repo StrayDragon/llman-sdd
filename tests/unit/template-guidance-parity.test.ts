@@ -9,11 +9,18 @@ import {
   DIALECT_TAGS,
   MANAGED_SUBDIR_AGENTS,
   TRANSITIONS_INTROSPECTION,
+  buildTemplateVars,
+  readSkillVersion,
+  extractStudioMachines,
   findGuidanceUnitDrift,
   guidanceColumnsFor,
+  loadSkillTemplates,
+  loadUnitRegistry,
   renderSpecTagIndexUnit,
   renderSpecTagsUnit,
+  renderTemplate,
   updateFileWithMarkers,
+  type SddConfig,
 } from '@llman-sdd/core';
 
 import { makeCliContext } from '../../apps/cli/src/cli-shared.ts';
@@ -117,6 +124,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'spec add-scenario',
     'spec new',
     'spec resolve-req',
+    'spec anchor add',
+    'spec anchor sync',
     '@state',
     '@flow',
     '@nodes',
@@ -143,6 +152,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
   ],
   'skills/llman-sdd-studio/SKILL.md': [
     'studio serve --open',
+    'studio state list',
+    'studio mcp --print-config',
     'kind=machine&target=',
     'kind=doc&target=',
     'specs.check_command',
@@ -157,6 +168,7 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'validate --anchors --strict',
     'specs.anchors.enabled',
     'spec unbound',
+    'project dedupe-req-ids',
     'check_dangling_bdd_command',
   ],
   'skills/llman-sdd-specs/playbooks/compact.md': [
@@ -167,6 +179,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'specs.anchors.enabled',
   ],
   'skills/llman-sdd-studio/playbooks/drift.md': [
+    'spec anchor add',
+    'spec anchor sync',
     'specs.check_command',
     'validate --all --check --strict',
     'validate --all --strict',
@@ -179,6 +193,7 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     '流水线步骤',
     'merge-base',
     '用例数',
+    'graph --check',
     'validate',
     '--check',
     'specs.check_command',
@@ -199,6 +214,8 @@ const REQUIRED_PER_FILE: Readonly<Record<string, readonly string[]>> = {
     'review.handoff_mode',
     'CRITICAL',
     '--check --strict',
+    '--force-check',
+    '--defer-spec-check',
     'merge-base',
     'specs.verify_prompt',
     'specs.check_command',
@@ -250,13 +267,28 @@ function collectAllTemplateRels(): string[] {
 }
 void collectAllTemplateRels;
 
+const TEMPLATE_IO = {
+  exists: existsSync,
+  readText: (path: string) => readFileSync(path, 'utf8'),
+};
+const DEFAULT_ALL_ON_CONFIG = {
+  schema: 'spec-driven',
+  locale: 'zh-Hans',
+} as unknown as SddConfig;
+const DEFAULT_VARS = buildTemplateVars(DEFAULT_ALL_ON_CONFIG, '0.15.0');
+const DEFAULT_UNITS = loadUnitRegistry(TEMPLATE_IO, TEMPLATES_DIR, ['zh-Hans']);
+
+function renderRel(locale: Locale, rel: string, vars = DEFAULT_VARS): string {
+  return renderTemplate(readFileSync(templatePath(locale, rel), 'utf8'), DEFAULT_UNITS, vars);
+}
+
 test('template guidance semantics match CLI value domains and behavior (r70)', () => {
   const violations: string[] = [];
   const checked = new Set<string>();
 
   for (const locale of LOCALES) {
     for (const [rel, rules] of Object.entries(FORBIDDEN_PER_FILE)) {
-      const text = readFileSync(templatePath(locale, rel), 'utf8');
+      const text = renderRel(locale, rel);
       checked.add(`${locale}/${rel}`);
       for (const { pattern, reason } of rules) {
         if (pattern.test(text))
@@ -264,7 +296,7 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
       }
     }
     for (const [rel, markers] of Object.entries(REQUIRED_PER_FILE)) {
-      const lower = readFileSync(templatePath(locale, rel), 'utf8').toLowerCase();
+      const lower = renderRel(locale, rel).toLowerCase();
       checked.add(`${locale}/${rel}`);
       for (const marker of markers) {
         const alts = marker.split('|');
@@ -300,7 +332,7 @@ test('template guidance semantics match CLI value domains and behavior (r70)', (
 test('template gate guidance never requires --check --strict without a config branch (r70)', () => {
   const violations: string[] = [];
   for (const rel of collectAllTemplateRels()) {
-    const lines = readFileSync(join(TEMPLATES_DIR, 'zh-Hans', rel), 'utf8').split('\n');
+    const lines = renderRel('zh-Hans', rel).split('\n');
     for (const [index, line] of lines.entries()) {
       if (!line.includes('--check --strict')) continue;
       if (
@@ -464,7 +496,7 @@ test('guidance units match builtin glossary SSOT and dialect whitelist (r221)', 
     (graphTag?.meaning ?? '').matchAll(/@([a-z][a-z0-9_]*)/gu).map((match) => match[1]!),
   );
   expect(mentioned).toEqual(new Set(DIALECT_TAGS));
-  expect(UNIT_FILES.toSorted()).toEqual(['spec-tag-index.md', 'spec-tags.md']);
+  expect(UNIT_FILES.toSorted()).toEqual(['gate-evidence.md', 'spec-tag-index.md', 'spec-tags.md']);
 
   for (const guidance of BUILTIN_TAG_GUIDANCE) {
     if (guidance.columns !== undefined) continue;
@@ -610,7 +642,7 @@ test('all template CLI examples match real Commander subcommands and options', (
   const violations: string[] = [];
 
   for (const rel of collectAllTemplateRels()) {
-    const text = readFileSync(templatePath('zh-Hans', rel), 'utf8');
+    const text = renderRel('zh-Hans', rel);
     for (const v of findInvalidCliExamples(text, program)) {
       violations.push(`[zh-Hans/${rel}] ${v}`);
     }
@@ -636,4 +668,179 @@ test('all template CLI examples match real Commander subcommands and options', (
   expect(planted.some((v) => v.includes("placeholder '<draft-id>'"))).toBe(true);
   expect(planted.some((v) => v.includes("unknown subcommand 'bogus'"))).toBe(true);
   expect(planted.some((v) => v.includes('--bad'))).toBe(true);
+});
+
+test('graph-dsl and onboard Gherkin examples extract valid Studio machines', () => {
+  for (const rel of [
+    'skills/llman-sdd-specs/references/graph-dsl.md',
+    'skills/llman-sdd-studio/playbooks/onboard.md',
+  ]) {
+    const text = renderRel('zh-Hans', rel);
+    const blocks = fencedBlocks(text).filter((b) => /^\s*#\s*language:/u.test(b.body));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      const cap = parseCapability(block.body, `${rel}:${block.startLine}`);
+      const machines = extractStudioMachines([
+        { fileName: `${cap.featureName}.feature`, doc: cap, specId: cap.featureName },
+      ]);
+      expect(
+        machines.length,
+        `${rel}:${block.startLine} example must carry a graph tag and extract at least 1 machine`,
+      ).toBeGreaterThan(0);
+    }
+  }
+});
+
+function lintRenderedMarkdown(label: string, text: string): string[] {
+  const issues: string[] = [];
+  if (/\n{3,}/u.test(text)) issues.push(`${label}: 2+ consecutive blank lines`);
+  if (/Agent MUST NOT/u.test(text)) issues.push(`${label}: mixed English 'Agent MUST NOT'`);
+  if (/(；核对；|直接或语义违背、|，，|。。|、、|；。|：。|：，)/u.test(text)) {
+    issues.push(`${label}: broken punctuation sequence`);
+  }
+
+  const fenced = new Set<number>();
+  for (const { startLine, endLine } of fencedBlocks(text)) {
+    for (let line = startLine; line <= endLine; line += 1) fenced.add(line);
+  }
+
+  const lines = text.split('\n');
+  let expectedHeadingNum = 0;
+  let expectedListNum = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineNum = i + 1;
+    if (fenced.has(lineNum)) {
+      expectedListNum = 0;
+      continue;
+    }
+    const line = lines[i]!;
+    const trimmed = line.trim();
+
+    const indent = /^[ \t]*/u.exec(line)?.[0].length ?? 0;
+    const nextLine = lines[i + 1] ?? '';
+    const nextIndent = /^[ \t]*/u.exec(nextLine)?.[0].length ?? 0;
+    const nextTrimmed = nextLine.trim();
+
+    if (trimmed.endsWith('、')) {
+      issues.push(`${label}:${lineNum}: trailing punctuation (${trimmed})`);
+    }
+    if (trimmed.endsWith('；')) {
+      const isSiblingBullet =
+        /^[-*]\s+/u.test(trimmed) && /^[-*]\s+/u.test(nextTrimmed) && nextIndent === indent;
+      if (!isSiblingBullet) {
+        issues.push(`${label}:${lineNum}: dangling semicolon (${trimmed})`);
+      }
+    }
+    if (/^[-*]\s+.*：$/u.test(trimmed)) {
+      if (nextTrimmed === '' || nextIndent <= indent) {
+        issues.push(`${label}:${lineNum}: empty colon list item (${trimmed})`);
+      }
+    }
+
+    const h2Num = /^## (\d+)\.\s+/u.exec(line);
+    if (h2Num !== null) {
+      const num = Number(h2Num[1]);
+      if (expectedHeadingNum === 0 && num !== 1) {
+        issues.push(`${label}:${lineNum}: heading numbering starts at ${num} instead of 1`);
+      } else if (expectedHeadingNum > 0 && num !== expectedHeadingNum + 1) {
+        issues.push(
+          `${label}:${lineNum}: heading numbering jumped from ${expectedHeadingNum} to ${num}`,
+        );
+      }
+      expectedHeadingNum = num;
+    }
+
+    const listNum = /^(\d+)\.\s+/u.exec(line);
+    if (listNum !== null) {
+      const num = Number(listNum[1]);
+      if (expectedListNum === 0 && num !== 1) {
+        issues.push(`${label}:${lineNum}: list numbering starts at ${num} instead of 1`);
+      } else if (expectedListNum > 0 && num !== expectedListNum + 1) {
+        issues.push(`${label}:${lineNum}: list numbering jumped from ${expectedListNum} to ${num}`);
+      }
+      expectedListNum = num;
+    } else if (trimmed === '' || /^#{1,6}\s/u.test(line)) {
+      expectedListNum = 0;
+    }
+  }
+  return issues;
+}
+
+test('all 16 modules combinations render clean markdown without leaks or broken grammar', () => {
+  const violations: string[] = [];
+  const bools = [false, true] as const;
+
+  for (const specs of bools) {
+    for (const changes of bools) {
+      for (const glossary of bools) {
+        for (const theorems of bools) {
+          const combo = `specs=${specs},changes=${changes},glossary=${glossary},theorems=${theorems}`;
+          const cfg = {
+            schema: 'spec-driven',
+            locale: 'zh-Hans',
+            modules: { specs, changes, glossary, theorems },
+          } as unknown as SddConfig;
+          const vars = buildTemplateVars(cfg, '0.15.0');
+
+          const surfaces: Array<[string, string]> = [
+            ['root-agents-pointer.md', renderRel('zh-Hans', 'root-agents-pointer.md', vars)],
+            ['llmanspec-agents-stub.md', renderRel('zh-Hans', 'llmanspec-agents-stub.md', vars)],
+          ];
+          const enabledSubdirs = new Set<string>();
+          if (specs) enabledSubdirs.add('specs');
+          if (changes) {
+            enabledSubdirs.add('changes');
+            enabledSubdirs.add('changes_deferred');
+          }
+          if (glossary) enabledSubdirs.add('glossary');
+          if (theorems) enabledSubdirs.add('theorems');
+          for (const entry of MANAGED_SUBDIR_AGENTS) {
+            if (!enabledSubdirs.has(entry.id)) continue;
+            surfaces.push([entry.templateRel, renderRel('zh-Hans', entry.templateRel, vars)]);
+          }
+          for (const skill of loadSkillTemplates(TEMPLATE_IO, TEMPLATES_DIR, cfg, vars)) {
+            if (readSkillVersion(skill.content) !== '0.15.0') {
+              violations.push(
+                `[${combo}] ${skill.name}/SKILL.md: invalid YAML frontmatter or missing metadata.version`,
+              );
+            }
+            surfaces.push([`${skill.name}/SKILL.md`, skill.content]);
+            for (const nested of skill.files) {
+              surfaces.push([`${skill.name}/${nested.relativePath}`, nested.content]);
+            }
+          }
+
+          for (const [name, rendered] of surfaces) {
+            const label = `[${combo}] ${name}`;
+            violations.push(...lintRenderedMarkdown(label, rendered));
+            if (
+              !theorems &&
+              /\btheorem (list|check|show|edit)\b|llmanspec\/theorems\//u.test(rendered)
+            ) {
+              violations.push(`${label}: leaked theorems reference when modules.theorems=false`);
+            }
+            if (
+              !specs &&
+              /llmanspec\/specs\/|specs\.check_command|spec anchor|studio validate|--defer-spec-check/u.test(
+                rendered,
+              )
+            ) {
+              violations.push(`${label}: leaked specs reference when modules.specs=false`);
+            }
+            if (
+              !changes &&
+              /llman-sdd change (diff|new|start|archive)|llman-sdd validate <id>|llmanspec\/changes\//u.test(
+                rendered,
+              )
+            ) {
+              violations.push(`${label}: leaked changes reference when modules.changes=false`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect(violations).toEqual([]);
 });

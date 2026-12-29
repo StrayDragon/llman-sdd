@@ -1,14 +1,18 @@
 <!-- 由 `llman-sdd init [--update]` 自动维护 -->
 
-> `llman-sdd` 是本项目 SDD 工作流 CLI，以 `llmanspec/` 承载项目定理、高层规格、术语表与变更规划，并按场景加载 `llman-sdd-*` 技能。
-
-{% if modules_theorems %}## 最高优先级：项目定理（人类维护，只读）
+> `llman-sdd` 是本项目 SDD 工作流 CLI，以 `llmanspec/` 承载{{ modules_intro_surfaces }}，并按场景加载 `llman-sdd-*` 技能。
+{% if modules_theorems %}
+## 最高优先级：项目定理（人类维护，只读）
 
 - **严格只读**：`llmanspec/theorems/` 存放由人类独占维护的硬不变量。**严禁**修改、删除、解锁、绕过其中文件，或非交互调用定理写命令。
 - **动手前先查**：规划、立项与改码前运行 `llman-sdd theorem list` 扫描全量索引；命中作用域或语义时运行 `llman-sdd theorem show <id>` 或直读 `.yaml`；校验运行 `llman-sdd theorem check --deny-changes --run-verify`。
-- **冲突停机协议**：规划、规格或实现与 `severity: hard` 定理冲突时，**立即停工**并向人类报告定理 `id`、原文、冲突点与可选方案，等待裁决（人类如需调整可执行 `llman-sdd theorem edit <id>`）。{% endif %}
-{% if modules_specs %}- **默认分支禁写规格**：任何 `llmanspec/specs/` 改动必须在非默认特性分支完成并提交。{% endif %}
+- **冲突停机协议**：规划、规格或实现与 `severity: hard` 定理冲突时，**立即停工**并向人类报告定理 `id`、原文、冲突点与可选方案，等待裁决（人类如需调整可执行 `llman-sdd theorem edit <id>`）。{% if modules_specs %}
+- **默认分支禁写规格**：任何 `llmanspec/specs/` 改动必须在非默认特性分支完成并提交。{% endif %}
+{% elseif modules_specs %}
+## 最高优先级：规格分支保护
 
+- **默认分支禁写规格**：任何 `llmanspec/specs/` 改动必须在非默认特性分支完成并提交。
+{% endif %}
 ## 任务分流与资产路由
 
 | 场景 | 动作与对应技能 |
@@ -19,17 +23,17 @@
 {% endif %}{% if modules_specs %}| Studio 草稿协商、评论修订或代码漂移对账 | 走 `llman-sdd-studio` |
 {% endif %}| 非平凡改动合入前核验 | 走 `llman-sdd-review` 派发独立只读裁判（严禁选手自审）{% if modules_changes %}；批量自治仅在人类手动触发时走 `llman-sdd-autopilot`{% endif %} |
 
-- **受控目录指引（`llmanspec/**/AGENTS.md`）**：进入对应目录或涉及相关概念时，**主动查阅目录内 `AGENTS.md`**（兼容不会自动加载子目录文件的宿主）：
-{% if modules_specs or modules_changes %}  - 常驻：{% if modules_specs %}`llmanspec/specs/`（行为与图谱锚点）、{% endif %}{% if modules_changes %}`llmanspec/changes/`（活跃规划工作区）{% endif %}
-{% endif %}  - 按需（目录存在时生效）：{% if modules_changes %}`llmanspec/changes_deferred/`（延后提案，移动目录即延后）、{% endif %}{% if modules_glossary %}`llmanspec/glossary/`（项目术语表，`llman-sdd glossary init` 初始化）、{% endif %}{% if modules_theorems %}`llmanspec/theorems/`（项目定理）{% endif %}
-{% if modules_glossary %}- **显式术语记号 `[[术语]]`**：输入或文档出现 `[[词]]` 时，先运行 `llman-sdd glossary show <词>` 或 `llman-sdd glossary list` 确认项目定义与 `not` 排除边界再作答；存在 `llmanspec/glossary/` 时规划前宜先跑一次 `llman-sdd glossary list`。
+{% if modules_init_dirs or modules_changes %}- **受控目录指引（`llmanspec/**/AGENTS.md`）**：进入对应目录或涉及相关概念时，**主动查阅目录内 `AGENTS.md`**（兼容不会自动加载子目录文件的宿主）：
+{% if modules_init_dirs %}  - 随 `init` 建制：{{ modules_init_dirs }}
+{% endif %}{% if modules_changes %}  - 目录存在时生效：`llmanspec/changes_deferred/`（延后提案，移动目录即延后）
+{% endif %}{% endif %}{% if modules_glossary %}- **显式术语记号 `[[术语]]`**：输入或文档出现 `[[词]]` 时，先运行 `llman-sdd glossary show "[[词]]"` 或 `llman-sdd glossary list --include-builtin` 确认项目定义与 `not` 排除边界再作答；存在 `llmanspec/glossary/` 时规划前宜先跑一次 `llman-sdd glossary list`。
+{% elseif modules_specs %}- **内置术语查询**：输入或文档出现 `[[图谱标签]]`、`[[锚点标签]]` 等内置术语时，运行 `llman-sdd glossary show "[[词]]"` 确认边界。
 {% endif %}{% if modules_specs %}- **llman-sdd 内置术语词扩展**：{{ unit("spec-tag-index") }}
 {% endif %}- **稳定锚点原则**：已启用的控制面资产优先指向包/目录边界、`@req` 锚点或稳定 CLI 入口，不硬编码易碎的内部实现叶子文件名。
 
 ## 收尾门禁与输出铁律
 
 1. **编辑与验证串行**：编辑落盘后再执行验证，不并行混跑。
-{% if modules_specs %}2. **按配置自判的真实门禁证据**：全量验收前先读 `llmanspec/config.yaml` 的 `specs:` 段。配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时，须显式执行 `llman-sdd validate --all --check --strict`（按实际范围也可用 `validate <id> --check --strict` 或 `validate --specs --check --strict`），并保留真实 harness 输出，跳过即违规；两者均未配置时，执行 `llman-sdd validate --all --strict`，若 `specs.anchors.enabled: true` 再执行 `llman-sdd validate --anchors --strict`，并结合项目自身测试输出作为证据，不得因未执行 `--check` 判违规。
-{% else %}2. **真实门禁证据**：全量验收运行 `llman-sdd validate --all --strict`（已关闭的可选模块配置会自动跳过），并结合项目自身测试输出作为证据。
-{% endif %}3. **独立裁判**：非平凡改动必经 `llman-sdd-review` 独立只读复验，优先排查{% if modules_theorems %}项目定理语义违背{% else %}已启用可选配置的约束{% endif %}。
+2. **按配置自判的真实门禁证据**：全量验收{{ unit("gate-evidence") }}{% if modules_specs %}，跳过即违规；未配置 harness 时不得因未执行 `--check` 判违规{% endif %}。
+3. **独立裁判**：非平凡改动必经 `llman-sdd-review` 独立只读复验，优先排查{% if modules_theorems %}项目定理语义违背{% else %}已启用可选配置的约束{% endif %}。
 4. **遵循 CLI 动态信号**：完整阅读并遵循命令输出中的 `[hint]`、`[NOTE]`、`[WARNING]` 指引。

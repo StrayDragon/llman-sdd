@@ -6,7 +6,7 @@
 
 1. 位于该 change 的绑定特性分支且工作区干净（`git status` 无未提交改动）。
 2. 若存在 `tasks.md`，全部实现与验证任务已勾选。
-3. 已完成 `llman-sdd-review` 独立裁判核验，且按配置自判的验收门禁与 `llman-sdd theorem check --deny-changes --run-verify`全绿：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时须有 `llman-sdd validate <id> --check --strict` 真实结果；均未配置时须有 `llman-sdd validate --all --strict`、启用 `specs.anchors.enabled` 时的 `llman-sdd validate --anchors --strict` 以及项目自身测试输出。
+3. 已完成 `llman-sdd-review` 独立裁判核验，且`llman-sdd theorem check --deny-changes --run-verify` 与按配置自判的验收门禁全绿（先读 `llmanspec/config.yaml` 的 `specs:` 段：配置了非空 `specs.check_command` 或 `specs.check_dangling_bdd_command` 时，须显式执行对应范围的验收命令（`llman-sdd validate --all --check --strict`、`llman-sdd validate --specs --check --strict`、`llman-sdd validate <id> --check --strict`）并保留真实 harness 输出；两者均未配置时执行 `llman-sdd validate --all --strict`（若 `specs.anchors.enabled: true` 再执行 `llman-sdd validate --anchors --strict`），并结合项目自身测试输出作为证据）。
 
 ## 2. 执行收口
 
