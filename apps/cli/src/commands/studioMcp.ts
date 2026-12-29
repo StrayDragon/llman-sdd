@@ -142,7 +142,7 @@ function surfaceLegacyConfigWarningsToStderr(instanceRoot: string): void {
     loadCliConfig(instanceRoot);
   } catch (error) {
     console.error(
-      `[WARNING] failed to load llmanspec/config.yaml under ${instanceRoot}: ${error instanceof Error ? error.message : String(error)}`,
+      `[WARNING] 加载 ${instanceRoot} 下的 llmanspec/config.yaml 失败：${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

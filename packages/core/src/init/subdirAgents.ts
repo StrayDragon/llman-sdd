@@ -185,7 +185,7 @@ export function syncManagedSubdirAgent(
   } catch (error) {
     if (spec.tolerateReadOnly && isPermissionOrReadOnlyError(error)) {
       const reason = error instanceof Error ? error.message : String(error);
-      const warning = `WARNING: skipped ${spec.agentsPathRel} (read-only or locked directory: ${reason})`;
+      const warning = `[WARNING] 已跳过 ${spec.agentsPathRel}（目录只读或已锁定：${reason}）`;
       opts.onWarning?.(warning);
       return {
         id: spec.id,

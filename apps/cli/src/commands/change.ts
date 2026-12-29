@@ -382,17 +382,18 @@ export function registerChange(program: Command, ctx: CliContext): void {
         return;
       }
       assertModuleEnabledForWrite(rctx.root, 'changes');
+      const theoremsEnabled = loadCliModules(rctx.root).theorems;
       if (options.from !== undefined) {
         const derived = deriveNewId(rctx, options.from, options.verb);
         console.log(`已生成变更 (change) id：${derived}`);
         const result = newChange(rctx.io, { id: derived, force: options.force });
         console.log(`./${result.path}`);
-        emitCliHint(hintForChangeNew(derived), 'human');
+        emitCliHint(hintForChangeNew(derived, { theoremsEnabled }), 'human');
         return;
       }
       const result = newChange(rctx.io, { id, force: options.force });
       console.log(`./${result.path}`);
-      emitCliHint(hintForChangeNew(id as string), 'human');
+      emitCliHint(hintForChangeNew(id as string, { theoremsEnabled }), 'human');
     },
   );
 
@@ -489,6 +490,7 @@ export function registerChange(program: Command, ctx: CliContext): void {
           );
         }
         if (result.worktreePath !== undefined) console.log(`worktree ${result.worktreePath}`);
+        const specsEnabled = loadCliModules(rctx.root).specs;
         if (result.stackedOnChangeId !== undefined) {
           emitCliHint(
             hintForChangeStartStacked({
@@ -496,11 +498,15 @@ export function registerChange(program: Command, ctx: CliContext): void {
               parentId: result.stackedOnChangeId,
               parentBranch: result.baseBranch,
               harnessConfigured,
+              specsEnabled,
             }),
             'human',
           );
         } else {
-          emitCliHint(hintForChangeStart(resolved.id, { harnessConfigured }), 'human');
+          emitCliHint(
+            hintForChangeStart(resolved.id, { harnessConfigured, specsEnabled }),
+            'human',
+          );
         }
       } catch (error) {
         if (error instanceof StackDiamondError) {

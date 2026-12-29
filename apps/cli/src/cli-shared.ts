@@ -215,7 +215,7 @@ function warnLegacyBdd(elevated: boolean): void {
   if (!elevated || legacyBddWarningShown) return;
   legacyBddWarningShown = true;
   console.error(
-    '[WARNING] llmanspec/config.yaml uses the legacy `bdd:` section — migrate to `specs:` (`bdd.run_command` → `specs.check_command`). Run `llman-sdd project migrate prompt --from-version 0.5.0 --to-version 0.6.0`.',
+    '[WARNING] llmanspec/config.yaml 仍使用旧版 `bdd:` 配置段，请迁移至 `specs:`（`bdd.run_command` → `specs.check_command`）；可运行 `llman-sdd project migrate prompt --from-version 0.5.0 --to-version 0.6.0`',
   );
 }
 
@@ -227,7 +227,7 @@ function warnLegacyCheckTransitions(stripped: boolean): void {
   if (!stripped || legacyCheckTransitionsWarningShown) return;
   legacyCheckTransitionsWarningShown = true;
   console.error(
-    '[WARNING] llmanspec/config.yaml `specs.check_transitions` was removed — graph validation is whitelist tag-scoped per scenario (@flow / @state / @nodes / @decision_table). Delete the key. Run `llman-sdd project migrate prompt --from-version 0.8.0 --to-version 0.9.0`.',
+    '[WARNING] llmanspec/config.yaml 中的 `specs.check_transitions` 已移除，图校验现已改为按场景受控标签白名单触发（@flow / @state / @nodes / @decision_table）；请删除该键，详见 `llman-sdd project migrate prompt --from-version 0.8.0 --to-version 0.9.0`',
   );
 }
 
@@ -313,15 +313,15 @@ export function noteSkillSurfaceOnce(root: string = process.cwd()): void {
   }
   if (scan.readable === 0) {
     if (!hasManagedBlock(root)) return;
-    const subRootHint = root === surfaceRoot ? '' : ' (sub-root instances need `init --skills`)';
+    const subRootHint = root === surfaceRoot ? '' : '（子根实例需传 `init --skills`）';
     console.error(
-      `[WARNING] no readable llman-sdd skills under ${surfaceRoot}/.agents/skills; run \`llman-sdd init --update\`${subRootHint}.`,
+      `[WARNING] ${surfaceRoot}/.agents/skills 下未发现可读的 llman-sdd 技能，请运行 \`llman-sdd init --update\`${subRootHint}`,
     );
     return;
   }
   if (scan.minorVersions.length > 1) {
     console.error(
-      `[WARNING] installed llman-sdd skills disagree on version (${scan.minorVersions.join(', ')}); run \`llman-sdd init --update\`.`,
+      `[WARNING] 已安装的 llman-sdd 技能版本不一致（${scan.minorVersions.join('、')}），请运行 \`llman-sdd init --update\``,
     );
     return;
   }
@@ -332,13 +332,13 @@ export function noteSkillSurfaceOnce(root: string = process.cwd()): void {
   const cmp = compareSemver(`${installedMinor}.0`, `${cliMinor}.0`);
   if (cmp < 0) {
     console.error(
-      `[NOTE] installed llman-sdd skills are ${installedMinor}.x, older than CLI ${version}. Run \`llman-sdd init --check\` and, if it reports a mismatch, \`llman-sdd init --update\`.`,
+      `[NOTE] 已安装的 llman-sdd 技能版本为 ${installedMinor}.x，落后于当前 CLI ${version}；请运行 \`llman-sdd init --check\`，若报不匹配则运行 \`llman-sdd init --update\``,
     );
     return;
   }
   if (cmp > 0) {
     console.error(
-      `[WARNING] installed llman-sdd skills are ${installedMinor}.x, newer than CLI ${version}. Upgrade the CLI or run \`llman-sdd init --update\` to downgrade.`,
+      `[WARNING] 已安装的 llman-sdd 技能版本为 ${installedMinor}.x，高于当前 CLI ${version}；请升级 CLI 或运行 \`llman-sdd init --update\` 降级`,
     );
   }
 }

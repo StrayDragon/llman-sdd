@@ -323,14 +323,18 @@ const CHANGE_NEXT_STEPS = [
 
 /** r63: default-branch dirty live specs — workspace-level guard, once per run. */
 function warnDirtySpecsOnDefaultBranch(ctx: CliContext): void {
-  if (!loadCliModules(ctx.root).specs) return;
+  const modules = loadCliModules(ctx.root);
+  if (!modules.specs) return;
   const { git } = ctx;
   const current = currentBranch(git);
   if (current === null || current !== defaultBranch(git)) return;
   const out = git.runOpt(['status', '--porcelain', '--', 'llmanspec/specs']) ?? '';
   if (out.trim() === '') return;
+  const branchAction = modules.changes
+    ? '切至变更绑定分支（或运行 `llman-sdd change start <id>`）'
+    : '切至非默认特性分支（`git switch -c <branch>`）';
   console.error(
-    `[WARNING] llmanspec/specs: live specs dirty on default branch \`${current}\`: do not commit unimplemented contracts to the default branch. Switch to the change's bound branch (or \`llman-sdd change start <id>\`) before editing llmanspec/specs/.`,
+    `[WARNING] llmanspec/specs：默认分支 \`${current}\` 存在未提交的现行规格改动，请勿将未实现的合约直接提交到默认分支；请先${branchAction}后再编辑 \`llmanspec/specs/\``,
   );
 }
 

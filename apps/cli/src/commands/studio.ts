@@ -58,6 +58,7 @@ import {
   CliError,
   exitWith,
   formatNotFound,
+  loadCliModules,
   loadRootSpecEntries,
   reRootContext,
   resolveRootSpecsDir,
@@ -878,6 +879,9 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         }
       }
 
+      const branchHint = loadCliModules(rctx.root).changes
+        ? '- 禁止在默认分支直接编辑 `llmanspec/specs/`；执行 `llman-sdd studio apply` 前请先运行 `llman-sdd change start <id>`。'
+        : '- 禁止在默认分支直接编辑 `llmanspec/specs/`；执行 `llman-sdd studio apply` 前请先切至非默认特性分支（`git switch -c <branch>`）。';
       lines.push(
         '',
         '## CLI 回调命令',
@@ -886,7 +890,7 @@ export function registerStudio(program: Command, ctx: CliContext): void {
         `- 回复评论：\`llman-sdd studio comment reply ${doc.id} <comment-id> --body "<reply>"\``,
         `- 提交非破坏性修订建议：\`llman-sdd studio revise ${doc.id} --file <ops.json> --rationale "<why>"\``,
         `- 预览 .feature 同步：\`llman-sdd studio apply ${doc.id} --dry-run\``,
-        '- 禁止在默认分支直接编辑 `llmanspec/specs/`；执行 `llman-sdd studio apply` 前请先运行 `llman-sdd change start <id>`。',
+        branchHint,
       );
 
       const promptText = lines.join('\n');

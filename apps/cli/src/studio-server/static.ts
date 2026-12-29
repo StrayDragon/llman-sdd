@@ -163,8 +163,8 @@ export function renderSpaHtmlWithFocus(
   if (!asset && !warnedMissingAssets) {
     warnedMissingAssets = true;
     console.error(
-      '[WARNING] Studio Web static assets (index.html) not found; serving diagnostic fallback. ' +
-        "Run `bun --filter '@llman-sdd/studio' build` in a source checkout or reinstall `@llman-sdd/cli`.",
+      '[WARNING] 未找到 Studio Web 静态产物（index.html），已回退为诊断页；' +
+        "请在源码仓运行 `bun --filter '@llman-sdd/studio' build` 或重新安装 `@llman-sdd/cli`。",
     );
   }
   const html = asset ? new TextDecoder().decode(asset.bytes) : FALLBACK_SPA_HTML;

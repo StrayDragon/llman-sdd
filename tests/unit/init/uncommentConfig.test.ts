@@ -164,7 +164,7 @@ describe('patchUncommentConfig', () => {
     const result = patchUncommentConfig(raw);
     expect(result.changed).toBe(false);
     expect(result.content).toBe(raw);
-    expect(result.warning).toContain('not valid TOML');
+    expect(result.warning).toContain('合法 TOML');
   });
 
   test('refuses to overwrite a non-array preserve_patterns', () => {

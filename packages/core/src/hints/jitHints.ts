@@ -23,31 +23,49 @@ export function formatCliHint(hint: CliHint): string {
   return `[hint] ${hint.kind}: ${hint.text}`;
 }
 
-export function hintForInitNext(): CliHint {
+export function hintForInitNext(opts: { specsEnabled?: boolean } = {}): CliHint {
+  const specsSuffix =
+    opts.specsEnabled === false
+      ? ''
+      : '；按需在 `llmanspec/config.yaml` 配置 `specs.check_command`';
   return {
     kind: 'next',
-    text: '实例根 `AGENTS.md` 已写入瘦指针块指向 `llmanspec/AGENTS.md`（`CLAUDE.md` 宿主请手动引入该文件；Claude Code/Cursor 按需将 `.agents/skills/` 链接至宿主技能目录）；按需在 `llmanspec/config.yaml` 配置 `specs.check_command`',
+    text: `实例根 \`AGENTS.md\` 已写入瘦指针块指向 \`llmanspec/AGENTS.md\`（\`CLAUDE.md\` 宿主请手动引入该文件；Claude Code/Cursor 按需将 \`.agents/skills/\` 链接至宿主技能目录）${specsSuffix}`,
   };
 }
 
-export function hintForChangeNew(id: string): CliHint {
+export function hintForChangeNew(id: string, opts: { theoremsEnabled?: boolean } = {}): CliHint {
+  const theoremPrefix =
+    opts.theoremsEnabled === false
+      ? ''
+      : '先运行 `llman-sdd theorem list` 核对提案与项目定理是否存在冲突；';
   return {
     kind: 'next',
-    text: `先运行 \`llman-sdd theorem list\` 核对提案与项目定理是否存在冲突；可在 change 目录内自由草拟（笔记、图或 HTML），在默认分支草拟后请先 \`git commit\` 草案保持工作树干净，再运行 \`llman-sdd change start ${id}\``,
+    text: `${theoremPrefix}可在 change 目录内自由草拟（笔记、图或 HTML），在默认分支草拟后请先 \`git commit\` 草案保持工作树干净，再运行 \`llman-sdd change start ${id}\``,
   };
 }
 
-function completionHint(id: string, harnessConfigured: boolean): string {
+function completionHint(id: string, harnessConfigured: boolean, specsEnabled: boolean): string {
+  if (!specsEnabled) {
+    return '完成后运行 `llman-sdd validate --all --strict`，并以项目自身测试输出为证据';
+  }
   if (harnessConfigured) {
     return `完成后运行 \`llman-sdd validate ${id} --check --strict\``;
   }
   return '完成后运行 `llman-sdd validate --all --strict`（若 `specs.anchors.enabled` 为 true 再运行 `llman-sdd validate --anchors --strict`），并以项目自身测试输出为证据';
 }
 
-export function hintForChangeStart(id: string, opts: { harnessConfigured: boolean }): CliHint {
+export function hintForChangeStart(
+  id: string,
+  opts: { harnessConfigured: boolean; specsEnabled?: boolean },
+): CliHint {
+  const specsEnabled = opts.specsEnabled !== false;
+  const specClause = specsEnabled
+    ? '（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**，否则设 needs_specs_change: false）'
+    : '';
   return {
     kind: 'next',
-    text: `在当前分支编码并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**，否则设 needs_specs_change: false）；${completionHint(id, opts.harnessConfigured)}`,
+    text: `在当前分支编码并测试${specClause}；${completionHint(id, opts.harnessConfigured, specsEnabled)}`,
   };
 }
 
@@ -56,10 +74,15 @@ export function hintForChangeStartStacked(opts: {
   parentId: string;
   parentBranch: string;
   harnessConfigured: boolean;
+  specsEnabled?: boolean;
 }): CliHint {
+  const specsEnabled = opts.specsEnabled !== false;
+  const specClause = specsEnabled
+    ? '（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**）'
+    : '';
   return {
     kind: 'next',
-    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。在当前分支实现并测试（仅高层边界、状态或主流程变化时更新 llmanspec/specs/**），${completionHint(opts.id, opts.harnessConfigured)}`,
+    text: `已自动栈式分叉自前置 \`${opts.parentId}\`（\`${opts.parentBranch}\`）。在当前分支实现并测试${specClause}，${completionHint(opts.id, opts.harnessConfigured, specsEnabled)}`,
   };
 }
 

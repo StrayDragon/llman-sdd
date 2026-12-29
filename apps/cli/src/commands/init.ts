@@ -20,6 +20,7 @@ import {
   CliError,
   emitCliHint,
   loadCliConfig,
+  loadCliModules,
   skillSurfaceRoot,
   templateIo,
   version,
@@ -104,7 +105,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           const ancestor = resolveInstanceRoot(root, io);
           if (ancestor !== null) {
             warn(
-              `WARNING: no llman-sdd instance at ${root}; creating a new one (nearest existing instance: ${ancestor})`,
+              `[WARNING] ${root} 尚未存在 llman-sdd 实例，将新建独立实例（最近既有实例：${ancestor}）`,
             );
           }
         }
@@ -142,7 +143,7 @@ export function registerInit(program: Command, _ctx: CliContext): void {
           `已初始化 llmanspec（${String(result.skills.length)} 个技能${removed}${swept}${uncommentNote}）`,
         );
         if (options.update !== true) {
-          emitCliHint(hintForInitNext(), 'human');
+          emitCliHint(hintForInitNext({ specsEnabled: loadCliModules(root).specs }), 'human');
         }
       },
     );

@@ -73,6 +73,21 @@ describe('JIT contextual hints (cli r203)', () => {
     expect(adaptiveHint).toContain('llman-sdd validate --anchors --strict');
     expect(adaptiveHint).toContain('specs.anchors.enabled');
     expect(adaptiveHint).not.toContain('--check --strict');
+
+    const noTheoremsNewHint = formatCliHint(
+      hintForChangeNew('demo-feat', { theoremsEnabled: false }),
+    );
+    expect(noTheoremsNewHint).not.toContain('theorem list');
+    expect(noTheoremsNewHint).toContain('change start demo-feat');
+
+    const noSpecsStartHint = formatCliHint(
+      hintForChangeStart('demo-feat', { harnessConfigured: false, specsEnabled: false }),
+    );
+    expect(noSpecsStartHint).not.toContain('llmanspec/specs/**');
+    expect(noSpecsStartHint).not.toContain('specs.anchors.enabled');
+    expect(noSpecsStartHint).toContain('llman-sdd validate --all --strict');
+
+    expect(hintForInitNext({ specsEnabled: false }).text).not.toContain('specs.check_command');
   });
 
   test('validate --check pass and theorem hints use [hint] prefix', () => {

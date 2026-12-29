@@ -614,7 +614,7 @@ bdd.when('切回默认分支并弄脏 llmanspec/specs 后再次运行 validate',
 
 bdd.thenStep('输出含工作区级脏 specs WARNING', (ctx) => {
   const out = (ctx.fixtures['命令结果'] as { stdout: string }).stdout;
-  if (!out.includes('live specs dirty on default branch')) {
+  if (!out.includes('[WARNING] llmanspec/specs：默认分支')) {
     throw new Error(`workspace-level dirty-specs WARNING missing:\n${out}`);
   }
 });

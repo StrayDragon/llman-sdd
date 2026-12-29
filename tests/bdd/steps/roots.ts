@@ -527,7 +527,7 @@ bdd.thenStep('stderr 含 WARNING 与升级 CLI 指引', (ctx) => {
   const r = ctx.fixtures['漂移结果'] as RunResult;
   if (r.code !== 0) throw new Error(`change new failed: ${r.out}`);
   if (!r.out.includes('[WARNING]')) throw new Error(`missing WARNING:\n${r.out}`);
-  if (!r.out.includes('Upgrade the CLI')) throw new Error(`missing upgrade hint:\n${r.out}`);
+  if (!r.out.includes('升级 CLI')) throw new Error(`missing upgrade hint:\n${r.out}`);
 });
 
 bdd.thenStep('stderr 不含 WARNING', (ctx) => {

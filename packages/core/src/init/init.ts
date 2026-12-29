@@ -107,7 +107,7 @@ function withEffectiveLocale(
   });
   if (configExisted) {
     onWarning?.(
-      `WARNING: config.yaml has no explicit 'locale' key; rendering fell back to '${effective}' (set locale: in config.yaml or pass --locale)`,
+      `[WARNING] llmanspec/config.yaml 缺少显式 locale 键，本次渲染已回退至 '${effective}'（请在 config.yaml 补写 locale: 或传 --locale）`,
     );
   }
   return { ...config, locale: effective };
@@ -250,7 +250,7 @@ function patchExistingUncommentConfig(
   const path = findUncommentConfig((candidate) => io.exists(candidate));
   if (path === null) return undefined;
   const patched: UncommentPatchResult = patchUncommentConfig(io.readText(path));
-  if (patched.warning !== undefined) onWarning?.(`WARNING: ${path}: ${patched.warning}`);
+  if (patched.warning !== undefined) onWarning?.(`[WARNING] ${path}：${patched.warning}`);
   if (patched.changed) io.writeText(path, patched.content);
   return {
     path,

@@ -849,22 +849,22 @@ export function patchUncommentConfig(rawContent: string): UncommentPatchResult {
   try {
     parsed = parse(rawContent) as TomlTable;
   } catch (error) {
-    return unchanged(`existing config is not valid TOML (${errorMessage(error)})`);
+    return unchanged(`现有配置不是合法 TOML（${errorMessage(error)}）`);
   }
   const globalValue = parsed['global'];
   if (globalValue !== undefined && !isTable(globalValue)) {
-    return unchanged("existing 'global' is not a table");
+    return unchanged("现有 'global' 字段不是表（table）");
   }
   const globalTable = isTable(globalValue) ? globalValue : {};
   const preserveValue = globalTable['preserve_patterns'];
   const preserveList = preserveValue === undefined ? [] : asStringArray(preserveValue);
   if (preserveList === null) {
-    return unchanged("existing 'global.preserve_patterns' is not an array of strings");
+    return unchanged("现有 'global.preserve_patterns' 不是字符串数组");
   }
   const excludeValue = globalTable['exclude'];
   const excludeList = excludeValue === undefined ? [] : asStringArray(excludeValue);
   if (excludeList === null) {
-    return unchanged("existing 'global.exclude' is not an array of strings");
+    return unchanged("现有 'global.exclude' 不是字符串数组");
   }
   const missingPreserve = LLMAN_UNCOMMENT_PRESERVE_PATTERNS.filter(
     (item) => !preserveList.includes(item),
@@ -877,7 +877,7 @@ export function patchUncommentConfig(rawContent: string): UncommentPatchResult {
   const scan = scanTableStructure(lines, states);
   const headerIndex = locateGlobalHeader(scan);
   if (globalValue !== undefined && headerIndex === -1) {
-    return unchanged("'global' is defined without a [global] table header");
+    return unchanged("已定义 'global' 但未找到 [global] 表头");
   }
   const blockEnd =
     headerIndex === -1 ? lines.length : locateBlockEnd(scan, headerIndex, lines.length);
@@ -886,7 +886,7 @@ export function patchUncommentConfig(rawContent: string): UncommentPatchResult {
     ['exclude', excludeValue !== undefined],
   ] as const) {
     if (present && locateKeyLine(lines, states, headerIndex, blockEnd, key) === -1) {
-      return unchanged(`cannot locate the existing '${key}' key in the [global] table`);
+      return unchanged(`无法在 [global] 表中定位现有键 '${key}'`);
     }
   }
   let nextLines = [...lines];
@@ -898,7 +898,7 @@ export function patchUncommentConfig(rawContent: string): UncommentPatchResult {
   try {
     verifyPatched(nextContent);
   } catch (error) {
-    return unchanged(`patched config failed verification (${errorMessage(error)})`);
+    return unchanged(`修补后配置校验失败（${errorMessage(error)}）`);
   }
   return {
     changed: true,
